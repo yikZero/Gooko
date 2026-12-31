@@ -1178,8 +1178,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             onContinue()
         case .copy(let text):
             UIPasteboard.general.string = text
-        case .openImage(let source):
-            presentImageViewer(source, from: nil)
         case .openFile(let file):
             openFile(file)
         case .openConversation(let conversationId):

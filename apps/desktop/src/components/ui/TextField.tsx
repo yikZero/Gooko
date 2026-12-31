@@ -13,6 +13,8 @@ export type TextFieldProps = Omit<ComponentPropsWithRef<"input">, "size" | "pref
   hint?: ReactNode;
   /** Replaces the hint, turns the field red. */
   error?: ReactNode;
+  /** The error, a few words, stands beside the label and leaves the hint: nothing under it moves. */
+  errorBeside?: boolean;
   /** Inside the box before the value: an icon, or text (cut at its start when long). */
   prefix?: ReactNode;
   suffix?: ReactNode;
@@ -36,6 +38,7 @@ export function TextField({
   label,
   hint,
   error,
+  errorBeside = false,
   prefix,
   suffix,
   size = "md",
@@ -64,6 +67,7 @@ export function TextField({
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;
   const messageId = `${autoId}-message`;
+  const besideId = `${autoId}-error`;
   const counterId = `${autoId}-count`;
   const input = useRef<HTMLInputElement | null>(null);
   const [own, setOwn] = useState(String(defaultValue ?? ""));
@@ -72,7 +76,9 @@ export function TextField({
   const [revealed, setRevealed] = useState(false);
   const { copied, copy: copyText } = useCopyFeedback();
   const invalid = Boolean(error) || rest["aria-invalid"] === true || rest["aria-invalid"] === "true";
-  const message = shows(error) ? error : shows(hint) ? hint : null;
+  const beside = errorBeside && label != null && shows(error);
+  const failed = shows(error) && !beside;
+  const message = failed ? error : shows(hint) ? hint : null;
   const showCount = counter && typeof maxLength === "number";
   const fallbackName = label == null && !rest["aria-label"] && !rest["aria-labelledby"] && typeof rest.placeholder === "string" ? rest.placeholder : undefined;
   const showClear = clearable && !disabled && !readOnly && text.length > 0;
@@ -100,6 +106,11 @@ export function TextField({
             {label}
           </label>
           {optional && <span {...stylex.props(fieldStyles.optional)}>{labels.optional}</span>}
+          {beside && (
+            <span {...stylex.props(fieldStyles.beside)} id={besideId} role="alert">
+              {error}
+            </span>
+          )}
         </div>
       )}
       {/* A click anywhere on the box (the prefix, the padding) puts the caret in the input. */}
@@ -139,7 +150,9 @@ export function TextField({
           maxLength={maxLength}
           aria-label={rest["aria-label"] ?? fallbackName}
           aria-invalid={invalid || undefined}
-          aria-describedby={[describedBy, message ? messageId : null, showCount ? counterId : null].filter(Boolean).join(" ") || undefined}
+          aria-describedby={
+            [describedBy, beside ? besideId : null, message ? messageId : null, showCount ? counterId : null].filter(Boolean).join(" ") || undefined
+          }
           dir={rest.dir ?? "auto"}
           onKeyDown={(e) => {
             if (e.key === "Escape" && showClear) {
@@ -193,13 +206,8 @@ export function TextField({
           {/* The error takes the hint's place, so the form below doesn't move. */}
           {/* An error is an alert, read out whether the line was there (a hint) or appears with it; the text inside is
               swapped (and rises). */}
-          <p
-            {...stylex.props(fieldStyles.message, shows(error) && fieldStyles.messageError)}
-            id={messageId}
-            dir="auto"
-            role={shows(error) ? "alert" : undefined}
-          >
-            <span key={shows(error) ? "error" : "hint"} {...stylex.props(fieldStyles.messageText)}>
+          <p {...stylex.props(fieldStyles.message, failed && fieldStyles.messageError)} id={messageId} dir="auto" role={failed ? "alert" : undefined}>
+            <span key={failed ? "error" : "hint"} {...stylex.props(fieldStyles.messageText)}>
               {message}
             </span>
           </p>

@@ -2,7 +2,7 @@
 // (request_secret, answered in the conversation's secret card).
 
 import * as stylex from "@stylexjs/stylex";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/TextField";
@@ -27,8 +27,15 @@ export function SecretInjectDialog({ open, onOpenChange, client, initialName, in
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
+  /** Save was pressed: what is still empty says so. */
+  const [asked, setAsked] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const valueRef = useRef<HTMLInputElement>(null);
+  const missingName = !name.trim();
+  const missingValue = !value.trim();
 
   useEffect(() => {
+    setAsked(false);
     if (!open) {
       setValue("");
       setError(undefined);
@@ -43,20 +50,16 @@ export function SecretInjectDialog({ open, onOpenChange, client, initialName, in
   const handleSubmit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (busy) return;
-    const cleanName = name.trim();
-    if (!cleanName) {
-      setError(t("secrets.nameRequired"));
-      return;
-    }
-    if (!value.trim()) {
-      setError(t("secrets.valueRequired"));
+    if (missingName || missingValue) {
+      setAsked(true);
+      (missingName ? nameRef : valueRef).current?.focus();
       return;
     }
     setBusy(true);
     setError(undefined);
     try {
       const res = await client.submitSecret({
-        name: cleanName,
+        name: name.trim(),
         value,
         scope: "permanent",
         label: lockName ? label.trim() : label.trim() || undefined,
@@ -78,12 +81,13 @@ export function SecretInjectDialog({ open, onOpenChange, client, initialName, in
       size="sm"
       title={lockName ? t("secrets.updateTitle") : t("secrets.addTitle")}
       description={t("secrets.neverInChatHint")}
+      error={error}
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" loading={busy} disabled={!name.trim() || !value.trim()} onClick={() => void handleSubmit()}>
+          <Button variant="primary" loading={busy} onClick={() => void handleSubmit()}>
             {t("settings.save")}
           </Button>
         </>
@@ -91,6 +95,7 @@ export function SecretInjectDialog({ open, onOpenChange, client, initialName, in
     >
       <form {...stylex.props(styles.body)} onSubmit={(e) => void handleSubmit(e)}>
         <TextField
+          ref={nameRef}
           label={t("secrets.nameLabel")}
           value={name}
           onChange={(e) => {
@@ -102,9 +107,12 @@ export function SecretInjectDialog({ open, onOpenChange, client, initialName, in
           autoComplete="off"
           spellCheck={false}
           hint={t("secrets.nameHint")}
+          error={asked && missingName && t("secrets.nameRequired")}
+          errorBeside
         />
 
         <TextField
+          ref={valueRef}
           label={t("secrets.valueLabel")}
           type="password"
           value={value}
@@ -116,7 +124,8 @@ export function SecretInjectDialog({ open, onOpenChange, client, initialName, in
           disabled={busy}
           autoComplete="off"
           spellCheck={false}
-          error={error}
+          error={asked && missingValue && t("secrets.valueRequired")}
+          errorBeside
         />
 
         <TextField

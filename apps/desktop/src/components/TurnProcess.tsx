@@ -345,7 +345,6 @@ function Row({
   text,
   risks,
   running,
-  thought,
   waits,
   interrupted,
   time,
@@ -359,8 +358,6 @@ function Row({
   /** Broken off by a stop. A step that failed is not marked: the agent deals with it, and its details show the error. */
   interrupted?: boolean;
   running?: boolean;
-  /** Set in italics: what the agent thought, not what it did. */
-  thought?: boolean;
   /** Not started yet: the computer is overloaded. */
   waits?: boolean;
   /** When it ran, shown while the row is hovered (its room is kept, so nothing moves). */
@@ -373,7 +370,7 @@ function Row({
   return (
     <div>
       <button type="button" data-selectable="" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
-        <span {...stylex.props(styles.rowText, running && styles.rowRunning, thought && styles.rowThought)}>{text}</span>
+        <span {...stylex.props(styles.rowText, running && styles.rowRunning)}>{text}</span>
         {risks && (
           <span {...stylex.props(styles.rowRisks)} data-full-text={risks}>
             <FactPause />
@@ -659,7 +656,7 @@ const ThoughtRow = memo(function ThoughtRow({ stepKey, client, scopeKey, text }:
   const t = useT();
   const [open, setOpen] = usePersistedOpen(scopedPersistKey(scopeKey, "thought", stepKey));
   return (
-    <Row text={thoughtLine(text) || t("chat.step.thought")} thought open={open} onToggle={() => setOpen(!open)}>
+    <Row text={thoughtLine(text) || t("chat.step.thought")} open={open} onToggle={() => setOpen(!open)}>
       {open ? <ThoughtText text={text} client={client} /> : null}
     </Row>
   );

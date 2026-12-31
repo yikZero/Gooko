@@ -52,6 +52,8 @@ export const routineStyles = stylex.create({
     justifyContent: "space-between",
     gap: 12,
   },
+  // The end of the line is the switch's.
+  besideLabel: { marginInlineEnd: "auto" },
   fieldFrequency: {
     width: 148,
   },

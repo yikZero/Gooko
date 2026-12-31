@@ -2,7 +2,7 @@
 // advanced bits (scope, model, timeout, secrets, timezone).
 
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CardRow } from "@/components/ui/Card";
 import { DateField } from "@/components/ui/DateField";
@@ -124,6 +124,11 @@ export function RoutineEditor({
   const [error, setError] = useState("");
   const [clockChecked, setClockChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Save was pressed: what is still empty says so. */
+  const [asked, setAsked] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  /** The instructions or the script, whichever it runs. */
+  const contentRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -138,7 +143,9 @@ export function RoutineEditor({
 
   const patch = (next: Partial<CadenceForm>) => setCadence((prev) => ({ ...prev, ...next }));
   const content = mode === "agent" ? prompt.trim() : script.trim();
-  const canSave = Boolean(name.trim() && content) && !saving;
+  const missingName = !name.trim();
+  const nameError = asked && missingName;
+  const contentError = asked && !content;
   const targetName = (assistant && assistants.find((a) => a.id === assistant)?.name) || own.name;
   const days = useMemo(() => weekdayNames(locale), [locale]);
   // A clock time is read in the routine's timezone; a one-off date (this Mac's time) is not.
@@ -188,11 +195,17 @@ export function RoutineEditor({
 
   const switchMode = (next: Mode) => {
     setMode(next);
+    setAsked(false);
     if (next === "script" && delivery === "findings") setDelivery("record");
   };
 
   const save = async () => {
-    if (!canSave) return;
+    if (saving) return;
+    if (missingName || !content) {
+      setAsked(true);
+      (missingName ? nameRef : contentRef).current?.focus();
+      return;
+    }
     const fields = cadenceFields(cadence);
     if (!fields) {
       setClockChecked(true);
@@ -262,7 +275,7 @@ export function RoutineEditor({
           <Button variant="secondary" disabled={saving} onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" loading={saving} disabled={!canSave} onClick={() => void save()}>
+          <Button variant="primary" loading={saving} onClick={() => void save()}>
             {t("settings.save")}
           </Button>
         </>
@@ -282,13 +295,21 @@ export function RoutineEditor({
           <Row label={t("routines.name")}>
             <div {...stylex.props(styles.grow)}>
               <TextField
+                ref={nameRef}
                 aria-label={t("routines.name")}
+                aria-invalid={nameError || undefined}
+                aria-describedby={nameError ? "routine-name-error" : undefined}
                 data-autofocus=""
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t("routines.namePlaceholder")}
               />
             </div>
+            {nameError && (
+              <small id="routine-name-error" role="alert" {...stylex.props(styles.fieldHint, sharedStyles.noteError)}>
+                {t("routines.nameRequired")}
+              </small>
+            )}
           </Row>
           <Row label={t("routines.kind")}>
             <div {...stylex.props(styles.fieldFrequency)}>
@@ -409,6 +430,11 @@ export function RoutineEditor({
         <div {...stylex.props(styles.formField)}>
           <div {...stylex.props(styles.labelRow)}>
             <span {...stylex.props(styles.fieldLabel)}>{mode === "agent" ? t("routines.prompt") : t("routines.script")}</span>
+            {contentError && (
+              <small id="routine-content-error" role="alert" {...stylex.props(styles.fieldHint, sharedStyles.noteError, styles.besideLabel)}>
+                {t(mode === "agent" ? "routines.promptRequired" : "routines.scriptRequired")}
+              </small>
+            )}
             <SegmentedControl<Mode>
               variant="tray"
               size="sm"
@@ -423,7 +449,10 @@ export function RoutineEditor({
           </div>
           {mode === "agent" ? (
             <TextArea
+              ref={contentRef}
               aria-label={t("routines.prompt")}
+              aria-invalid={contentError || undefined}
+              aria-describedby={contentError ? "routine-content-error" : undefined}
               minRows={6}
               maxRows={16}
               value={prompt}
@@ -434,6 +463,9 @@ export function RoutineEditor({
           ) : (
             <>
               <CodeEditor
+                ref={contentRef}
+                aria-invalid={contentError || undefined}
+                aria-describedby={contentError ? "routine-content-error" : undefined}
                 value={script}
                 onChange={setScript}
                 onSave={() => void save()}

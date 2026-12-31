@@ -64,6 +64,7 @@ public struct ChatComposerBar: View {
     let onSaveCorrection: @MainActor (DictationCorrection) async throws -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var imageSources = ImageViewerSources()
     @State private var showAttachSheet = false
     @State private var pendingAction: AttachAction?
     @Binding var attachNotice: String?
@@ -524,6 +525,9 @@ public struct ChatComposerBar: View {
                         lineWidth: item.error != nil ? 1 : 0.5
                     )
                 }
+                .imageViewerSource(
+                    item.id.uuidString, in: imageSources, cornerRadius: ComposerMetrics.innerRadius
+                )
                 .contentShape(shape)
                 .onTapGesture {
                     if item.canRetry {
@@ -567,7 +571,7 @@ public struct ChatComposerBar: View {
         let items = pictures.map {
             ChatGalleryItem(
                 source: $0.uploadedFile.map(ChatImageSource.file) ?? .pending(path: $0.id.uuidString),
-                preview: $0.previewImage)
+                preview: $0.previewImage, place: { [imageSources, id = $0.id.uuidString] in imageSources.view(id) })
         }
         onPreviewImages(items, index)
     }

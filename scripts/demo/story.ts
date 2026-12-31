@@ -196,8 +196,8 @@ export interface Story {
   readonly dictationCorrections: readonly DemoCorrection[];
   /** Seven-day token and cost curve across Alice and Ben for Settings → Usage. */
   readonly usage: readonly DemoDayUsage[];
-  /** What the running session says before its first step, and while it works. */
-  readonly working: { readonly plan: string; readonly found: string };
+  /** What the running session says before its first step, its command in the background, and what it says while it works. */
+  readonly working: { readonly plan: string; readonly job: string; readonly found: string };
   /** The stand-in model's answer to anything typed into the demo. */
   readonly canned: string;
 }
@@ -1216,6 +1216,7 @@ $$
     ],
     working: {
       plan: l("I’ll look at how search works today, then measure it.", "先看现在的搜索是怎么做的，再测一下时间。"),
+      job: l("Run search on every change", "改动后重跑搜索"),
       found: l(
         "Found it. Every keystroke sorts all 500 trips and turns each one into JSON before looking for the word. I’ll build the text to search once, when a trip changes, and keep the list sorted. ",
         "找到了。每敲一个字，都会把 500 个行程重新排序，再逐个转成 JSON 去找。我会在行程变化时把要搜索的文字准备好，并让列表一直保持有序。",

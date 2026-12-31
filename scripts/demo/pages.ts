@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { type DemoLanguage, story } from "./story.ts";
 import { startDemo, wordsOf } from "./window.ts";
 
@@ -54,6 +54,20 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
       await page.screenshot({ path: join(dir, `${name}-${colorScheme}-${language}.png`) });
     }
   };
+  // Chinese has no italics, and what the system slants instead is hard to read: only emphasis somebody wrote, a formula,
+  // and Git's own lines in a diff may have them.
+  const noItalics = async () => {
+    const slanted = await page.evaluate(
+      () =>
+        [...document.querySelectorAll("body *")].find(
+          (el) =>
+            [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim()) &&
+            getComputedStyle(el).fontStyle !== "normal" &&
+            !el.closest("em, i, pre, code, .katex, [data-diff]"),
+        )?.textContent,
+    );
+    if (slanted) throw new Error(`words of the interface in italics: ${slanted.slice(0, 80)}`);
+  };
   /** `picture`: not of a page that another visit shows too, nor of the design page, longer than the window. */
   const visit = async (name: string, go: () => Promise<unknown>, { picture = true } = {}) => {
     at = name;
@@ -61,6 +75,7 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     try {
       await go();
       await sleep(SETTLE_MS);
+      await noItalics();
       if (options.shots && picture) await shoot(options.shots);
     } catch (error) {
       fail(error instanceof Error ? error.message.split("\n")[0]! : String(error));
@@ -103,6 +118,44 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     const [over, under] = [(await link.boundingBox())!, (await tip.boundingBox())!];
     const off = under.x + under.width / 2 - (over.x + over.width / 2);
     if (Math.abs(off) > 1) throw new Error(`the tip stands ${off.toFixed(1)} px beside the middle of its link`);
+  });
+  // The end of a path says which file or folder it is: cut there, two logs look the same. Selected, it is still the whole.
+  await visit("long paths", async () => {
+    const working = story(language).sessions.find((session) => session.runs)!;
+    await page.locator(`button[data-conversation-id="${working.id}"]`).click(WAIT);
+    const endInView = async (path: Locator, whole: RegExp) => {
+      await path.waitFor(WAIT);
+      const { hidden, selected } = await path.evaluate((el) => {
+        const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let last = words.nextNode() as Text;
+        for (let next = words.nextNode(); next; next = words.nextNode()) last = next as Text;
+        const end = document.createRange();
+        end.setStart(last, last.data.length - 1);
+        end.setEnd(last, last.data.length);
+        const hidden = end.getBoundingClientRect().right - el.getBoundingClientRect().right;
+        const selection = getSelection()!;
+        selection.selectAllChildren(el);
+        const selected = selection.toString();
+        selection.removeAllRanges();
+        return { hidden, selected };
+      });
+      if (hidden > 0.5) throw new Error(`the end of ${selected} is cut`);
+      if (!whole.test(selected)) throw new Error(`selected, the path is ${JSON.stringify(selected)}`);
+      // Over the name; `hover` waits until what the path is in has opened and stands still.
+      const { width, height } = (await path.boundingBox())!;
+      await path.hover({ position: { x: width - 12, y: height / 2 }, ...WAIT });
+      await page
+        .locator("[data-base-ui-portal] [data-open]")
+        .filter({ hasText: /^\/.*\/[^/]+$/ })
+        .first()
+        .waitFor(WAIT);
+      await page.mouse.move(0, 0);
+    };
+    await page.getByRole("tab", { name: words["session.tabBranch"]!, exact: true }).click(WAIT);
+    await endInView(page.getByText(new RegExp(`^~/.*/${working.id}$`)), new RegExp(`^~/\\S+/${working.id}$`));
+    await button(words["chat.runningJobsActiveOne"]!).click(WAIT);
+    await endInView(page.getByText(/^\/.*\/job_\w+\.log$/), /^\/\S+\/job_\w+\.log$/);
+    await page.keyboard.press("Escape");
   });
   // The server lets go of the message as it comes back: were the composition written over it, it would be nowhere.
   await visit("queued message taken back while an input method composes", async () => {
@@ -168,11 +221,57 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
       await page.getByRole("heading", { level: 1, name, exact: true }).waitFor(WAIT);
     });
   }
+  // A gray button would not say what is missing.
+  const forms = [
+    { section: "settings.secrets", open: ["secrets.addButton"], missing: 2 },
+    { section: "settings.mcp", open: ["mcp.add", "mcp.modeForm"], missing: 2 },
+    { section: "settings.routines", open: ["routines.add"], missing: 2 },
+  ];
+  for (const { section, open, missing } of forms) {
+    await visit(`save with nothing filled in: ${words[section]}`, async () => {
+      await settings.filter({ hasText: words[section]! }).first().click(WAIT);
+      for (const key of open) await button(words[key]!).first().click(WAIT);
+      const dialog = page.getByRole("dialog");
+      const save = dialog.getByRole("button", { name: words["settings.save"]!, exact: true });
+      await save.waitFor(WAIT);
+      // Past the way it opens.
+      await sleep(SETTLE_MS);
+      const before = (await save.boundingBox())!;
+      await save.click(WAIT);
+      const alerts = dialog.getByRole("alert");
+      for (let left = missing; left > 0; left -= 1) {
+        await alerts.nth(left - 1).waitFor(WAIT);
+        if ((await alerts.count()) !== left) throw new Error(`${await alerts.count()} fields say they are empty, not ${left}`);
+        const said = await page.evaluate(() => {
+          const ids = document.activeElement?.getAttribute("aria-describedby")?.split(" ") ?? [];
+          return ids.some((id) => document.getElementById(id)?.role === "alert");
+        });
+        if (!said) throw new Error("the focus is not in the field that says it is empty");
+        const { x, y } = (await save.boundingBox())!;
+        if (Math.abs(x - before.x) + Math.abs(y - before.y) > 0.5) throw new Error(`Save moved by ${x - before.x}, ${y - before.y} px`);
+        await page.keyboard.type("x");
+        await alerts.nth(left - 1).waitFor({ state: "detached", ...WAIT });
+        // What is left is where the next press leads. The last one would save.
+        if (left > 1) await save.click(WAIT);
+      }
+      await dialog.getByRole("button", { name: words["common.cancel"]!, exact: true }).click(WAIT);
+      await dialog.waitFor({ state: "detached", ...WAIT });
+    });
+  }
   const designSystem = async () => {
     await page.goto(`${url}/design-system.html`);
     await page.locator("[id=Receipts] button").first().waitFor(WAIT);
   };
   await visit("design system", designSystem, { picture: false });
+  await visit("a turn that thinks", async () => {
+    const sample = page.locator("[id=Conversation]");
+    await sample.getByText("Thinking", { exact: true }).click(WAIT);
+    const turn = sample.locator("article").last();
+    // The thought before what it says, in the first steps, and the one still coming in, under the last.
+    await turn.locator("button[aria-expanded=false]").first().click(WAIT);
+    await turn.getByText("先弄清是哪一行在动", { exact: false }).waitFor(WAIT);
+    await turn.getByText("行高带小数", { exact: false }).waitFor(WAIT);
+  });
   return { seen, failures };
 }
 

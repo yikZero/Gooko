@@ -21,6 +21,7 @@ export const fieldStyles = stylex.create({
   head: { display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 },
   label: { minWidth: 0, fontWeight: 500, color: colors.ink, overflowWrap: "anywhere" },
   optional: { flex: "none", fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.muted },
+  beside: { minWidth: 0, marginInlineStart: 6, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.ink, userSelect: "text" },
   box: {
     display: "flex",
     alignItems: "center",

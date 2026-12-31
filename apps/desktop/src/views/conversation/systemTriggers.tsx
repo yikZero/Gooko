@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
 import { Dot } from "@/components/ui/Dot";
 import { Facts } from "@/components/ui/Facts";
+import { PathText } from "@/components/ui/PathText";
 import { colors, fontSize, lineHeight, radii, typography } from "@/theme/tokens.stylex";
 import type { InputDetails, JobOutcomeDetail } from "../../../../../src/protocol.ts";
 import type { SystemTrigger } from "../../../../../src/shared/system-trigger.ts";
@@ -31,7 +32,7 @@ function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
       {job.command && <pre {...stylex.props(styles.code)}>{job.command}</pre>}
       {job.logPath && (
         <div {...stylex.props(styles.pathRow)}>
-          <span {...stylex.props(styles.pathText)}>{job.logPath}</span>
+          <PathText path={job.logPath} xstyle={styles.pathText} />
           <CopyButton value={job.logPath} label={t("chat.copyLogPath")} />
         </div>
       )}
@@ -181,13 +182,7 @@ const styles = stylex.create({
   },
   pathText: {
     flexGrow: 1,
-    minWidth: 0,
-    fontFamily: typography.mono,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
-    color: colors.muted,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
   },
 });

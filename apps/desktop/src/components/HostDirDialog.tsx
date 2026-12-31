@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { PathText } from "@/components/ui/PathText";
 import { Spinner } from "@/components/ui/Spinner";
 import { IconArrowCornerUpLeft, IconFolderOpen } from "@/icons/central";
 import { focusRing, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
@@ -14,7 +15,6 @@ import { fileErrorMessage } from "../files/fileSource.ts";
 import { fileResolver } from "../files/resolver.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import { sharedStyles } from "../theme/shared.styles.ts";
 import { colors } from "../theme/tokens.stylex.ts";
 
 export interface HostDirEntry {
@@ -78,7 +78,7 @@ export function HostDirDialog({
       closeLabel={t("common.close")}
       footer={
         <div {...stylex.props(styles.foot)}>
-          <span {...stylex.props(sharedStyles.mono, styles.path)}>{activeListing?.path ?? currentPath}</span>
+          <PathText path={activeListing?.path ?? currentPath} xstyle={styles.path} />
           {stack.length > 1 && (
             <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowCornerUpLeft} />} onClick={() => setStack((prev) => prev.slice(0, -1))}>
               {t("media.dirUp")}
@@ -200,12 +200,7 @@ const styles = stylex.create({
   },
   path: {
     flex: 1,
-    minWidth: 0,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
     fontSize: fontSize.caption,
     lineHeight: lineHeight.caption,
-    color: colors.muted,
   },
 });

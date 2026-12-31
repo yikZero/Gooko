@@ -201,6 +201,8 @@ the scale, whose count may only shrink.
 Weights: 400, 500 for a name, a title or a button, 600 for the title of a page and headings in a document, nothing
 else: in Chinese 600 is hardly heavier than 500. Next to its description a name differs by color (`colors.strong`,
 `colors.muted`) before it differs by size, and never by 600.
+The interface's own words are never in italics: Chinese has none, and a slant the system makes up is hard to read. What
+a person or a model wrote as emphasis keeps them.
 
 **Icons.** Size and line are worked out from the text beside the icon, not chosen:
 
@@ -318,6 +320,8 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   once per window, finds it by itself. So no `title` that repeats the text; a `title` or a `Tooltip` is for what the text
   does not say, and then `FullText` keeps out of its way. So it does over a glimpse of what a press opens (an assistant's
   last words in the sidebar), marked with an empty `data-tip`.
+- A path that can be too long for its line is a `PathText`: it gives up its middle, not its end, which says what file or
+  folder it is. Where the name stands first, the folder after it may be cut like any text.
 - A file or picture in a chat can be dragged out to the Finder or another app (`fileDragProps`), as its menu's Download would give it.
 - Rows a person puts in order themselves (queued messages, the assistants in the sidebar) use `useReorder`: the others make
   room, the row shows faintly where it would land, and ↑ and ↓ for the keyboard, with ⌥ where the arrows alone already go from row to row.
@@ -337,6 +341,9 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
 - Something of its own that opens beside a button (a calendar, a list with controls) is a `Popover`.
 - A control's label and the line under it: `TextField` and `TextArea` have them (`label`, `hint`, `error`); any other
   control goes in a `Field`, which also names it for a screen reader.
+- A form’s Save can always be pressed. What is still empty then says so at its own field, the first of them takes the
+  focus, and the words go as soon as it is filled in. They stand beside the label (`errorBeside`), so Save stays where it
+  was. Only a single field with nothing in it (a new name, a message) leaves its button gray.
 - Words to press without a box ("Show all", "Other ways") are a `TextButton`; `open` gives it the chevron of a fold.
 - Interface text goes through `useT()` in React components (`useUi()` from `apps/desktop/src/uiText.ts` inside
   `components/ui/`) with a key in `apps/desktop/src/locales/en.json` (`apps/desktop/src/locales/README.md`): short, plain,
@@ -426,7 +433,7 @@ and open there: one place for it, and nothing moves when a newer turn begins.
 
 **What an agent thought.** It stands with what it led to and is quieter than what is said: muted, its emphasis too, with
 its Markdown drawn. In a step's details it comes first, as it came first; of a long one the first lines, so the command
-stays in sight. A turn that only thought opens on the whole of it. While it is thought, one line in italics says what
+stays in sight. A turn that only thought opens on the whole of it. While it is thought, one muted line says what
 about, in the column of the steps under the last of them. The timeline changes its height when a step is added or a person
 opens something, and for nothing else: not for what a command prints, nor for its wait for room on the computer, which is
 said on the step's own line.

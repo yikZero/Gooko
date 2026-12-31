@@ -7,6 +7,7 @@ import { memo, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dot } from "@/components/ui/Dot";
 import { Facts } from "@/components/ui/Facts";
+import { PathText } from "@/components/ui/PathText";
 import { Popover } from "@/components/ui/Popover";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -133,14 +134,8 @@ const styles = stylex.create({
   },
   logPath: {
     flexGrow: 1,
-    minWidth: 0,
-    fontFamily: typography.mono,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
-    color: colors.muted,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
   },
   empty: {
     fontSize: fontSize.small,
@@ -194,7 +189,7 @@ function JobCard({ client, conversationId, job, now }: { client: GookoClient; co
       <div {...stylex.props(styles.cmd)}>{job.command}</div>
       {job.tail && <pre {...stylex.props(styles.tail)}>{job.tail}</pre>}
       <div {...stylex.props(styles.foot)}>
-        <span {...stylex.props(styles.logPath)}>{job.logPath}</span>
+        <PathText path={job.logPath} xstyle={styles.logPath} />
         <CopyButton value={job.logPath} label={t("chat.copyLogPath")} />
       </div>
     </div>

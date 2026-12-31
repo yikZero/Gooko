@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, RowText } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
+import { PathText } from "@/components/ui/PathText";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { TextArea } from "@/components/ui/TextArea";
 import { sharedStyles } from "@/theme/shared.styles";
@@ -138,7 +139,7 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
                 <ul {...stylex.props(styles.previewList)}>
                   {copyPreview.files.map((f) => (
                     <li key={f.path} {...stylex.props(styles.previewListItem)}>
-                      <span {...stylex.props(styles.previewListPath, sharedStyles.mono)}>{f.path}</span>
+                      <PathText path={f.path} xstyle={styles.previewListPath} />
                       <small {...stylex.props(styles.previewListSize, sharedStyles.mono)}>{formatBytes(f.size)}</small>
                     </li>
                   ))}
@@ -216,11 +217,7 @@ const styles = stylex.create({
     lineHeight: lineHeight.small,
     color: colors.ink,
   },
-  previewListPath: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
+  previewListPath: { fontSize: fontSize.code, color: colors.ink },
   previewListSize: {
     flexShrink: 0,
     color: colors.muted,

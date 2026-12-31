@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardRow } from "@/components/ui/Card";
 import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
+import { PathText } from "@/components/ui/PathText";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -243,7 +244,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
             <CardRow xstyle={[rowHoverMarker, sessionStyles.inspectorRow]}>
               <span {...stylex.props(sessionStyles.inspectorKey)}>{t("session.path")}</span>
               <span {...stylex.props(sessionStyles.inspectorVal)}>
-                <span {...stylex.props(sharedStyles.mono, sessionStyles.inspectorValText)}>{activePath ? shortHome(activePath) : "—"}</span>
+                {activePath ? <PathText path={shortHome(activePath)} full={activePath} xstyle={sessionStyles.inspectorPath} /> : "—"}
                 {activePath && (
                   <span {...stylex.props(sessionStyles.inspectorValIcons)}>
                     {isLocal && (
@@ -342,7 +343,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
           <Card flush>
             {standaloneExtraDirs.map((dir) => (
               <CardRow key={dir} xstyle={sessionStyles.inspectorRow}>
-                <span {...stylex.props(sharedStyles.mono, sessionStyles.inspectorValText)}>{shortHome(dir)}</span>
+                <PathText path={shortHome(dir)} full={dir} xstyle={sessionStyles.inspectorPath} />
               </CardRow>
             ))}
           </Card>
