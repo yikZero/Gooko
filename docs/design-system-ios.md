@@ -34,7 +34,9 @@ task, without a question since nothing is deleted, and once the server has it fi
 opened from. Refused, or without the computer, it stays and says why. Only who finished it here is led away, never who
 reads a task that was finished elsewhere. The whole title opens the task's details, where everything else about it is. While
 the task works, and once it is done, the check stays where it is, faded: the title does not move, and nothing else is there
-to be tapped by who reached for it. In an assistant's chat the button is the search.
+to be tapped by who reached for it. In an assistant's chat the button is the search. The title stays in the middle and gives
+both sides the room of the wider button (`ChatTitleRoom`): what does not fit is cut, a branch in its middle, and no
+length of it reaches a button.
 
 ## 2. Type
 

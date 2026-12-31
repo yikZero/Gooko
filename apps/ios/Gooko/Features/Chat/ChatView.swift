@@ -182,7 +182,11 @@ public struct ChatView: View {
                 $0.frame(in: .global)
             } action: {
                 safeFrame = $0
-                titleRoom.middle = $0.midX
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                titleRoom.bar = $0
             }
             .overlay {
                 ChatHistoryList(
@@ -533,7 +537,7 @@ public struct ChatView: View {
             .toolbar {
                 if otherUnreadCount > 0 {
                     ToolbarItem(placement: .topBarLeading) {
-                        ChatBackButton(unread: otherUnreadCount, onEdge: { titleRoom.back = $0 }) { dismiss() }
+                        ChatBackButton(unread: otherUnreadCount, onWidth: { titleRoom.back = $0 }) { dismiss() }
                     }
                 }
                 ToolbarItem(placement: .principal) {
@@ -560,6 +564,11 @@ public struct ChatView: View {
                         // Quieter than Back: it is there on every chat and seldom needed.
                         Button(action: openHistory) {
                             Image(icon: .magnifyingGlass).foregroundStyle(Color(uiColor: .secondaryLabel))
+                                .onGeometryChange(for: CGFloat.self) {
+                                    $0.size.width
+                                } action: {
+                                    titleRoom.end = $0
+                                }
                         }
                         .accessibilityLabel(L10n.t("chat.history.title"))
                     }
@@ -727,7 +736,7 @@ public struct ChatView: View {
                 .opacity(isFinishing ? 0 : 1)
                 .overlay { if isFinishing { ProgressView() } }
                 .onGeometryChange(for: CGFloat.self) {
-                    $0.frame(in: .global).minX
+                    $0.size.width
                 } action: {
                     titleRoom.end = $0
                 }

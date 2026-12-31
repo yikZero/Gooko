@@ -130,8 +130,8 @@ struct ChatHeaderTitlePill: View {
 /// Back, with how many other conversations have something unread.
 struct ChatBackButton: View {
     let unread: Int
-    /// Where on the screen its count ends.
-    let onEdge: (CGFloat) -> Void
+    /// How wide what it shows is.
+    let onWidth: (CGFloat) -> Void
     let action: () -> Void
 
     var body: some View {
@@ -149,9 +149,9 @@ struct ChatBackButton: View {
                     .background(AlertTone.new.color, in: Capsule())
             }
             .onGeometryChange(for: CGFloat.self) {
-                $0.frame(in: .global).maxX
+                $0.size.width
             } action: {
-                onEdge($0)
+                onWidth($0)
             }
         }
         .accessibilityLabel(L10n.t("chat.backWithUnread", unread))
@@ -178,24 +178,24 @@ private struct AtMost: Layout {
     }
 }
 
-/// The room for a task's title between the buttons of the bar, from where they are on the screen. It reaches as far to
-/// the one side of the middle as to the other: the title stays in the middle whatever comes, goes or grows beside it.
+/// The room for the title of a chat between the buttons of the bar, from how wide they are. Not from where they are: the
+/// bar measures them before it places them, and moves and stretches their glass after. It leaves both sides what the wider
+/// button takes: the title stays in the middle whatever comes, goes or grows beside it.
 struct ChatTitleRoom: Equatable {
-    /// The middle of the page.
-    var middle: CGFloat = 0
-    /// Where the count on Back ends.
-    var back: CGFloat?
-    /// Where the icon at the end begins.
-    var end: CGFloat?
-
-    /// From the icon or the count to the title: some 11 of the button's glass, and the 12 the bar has between two.
-    private static let gap: CGFloat = 24
+    /// How wide the bar is, inside the safe area.
+    var bar: CGFloat?
+    /// How wide what Back shows is, with its count.
+    var back: CGFloat = 0
+    /// How wide the icon at the end is.
+    var end: CGFloat = 0
 
     /// `besideCount`: Back has a count. Without one it is the system's, and as wide as the button at the end.
     func width(besideCount: Bool) -> CGFloat {
-        // Not known until the bar has been laid out once.
-        guard let end, middle > 0 else { return 0 }
-        let side = min(end - middle, besideCount ? middle - (back ?? 0) : .infinity)
-        return max(0, 2 * (side - Self.gap))
+        guard let bar else { return .infinity }
+        let content = besideCount ? max(back, end) : end
+        // The glass of a button is a circle, or 10 wider than its content on each side.
+        let button = max(44, content + 20)
+        // From the edge to the button, up to 20 (landscape), and the 12 the bar keeps between two pieces of glass.
+        return max(0, bar - 2 * (button + 20 + 12))
     }
 }
