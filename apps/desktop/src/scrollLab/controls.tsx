@@ -1,12 +1,16 @@
 // The scroll lab's scenarios about one control on its own page, without a conversation around it.
 import { flushSync } from "react-dom";
 import type { Root } from "react-dom/client";
+import type { PendingDecision } from "../../../../src/protocol.ts";
 import type { GookoClient } from "../client.ts";
 import { DecisionCard } from "../components/DecisionCard.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { TurnProcess } from "../components/TurnProcess.tsx";
 import { Select } from "../components/ui/Select.tsx";
+import { DecisionDrafts, decisionDrafts, type SendAnswers, type Sent } from "../decisionDraft.ts";
+import { t } from "../i18n.ts";
 import { Composer } from "../views/Composer.tsx";
+import { useDecisionDock } from "../views/conversation/useDecisionDock.ts";
 
 interface Lab {
   readonly root: Root;
@@ -158,40 +162,131 @@ export const controlScenarios = ({ root, client, sleep, truthy, atMost }: Lab): 
 
   /** Several questions answered from the keyboard: the number keys go on in the next one. */
   async questionsByNumberKeys() {
-    const options = [
-      { id: "a", title: "Yes" },
-      { id: "b", title: "No" },
-    ];
-    const questions = ["q1", "q2", "q3"].map((id, index) => ({
-      kind: "decision" as const,
-      id,
-      callId: "c1",
-      index,
-      multiSelect: false,
-      question: `Question ${id}?`,
-      options,
-    }));
-    const given: string[] = [];
-    const card = (answers: Record<string, { option: string }>) =>
-      flushSync(() =>
-        root.render(
-          <DecisionCard
-            questions={questions}
-            answers={answers}
-            reveal={0}
-            onDecide={(id) => {
-              given.push(id);
-              card({ ...answers, [id]: { option: "b" } });
-            }}
-          />,
-        ),
-      );
-    card({});
+    const { drafts, sent } = questionCard(root, async () => ({}));
     document.querySelector<HTMLElement>("[data-choice]")!.focus();
-    for (let i = 0; i < questions.length; i++) {
+    for (let i = 0; i < 3; i++) {
       document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true, cancelable: true }));
       await sleep(50);
     }
-    truthy("each was answered", given.join() === "q1,q2,q3", given.join());
+    const given = Object.keys(drafts.get(LAB_CARD).answers).join();
+    truthy("each was answered", given === "q1,q2,q3" && sent.length === 1, given);
+  },
+
+  /** What was filled in is still on the card after Later, after another question, and when the answers did not go. */
+  async questionsKeepWhatWasFilledIn() {
+    const { drafts, sent } = questionCard(root, async () => ({ failure: "Not connected" }));
+    const field = () => document.querySelector<HTMLInputElement>("[data-own]")!;
+    const press = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), "only the centre");
+    field().dispatchEvent(new Event("input", { bubbles: true }));
+    await sleep(50);
+    press(t("decision.later"));
+    await sleep(50);
+    truthy("it is folded", !field(), "");
+    document.querySelector<HTMLElement>("button")!.click();
+    await sleep(50);
+    truthy("still written after Later", field().value === "only the centre", field().value);
+    press(t("decision.next"));
+    await sleep(50);
+    press(t("decision.previous"));
+    await sleep(50);
+    truthy("still written after another question", field().value === "only the centre", field().value);
+    press(t("decision.send"));
+    await sleep(50);
+    for (let i = 0; i < 2; i++) {
+      document.querySelector<HTMLElement>("[data-choice]")!.click();
+      await sleep(50);
+    }
+    const alert = document.querySelector("[role=alert]");
+    truthy("the card says why", alert?.textContent === "Not connected", alert?.textContent ?? "");
+    truthy("it is at the question it was left at", document.querySelector("[aria-pressed=true]") !== null, "");
+    const again = [...document.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent === t("decision.sendAgain"))!;
+    again.click();
+    await sleep(50);
+    truthy("the same goes again", sent.length === 2 && sent[0] === sent[1], sent.join(" | "));
+    truthy("nothing is lost", Object.keys(drafts.get(LAB_CARD).answers).length === 3, "");
+    press(t("decision.later"));
+    await sleep(50);
+    const waiting = document.body.textContent ?? "";
+    truthy("put off, all of them wait", waiting.includes(t("decision.waiting", { count: 3 })), waiting);
+  },
+
+  /** An answered card is away until the server says something newer of it, and there again when that is that it is open. */
+  async answeredCardComesBack() {
+    const asked = (submitting?: true): PendingDecision => ({ callId: LAB_CARD, questions: labQuestions.slice(0, 1), ...(submitting ? { submitting } : {}) });
+    let dock!: LabDock;
+    const take = (now: LabDock) => {
+      dock = now;
+    };
+    const draw = async (key: string, pending: PendingDecision) => {
+      flushSync(() => root.render(<Dock key={key} pending={pending} take={take} />));
+      await sleep(50);
+    };
+    const first = asked();
+    await draw("a", first);
+    truthy("it is there", dock.cardShown, "");
+    dock.onDecide("q1", { option: "a" });
+    await sleep(50);
+    await draw("a", first);
+    truthy("answered, it is away", !dock.cardShown, "");
+    await draw("a", asked(true));
+    truthy("and while the server takes the answer", !dock.cardShown, "");
+    await draw("a", asked());
+    truthy("given back, it is there", dock.cardShown, "");
+    dock.onDecide("q1", { option: "a" });
+    await draw("b", asked());
+    truthy("also when it was given back while another conversation was open", dock.cardShown, "");
+    decisionDrafts.clear();
   },
 });
+
+const LAB_CARD = "c1";
+const labQuestions = ["q1", "q2", "q3"].map((id, index) => ({
+  kind: "decision" as const,
+  id,
+  callId: LAB_CARD,
+  index,
+  multiSelect: false,
+  question: `Question ${id}?`,
+  options: [
+    { id: "a", title: "Yes" },
+    { id: "b", title: "No" },
+  ],
+}));
+
+type LabDock = ReturnType<typeof useDecisionDock>;
+const answerTaken = async () => ({});
+
+/** The dock of a conversation whose server takes every answer; `take` has it as it is drawn. */
+function Dock({ pending, take }: { pending: PendingDecision; take: (dock: LabDock) => void }) {
+  take(useDecisionDock({ pendingDecision: pending, running: false, canAttach: true, sendAnswer: answerTaken, confirmUpdate: answerTaken }));
+  return null;
+}
+
+/** The card of three questions over a store of its own; `sent`: each send's answers. */
+function questionCard(root: Root, outcome: () => Promise<Sent>) {
+  const batch = { callId: LAB_CARD, questions: labQuestions };
+  const drafts = new DecisionDrafts();
+  const sent: string[] = [];
+  const send: SendAnswers = (answers) => {
+    sent.push(JSON.stringify(answers));
+    return outcome();
+  };
+  const draw = () =>
+    flushSync(() =>
+      root.render(
+        <DecisionCard
+          questions={labQuestions}
+          draft={drafts.get(LAB_CARD)}
+          reveal={0}
+          onFill={(question, filled) => drafts.fill(LAB_CARD, question, filled)}
+          onShow={(index) => drafts.show(LAB_CARD, index)}
+          onDecide={(question, answer) => void drafts.answer(batch, question, answer, send)}
+          onSendAgain={() => void drafts.send(batch, send)}
+        />,
+      ),
+    );
+  drafts.subscribe(draw);
+  draw();
+  return { drafts, sent };
+}
