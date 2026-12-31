@@ -83,6 +83,11 @@ struct ChatStepsTallyTests {
 
     private func shown(_ text: ChatTextLayout) -> String { text.attributed.string }
 
+    /// Every width a phone has, and wider ones here and there: a fact is lost where the widths before it round up, which
+    /// is at one of them and another with the next version of the font.
+    private static let widths =
+        Array(stride(from: CGFloat(320), through: 440, by: 1)) + stride(from: 460, through: 1_000, by: 20)
+
     /// The line under the head, with room for all of it unless a width is given.
     private func line(_ calls: [Call], width: CGFloat = 1_000, size: UIContentSizeCategory = .large) -> String {
         texts(drawn(calls, width: width, size: size)).dropFirst().map(\.text).joined(separator: " ")
@@ -199,7 +204,7 @@ struct ChatStepsTallyTests {
                     ToolStepLabel.text(verb: $0, target: "")
                 }
                 for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-                    for width in stride(from: CGFloat(320), through: 1_000, by: 20) {
+                    for width in Self.widths {
                         let words = texts(drawn(calls, width: width, size: size)).dropFirst()
                         #expect(words.allSatisfy { $0.frame.width > 10 })
                         for pair in zip(words, words.dropFirst()) { #expect(pair.0.frame.maxX <= pair.1.frame.minX) }
@@ -229,7 +234,7 @@ struct ChatStepsTallyTests {
         for language in [ResolvedLanguage.zhHans, .en] {
             L10n.withLanguage(language) {
                 for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-                    for width in stride(from: CGFloat(320), through: 1_000, by: 20) {
+                    for width in Self.widths {
                         for isRunning in [false, true] {
                             let step = Call.command("清理旧的瓦片再推一次", risks: risks, running: isRunning)
                             let words = texts(drawn([step], width: width, size: size)).dropFirst()
@@ -259,12 +264,12 @@ struct ChatStepsTallyTests {
         for language in [ResolvedLanguage.zhHans, .en] {
             L10n.withLanguage(language) {
                 for size in sizes {
-                    for width in stride(from: CGFloat(320), through: 1_000, by: 20) {
+                    for width in Self.widths {
                         let layout = drawn(calls, width: width, size: size)
                         let words = texts(layout).dropFirst()
                         let all = words.map(\.text).joined(separator: " ")
                         #expect(all.contains(ToolStepLabel.Risk.push.words), "\(width) \(size.rawValue)")
-                        #expect(all.contains(L10n.t("process.stepInterrupted")))
+                        #expect(all.contains(L10n.t("process.stepInterrupted")), "\(width) \(size.rawValue) \(all)")
                         // Six steps, however many of them have words of their own.
                         let numbers = all.split { !$0.isNumber }.compactMap { Int($0) }
                         let whole = all.contains(L10n.plural("process.steps", count: 6))
