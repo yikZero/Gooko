@@ -20,6 +20,7 @@ its neighbors or moved into a sheet, never squeezed.
 one list, by where they stand or by project: what waits on the person is first in both, and what needs nothing now is a
 row each at the end, there only when it has something (what is done always is). A task opened from a notification or a link
 is among the tasks, an assistant among the assistants, and Back leads to that list.
+A long press on the assistants' icon has them in a menu, to go from one to another; it is a shortcut, never the only way.
 
 **The steps of a turn.** The calls between two things said are one line: one call its words, several how many of each
 kind (`ChatStepsTally`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was

@@ -15,6 +15,8 @@ struct HomeBar: View {
     let opened: Int
     /// The icon of the open one was tapped.
     let onReopen: () -> Void
+    /// What a long press on the assistants' icon opens.
+    let assistantMenu: (() -> UIMenu)?
 
     /// From the bar to the bottom of a screen without a home indicator; with one, how far the bar reaches into its room.
     static let edge: CGFloat = 8
@@ -42,11 +44,15 @@ struct HomeBar: View {
     @State private var switchTick = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(tab: Binding<AppTab>, asks: [AppTab: AlertTone], opened: Int, onReopen: @escaping () -> Void) {
+    init(
+        tab: Binding<AppTab>, asks: [AppTab: AlertTone], opened: Int, onReopen: @escaping () -> Void,
+        assistantMenu: (() -> UIMenu)?
+    ) {
         _tab = tab
         self.asks = asks
         self.opened = opened
         self.onReopen = onReopen
+        self.assistantMenu = assistantMenu
         _shown = State(initialValue: tab.wrappedValue)
     }
 
@@ -61,7 +67,8 @@ struct HomeBar: View {
                 selected: AppTab.allCases.firstIndex(of: shown) ?? 0, pill: Self.pill, step: Self.step,
                 iconSize: min(iconSize, Self.largestIcon),
                 touchRoom: Self.touchRoom, slack: Self.slack,
-                onPick: { pick(AppTab.allCases[$0], isTap: $1) })
+                onPick: { pick(AppTab.allCases[$0], isTap: $1) },
+                menu: { AppTab.allCases[$0] == .assistants ? assistantMenu : nil })
         }
         .onChange(of: tab) { follow() }
         .onChange(of: opened) { follow() }

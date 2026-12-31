@@ -20,6 +20,8 @@ struct HomeBarLens: UIViewRepresentable {
     let slack: CGFloat
     /// The finger was lifted on this one, and whether it had stayed where it went down.
     let onPick: (_ index: Int, _ isTap: Bool) -> Void
+    /// What a long press on one opens, if anything; made once it does.
+    let menu: (_ index: Int) -> (() -> UIMenu)?
 
     func makeUIView(context: Context) -> LensControl { LensControl(self) }
 
@@ -103,6 +105,7 @@ struct HomeBarLens: UIViewRepresentable {
                 removeInteraction(interaction)
             }
             addInteraction(UILargeContentViewerInteraction(delegate: self))
+            isContextMenuInteractionEnabled = true
             selectedSegmentIndex = bar.selected
         }
 
@@ -205,6 +208,50 @@ struct HomeBarLens: UIViewRepresentable {
             return true
         }
 
+        // MARK: Menu
+
+        private var menuIndex = 0
+
+        /// None at the largest text sizes, where a long press names the icon.
+        private func menu(at index: Int) -> (() -> UIMenu)? {
+            UILargeContentViewerInteraction.isEnabled ? nil : bar.menu(index)
+        }
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+        ) -> UIContextMenuConfiguration? {
+            guard let index = index(under: location), let menu = menu(at: index) else { return nil }
+            menuIndex = index
+            let made = menu()
+            let configuration = UIContextMenuConfiguration(actionProvider: { _ in made })
+            // The first is the nearest to the finger.
+            configuration.preferredMenuElementOrder = .priority
+            return configuration
+        }
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+            highlightPreviewForItemWithIdentifier identifier: any NSCopying
+        ) -> UITargetedPreview? { menuPlace }
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+            dismissalPreviewForItemWithIdentifier identifier: any NSCopying
+        ) -> UITargetedPreview? { menuPlace }
+
+        /// The menu stands over its icon, and nothing is lifted from the bar.
+        private var menuPlace: UITargetedPreview? {
+            // The bar can go while the menu is open, as when the pairing ends.
+            guard window != nil else { return nil }
+            let place = segment(menuIndex)
+            let parameters = UIPreviewParameters()
+            parameters.backgroundColor = .clear
+            parameters.shadowPath = UIBezierPath()
+            return UITargetedPreview(
+                view: UIView(frame: place), parameters: parameters,
+                target: UIPreviewTarget(container: self, center: CGPoint(x: place.midX, y: place.midY)))
+        }
+
         // MARK: Touches
 
         private var press: (touch: UITouch, event: UIEvent?, downX: CGFloat, isTap: Bool)?
@@ -245,6 +292,8 @@ struct HomeBarLens: UIViewRepresentable {
             isDragging = index(at: x) == selectedSegmentIndex
             super.touchesBegan([touch], with: event)
             follow()
+            // The glass does not come to a finger that is about to get a menu there.
+            guard isDragging || menu(at: index(at: x)) == nil else { return }
             hold = Task { [weak self] in
                 try await Task.sleep(for: .milliseconds(150))
                 self?.grab()
