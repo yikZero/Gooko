@@ -71,6 +71,13 @@ export function McpEditorDialog({
   const [advancedOpen, setAdvancedOpen] = useState(() => mcpAdvancedOpen(exposure, scopes));
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  /** Save was pressed: what is still empty says so. */
+  const [asked, setAsked] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  /** The URL or the command, whichever the transport asks for. */
+  const targetRef = useRef<HTMLInputElement>(null);
+  const missingName = !name.trim();
+  const missingTarget = !(transport === "http" ? url : command).trim();
   // A sign-in belongs to the name and the URL it was made with (src/mcp/requests.ts).
   const signsOut = editing?.signIn === "in" && (transport !== "http" || name.trim() !== editing.name || url.trim() !== editing.url);
 
@@ -85,8 +92,13 @@ export function McpEditorDialog({
   );
 
   const saveForm = async () => {
-    if (saving || !name.trim() || (transport === "http" ? !url.trim() : !command.trim())) return;
+    if (saving) return;
     setFormError("");
+    if (missingName || missingTarget) {
+      setAsked(true);
+      (missingName ? nameRef : targetRef).current?.focus();
+      return;
+    }
     const kv = kvRecordOf(kvRows);
     if (!kv) {
       setFormError(t("mcp.kvKeyRequired"));
@@ -173,12 +185,7 @@ export function McpEditorDialog({
           <Button variant="secondary" disabled={saving} onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button
-            variant="primary"
-            loading={saving}
-            disabled={!name.trim() || (transport === "http" ? !url.trim() : !command.trim())}
-            onClick={() => void saveForm()}
-          >
+          <Button variant="primary" loading={saving} onClick={() => void saveForm()}>
             {t("settings.save")}
           </Button>
         </>
@@ -198,7 +205,10 @@ export function McpEditorDialog({
         <div {...stylex.props(styles.formGrid)}>
           <TextField
             id="mcp-name"
+            ref={nameRef}
             label={t("mcp.name")}
+            error={asked && missingName && t("mcp.nameRequired")}
+            errorBeside
             data-autofocus={fix?.field === "address" || fix?.field === "command" ? undefined : ""}
             inputXstyle={sharedStyles.mono}
             value={name}
@@ -212,7 +222,10 @@ export function McpEditorDialog({
                 variant="tray"
                 size="md"
                 value={transport}
-                onChange={setTransport}
+                onChange={(next) => {
+                  setTransport(next);
+                  setAsked(false);
+                }}
                 options={[
                   { value: "http", label: t("mcp.transportHttp") },
                   { value: "stdio", label: t("mcp.transportStdio") },
@@ -234,7 +247,10 @@ export function McpEditorDialog({
         {transport === "http" ? (
           <TextField
             id="mcp-url"
+            ref={targetRef}
             label="URL"
+            error={asked && missingTarget && t("mcp.urlRequired")}
+            errorBeside
             data-autofocus={fix?.field === "address" ? "" : undefined}
             inputXstyle={sharedStyles.mono}
             value={url}
@@ -246,7 +262,10 @@ export function McpEditorDialog({
             <div {...stylex.props(mcpStyles.formRow)}>
               <TextField
                 id="mcp-cmd"
+                ref={targetRef}
                 label={t("mcp.command")}
+                error={asked && missingTarget && t("mcp.commandRequired")}
+                errorBeside
                 xstyle={mcpStyles.formFieldGrow}
                 data-autofocus={fix?.field === "command" ? "" : undefined}
                 inputXstyle={sharedStyles.mono}

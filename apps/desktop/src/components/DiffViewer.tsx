@@ -180,7 +180,7 @@ function VirtualizedDiffRows({ file, lines, minWidth }: { file: string; lines: r
   const totalHeight = virtualizer.getTotalSize();
 
   return (
-    <section ref={listRef} aria-label={file} {...stylex.props(styles.table, styles.virtualTable)} style={{ height: totalHeight, minWidth }}>
+    <section ref={listRef} aria-label={file} data-diff="" {...stylex.props(styles.table, styles.virtualTable)} style={{ height: totalHeight, minWidth }}>
       {virtualItems.map((vItem) => (
         <DiffRow key={vItem.index} line={lines[vItem.index]!} top={vItem.start - scrollMargin} />
       ))}
@@ -244,7 +244,7 @@ export const DiffViewer = memo(function DiffViewer({ file, patch, binary, trunca
         {lines.length > VIRTUALIZE_THRESHOLD ? (
           <VirtualizedDiffRows file={file} lines={lines} minWidth={minWidth} />
         ) : (
-          <section aria-label={file} {...stylex.props(styles.table)}>
+          <section aria-label={file} data-diff="" {...stylex.props(styles.table)}>
             {lines.map((line, idx) => (
               <DiffRow key={idx} line={line} />
             ))}

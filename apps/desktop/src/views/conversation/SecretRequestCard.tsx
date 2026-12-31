@@ -253,7 +253,7 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
               <Button variant="ghost" disabled={busy} onClick={() => void handleCancel()}>
                 {t("common.cancel")}
               </Button>
-              <Button type="submit" variant="primary" loading={busy} disabled={!value.trim()}>
+              <Button type="submit" variant="primary" loading={busy}>
                 {t("secrets.authorizeExisting")}
               </Button>
             </div>

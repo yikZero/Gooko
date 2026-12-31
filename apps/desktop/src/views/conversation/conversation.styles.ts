@@ -950,9 +950,7 @@ export const conversationStyles = stylex.create({
     color: colors.muted,
   },
   receiptPreviewPathText: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
+    color: colors.text,
   },
   receiptPreviewMeta: {
     flexShrink: 0,

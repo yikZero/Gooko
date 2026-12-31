@@ -1,6 +1,6 @@
 // Lightweight monospace editor for a script: the code blocks' head, synchronized line numbers, Tab indent, and Cmd+S / Cmd+Enter save.
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, useMemo, useRef } from "react";
+import { type KeyboardEvent, type Ref, useImperativeHandle, useMemo, useRef } from "react";
 import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
 import { mergeStylexClass } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight, radii, shadows, typography } from "@/theme/tokens.stylex";
@@ -11,14 +11,19 @@ export interface CodeEditorProps {
   onSave?: () => void;
   placeholder?: string;
   ariaLabel?: string;
+  /** The text area, for the focus. */
+  ref?: Ref<HTMLTextAreaElement>;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
   minRows?: number;
   disabled?: boolean;
   className?: string;
 }
 
-export function CodeEditor({ value, onChange, onSave, placeholder, ariaLabel, minRows = 6, disabled, className }: CodeEditorProps) {
+export function CodeEditor({ value, onChange, onSave, placeholder, ariaLabel, ref, minRows = 6, disabled, className, ...aria }: CodeEditorProps) {
   const gutterRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => textareaRef.current!);
 
   const rawLines = useMemo(() => value.split("\n").length, [value]);
   const lineCount = Math.max(minRows, rawLines);
@@ -74,7 +79,7 @@ export function CodeEditor({ value, onChange, onSave, placeholder, ariaLabel, mi
   };
 
   return (
-    <div {...mergeStylexClass(className, stylex.props(styles.root))} data-disabled={disabled || undefined}>
+    <div {...mergeStylexClass(className, stylex.props(styles.root, aria["aria-invalid"] && styles.invalid))} data-disabled={disabled || undefined}>
       <CodeHead language="bash">{value !== "" && <CopyCodeButton code={value} />}</CodeHead>
       <div {...stylex.props(styles.body, styles.bodyHeight(visibleRows * 20 + 20))}>
         <div ref={gutterRef} {...stylex.props(styles.gutter)} aria-hidden="true">
@@ -86,6 +91,7 @@ export function CodeEditor({ value, onChange, onSave, placeholder, ariaLabel, mi
           ref={textareaRef}
           {...stylex.props(styles.input)}
           aria-label={ariaLabel}
+          {...aria}
           value={value}
           placeholder={placeholder}
           disabled={disabled}
@@ -115,6 +121,7 @@ const styles = stylex.create({
     },
     overflow: "hidden",
   },
+  invalid: { boxShadow: { default: shadows.fieldInvalid, ":has(textarea:focus)": shadows.fieldInvalidFocus } },
   body: {
     display: "flex",
     alignItems: "stretch",
