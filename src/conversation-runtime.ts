@@ -91,10 +91,8 @@ export interface Runtime {
   sync: Promise<void>;
   /** Serializes command hand-off to Pi. */
   dispatch: Promise<unknown>;
-  /** A session message here waits for one of its person's slots: what is sent meanwhile is answered at once. */
-  awaitingSlot: boolean;
-  /** A message here took one of its person's session slots and is being handed over (counts against the cap). */
-  slotHeld: boolean;
+  /** It waits for room for its process (src/process-room.ts): what is sent meanwhile is answered at once. */
+  awaitingRoom: boolean;
   lastActive: number;
   idleTimer?: NodeJS.Timeout;
   /** Commands and internal calls queued or in flight (a conversation with any is never reclaimed). */
@@ -143,8 +141,7 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     epoch: 0,
     seq: 0,
     draft: emptyDraft(),
-    awaitingSlot: false,
-    slotHeld: false,
+    awaitingRoom: false,
     lastActive: Date.now(),
     pending: 0,
     borrowed: new Set(),
@@ -221,6 +218,7 @@ export function buildConversationState(runtime: Runtime, store: Pick<Store, "tur
     // stored: an app drops what was streamed of it once this is false.
     streaming: hasStreamingRun(runtime.runs) || Boolean(resumingRunOf(runtime.runs) ?? storingRunOf(runtime.runs)),
     ...(since === undefined ? {} : { turnStartedAt: since }),
+    ...(runtime.awaitingRoom && store.conversation(runtime.id)?.status !== "preparing" ? { queued: true } : {}),
     ...(compacting ? { compacting: true, ...(runtime.compactionReason ? { compactionReason: runtime.compactionReason } : {}) } : {}),
     ...(runtime.retry ? { retry: runtime.retry } : {}),
     model: runtime.model ?? row?.model ?? undefined,
@@ -397,10 +395,6 @@ export function othersRun(runtimes: Iterable<Runtime>, id: string, except: Reado
 export function isReclaimable(r: Runtime): boolean {
   return Boolean(r.agent?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && r.borrowed.size === 0 && !r.starting && !r.closing);
 }
-
-/** Those with a process, or let in for one, but `except`: callers that wait for room at the same time do not block each other. */
-export const holdingRoom = (runtimes: ReadonlyMap<string, Runtime>, admitted: ReadonlySet<string>, except: string): [string, Runtime][] =>
-  [...runtimes].filter(([id, r]) => id !== except && (r.agent?.running || admitted.has(id)) && !r.closing);
 
 /** The conversations whose process may be stopped for room: the least recently used first, one a command will wake (`awaitsJob`) last. */
 export function reclaimOrder(alive: readonly (readonly [string, Runtime])[], awaitsJob: (id: string) => boolean): string[] {

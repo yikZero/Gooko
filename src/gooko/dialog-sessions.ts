@@ -250,7 +250,7 @@ export async function handleSessionDialog(
         },
         ctx.host.lastClient(row.id),
         { kind: "assistant", conversationId: row.id },
-        // Waiting for a session slot or a compaction does not hold up the assistant's turn: it is sent when it can be
+        // Waiting for room or a compaction does not hold up the assistant's turn: it is sent when it can be
         // (dropped later, by a Stop or archiving, it no longer reports back here). `only_if_running` waits for the check.
         onlyIfRunning ? false : undo,
         {

@@ -1,6 +1,6 @@
 // A finished session whose folder was put away is carried on by writing in it again: the same conversation, its folder
 // set up anew. It goes through the ordinary setup (src/sessions/lifecycle.ts), and the message waits for that
-// (src/sessions/turns.ts), so its progress, a failure, Retry and a restart are the ones a new session has.
+// (src/process-room.ts), so its progress, a failure, Retry and a restart are the ones a new session has.
 
 import { existsSync, mkdirSync } from "node:fs";
 import { clientError, errorText, type LocalText } from "../client-errors.ts";

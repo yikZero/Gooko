@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ConversationHost, type SettledRun } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
+import { defaultMaxProcesses } from "../src/process-room.ts";
 import type { HandoffMessage, ServerMessage } from "../src/protocol.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore, until } from "./helpers.ts";
 
@@ -803,7 +804,8 @@ test("a model set on a process just started for it is not cut off by another que
   }
 });
 
-function sessionHost(name: string) {
+/** `s1` to `s6` are Alice's, `b1` and `b2` Bob's. A message "hold" runs until it is stopped. */
+function busyHost(name: string, maxProcesses?: number) {
   const dir = scratch(name);
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
@@ -811,122 +813,205 @@ function sessionHost(name: string) {
   const host = new ConversationHost(home, store, {
     model: "test/mock",
     stopTimeoutMs: 300,
-    maxRunningSessions: 1,
+    ...(maxProcesses ? { maxProcesses } : {}),
     prepare: async (_argv, env) => ({ argv: [process.execPath, FAKE_PI], env }),
   });
-  const bob = store.accounts.createMember("Bob");
-  host.create("s1", "session", dir, "", TEST_USER);
-  host.create("s2", "session", dir, "", TEST_USER);
-  host.create("s3", "session", dir, "", TEST_USER);
-  host.create("b1", "session", dir, "", bob.id);
+  const bob = store.accounts.createMember("Bob").id;
+  for (const id of ["s1", "s2", "s3", "s4", "s5", "s6"]) host.create(id, "session", dir, "", TEST_USER);
+  for (const id of ["b1", "b2"]) host.create(id, "session", dir, "", bob);
   const frames: ServerMessage[] = [];
   host.watchConversation("s2", (message) => frames.push(message));
-  return { host, store, frames };
+  let sent = 0;
+  return {
+    host,
+    store,
+    frames,
+    /** As a device sends it. */
+    writes: (id: string, message = "hold", key = `k${++sent}`) => {
+      const userId = store.conversation(id)!.userId;
+      return host.command(key, id, { type: "prompt", message }, { ...device, userId }, { kind: "owner" }, true);
+    },
+    /** As an assistant hands work out. */
+    handsOut: (id: string, message = "hold", key = `k${++sent}`) =>
+      host.command(key, id, { type: "prompt", message }, undefined, { kind: "assistant", conversationId: TEST_MAIN }, true, { origin: "assistant:a" }),
+    stop: (id: string) => host.command(`k${++sent}`, id, { type: "abort" }),
+    running: () => ["s1", "s2", "s3", "s4", "s5", "s6", "b1", "b2"].filter((id) => host.isRunning(id)),
+    async [Symbol.asyncDispose]() {
+      await host.drainAll(1000);
+      store.close();
+    },
+  };
 }
 
-test("the running-session cap is each person's, and a message over it waits its turn instead of being refused", async () => {
-  const { host, store, frames } = sessionHost("host-session-turns");
-  try {
-    assert.deepEqual(await host.command("k1", "s1", { type: "prompt", message: "hold" }), {
-      t: "ack",
-      key: "k1",
-      status: "accepted",
-      disposition: "started",
-    });
-    await until(() => host.isRunning("s1"), "the first session to run");
-    // Someone else's session does not take this person's slot.
-    assert.deepEqual(await host.command("kb", "b1", { type: "prompt", message: "hold" }), {
-      t: "ack",
-      key: "kb",
-      status: "accepted",
-      disposition: "started",
-    });
-    await until(() => host.isRunning("b1"), "the other person's session to run");
-    // Over the cap: answered at once, shown waiting, not handed over yet.
-    assert.deepEqual(await host.command("k2", "s2", { type: "prompt", message: "hold" }, undefined, undefined, true), {
-      t: "ack",
-      key: "k2",
-      status: "accepted",
-    });
-    assert.equal(store.commandState("k2")?.state, "pending");
-    assert.deepEqual(
-      handoffFrames(frames)
-        .at(-1)
-        ?.map((item) => [item.key, item.mode]),
-      [["k2", "prompt"]],
-    );
-    assert.equal(host.isRunning("s2"), false);
-    // One of this person's sessions settles: the waiting one goes.
-    await host.command("k3", "s1", { type: "abort" });
-    await until(() => store.commandState("k2")?.state === "sent", "the waiting message to be handed over");
-    await until(() => host.isRunning("s2"), "the waiting session to run");
-    assert.equal(host.isRunning("b1"), true);
-  } finally {
-    await host.drainAll(1000);
-    store.close();
-  }
+test("all of a person's tasks run at the same time, beside another person's", async () => {
+  await using lab = busyHost("host-many");
+  const all = ["s1", "s2", "s3", "s4", "s5", "s6", "b1", "b2"];
+  const acks = await Promise.all(all.map((id) => (id === "s1" || id === "b1" ? lab.writes(id) : lab.handsOut(id))));
+  assert.deepEqual(new Set(acks.map((ack) => ack.t === "ack" && ack.disposition)), new Set(["started"]), "none waited, not for a moment");
+  await until(() => lab.running().length === all.length, "all of them to run");
 });
 
-test("Stop drops a message waiting for a session slot and reports it, so its text is not lost", async () => {
-  const { host, store, frames } = sessionHost("host-session-turn-stop");
-  try {
-    await host.command("k1", "s1", { type: "prompt", message: "hold" });
-    await until(() => host.isRunning("s1"), "the first session to run");
-    await host.command("k2", "s2", { type: "prompt", message: "waiting" }, undefined, undefined, true);
-    await host.command("k3", "s2", { type: "abort" });
-    await until(() => store.commandState("k2")?.state === "interrupted", "the waiting message to be dropped");
-    await until(() => handoffFrames(frames).at(-1)?.length === 0, "the waiting message to leave");
-    assert.deepEqual(
-      store.unsentMessages("s2").map((m) => m.text),
-      ["waiting"],
-    );
-    assert.equal(host.isRunning("s2"), false);
-    assert.equal(host.isRunning("s1"), true, "Stop in one session leaves the others alone");
-  } finally {
-    await host.drainAll(1000);
-    store.close();
-  }
+test("with no room for one more process a message waits instead of failing, says so, and goes once a turn ends", async () => {
+  await using lab = busyHost("host-room-wait", 1);
+  const { host, store, frames } = lab;
+  await lab.writes("s1");
+  await until(() => host.isRunning("s1"), "the first to run");
+  assert.deepEqual(await lab.writes("s2", "hold", "waits"), { t: "ack", key: "waits", status: "accepted" });
+  assert.equal(store.commandState("waits")?.state, "pending");
+  assert.deepEqual(
+    handoffFrames(frames)
+      .at(-1)
+      ?.map((item) => [item.key, item.mode]),
+    [["waits", "prompt"]],
+  );
+  const queued = () => frames.flatMap((f) => (f.t === "state" ? [f.state.queued === true] : [])).at(-1);
+  assert.deepEqual([host.pgid("s2"), host.awaitsRoom("s2"), queued()], [undefined, true, true]);
+  await lab.stop("s1");
+  await until(() => host.isRunning("s2"), "the waiting one to run");
+  assert.deepEqual([host.pgid("s1"), host.awaitsRoom("s2"), queued()], [undefined, false, false]);
 });
 
-test("an assistant's message that waits for a slot does not reopen what the person finished meanwhile; one the server tidied up goes on", async () => {
-  const { host, store } = sessionHost("host-session-turn-finished");
-  try {
-    await host.command("k1", "s1", { type: "prompt", message: "hold" });
-    await until(() => host.isRunning("s1"), "the first session to run");
-    for (const id of ["s2", "s3"])
-      await host.command(`k-${id}`, id, { type: "prompt", message: "one more thing" }, undefined, undefined, true, { origin: "assistant:a", onlyIfOpen: true });
-    store.tasks.update("s2", { doneAt: Date.now(), doneBy: "person" });
-    store.tasks.update("s3", { doneAt: Date.now(), doneBy: "auto" });
-    await host.command("k4", "s1", { type: "abort" });
-    await until(() => store.commandState("k-s3")?.state === "sent", "the other's message to go");
-    assert.equal(store.commandState("k-s2")?.state, "failed");
-    assert.equal(host.pgid("s2"), undefined, "nothing was started for it");
-  } finally {
-    await host.drainAll(1000);
-    store.close();
+test("what people write goes before work that was handed out, whoever they are and however long that has waited", async () => {
+  await using lab = busyHost("host-room-first", 1);
+  const { host, store } = lab;
+  await lab.writes("s1");
+  await until(() => host.isRunning("s1"), "the first to run");
+  await lab.handsOut("s2", "hold", "first task");
+  await lab.handsOut("s3", "hold", "second task");
+  const wake = host.internal("s4", "/wake");
+  await lab.writes("b1", "hold", "bob");
+  // Written in a task that waits: it goes with what people write, and there it has waited longest.
+  await lab.writes("s3", "me too", "alice");
+  const order: string[] = [];
+  for (const [before, next] of [
+    ["s1", "s3"],
+    ["s3", "b1"],
+    ["b1", "s2"],
+  ] as const) {
+    await lab.stop(before);
+    await until(() => host.isRunning(next), `${next} to run`);
+    order.push(...lab.running());
   }
+  assert.deepEqual(order, ["s3", "b1", "s2"]);
+  await lab.stop("s2");
+  assert.equal(await wake, true);
+  for (const key of ["first task", "second task", "bob"]) assert.match(store.commandState(key)!.state, /^(sent|delivered)$/, key);
 });
 
-test("messages waiting for a slot take no Pi process, go oldest first, and archiving drops one", async () => {
-  const { host, store } = sessionHost("host-session-turn-order");
-  try {
-    await host.command("k1", "s1", { type: "prompt", message: "hold" });
-    await until(() => host.isRunning("s1"), "the first session to run");
-    await host.command("k2", "s2", { type: "prompt", message: "hold" }, undefined, undefined, true);
-    await host.command("k3", "s3", { type: "prompt", message: "third" }, undefined, undefined, true);
-    assert.equal(host.pgid("s2"), undefined, "a waiting session holds no process");
-    assert.equal(host.pgid("s3"), undefined);
-    assert.equal(host.sessionSlotFree("s3"), false);
-    await host.command("k4", "s1", { type: "abort" });
-    await until(() => host.isRunning("s2"), "the older waiting message to go first");
-    assert.equal(store.commandState("k3")?.state, "pending", "the newer one still waits");
-    assert.equal(await host.retire("s3"), true);
-    await until(() => store.commandState("k3")?.state === "interrupted", "the archived session's message to be dropped");
-    assert.equal(host.isRunning("s3"), false);
-  } finally {
-    await host.drainAll(1000);
-    store.close();
+test("work that is handed out leaves room for people: they need not wait for one of its turns to end", async () => {
+  await using lab = busyHost("host-room-kept", 4);
+  const { host } = lab;
+  for (const id of ["s1", "s2", "s3", "s4"]) await lab.handsOut(id);
+  await until(() => lab.running().length === 2 && host.awaitsRoom("s3") && host.awaitsRoom("s4"), "two to run and two to wait");
+  await later(300); // the two that run have nothing more to say that would wake the others
+  const at = Date.now();
+  await lab.writes("s4", "and this");
+  await until(() => host.isRunning("s4"), "the task they wrote in to run");
+  assert.ok(Date.now() - at < 3000, "at once, not when the room next looks by itself");
+  await lab.writes("b1");
+  await until(() => lab.running().length === 4, "what they wrote to run");
+  assert.deepEqual(lab.running(), ["s1", "s2", "s4", "b1"]);
+});
+
+test("Stop drops a message waiting for room and reports it, so its text is not lost", async () => {
+  await using lab = busyHost("host-room-stop", 1);
+  const { host, store, frames } = lab;
+  await lab.writes("s1");
+  await until(() => host.isRunning("s1"), "the first to run");
+  await lab.writes("s2", "waiting", "waits");
+  await lab.stop("s2");
+  await until(() => store.commandState("waits")?.state === "interrupted", "the waiting message to be dropped");
+  await until(() => handoffFrames(frames).at(-1)?.length === 0, "the waiting message to leave");
+  assert.deepEqual(
+    store.unsentMessages("s2").map((m) => m.text),
+    ["waiting"],
+  );
+  assert.deepEqual(lab.running(), ["s1"], "Stop in one session leaves the others alone");
+});
+
+test("an assistant's message that waits for room does not reopen what the person finished meanwhile; one the server tidied up goes on", async () => {
+  await using lab = busyHost("host-room-finished", 1);
+  const { host, store } = lab;
+  await lab.writes("s1");
+  await until(() => host.isRunning("s1"), "the first to run");
+  for (const id of ["s2", "s3"])
+    await host.command(`k-${id}`, id, { type: "prompt", message: "one more thing" }, undefined, undefined, true, { origin: "assistant:a", onlyIfOpen: true });
+  store.tasks.update("s2", { doneAt: Date.now(), doneBy: "person" });
+  store.tasks.update("s3", { doneAt: Date.now(), doneBy: "auto" });
+  await lab.stop("s1");
+  await until(() => ["sent", "delivered"].includes(store.commandState("k-s3")?.state ?? ""), "the other's message to go");
+  assert.equal(store.commandState("k-s2")?.state, "failed");
+  assert.equal(host.pgid("s2"), undefined, "nothing was started for it");
+});
+
+test("a start that is stopped or fails as it is let in gives its room back", async () => {
+  await using lab = busyHost("host-room-given-back", 1);
+  const { host } = lab;
+  await assert.rejects(host.availableModels(), "there is no main conversation to ask");
+  for (let ticks = 0; ticks < 12; ticks++) {
+    const sent = lab.writes("s1");
+    for (let i = 0; i < ticks; i++) await Promise.resolve();
+    await lab.stop("s1");
+    await sent;
   }
+  await lab.writes("s2");
+  await until(() => host.isRunning("s2"), "another to run");
+});
+
+test("a task whose folder is there again is shown queued while there is no room for it", async () => {
+  await using lab = busyHost("host-room-preparing", 1);
+  const { host, store, frames } = lab;
+  await lab.writes("s1");
+  await until(() => host.isRunning("s1"), "the first to run");
+  store.setStatus("s2", "preparing");
+  await lab.writes("s2");
+  await until(() => host.awaitsRoom("s2"), "it to wait");
+  const queued = () => frames.some((f) => f.t === "state" && f.state.queued === true);
+  assert.equal(queued(), false);
+  store.setStatus("s2", "ready");
+  host.listChanged();
+  await until(queued, "it to be shown queued");
+});
+
+test("archiving drops a message that waits for room, and those behind it go", async () => {
+  await using lab = busyHost("host-room-archive", 1);
+  const { host, store } = lab;
+  await lab.writes("s1");
+  await until(() => host.isRunning("s1"), "the first to run");
+  await lab.writes("s2", "hold", "archived");
+  await lab.writes("s3");
+  assert.equal(await host.retire("s2"), true);
+  await until(() => store.commandState("archived")?.state === "interrupted", "its message to be dropped");
+  await lab.stop("s1");
+  await until(() => host.isRunning("s3"), "the next to run");
+});
+
+test("a restart gives back what waits for room, and one that is called off leaves the room as it was", async () => {
+  await using lab = busyHost("host-room-drain", 1);
+  const { host, store } = lab;
+  await lab.writes("s1");
+  await until(() => host.isRunning("s1"), "the first to run");
+  await lab.writes("s2", "waiting", "waits");
+  const wake = host.internal("s3", "/wake");
+  host.beginDrain();
+  await until(() => store.commandState("waits")?.state === "interrupted", "the waiting message to be given back");
+  assert.equal(await wake, false);
+  assert.deepEqual(
+    store.unsentMessages("s2").map((m) => m.text),
+    ["waiting"],
+  );
+  host.beginDrain(false);
+  await lab.stop("s1");
+  await lab.writes("s2");
+  await until(() => host.isRunning("s2"), "it to run when sent again");
+});
+
+test("the room is one process for each GB of memory, and never less than eight", () => {
+  const gb = 2 ** 30;
+  assert.deepEqual(
+    [4, 8, 15.6, 32].map((size) => defaultMaxProcesses(size * gb)),
+    [8, 8, 16, 32],
+  );
 });
 
 test("a finished task whose folder was put away: its snapshot says what it is, and its model can be chosen before it is written in again", async () => {

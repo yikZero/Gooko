@@ -333,7 +333,7 @@ export function ConversationChatColumn({
         <QueueDock
           queue={followUps}
           waiting={queueingFollowUps}
-          waitingLabel={view.state.compacting ? t("queue.afterCompaction") : t("queue.sending")}
+          waitingLabel={view.state.compacting ? t("queue.afterCompaction") : view.state.queued ? t("tasks.state.queued") : t("queue.sending")}
           busyItemId={busyQueueId}
           onSteerNow={handleQueueSteerNow}
           onEdit={takeBackQueued}
@@ -346,6 +346,7 @@ export function ConversationChatColumn({
       followUps,
       queueingFollowUps,
       view.state.compacting,
+      view.state.queued,
       t,
       takeBackQueued,
       busyQueueId,

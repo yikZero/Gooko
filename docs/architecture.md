@@ -77,13 +77,16 @@ of asking a model.
   Gooko's agent directory and Gooko's appended system prompt; its cwd is the worktree, project folder or the
   assistant's home. What the two say to each other is in `src/agent/channel.ts`.
 - **Idle reclaim**: a child idle for `GOOKO_IDLE_MINUTES` (30) is stopped, and started again on the conversation's store.
-  `GOOKO_MAX_PROCESSES` (8, everyone together) stops the least recently used idle child to make room.
-  `GOOKO_MAX_RUNNING_SESSIONS` (3) is per person: a session message that would start a run beyond it waits, shown
-  waiting on every device (its sender hears back at once), and is handed over when one of that person's sessions
-  settles, oldest first, without holding a Pi process meanwhile; Stop, archiving, a restart (or update hold) or the
-  person being disabled drops it as interrupted. A session whose process group still holds other processes (a dev
-  server) keeps them until it is archived.
-- **Overload**: that limit counts conversations, not what they start. So a build, test run or install of an agent
+  A session whose process group still holds other processes (a dev server) keeps them until it is archived.
+- **Room for processes** (`src/process-room.ts`): nobody has a limit of their own. All conversations together have at
+  most `GOOKO_MAX_PROCESSES` children: one for each GB of memory, at least 8, which is half of the memory at half a GB
+  each. At the limit the least recently used idle child is stopped to make room. While all are at work, what needs one
+  more waits, shown waiting on every device (its sender hears back at once): a conversation with a message of its
+  person's first, then the rest (work an assistant hands out, wake-ups, routines), each oldest first. Two places are
+  kept for what people write, so nobody's tasks keep another from writing. Stop, archiving, a restart (or update hold)
+  or the person being disabled drops a waiting message as interrupted. A conversation whose child is there waits for
+  nothing.
+- **Overload**: that room counts conversations, not what they start. So a build, test run or install of an agent
   (`runsBuildOrTests`) waits while the computer is overloaded and other work of Gooko's runs, whoever it belongs to
   (`src/jobs/room.ts`, `make -l`'s rule). Overloaded is a load average of `GOOKO_MAX_LOAD_PER_CORE` (4) for each core
   with the CPUs fully taken, or memory about to run out (`src/host-load.ts`). They start one at a time, oldest first,
@@ -143,8 +146,8 @@ of asking a model.
   function from active runs and open attention (`src/attention/status.ts`). Background sources — assistant notes
   (`src/background/notes-source.ts`), finished background commands (`src/jobs/jobs.ts`), and PR follow-ups
   (`src/sessions/pr-follow.ts`) — register with `BackgroundPump` (`src/background/pump.ts`) instead of pushing prompts
-  or maintaining separate retry loops. When a conversation is idle, has no open attention, and (for sessions) has a
-  free turn slot (`src/gooko/wake-gate.ts`), `/gooko-wake` atomically acquires the slot and pulls/coalesces ready
+  or maintaining separate retry loops. When a conversation is idle and has no open attention
+  (`src/gooko/wake-gate.ts`), `/gooko-wake` pulls/coalesces ready
   sources into one custom-message turn; unpersisted claims release on `send_message` error, settle, process exit, or
   boot reconciliation. A background command that ends while a turn runs does not wait for that: the turn's next tool
   result carries it (`tellEndedJobs`, `extensions/job-tools.ts`), and a turn with nothing left to do can wait for one

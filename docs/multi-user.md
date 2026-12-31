@@ -250,8 +250,8 @@ Usage is recorded per conversation and counted per person (`store.usageToday/usa
 under "Usage" in Settings a member sees their own, the owner sees the total and each person's today. There is no
 daily limit, and nothing is stopped for using a lot.
 
-The sessions running at once are counted per person (`GOOKO_MAX_RUNNING_SESSIONS`, default 3 per person); another
-person's sessions take none of one's own places. A message over the limit is not refused: the conversation shows it
-as waiting, and it starts in order of arrival when one of the person's own sessions finishes; while it waits it holds
-no Pi process. Stopping, archiving, restarting (including the pause before an update) or the person being disabled
-counts as an interruption, and the text is kept.
+Nobody has a limit on what runs at once. What everybody shares is the computer's room for Pi processes
+(`GOOKO_MAX_PROCESSES`, by its memory). When it is full, a message is not refused: the conversation shows it as queued,
+and it goes once a turn of anybody's ends, what people write before what assistants hand out. Two places are kept for
+what people write, so one person's many tasks do not keep the others from writing. Stopping, archiving, restarting (including
+the pause before an update) or the person being disabled counts as an interruption, and the text is kept.

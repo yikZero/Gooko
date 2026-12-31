@@ -352,7 +352,6 @@ describe("HITL request_secret gate, stop_task, and run read-only routine inspect
         cancelBackgroundRunIfStarting: () => undefined,
         recordCommand: () => undefined,
         wakePi: async () => true,
-        sessionOwnerOf: () => undefined,
         isStopped: () => false,
         scheduleTimers: false,
       }).register(notesSource);

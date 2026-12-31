@@ -416,7 +416,7 @@ scenario("queue/in-gookos-own-conversation", {}, async (lab) => {
   assert.deepEqual(said(lab, lab.main), ["begin", "quickly", "and this"]);
 });
 
-scenario("queue/waiting-for-a-free-slot", { host: { maxRunningSessions: 1 } }, async (lab) => {
+scenario("queue/waiting-for-room", { host: { maxProcesses: 1 } }, async (lab) => {
   const first = await lab.session("First session");
   const second = await lab.session("Second session");
   const held = await midAnswer(lab, first, "begin");
