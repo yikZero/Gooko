@@ -339,6 +339,9 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
 - Something of its own that opens beside a button (a calendar, a list with controls) is a `Popover`.
 - A control's label and the line under it: `TextField` and `TextArea` have them (`label`, `hint`, `error`); any other
   control goes in a `Field`, which also names it for a screen reader.
+- A form’s Save can always be pressed. What is still empty then says so at its own field, the first of them takes the
+  focus, and the words go as soon as it is filled in. They stand beside the label (`errorBeside`), so Save stays where it
+  was. Only a single field with nothing in it (a new name, a message) leaves its button gray.
 - Words to press without a box ("Show all", "Other ways") are a `TextButton`; `open` gives it the chevron of a fold.
 - Interface text goes through `useT()` in React components (`useUi()` from `apps/desktop/src/uiText.ts` inside
   `components/ui/`) with a key in `apps/desktop/src/locales/en.json` (`apps/desktop/src/locales/README.md`): short, plain,

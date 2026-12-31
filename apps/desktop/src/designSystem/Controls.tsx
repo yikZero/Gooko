@@ -132,6 +132,7 @@ function Fields() {
     <div {...stylex.props(styles.columns)}>
       <TextField label="Name" hint="Shown to everyone here" value={name} onChange={(event) => setName(event.target.value)} clearable />
       <TextField label="Address" error="This address is taken" defaultValue="acme/app" />
+      <TextField label="Command" hint="Runs on this computer" error="Enter a command" errorBeside />
       <TextField label="Token" optional placeholder="Paste it here" />
       <Field label="Computer" hint="Where its tasks run">
         {(control) => <Select {...control} options={PLACES} value={place} onChange={setPlace} />}
@@ -363,7 +364,7 @@ function Floating() {
 export const CONTROL_SECTIONS: readonly Section[] = [
   { title: "Heights", note: "Controls of one size stand in one line: 24, 28 and 32.", Body: Heights },
   { title: "Buttons", note: "One primary button in a place. Destructive only for what cannot be undone.", Body: Buttons },
-  { title: "Fields", note: "The name above, one line below: a hint, or what is wrong.", Body: Fields },
+  { title: "Fields", note: "The name above, one line below: a hint, or what is wrong. What is still empty says so beside the name.", Body: Fields },
   { title: "Choices", note: "A switch acts at once, a checkbox with the form around it.", Body: Choices },
   { title: "Marks", note: "At most one badge in a row; a normal state is plain text.", Body: Marks },
   { title: "Cards", note: "White with an edge for what can be pressed, gray without one for what is only read.", Body: Cards },

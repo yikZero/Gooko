@@ -206,6 +206,43 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
       await page.getByRole("heading", { level: 1, name, exact: true }).waitFor(WAIT);
     });
   }
+  // A gray button would not say what is missing.
+  const forms = [
+    { section: "settings.secrets", open: ["secrets.addButton"], missing: 2 },
+    { section: "settings.mcp", open: ["mcp.add", "mcp.modeForm"], missing: 2 },
+    { section: "settings.routines", open: ["routines.add"], missing: 2 },
+  ];
+  for (const { section, open, missing } of forms) {
+    await visit(`save with nothing filled in: ${words[section]}`, async () => {
+      await settings.filter({ hasText: words[section]! }).first().click(WAIT);
+      for (const key of open) await button(words[key]!).first().click(WAIT);
+      const dialog = page.getByRole("dialog");
+      const save = dialog.getByRole("button", { name: words["settings.save"]!, exact: true });
+      await save.waitFor(WAIT);
+      // Past the way it opens.
+      await sleep(SETTLE_MS);
+      const before = (await save.boundingBox())!;
+      await save.click(WAIT);
+      const alerts = dialog.getByRole("alert");
+      for (let left = missing; left > 0; left -= 1) {
+        await alerts.nth(left - 1).waitFor(WAIT);
+        if ((await alerts.count()) !== left) throw new Error(`${await alerts.count()} fields say they are empty, not ${left}`);
+        const said = await page.evaluate(() => {
+          const ids = document.activeElement?.getAttribute("aria-describedby")?.split(" ") ?? [];
+          return ids.some((id) => document.getElementById(id)?.role === "alert");
+        });
+        if (!said) throw new Error("the focus is not in the field that says it is empty");
+        const { x, y } = (await save.boundingBox())!;
+        if (Math.abs(x - before.x) + Math.abs(y - before.y) > 0.5) throw new Error(`Save moved by ${x - before.x}, ${y - before.y} px`);
+        await page.keyboard.type("x");
+        await alerts.nth(left - 1).waitFor({ state: "detached", ...WAIT });
+        // What is left is where the next press leads. The last one would save.
+        if (left > 1) await save.click(WAIT);
+      }
+      await dialog.getByRole("button", { name: words["common.cancel"]!, exact: true }).click(WAIT);
+      await dialog.waitFor({ state: "detached", ...WAIT });
+    });
+  }
   const designSystem = async () => {
     await page.goto(`${url}/design-system.html`);
     await page.locator("[id=Receipts] button").first().waitFor(WAIT);
