@@ -16,40 +16,45 @@ struct ChatStepsTally {
     let tools: [ChatToolRow]
     /// The kinds there were, in the words for each, and how many calls each of them stands for.
     private let said: [(words: String, calls: Int)]
-    /// What must not go unsaid, once each, in the order it happened.
-    let risks: [String]
 
     init(_ tools: [ChatToolRow]) {
         self.tools = tools
         var calls: [Kind: [ChatToolRow]] = [:]
         for tool in tools { if let kind = Kind(tool) { calls[kind, default: []].append(tool) } }
         said = Kind.allCases.compactMap { kind in calls[kind].flatMap { Self.count(kind, $0) } }
-        // Without a kind the line names the first call, so its own words say what it deletes.
-        let named = said.isEmpty ? tools.first?.risks ?? [] : []
-        var risks: [String] = []
-        for risk in tools.flatMap(\.risks) where !risks.contains(risk) && !named.contains(risk) { risks.append(risk) }
-        self.risks = risks
     }
 
     /// The line in the room there is: what does not fit joins the other steps, the last kind first, so that no number is
     /// ever cut. `rest` is what `words` gives way to.
     func line(fits: (_ words: String, _ rest: String) -> Bool) -> (words: String, rest: String) {
-        let risk = risks.joined(separator: L10n.t("tool.listSeparator"))
-        let broken = tools.contains(where: \.isInterrupted) ? L10n.t("process.stepInterrupted") : ""
-        func rest(_ first: String) -> String {
-            let marked = [first, risk.isEmpty ? "" : "· \(risk)"].filter { !$0.isEmpty }.joined(separator: " ")
-            return [marked, broken].filter { !$0.isEmpty }.joined(separator: "  ")
-        }
         // Nothing but others would say nothing: the first by its words, and how many they are.
-        guard !said.isEmpty else {
-            let first = tools.first.map { $0.words.isEmpty ? $0.name : $0.words } ?? ""
-            return (first, rest(L10n.plural("process.ofSteps", count: tools.count)))
+        if said.isEmpty, let first = tools.first {
+            let words = first.words.isEmpty ? first.name : first.words
+            // Its own words say what it deletes.
+            let rest = rest(L10n.plural("process.ofSteps", count: tools.count), risks: risks(but: first.risks))
+            // Cut to less than this they say nothing.
+            if fits("\(first.risks.first ?? String(words.prefix(4)))…", rest) { return (words, rest) }
         }
+        let risks = risks()
+        let rest = rest("", risks: risks)
         for kept in stride(from: min(said.count, Self.maxKinds), through: 0, by: -1) {
             let words = words(kept)
-            if fits(words, rest("")) { return (words, rest("")) }
+            if fits(words, rest) { return (words, rest) }
         }
-        return risk.isEmpty ? (words(0), broken) : (risk, broken)
+        return (risks.isEmpty ? words(0) : risks, self.rest("", risks: ""))
+    }
+
+    /// What must not go unsaid, once each, in the order it happened.
+    private func risks(but named: [String] = []) -> String {
+        var risks: [String] = []
+        for risk in tools.flatMap(\.risks) where !risks.contains(risk) && !named.contains(risk) { risks.append(risk) }
+        return risks.joined(separator: L10n.t("tool.listSeparator"))
+    }
+
+    private func rest(_ first: String, risks: String) -> String {
+        let marked = [first, risks.isEmpty ? "" : "· \(risks)"].filter { !$0.isEmpty }.joined(separator: " ")
+        let broken = tools.contains(where: \.isInterrupted) ? L10n.t("process.stepInterrupted") : ""
+        return [marked, broken].filter { !$0.isEmpty }.joined(separator: "  ")
     }
 
     /// The first `kept` kinds and how many other steps there were; of none, how many steps in all.
@@ -110,10 +115,16 @@ extension ChatStepsTally.Kind {
     /// Nil for the few calls of all sorts that have no kind of their own: tasks, reminders, settings.
     init?(_ tool: ChatToolRow) {
         guard let detail = tool.detail else { return nil }
-        // A command is one whatever it is worded as: by its description, or as the file it reads.
-        if case .command = detail.given {
-            self = .command
-            return
+        let isCommand = if case .command = detail.given { true } else { false }
+        switch detail.label.verb {
+        // A command is one whatever it is worded as: by its description, or as the file it reads. Other calls are given
+        // one without running it, such as the settings of an integration.
+        case .say, .read, .search, .list, .edit, .write, .startJob:
+            if isCommand {
+                self = .command
+                return
+            }
+        default: break
         }
         switch detail.label.verb {
         case .run, .script: self = .command

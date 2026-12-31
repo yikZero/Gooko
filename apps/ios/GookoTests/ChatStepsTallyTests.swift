@@ -115,6 +115,19 @@ struct ChatStepsTallyTests {
         }
     }
 
+    @Test("A command that was only written down or copied files are not commands that ran")
+    func notCommands() {
+        let saved = Call(verb: .saveMcp, target: "maps", args: ["command": .string("npx maps")])
+        let copied = Call(verb: .say, target: "a.ts → Studio: a.ts", args: ["source": .string("/a.ts")])
+        let job = Call(verb: .startJob, target: "跑全部测试", args: ["command": .string("pnpm test")])
+        let queried = Call(verb: .mcp, args: ["command": .string("SELECT 1")])
+        L10n.withLanguage(.zhHans) {
+            #expect(line([.command("看日志"), saved, copied]) == "运行 1 条命令，其他 2 步")
+            #expect(line([job, .call(.startJob, "查资料")]) == "运行 1 条命令，其他 1 步")
+            #expect(line([queried, queried]) == "调用集成 2 次")
+        }
+    }
+
     @Test("Mixed kinds stand in one order whatever came first, and those past the third are other steps")
     func mixed() {
         L10n.withLanguage(.zhHans) {
@@ -171,6 +184,31 @@ struct ChatStepsTallyTests {
             #expect(line([.call(.listTasks), .call(.closeTask)]) == "查看任务 等 2 步")
             #expect(line([.call(.listTasks), .call(.deleteSkill, "旧的")]) == "查看任务 等 2 步 · 删除技能")
             #expect(line([.call(.deleteSkill, "旧的"), .call(.deleteSkill, "更旧的")]) == "删除技能 旧的 等 2 步")
+        }
+    }
+
+    @Test("Steps without a kind stay in their room too, with what they delete")
+    func noKindNarrow() {
+        let calls: [Call] = [
+            .call(.deleteSkill, "旧的"), .call(.listTasks),
+            Call(verb: .deleteRoutine, target: "早报", interrupted: true),
+        ]
+        for language in [ResolvedLanguage.zhHans, .en] {
+            L10n.withLanguage(language) {
+                let deleted = [ToolStepLabel.Verb.deleteSkill, .deleteRoutine].map {
+                    ToolStepLabel.text(verb: $0, target: "")
+                }
+                for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                    for width in stride(from: CGFloat(320), through: 1_000, by: 20) {
+                        let words = texts(drawn(calls, width: width, size: size)).dropFirst()
+                        #expect(words.allSatisfy { $0.frame.width > 10 })
+                        for pair in zip(words, words.dropFirst()) { #expect(pair.0.frame.maxX <= pair.1.frame.minX) }
+                        #expect((words.last?.frame.maxX ?? .infinity) <= width - ChatMetrics.sideInset - 12)
+                        let all = words.map(\.text).joined(separator: " ")
+                        #expect(deleted.allSatisfy(all.contains), "\(all)")
+                    }
+                }
+            }
         }
     }
 
