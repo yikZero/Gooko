@@ -228,6 +228,32 @@ struct ChatStepsTallyTests {
         }
     }
 
+    @Test("That a step was broken off is said beside words that are cut, without a risk among them too")
+    func brokenOffNarrow() {
+        let lines: [[Call]] = [
+            [.command("清理旧的瓦片再推一次", interrupted: true)],
+            [.call(.listTasks), Call(verb: .listTasks, interrupted: true)],
+            Array(repeating: .call(.listTasks), count: 11) + [Call(verb: .listTasks, interrupted: true)],
+        ]
+        for language in [ResolvedLanguage.zhHans, .en] {
+            L10n.withLanguage(language) {
+                for (calls, isLive) in lines.flatMap({ [($0, false), ($0, true)] }) {
+                    let whole = texts(
+                        drawn(calls, width: 2_000, size: .accessibilityExtraExtraExtraLarge, streaming: isLive)
+                    ).last?.frame.width
+                    for width in Self.widths {
+                        let words = texts(
+                            drawn(calls, width: width, size: .accessibilityExtraExtraExtraLarge, streaming: isLive)
+                        ).dropFirst()
+                        #expect(words.last?.text == L10n.t("process.stepInterrupted"), "\(width) \(words.map(\.text))")
+                        #expect(words.last?.frame.width == whole, "\(width) \(words.map(\.text))")
+                        #expect((words.last?.frame.maxX ?? .infinity) <= width - ChatMetrics.sideInset - 12)
+                    }
+                }
+            }
+        }
+    }
+
     @Test("One step keeps in its room with all it risks, and those stand alone where its words would be cut to nothing")
     func oneRiskyStep() {
         let risks: [ToolStepLabel.Risk] = [.delete, .kill, .push]
