@@ -41,6 +41,9 @@ and `PI_*` variables, and keeps those meant for the tests. A new variable that t
 list, or is named `GOOKO_TEST_…`. It is loaded before the unit tests; the other suites, and a file run by itself, get it
 through `test/helpers.ts` or `test/temp.ts`. A file that has neither and reads such a variable imports it itself.
 
+A test saves secrets under a key of its own (`GOOKO_VAULT_KEY`, which `test/helpers.ts` sets), never in the login Keychain:
+under `node --test`, `src/vault/master-key.ts` refuses to add an item there.
+
 Every unit test runs with a person's git settings (`test/person-git.mjs`, `test/fixtures/person.gitconfig`: colours, columns,
 another diff, untracked files hidden), so code that reads git's output has to ask for the form it reads. Gooko's own
 repositories are read and written through `src/own-git.ts`, which takes no settings of the person's.
