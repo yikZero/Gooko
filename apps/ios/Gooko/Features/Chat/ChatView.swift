@@ -533,7 +533,7 @@ public struct ChatView: View {
                         .modifier(
                             SharedContentReceiver(
                                 appState: appState, conversationId: conversationId,
-                                isInputFocused: $isInputFocused, paused: !isOnScreen,
+                                text: $draftText, isInputFocused: $isInputFocused, paused: !isOnScreen,
                                 attach: handlePickedFiles)
                         )
                         .onHeight { dockHeights.composer = $0 }
@@ -701,9 +701,12 @@ public struct ChatView: View {
             .onChange(of: viewModel.canStop) { _, canStop in
                 if !canStop { stopError = nil }
             }
-            .onChange(of: isGenerating) { wasGenerating, nowGenerating in
-                if isOnScreen && wasGenerating && !nowGenerating && viewModel.loaded {
-                    turnCompleteHapticTick += 1
+            .onChange(of: viewModel.state) { was, now in
+                guard isOnScreen, was.isTurnGoing, !now.isTurnGoing, viewModel.loaded else { return }
+                switch viewModel.feedback(atEndOf: was) {
+                case .success: turnCompleteHapticTick += 1
+                case .error: errorHapticTick += 1
+                default: break
                 }
             }
             .onChange(of: viewModel.pendingSecretRequest?.id) { oldId, newId in
@@ -933,12 +936,13 @@ public struct ChatView: View {
         if retryKey == nil {
             viewModel.addSending(key: key, text: message, files: [], midTurn: midTurn)
         }
+        sendHapticTick += 1
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: message), key: key)
         viewModel.sends[keyPath: retry].settle(message, after: seq, key: key, result)
         viewModel.removeSending(key: key)
-        if let reason = result.failure { fail(reason) } else { sendHapticTick += 1 }
+        if let reason = result.failure { fail(reason) }
     }
 
     private static func sendSignature(_ text: String, _ files: [FileObject], _ quote: MessageQuote?) -> String {

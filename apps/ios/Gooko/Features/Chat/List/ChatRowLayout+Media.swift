@@ -180,7 +180,7 @@ extension ChatRowLayoutEngine.Builder {
                     x: iconFrame.maxX + 5, y: chip.minY, width: chip.maxX - 13 - iconFrame.maxX - 5, height: chip.height
                 ),
                 name, .secondaryGray, truncation: .byTruncatingMiddle))
-        target.append(.tap(chip.reach(), action))
+        target.append(.tap(chip.reach(), action, drawn: chip))
     }
 
     func makeMarkdownImageNode(

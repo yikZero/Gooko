@@ -17,7 +17,8 @@ extension ChatNode {
         case .imageStrip(let r, let items, let side): return .imageStrip(r.offsetBy(dx: dx, dy: dy), items, side: side)
         case .button(let r, let title, let action, let style):
             return .button(r.offsetBy(dx: dx, dy: dy), title: title, action: action, style: style)
-        case .tap(let r, let action): return .tap(r.offsetBy(dx: dx, dy: dy), action)
+        case .tap(let r, let action, let drawn):
+            return .tap(r.offsetBy(dx: dx, dy: dy), action, drawn: drawn.offsetBy(dx: dx, dy: dy))
         case .fade(let r, let color): return .fade(r.offsetBy(dx: dx, dy: dy), color: color)
         }
     }

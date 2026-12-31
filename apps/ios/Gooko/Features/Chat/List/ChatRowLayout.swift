@@ -481,7 +481,8 @@ enum ChatNode: @unchecked Sendable {
     /// A horizontally scrolling strip of square thumbnails.
     case imageStrip(CGRect, [ChatImageNode], side: CGFloat)
     case button(CGRect, title: String, action: ChatAction, style: ChatButtonStyle)
-    case tap(CGRect, ChatAction)
+    /// `drawn`: what shows of it, which dims while a finger is on it. The area is larger where that is lower than 44.
+    case tap(CGRect, ChatAction, drawn: CGRect)
     /// A vertical fade from clear to `color` (the last lines of a collapsed message, over its bubble).
     case fade(CGRect, color: UIColor)
 }
@@ -804,7 +805,7 @@ enum ChatRowLayoutEngine {
                         : CGRect(
                             x: textFrame.minX, y: textFrame.maxY - 44, width: innerWidth,
                             height: chip.maxY + 8 - (textFrame.maxY - 44))
-                    nodes.append(.tap(target, .toggle("user:\(rowId)")))
+                    nodes.append(.tap(target, .toggle("user:\(rowId)"), drawn: chip))
                 }
                 y = bubble.maxY
             }
@@ -945,12 +946,9 @@ enum ChatRowLayoutEngine {
                         chevron(
                             errOpen ? .chevronDownMedium : .chevronRightMedium, after: textFrame.maxX,
                             midY: y + rowHeight / 2, beside: \.secondary))
-                    nodes.append(
-                        .tap(
-                            CGRect(
-                                x: contentLeft, y: y, width: contentRight - contentLeft - button.width - 8,
-                                height: rowHeight
-                            ).reach(), .toggle(errKey)))
+                    let line = CGRect(
+                        x: contentLeft, y: y, width: contentRight - contentLeft - button.width - 8, height: rowHeight)
+                    nodes.append(.tap(line.reach(), .toggle(errKey), drawn: line))
                 }
                 nodes.append(
                     .button(

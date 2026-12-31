@@ -430,7 +430,7 @@ struct ChatListTests {
         let opened = ChatRowLayoutEngine.layout(row, context: context(expanded: ["proc:p"]))
         #expect(pictures(opened) == ["e", "b"])
         // The step itself still has what it looked at, and its line opens though it has nothing else.
-        let lines = opened.nodes.compactMap { if case .tap(_, .openSteps(let ref)) = $0 { ref.key } else { nil } }
+        let lines = opened.nodes.compactMap { if case .tap(_, .openSteps(let ref), _) = $0 { ref.key } else { nil } }
         #expect(lines == ["c:c1", "c:c2"])
         let model = ChatStepsModel(ChatStepsRef(key: "c:c1", isGroup: false), rows: [row], names: StepNames())
         guard case .tool(let tool)? = model?.steps.first else { return #expect(Bool(false), "a call") }
