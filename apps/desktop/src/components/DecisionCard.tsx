@@ -130,14 +130,7 @@ export function DecisionCard({
         <span {...stylex.props(styles.task)}>
           <Icon icon={IconQuestionmark} />
           <span {...stylex.props(styles.taskText)}>{q.header || t("decision.needsYou")}</span>
-          {q.kind === "decision" && q.multiSelect && (
-            <>
-              <span aria-hidden="true" {...stylex.props(styles.taskSep)}>
-                ·
-              </span>
-              <span {...stylex.props(styles.taskMeta)}>{t("decision.multiSelect")}</span>
-            </>
-          )}
+          {q.kind === "decision" && q.multiSelect && <span {...stylex.props(styles.taskMeta)}>{t("decision.multiSelect")}</span>}
         </span>
         {questions.length > 1 && (
           <span {...stylex.props(styles.pager)}>
@@ -339,8 +332,7 @@ const styles = stylex.create({
     fontWeight: 500,
     color: colors.muted,
   },
-  taskSep: { flexShrink: 0, fontSize: fontSize.small, lineHeight: lineHeight.small, color: colors.faint },
-  taskMeta: { flexShrink: 0, fontSize: fontSize.small, lineHeight: lineHeight.small, fontWeight: 400, color: colors.muted },
+  taskMeta: { flexShrink: 0, marginInlineStart: 6, fontSize: fontSize.small, lineHeight: lineHeight.small, fontWeight: 400, color: colors.muted },
   pager: { display: "inline-flex", alignItems: "center", gap: 2 },
   pagerText: {
     minWidth: 36,

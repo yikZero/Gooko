@@ -132,6 +132,16 @@ test("buildAnswerItems and server formatAnswerForModel handle single, multi-sele
   assert.equal(describeDecisionAnswer(questions[1]!, "skip", other), "Hoppa över");
   const enItems = buildAnswerItems([{ question: questions[1]!, answer: "approve" }], en);
   assert.match(formatAnswerForModel(enItems, undefined, "en"), /^Replied: /);
+  // A skip is told as one, never as the word on its button, which reads like an option that was chosen.
+  for (const [said, language] of [
+    [en, "en"],
+    [labels, "zh-CN"],
+  ] as const) {
+    const skip = buildAnswerItems([{ question: questions[1]!, answer: "skip" }], said);
+    const told = formatAnswerForModel(skip, undefined, language);
+    assert.match(told, language === "en" ? /\(skipped, not answered\)$/ : /（跳过，没有回答）$/);
+    assert.doesNotMatch(told, /[:：] ?(Skip|跳过)$/);
+  }
 
   const items = buildAnswerItems(
     [
@@ -204,6 +214,7 @@ test("a request_update attention item formats into one approval card carrying th
     current: "当前",
     target: "目标",
     commitsLabel: "改动",
+    latestCommit: "最新提交",
     commits: (n: number) => `${n} 个提交`,
   };
   const attn = new AttentionStore(new MemoryAttentionBackend(), { scheduleTimer: false });
@@ -227,7 +238,8 @@ test("a request_update attention item formats into one approval card carrying th
   assert.deepEqual(pending?.questions[0]?.facts, [
     { label: "当前", value: "aaaaaaaaa" },
     { label: "目标", value: "bbbbbbbbb (origin/main)" },
-    { label: "改动", value: "3 个提交 · feat: newest" },
+    { label: "改动", value: "3 个提交" },
+    { label: "最新提交", value: "feat: newest" },
   ]);
 
   // From one version to another: each whole, with its build, and no count of commits.

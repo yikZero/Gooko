@@ -1590,6 +1590,7 @@
   "serverUpdate.current": "当前",
   "serverUpdate.target": "目标",
   "serverUpdate.changes": "改动",
+  "serverUpdate.latestCommit": "最新提交",
   "serverUpdate.commitCount": "{count} 个提交",
   "serverUpdate.commitCountOne": "1 个提交",
   "serverUpdate.notStarted": "更新没有开始：{error}",

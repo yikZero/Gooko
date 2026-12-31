@@ -50,6 +50,7 @@ export function useDecisionDock({
         current: t("serverUpdate.current"),
         target: t("serverUpdate.target"),
         commitsLabel: t("serverUpdate.changes"),
+        latestCommit: t("serverUpdate.latestCommit"),
         commits: (count) => t("serverUpdate.commitCount", { count }),
       });
     }

@@ -191,6 +191,9 @@ submit after: a second tap would confirm nothing that the first did not say.
 | to choose one | plain rows, without a circle to fill in | Skip, a gray word; Send in its place once own words are written |
 | to choose several, or several questions | rows with a square or circle | Skip, and Next or Submit |
 
+- Of several questions, the tap that answers one (an option, Approve, Decline, Skip) moves on to the next, and Previous goes
+  back to change it. Several options wait for Next, and the last question for Submit. For 0.5 s after going
+  to another question no tap counts: it stands where the finger was, and Submit where Next was.
 - Own words go along with the option that is tapped after them; alone they need Send.
 - The card comes up by itself, over what is being tapped, so it takes no tap for its first 0.7 s, nor does the next card
   that takes its place. Approve is said once more nowhere: the card is the confirmation, and has what cannot be taken

@@ -21,6 +21,7 @@ export interface UpdateCardLabels {
   readonly target: string;
   readonly commits: (count: number) => string;
   readonly commitsLabel: string;
+  readonly latestCommit: string;
 }
 
 /** A version whole, with its build; a commit cut short. */
@@ -34,7 +35,8 @@ export function formatUpdateDecisionCard(callId: string, update: PendingUpdateCa
   ];
   // From one version to another the commits between them say nothing to the person.
   if (!serverVersionHeadline(update.to)) {
-    facts.push({ label: labels.commitsLabel, value: `${labels.commits(update.behind)}${update.subject ? ` · ${update.subject}` : ""}` });
+    facts.push({ label: labels.commitsLabel, value: labels.commits(update.behind) });
+    if (update.subject) facts.push({ label: labels.latestCommit, value: update.subject });
   }
   return {
     callId,
