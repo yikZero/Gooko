@@ -60,10 +60,46 @@ extension ChatScrollLabTests {
             }
             #expect(
                 empty.isEmpty, "\(direction < 0 ? "up" : "back down"): \(empty.count) empty, first \(empty.prefix(3))")
+            // Their decoded pictures are let go, as in a long conversation, and the reader moves a little.
             await lab.appState.fileCache.clearMemoryCache()
-            lab.controller.loadPicturesAhead(lab.cv.contentOffset.y)
-            await lab.settle()
+            await lab.scroll(by: -direction * 130)
         }
+    }
+
+    @Test("Opened, and as older messages come in above: first the pictures the reader goes up to, the closest first")
+    func picturesInOrder() async throws {
+        let all = Self.pictures("order")
+        let lab = try ChatLab("pictures-order", history: Array(all.suffix(16)), total: all.count)
+        defer { lab.close() }
+        await lab.pass(400)
+        /// How far above the screen the pictures asked for are, in their order; below 0 for those behind.
+        func distances() -> [CGFloat] {
+            lab.controller.picturesAhead.wanted.compactMap { node in
+                for (index, row) in lab.controller.rows.enumerated() {
+                    for case .image(let frame, let image) in lab.controller.displayed[row.id]?.nodes ?? []
+                    where image.source == node.source {
+                        guard let top = lab.layout.frame(at: index)?.minY else { return nil }
+                        let (y, height) = (lab.cv.contentOffset.y, lab.cv.bounds.height)
+                        if top + frame.minY >= y + height { return y + height - top - frame.minY - 1 }
+                        return max(0, y - top - frame.maxY)
+                    }
+                }
+                return nil
+            }
+        }
+        func expectUp(_ what: String) {
+            let all = distances()
+            let above = all.filter { $0 >= 0 }
+            #expect(above == above.sorted() && Array(all.prefix(above.count)) == above, "\(what): \(all)")
+            #expect((above.last ?? 0) > lab.cv.bounds.height, "\(what): two screens ahead, not one: \(all)")
+        }
+        expectUp("opened")
+        await lab.scroll(by: -700)
+        expectUp("going up")
+        #expect(distances().contains { $0 < 0 }, "also those just seen: \(distances())")
+        await lab.vm.prependHistoryOffMain(Array(all.prefix(8)))
+        await lab.pass(100)
+        expectUp("an older page came in")
     }
 }
 
@@ -173,6 +209,18 @@ struct ChatPicturesAheadTests {
         }
         #expect(try await downloads(lifetime: .seconds(300)) == 1)
         #expect(try await downloads(lifetime: .zero) == 2)
+    }
+
+    @Test("A host's file that was still being written is downloaded anew by the next try")
+    func brokenDownload() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pictures-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = FileCache(baseDirectory: folder)
+        let whole = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { _ in }
+        let key = "fs:/Users/me/a.png"
+        _ = try? await cache.decoded(for: key, topOnly: true, persistOnDisk: false) { _ in Data("half".utf8) }
+        let next = try? await cache.decoded(for: key, topOnly: true, persistOnDisk: false) { _ in whole }
+        #expect(next != nil)
     }
 
     private actor Counter {

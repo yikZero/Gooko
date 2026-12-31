@@ -93,6 +93,8 @@ public actor FileCache {
             storage.setObject(Entry(data), forKey: key as NSString, cost: data.count)
         }
 
+        func remove(_ key: String) { storage.removeObject(forKey: key as NSString) }
+
         func removeAll() { storage.removeAllObjects() }
     }
 
@@ -333,6 +335,8 @@ public actor FileCache {
         }.value
 
         guard let decoded else {
+            // The host was still writing it, perhaps: the next try gets it anew.
+            recentDownloads.remove(key)
             throw TransportError.disconnected
         }
 

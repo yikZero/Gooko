@@ -92,8 +92,9 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   an editor and never Terminal. Do not add a terminal or a script runner to that table.
   `gooko:dragFile` gives any kind of file to where the person drops it, as a download does: this Mac's own file itself when
   the server runs here (macOS copies it, and never moves it), else, and for what is shown from its kept copy, a copy in a folder of its own, marked like a download. On iOS, `FileCache`
-  keeps `maxDiskBytes` 100 MiB on disk (a file used in the last two hours stays: it may be open) and 40 MiB in memory, and opens a file through a hard link at
-  `open/<id>/<sanitizedDisplayName>`. It decodes a tall picture by its width, never past 16,384 pixels long or 12
+  keeps `maxDiskBytes` 100 MiB on disk (a file used in the last two hours stays: it may be open) and 64 MiB in memory, and opens a file through a hard link at
+  `open/<id>/<sanitizedDisplayName>`. A picture by its path on the host may change there: no copy goes to that disk cache.
+  Its download is kept 5 minutes, 64 MiB in all, as a mapped file without a name, gone with the app (`RecentDownloads`). It decodes a tall picture by its width, never past 16,384 pixels long or 12
   million in all (`decodedLongSide`), and for a small box only its top square (`topOnly`).
 - **I9 A large file never goes through memory whole.** The main process streams a copy or a download to a `.part` file
   and renames it when complete; the window passes addresses, never bytes. Copies stop at `MAX_COPIES_BYTES` 2 GiB, each

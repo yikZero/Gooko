@@ -218,6 +218,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        loadPicturesAhead(collectionView.contentOffset.y)
         // Keep edge and full-screen swipe-back working even when `ChatView` replaces the default back button to show an unread badge.
         if let pop = navigationController?.interactivePopGestureRecognizer, pop.delegate !== self {
             previousPopGestureDelegate = pop.delegate
@@ -1004,7 +1005,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private func renderAhead(force: Bool = false) {
         let offset = collectionView.contentOffset.y
         if !force, let last = lastRenderAheadOffset, abs(offset - last) < 120 { return }
-        loadPicturesAhead(offset)
+        loadPicturesAhead(offset, scrolled: !force)
         lastRenderAheadOffset = offset
         let height = collectionView.bounds.height
         let rect = CGRect(x: 0, y: offset - height * 2.5, width: collectionView.bounds.width, height: height * 6)
@@ -1218,12 +1219,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     }
 
     func imageLoaded(_ size: CGSize, for source: ChatImageSource) {
-        guard ChatImageSizes.shared.record(size, for: source.cacheKey) else { return }
+        guard source.aspectRatio == nil, ChatImageSizes.shared.record(size, for: source.cacheKey) else { return }
         if updates.isUpdating { pendingImageKeys.insert(source.cacheKey) }
-        var affected = false
-        for (rowId, entry) in prepared where entry.layout.containsImage(cacheKey: source.cacheKey) {
-            rowImageVersions[rowId, default: 0] += 1; affected = true
-        }
-        if affected { scheduleUpdate() }
+        let affected = prepared.filter { $0.value.layout.containsImage(cacheKey: source.cacheKey) }.keys
+        for rowId in affected { rowImageVersions[rowId, default: 0] += 1 }
+        let moving = collectionView.isDragging || collectionView.isDecelerating
+        if !affected.isEmpty, !reader.putsOff(moving: moving) { scheduleUpdate() }
     }
 }

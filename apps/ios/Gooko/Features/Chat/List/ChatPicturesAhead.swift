@@ -6,14 +6,14 @@ import UIKit
 final class ChatPicturesAhead {
     /// At once: the next ones soon, without all processors at work under a fling.
     static let atOnce = 4
-    /// No more than this many near the screen, the closest first: what a wide picture takes (3 MB) is far within the
+    /// No more than this many on screen and near it, the closest first: what a wide picture takes (3 MB) is far within the
     /// cache's limit then, and none pushes out another that is still to be shown.
     static let most = 12
 
     /// True when the picture is here now.
     private let load: @MainActor (ChatImageNode) async -> Bool
     private let isHere: @MainActor (ChatImageNode) -> Bool
-    private var wanted: [ChatImageNode] = []
+    private(set) var wanted: [ChatImageNode] = []
     /// Of `wanted`, how many are on screen: their cells load them.
     private var shown = 0
     private var running: [String: (id: Int, task: Task<Void, Never>)] = [:]
@@ -35,16 +35,17 @@ final class ChatPicturesAhead {
 
     var isLoading: Bool { !running.isEmpty }
 
-    /// The list is at `y` now. True when the reader goes up, also while they rest on the way.
-    func goesUp(at y: CGFloat) -> Bool {
-        if let last, y != last { goingUp = y < last }
+    /// The list is at `y` now. True when the reader goes up, also while they rest on the way. What comes in above them
+    /// moves the list too, but not the reader: only where it `scrolled` says which way they go.
+    func goesUp(at y: CGFloat, scrolled: Bool) -> Bool {
+        if scrolled, let last, y != last { goingUp = y < last }
         last = y
         return goingUp
     }
 
     /// The pictures near the screen now, the closest first: those on screen (`shown`), then the others.
     func want(_ near: [ChatImageNode], shown: Int = 0) {
-        wanted = Array(near.prefix(max(shown, Self.most)))
+        wanted = Array(near.prefix(shown + max(Self.atOnce, Self.most - shown)))
         self.shown = shown
         let keys = Set(wanted.map(\.source.cacheKey))
         for (key, load) in running where !keys.contains(key) {
@@ -86,8 +87,10 @@ final class ChatPicturesAhead {
 extension ChatHistoryController {
     /// With the list at `y`, loads the pictures from a screen behind the reader to two screens ahead, the closest first. Less far than texts: a
     /// picture takes more memory.
-    func loadPicturesAhead(_ y: CGFloat) {
-        let goingUp = picturesAhead.goesUp(at: y)
+    func loadPicturesAhead(_ y: CGFloat, scrolled: Bool = false) {
+        let goingUp = picturesAhead.goesUp(at: y, scrolled: scrolled)
+        // Another page covers the chat: once it is back (`viewDidAppear`).
+        guard view.window != nil else { return }
         let height = collectionView.bounds.height
         let near = (y - height * (goingUp ? 2 : 1))...(y + height * (goingUp ? 2 : 3))
         let rect = CGRect(
@@ -99,9 +102,9 @@ extension ChatHistoryController {
                 let (top, bottom) = (attributes.frame.minY + frame.minY, attributes.frame.minY + frame.maxY)
                 guard bottom >= near.lowerBound, top <= near.upperBound else { continue }
                 let (above, below) = (max(0, y - bottom), max(0, top - y - height))
-                // One behind waits for those the reader comes to.
+                // One behind waits for all those the reader comes to.
                 let behind = goingUp ? below : above
-                found.append((above + below + (behind > 0 ? height : 0), node))
+                found.append((above + below + (behind > 0 ? height * 2 : 0), node))
             }
         }
         found.sort { $0.away < $1.away }
