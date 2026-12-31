@@ -12,10 +12,22 @@ struct ChatListCover: Equatable {
     /// Of `bottom`, the text being written.
     var written: CGFloat = 0
 
-    /// Whether the messages slide along: with all that comes and goes at the bottom, however low it is. A line more or less
-    /// of what is being written is there with the key that wrote it.
-    func slides(from before: ChatListCover) -> Bool {
-        abs(bottom - written - before.bottom + before.written) > 0.5
+    /// How the messages go along with a change at the bottom, however low what came or went is.
+    enum Move {
+        /// A line more or less of what is being written is there with the key that wrote it.
+        case atOnce
+        /// A bar alone: the list's own glide, which takes along what arrives with it (the step that started the command).
+        case glide
+        /// The keyboard, the composer, or many lines pasted or cleared: on the system's curve.
+        case slide
+    }
+
+    @MainActor func move(from before: ChatListCover) -> Move {
+        let composer = bottom - bars - written - (before.bottom - before.bars - before.written)
+        // A key adds or takes one line, whatever size the text has.
+        let lines = abs(written - before.written) / PasteableUITextView.composerFont().lineHeight
+        if abs(composer) > 0.5 || lines > 1.5 { return .slide }
+        return abs(bars - before.bars) > 0.5 ? .glide : .atOnce
     }
 }
 

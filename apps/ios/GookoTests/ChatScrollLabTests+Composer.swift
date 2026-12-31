@@ -18,6 +18,10 @@ extension ChatScrollLabTests {
         defer { lab.close() }
         await lab.pass(800)
         lab.holdUIKitTime()
+        lab.record()
+        lab.nextFrame()
+        // From the end of the messages to the ground under the composer.
+        let gap = lab.frames[0].ground + lab.frames[0].offset
         for bar in [height, 0] {
             let from = lab.cv.contentOffset.y
             lab.record()
@@ -31,6 +35,8 @@ extension ChatScrollLabTests {
             let end = try #require(lab.frames.last?.offset)
             #expect(abs(abs(end - from) - height) <= ChatLab.pixel, "\(what): \(from) → \(end)")
             #expect(abs(end - lab.maxY) <= ChatLab.pixel, "\(what): at the bottom")
+            let cut = lab.frames.map { gap - $0.ground - $0.offset }.max() ?? 0
+            #expect(cut <= 2, "\(what): the ground under the composer covers \(cut)pt of the last line")
             lab.expectOneWayDown(what)
             lab.expectCleanFrames(what)
         }
@@ -64,7 +70,9 @@ extension ChatScrollLabTests {
         #expect(abs(end - was.top) <= ChatLab.pixel, "back where it was (\(was.top) → \(end))")
     }
 
-    @Test("A line more is written, or one less: the messages are there in the frame that shows it")
+    @Test(
+        "A line more is written, or one less: the messages are there in the frame that shows it. Many cleared: they slide"
+    )
     func lineWritten() async throws {
         let lab = try ChatLab("line-written", history: fixture.history)
         defer { lab.close() }
@@ -78,6 +86,17 @@ extension ChatScrollLabTests {
             let shown = try #require(lab.frames.first)
             #expect(abs(shown.offset - lab.maxY) <= ChatLab.pixel, "\(shown.offset), not \(lab.maxY)")
         }
+        lab.setWritten(88)
+        await lab.waitReal(400)
+        lab.holdUIKitTime()
+        lab.record()
+        lab.nextFrame()
+        lab.setWritten(0)
+        await lab.pass(400)
+        lab.stopRecording()
+        lab.expectOneWayDown("many lines cleared")
+        let steps = zip(lab.frames, lab.frames.dropFirst()).map { abs($1.offset - $0.offset) }
+        #expect((steps.max() ?? 0) < 30, "\(steps.max() ?? 0) of 88pt in a frame")
     }
 
     @Test("A message sent fades in once: stored on the way, it does not begin again")

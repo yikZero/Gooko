@@ -170,6 +170,8 @@ struct LabFrame {
     let opacity: [String: (shown: CGFloat, rest: CGFloat)]
     /// Where tracked rows' tops were on screen.
     let tops: [String: CGFloat]
+    /// Where the ground under the composer begins on screen, which covers the messages.
+    let ground: CGFloat
 }
 
 @MainActor
@@ -341,9 +343,11 @@ final class ChatLab {
             let id = controller.rows[attributes.indexPath.item].id
             return mounted.contains(id) ? nil : id
         }
+        let ground = controller.view.subviews.last { $0 is ChatEdgeBlurView }?.layer
         return LabFrame(
             offset: shown, dist: dist, gliding: controller.scroll.isGliding, otherMovers: movers,
-            blank: blank, overlaps: overlaps, missing: missing, pictures: pictures, opacity: opacity, tops: tops)
+            blank: blank, overlaps: overlaps, missing: missing, pictures: pictures, opacity: opacity, tops: tops,
+            ground: (ground?.presentation() ?? ground)?.frame.minY ?? 0)
     }
 
     /// Records the screen after every commit and frame from now on (`frames` is reset).

@@ -273,13 +273,16 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     private static let edgeFadeLength: CGFloat = 14
     private static let edgeRestInset: CGFloat = 16
+    /// The ground under the composer goes on below the screen: none is missing there while it slides up.
+    private static let groundOverhang: CGFloat = 400
 
     private func layoutBlurs() {
         let fade = Self.edgeFadeLength
         let topFrame = CGRect(x: 0, y: 0, width: view.bounds.width, height: insets.top + fade)
         // Down to the view's bottom edge, however tall the composer area grows (queue, notes, a decision bar).
         let bottomFrame = CGRect(
-            x: 0, y: view.bounds.height - insets.bottom - fade, width: view.bounds.width, height: insets.bottom + fade)
+            x: 0, y: view.bounds.height - insets.bottom - fade, width: view.bounds.width,
+            height: insets.bottom + fade + Self.groundOverhang)
         if topBlur.frame != topFrame { topBlur.frame = topFrame }
         if bottomBlur.frame != bottomFrame { bottomBlur.frame = bottomFrame }
         if topBlur.fadeLength != fade { topBlur.fadeLength = fade }
@@ -292,8 +295,14 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     /// What covers the list now (`ChatListCover`).
     func setInsets(top: CGFloat, bottom: CGFloat, bars: CGFloat = 0, written: CGFloat = 0) {
+        let before = insets
         insets = ChatListCover(top: top, bottom: bottom, bars: bars, written: written)
-        layoutBlurs()
+        if insetsMeasured, insets.move(from: before) == .glide, !UIAccessibility.isReduceMotionEnabled {
+            // With the messages: there at once, it would cut off the last line until they have moved up.
+            UIView.animate(springDuration: ChatGlideSpring.duration, options: .allowUserInteraction) { layoutBlurs() }
+        } else {
+            layoutBlurs()
+        }
         // The keyboard steps aside for a message's menu and comes back after it: the list waits for that.
         if menuOpen { return }
         let animated = insetsMeasured
@@ -315,15 +324,18 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let newFrame = frame ?? collectionView.frame
         guard inset != collectionView.contentInset || newFrame != collectionView.frame else { return }
         let stick = (reader.sticksToBottom || rows.isEmpty) && !collectionView.isTracking
-        // In step with the actual keyboard curve, but never against an active finger drag.
-        let slides =
-            animated && applied.slides(from: before) && view.window != nil && !collectionView.isTracking
+        // Never against an active finger drag.
+        let moves = animated && view.window != nil && !collectionView.isTracking
+        let move = moves ? applied.move(from: before) : .atOnce
+        // In step with the actual keyboard curve.
         let kb = lastKeyboardAnim.flatMap { CACurrentMediaTime() - $0.at < 0.25 ? $0 : nil }
         let slide = (
             duration: kb?.duration ?? 0.25,
             options: kb?.options ?? [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]
         )
-        scroll.resize(sticks: stick, bars: applied.bars - before.bars, slide: slides ? slide : nil) { [self] in
+        scroll.resize(
+            sticks: stick, bars: applied.bars - before.bars, glides: move == .glide, slide: move == .slide ? slide : nil
+        ) { [self] in
             if collectionView.frame != newFrame { collectionView.frame = newFrame }
             collectionView.contentInset = inset
             collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(
