@@ -506,10 +506,7 @@ export async function runSessionSetup(
   }
 }
 
-/**
- * Sends the first message. Over the person's running-session cap the host keeps it waiting its turn; while Gooko's
- * process cap is reached it is tried again here (up to 2 h).
- */
+/** Sends the first message; with no room for one more process the host keeps it waiting. */
 export async function deliverFirstMessage(ctx: SessionLifecycleContext, id: string, request: CreateSession, message: string): Promise<void> {
   const signal = ctx.stopSignal;
   const ownerConv = request.ownerConversation ?? mainOf(request.userId);
@@ -522,31 +519,11 @@ export async function deliverFirstMessage(ctx: SessionLifecycleContext, id: stri
     details: { kind: "peer" as const, assistantId: peer.id, conversationId: peer.conversationId, name: peer.name },
     said: request.said,
   };
-  let error = "";
-  for (let attempt = 0; attempt < 480; attempt += 1) {
-    if (signal.aborted) return;
-    if (!ctx.store.hasFirstMessage(id) || ctx.store.conversation(id)?.status !== "ready") return;
-    const fileIds = request.files?.length ? request.files.map((f) => ({ id: f.id, name: f.name })) : undefined;
-    const cmd = { type: "prompt" as const, message, ...(fileIds ? { fileIds } : {}) };
-    const ack = await ctx.host.command(`first-${id}-${attempt}`, id, cmd, request.client, firstActor, false, firstMeta);
-    if (ack.t !== "ack" || ack.status !== "failed") return;
-    error = ack.error ?? "";
-    // Capacity is temporary; anything else is not.
-    if (!ack.busy) break;
-    await new Promise<void>((resolve) => {
-      if (signal.aborted) return resolve();
-      const onAbort = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      const timer = setTimeout(() => {
-        signal.removeEventListener("abort", onAbort);
-        resolve();
-      }, 15_000);
-      timer.unref();
-      signal.addEventListener("abort", onAbort, { once: true });
-    });
-  }
+  if (signal.aborted || !ctx.store.hasFirstMessage(id) || ctx.store.conversation(id)?.status !== "ready") return;
+  const fileIds = request.files?.length ? request.files.map((f) => ({ id: f.id, name: f.name })) : undefined;
+  const cmd = { type: "prompt" as const, message, ...(fileIds ? { fileIds } : {}) };
+  const ack = await ctx.host.command(`first-${id}-0`, id, cmd, request.client, firstActor, false, firstMeta);
+  if (ack.t !== "ack" || ack.status !== "failed") return;
   if (signal.aborted) return;
   ctx.store.markFirstUnsent(id);
   ctx.host.listChanged();
@@ -559,7 +536,7 @@ export async function deliverFirstMessage(ctx: SessionLifecycleContext, id: stri
   ctx.noteTo(
     ownerId,
     id,
-    `Session "${request.title}" (${id}): its first message was not sent (${error || "waited too long"}); send it again:\n${cut(briefWithPersonWords(message, request.said), 1500)}`,
+    `Session "${request.title}" (${id}): its first message was not sent (${ack.error}); send it again:\n${cut(briefWithPersonWords(message, request.said), 1500)}`,
     {
       wake,
       urgent: true,

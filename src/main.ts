@@ -6,7 +6,7 @@
 // Settings (default model, branch prefix, worktree root) are ~/.gooko/settings.json (src/settings.ts).
 // Env: GOOKO_BIND (instead of the settings' listenOnNetwork and listenOn: 0.0.0.0, 127.0.0.1 or one address), GOOKO_PORT (default 4801),
 //      GOOKO_MODEL (overrides the settings' model), GOOKO_IDLE_MINUTES (default 30),
-//      GOOKO_MAX_PROCESSES (default 8), GOOKO_MAX_RUNNING_SESSIONS (per person, default 3),
+//      GOOKO_MAX_PROCESSES (default: one for each GB of memory, at least 8: src/process-room.ts),
 //      GOOKO_MAX_LOAD_PER_CORE (default 4: builds and tests wait from there, src/host-load.ts),
 //      GOOKO_VAULT_KEY / GOOKO_VAULT_KEY_FILE (the saved secrets' master key instead of the Keychain: src/vault).
 
@@ -28,6 +28,7 @@ import { acquireLock } from "./lock.ts";
 import { log } from "./log.ts";
 import { loginShellPath } from "./login-path.ts";
 import { removeLocalCredential, writeLocalCredential } from "./pairing.ts";
+import { defaultMaxProcesses } from "./process-room.ts";
 import { runningRelease } from "./release.ts";
 import { startServer } from "./server.ts";
 import { keepLogSmall, logConsole } from "./server-log.ts";
@@ -69,7 +70,6 @@ const store = new Store(database);
 // that it starts, so it never starts a Pi child, a routine or a PR check.
 const smoke = process.env.GOOKO_SMOKE === "1";
 const numberEnv = (name: string, fallback: number) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback);
-const maxRunningSessions = numberEnv("GOOKO_MAX_RUNNING_SESSIONS", 3);
 const maxLoadPerCore = numberEnv("GOOKO_MAX_LOAD_PER_CORE", DEFAULT_MAX_LOAD_PER_CORE);
 takeVaultKeyFromEnv();
 const secrets = new SecretVaults(home, store);
@@ -79,8 +79,7 @@ const host = new ConversationHost(home, store, {
   model: loadSettings(home).model,
   idleMs: numberEnv("GOOKO_IDLE_MINUTES", 30) * 60_000,
   longTermIdleMs: numberEnv("GOOKO_LONG_TERM_IDLE_MINUTES", 65) * 60_000,
-  maxProcesses: numberEnv("GOOKO_MAX_PROCESSES", 8),
-  maxRunningSessions,
+  maxProcesses: numberEnv("GOOKO_MAX_PROCESSES", defaultMaxProcesses()),
 });
 // The live install only: a smoke test or a throwaway home (a spike) must not restart the Mac's driver, nor install one.
 const live = !smoke && process.platform === "darwin" && isDefaultHome(home);

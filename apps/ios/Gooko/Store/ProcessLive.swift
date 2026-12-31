@@ -57,6 +57,7 @@ public struct NestedToolCall: Sendable, Equatable {
 public struct ToolStepDetail: Sendable, Equatable {
     public let label: ToolStepLabel
     public let input: String
+    public let given: ToolStepGiven
     public let tail: String?
     /// Completed tool duration in milliseconds when timestamps are available.
     public let durationMs: Int?
@@ -78,6 +79,7 @@ public struct ToolStepDetail: Sendable, Equatable {
     public init(
         label: ToolStepLabel,
         input: String,
+        given: ToolStepGiven = .other,
         tail: String? = nil,
         durationMs: Int? = nil,
         thought: String? = nil,
@@ -90,6 +92,7 @@ public struct ToolStepDetail: Sendable, Equatable {
     ) {
         self.label = label
         self.input = input
+        self.given = given
         self.tail = tail
         self.durationMs = durationMs
         self.thought = thought
@@ -105,6 +108,7 @@ public struct ToolStepDetail: Sendable, Equatable {
         ToolStepDetail(
             label: label,
             input: input,
+            given: given,
             tail: tail,
             durationMs: durationMs,
             thought: thought,

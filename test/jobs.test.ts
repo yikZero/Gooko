@@ -90,7 +90,6 @@ function setup(t: { after(fn: () => void): void }, name: string, options: { refu
         );
         return true;
       },
-      sessionOwnerOf: () => TEST_USER,
       isStopped: () => false,
       retryMs: 200,
     });
@@ -443,7 +442,7 @@ test("a command ending while the news of another is on its way is told once, aft
   });
   const jobs = h.make();
   jobs.start();
-  // The conversation takes long to take the first news (a cold Pi, a compaction, a session waiting for a slot).
+  // The conversation takes long to take the first news (a cold Pi, a compaction, a wait for room).
   const first = jobs.run(h.row(), { command: "true", description: "First" });
   await until(() => first.claimed === true, "its news to be on its way");
   const second = jobs.run(h.row(), { command: "true", description: "Second" });

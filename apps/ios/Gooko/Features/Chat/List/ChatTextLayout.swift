@@ -62,6 +62,8 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
     private let lines: [CTLine]
     /// Baseline origin of each line, top-left coordinates.
     private let origins: [CGPoint]
+    /// Where the first line stands, below the top.
+    var firstBaseline: CGFloat { origins.first?.y ?? 0 }
     private let pills: [CGRect]
     private let quoteBars: [CGRect]
     private let strikes: [(CGRect, CGColor)]

@@ -1,7 +1,7 @@
 // Messages Gooko took for a conversation that its Pi child does not have yet (docs/architecture.md, "Client protocol"): every device shows
 // them waiting (`HandoffMessage`) from the moment a command is recorded until Pi queued it, handled it, or stored the
 // message of the run it started. A hand-off that waits out a compaction (Pi refuses prompts during one, for a minute or
-// two), for a free session slot or for a stopped turn to end is answered at once, so the sender's composer is free again; if it then fails, it is
+// two), for room for its process or for a stopped turn to end is answered at once, so the sender's composer is free again; if it then fails, it is
 // reported as interrupted.
 
 import type { PreparedCommand } from "./conversation-input.ts";
@@ -97,6 +97,11 @@ export class Handoff {
     else this.#held.push({ item, mode: item.mode, started: true, answered: false, taken: true });
   }
 
+  /** Whether a message of its person's waits here. */
+  get holdsOwn(): boolean {
+    return this.#held.some((held) => held.item.fromPerson && !held.started);
+  }
+
   /** What the agent has taken and not stored yet, oldest first: they stand before what waits in its queue. */
   get taken(): TrackedQueuedItem[] {
     return this.#held.filter((held) => held.taken).map((held) => held.item);
@@ -130,7 +135,7 @@ export class Handoff {
 
   /**
    * A client's command's answer: its hand-off's, or "accepted" once it waits for something slow (`slow`: a compaction,
-   * a session slot or a turn being stopped now; `holdAll`: one that starts before Pi has it). `late` gets the hand-off's own answer when the
+   * room for its process or a turn being stopped now; `holdAll`: one that starts before Pi has it). `late` gets the hand-off's own answer when the
    * sender already heard back.
    */
   answer(key: string, slow: boolean, delivery: Promise<ServerMessage>, late: (ack: ServerMessage) => void): Promise<ServerMessage> {
@@ -155,7 +160,7 @@ export class Handoff {
     return Promise.race([delivery, early]);
   }
 
-  /** A compaction started or a message waits for a session slot: what waits for Pi waits for that now, so those senders hear back. */
+  /** A compaction started or the conversation waits for room: what waits for Pi waits for that now, so those senders hear back. */
   holdAll(): void {
     for (const hold of this.#waiters) hold();
     this.#waiters.clear();

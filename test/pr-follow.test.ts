@@ -276,7 +276,6 @@ function follower(
       );
       return true;
     },
-    sessionOwnerOf: () => TEST_USER,
     isStopped: () => false,
     scheduleTimers: false,
   });

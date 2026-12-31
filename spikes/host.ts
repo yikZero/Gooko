@@ -1,4 +1,4 @@
-// Idle reclaim, process cap and running-session cap of the conversation host (small limits, no server).
+// Idle reclaim and process cap of the conversation host (small limits, no server).
 //   node spikes/host.ts
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync } from "node:fs";
@@ -16,7 +16,7 @@ const home: GookoHome = { ...gookoHome(), root: mkdtempSync(join(tmpdir(), "gook
 prepareHome(home);
 const dir = mkdtempSync(join(tmpdir(), "gooko-p1-host-"));
 const store = new Store(join(dir, "app.sqlite"));
-const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-5-5", idleMs: 8000, maxProcesses: 2, maxRunningSessions: 1 });
+const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-5-5", idleMs: 8000, maxProcesses: 1 });
 const owner = store.accounts.owner().id;
 ensurePersonPiDir(home, owner);
 const run = Date.now().toString(36);
@@ -43,7 +43,7 @@ const running = () => ids.filter((id) => states.get(id)?.running).length;
 let key = 0;
 const send = (id: string, message: string) => host.command(`k${key++}`, id, { type: "prompt", message });
 
-// 1. One session of a person running at a time (cap 1): a second session's prompt waits, then runs after the first.
+// 1. Room for one process: a second session's prompt waits, then runs after the first.
 const aDone = settled(a);
 const first = await send(a, "Write about 150 words on rivers. No tools.");
 check("first session accepted", first.t === "ack" && first.status === "accepted");
@@ -54,17 +54,12 @@ await aDone;
 await bDone;
 check("second session ran after the first finished", store.commandState(`k${key - 1}`)?.state === "sent");
 
-// 2. Process cap 2: starting a third conversation stops the least recently used idle one.
-check("two processes alive", running() === 2, `${running()}`);
+// 2. Starting a third conversation stops the idle one.
 const cDone = settled(c);
 const fourth = await send(c, "Reply OK.");
 await cDone;
 check("third conversation started", fourth.t === "ack" && fourth.status === "accepted");
-check(
-  "still at most two processes, the oldest idle one stopped",
-  running() <= 2 && !states.get(a)?.running,
-  `alive ${running()}, a running ${states.get(a)?.running}`,
-);
+check("still at most one process, the idle one stopped", running() <= 1 && !states.get(a)?.running, `alive ${running()}, a running ${states.get(a)?.running}`);
 
 // 3. Idle reclaim: after the idle time every process is stopped; a new message resumes the conversation.
 await new Promise((resolve) => setTimeout(resolve, 10_000));
@@ -77,7 +72,7 @@ check("a reclaimed conversation resumes on the next message", resumed.t === "ack
 // 4. Cap of one process: prompts for a cold conversation and the warm idle one at once never leave two children of
 // one conversation (the warm one has queued work, so it is not reclaimed; the cold one waits for capacity).
 await host.drainAll();
-const solo = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-5-5", idleMs: 60_000, maxProcesses: 1, maxRunningSessions: 3 });
+const solo = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-5-5", idleMs: 60_000, maxProcesses: 1 });
 // Pi children run in their conversation's directory (Pi renames its process, so the arguments are not visible).
 const childPids = (id: string) => {
   const out = execFileSync("lsof", ["-a", "-d", "cwd", "-u", String(process.getuid?.()), "-Fpn"], { encoding: "utf8" });
@@ -120,8 +115,8 @@ const [cold, warm] = await Promise.all([soloSend(c, "Reply OK."), soloSend(a, "R
 await new Promise((resolve) => setTimeout(resolve, 20_000));
 check("the warm conversation's prompt was accepted", warm.t === "ack" && warm.status === "accepted", warm.t === "ack" ? warm.error : "");
 check(
-  "the cold one was refused for capacity or started after the other stopped",
-  cold.t === "ack" && (cold.status === "accepted" || /在运行/.test(cold.error ?? "")),
+  "the cold one started after the other stopped",
+  cold.t === "ack" && cold.status === "accepted",
   cold.t === "ack" ? `${cold.status} ${cold.error ?? ""}` : "",
 );
 check(

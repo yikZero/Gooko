@@ -232,7 +232,7 @@ extension ChatRowLayoutEngine.Builder {
                     }
                 case .tools(let tools):
                     cy += toolsLine(
-                        tools, live: streaming && index == rows.count - 1, latest: false,
+                        tools, live: streaming && index == rows.count - 1,
                         at: CGPoint(x: textX, y: cy), width: textWidth, into: &stepNodes)
                     appendImages(of: tools)
                 }
@@ -317,7 +317,7 @@ extension ChatRowLayoutEngine.Builder {
             case .narration: continue
             case .thinking(_, let text): return thoughtLine(text, at: origin, width: width, into: &out)
             case .tools(let tools):
-                return toolsLine(tools, live: streaming, latest: true, at: origin, width: width, into: &out)
+                return toolsLine(tools, live: streaming, at: origin, width: width, into: &out)
             }
         }
         // Nothing but words so far, or a thought that has stopped.
@@ -339,23 +339,36 @@ extension ChatRowLayoutEngine.Builder {
             into: &out)
     }
 
-    /// Calls as one line: the first by its words, and how many they are. While they go on (`live`) it says the one it is
-    /// on and which that is; of calls broken off by a stop, that one; under the head of a turn that stopped, the
-    /// `latest`. A call that failed is not said: the agent deals with it.
+    /// Calls as one line. While they go on (`live`) it says the one it is on and which that is; of one alone, its words;
+    /// of several that are over, how many of each kind (`ChatStepsTally`). A call that failed is not said: the agent
+    /// deals with it.
     private func toolsLine(
-        _ tools: [ChatToolRow], live: Bool, latest: Bool, at origin: CGPoint, width: CGFloat, into out: inout [ChatNode]
+        _ tools: [ChatToolRow], live: Bool, at origin: CGPoint, width: CGFloat, into out: inout [ChatNode]
     ) -> CGFloat {
-        let going = live || tools.contains(where: \.isRunning)
-        let at =
-            tools.lastIndex(where: \.isRunning) ?? (live ? nil : tools.firstIndex(where: \.isInterrupted))
-            ?? (live || latest ? tools.count - 1 : 0)
+        let steps = tools.contains(where: \.hasDetail) ? ChatStepsRef.calls(tools) : nil
+        let running = tools.lastIndex(where: \.isRunning)
+        guard live || running != nil || tools.count == 1 else {
+            let line = ChatStepsTally(tools).line { words, rest in
+                Self.measureWidth(words, font: palette.typography.secondary)
+                    <= stepWordsWidth(width, rest: rest, opens: steps != nil)
+            }
+            return stepLine(line.words, rest: line.rest, at: origin, width: width, opens: steps, into: &out)
+        }
+        let at = running ?? tools.count - 1
         let said = tools[at]
-        let count = going ? L10n.t("process.atStep", at + 1) : L10n.plural("process.ofSteps", count: tools.count)
-        let rest = [tools.count > 1 ? count : nil, said.isInterrupted ? L10n.t("process.stepInterrupted") : nil]
-            .compactMap { $0 }
+        let rest = [
+            tools.count > 1 ? L10n.t("process.atStep", at + 1) : nil,
+            said.isInterrupted ? L10n.t("process.stepInterrupted") : nil,
+        ].compactMap { $0 }
         return stepLine(
             said.words.isEmpty ? said.name : said.words, rest: rest.joined(separator: "  "), isRunning: said.isRunning,
-            at: origin, width: width, opens: tools.contains(where: \.hasDetail) ? .calls(tools) : nil, into: &out)
+            at: origin, width: width, opens: steps, into: &out)
+    }
+
+    /// The room a line has for its words beside `rest` and the chevron.
+    private func stepWordsWidth(_ width: CGFloat, rest: String, opens: Bool) -> CGFloat {
+        width - (rest.isEmpty ? 0 : Self.measureWidth(rest, font: palette.typography.secondary) + 6)
+            - (opens ? chevronSpace(\.secondary) : 0)
     }
 
     /// A line of the timeline, with a chevron after its words when a tap opens it in a sheet. Of words that do not fit,
@@ -366,18 +379,25 @@ extension ChatRowLayoutEngine.Builder {
     ) -> CGFloat {
         let height = Self.stepLineHeight(for: palette)
         let isUnderHead = out.isEmpty
-        let chevronWidth: CGFloat = steps == nil ? 0 : chevronSpace(\.secondary)
-        let restWidth = rest.isEmpty ? 0 : Self.measureWidth(rest, font: palette.typography.secondary) + 6
+        // A line of Chinese alone has another height than one with digits: they stand on one line all the same, beside each
+        // other and when one takes the other's place.
+        let font = palette.typography.secondary
+        let baseline =
+            origin.y + (height - ceil(font.ascender - font.descender + 1)) / 2 + ceil(font.ascender)
         var x = origin.x
         func say(_ text: String, width: CGFloat, _ style: ChatLabelStyle) {
             let label = labelNode(CGRect(x: x, y: origin.y, width: max(1, width), height: height), text, style)
-            out.append(label)
-            if case .text(let frame, _) = label { x = frame.maxX }
+            guard case .text(var frame, let line) = label else { return }
+            frame.origin.y = baseline - line.firstBaseline
+            out.append(.text(frame, line))
+            x = frame.maxX
         }
-        say(words, width: width - restWidth - chevronWidth, isRunning ? .secondary : .secondaryGray)
+        say(
+            words, width: stepWordsWidth(width, rest: rest, opens: steps != nil),
+            isRunning ? .secondary : .secondaryGray)
         if !rest.isEmpty {
             x += 6
-            say(rest, width: restWidth, .secondaryGray)
+            say(rest, width: Self.measureWidth(rest, font: palette.typography.secondary) + 6, .secondaryGray)
         }
         guard let steps else { return height }
         out.append(

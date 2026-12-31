@@ -388,7 +388,7 @@ included.
 - The list is short (a summary of 100 characters, no pages); `get_task` (was `get_session_digest`) has one
   task whole, and where it stands in the same words. The names say one thing now: to look is `list_tasks` and `get_task`,
   to work is `create_session`, `send_to_session` and `stop_session`.
-- A task whose message waits for a free session slot says so (`activity` queued). It read as idle.
+- A task that waits for room says so (`activity` queued). It read as idle.
 
 Size on 24 made-up tasks, 10 of them finished: 12,500 characters before, and 2,700 more for `list_sessions`; 6,850 now,
 3,000 for only what waits on the person. No model run.

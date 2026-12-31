@@ -139,8 +139,8 @@ struct ProcessLiveTests {
         }
     }
 
-    @Test("A turn that stopped says the call that was broken off, else the last")
-    func stoppedTurnSaysWhere() {
+    @Test("A turn that stopped says that a call was broken off; of one call, which")
+    func stoppedTurnSaysBrokenOff() {
         func stopped(_ steps: [ProcessStep]) -> [String] {
             var row = ChatRow(
                 id: "turn",
@@ -157,8 +157,11 @@ struct ProcessLiveTests {
             detail: ToolStepDetail(label: label, input: "b", interrupted: true))
         let first = tool("a", words: "运行 a.sh", running: false)
         let last = tool("c", words: "运行 c.sh", running: false)
-        #expect(stopped([first, broken, last]).contains { $0.contains("b.sh") })
-        #expect(stopped([first, last]).contains { $0.contains("c.sh") })
+        L10n.withLanguage(.zhHans) {
+            #expect(stopped([broken]).contains { $0.contains("b.sh") } && stopped([broken]).contains("已中断"))
+            #expect(Array(stopped([first, broken, last]).dropFirst().prefix(2)) == ["运行 3 条命令", "已中断"])
+            #expect(stopped([first, last]).contains("运行 2 条命令"))
+        }
     }
 
     @Test("A stopped turn of several rounds keeps its pictures for when it is opened")
@@ -286,21 +289,16 @@ struct ProcessLiveTests {
         #expect(large.chevrons.allSatisfy { $0.maxX <= large.right + 0.5 })
     }
 
-    @Test("Of a step whose words do not fit, the number of steps and a stop are still said whole")
+    @Test("Of a step at work whose words do not fit, which step it is is still said whole")
     func countStaysWhole() {
         L10n.withLanguage(.zhHans) {
             let long = "运行 " + String(repeating: "x", count: 50)
-            let label = ToolStepLabel(verb: .run, target: "./stopped" + String(repeating: "y", count: 50))
-            let stopped = ProcessStep.tool(
-                id: "b", name: "bash", summary: "", isError: false, output: nil, isRunning: false,
-                detail: ToolStepDetail(label: label, input: long, interrupted: true))
-            let drawn = layout(
-                [tool("a", words: long, running: false), stopped], streaming: false, expanded: ["proc:p"])
+            let drawn = layout([tool("a", running: false), tool("b", words: long)], expanded: ["proc:p"])
             let line = drawn.nodes.compactMap { node -> (CGRect, String)? in
                 if case .text(let frame, let text) = node { (frame, text.attributed.string) } else { nil }
             }.dropFirst()
-            #expect(line.map(\.1).last == "等 2 步  已中断")
-            #expect(line.first?.1.hasPrefix("运行 ./stopped") == true)
+            #expect(line.map(\.1).last == "第 2 步")
+            #expect(line.first?.1.hasPrefix("正在运行 ./x") == true)
             #expect((line.first?.0.maxX ?? .infinity) <= (line.last?.0.minX ?? 0))
             #expect((line.last?.0.maxX ?? .infinity) <= 393 - ChatMetrics.sideInset - 16)
         }

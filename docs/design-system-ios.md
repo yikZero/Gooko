@@ -16,9 +16,14 @@ A phone shows what a person needs now and keeps the rest one tap away. What the 
 line or in a nested row goes into a sheet, or is left out. A row that cannot be 44 pt high to the finger is merged with
 its neighbors or moved into a sheet, never squeezed.
 
-**The steps of a turn.** The calls between two things said are one line: the first by its words, and how many they are. A
-tap opens a sheet: one call its details (the thought before it, what it was given, what came back), several their list, and
-each call its details from there. Nothing opens in the chat itself, so a command never pushes what is being read. A
+**The steps of a turn.** The calls between two things said are one line: one call its words, several how many of each
+kind (`ChatStepsTally`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was
+looked at, at most three kinds; the rest are "2 other steps". It says only what is certain: files are counted by their
+path, a file changed three times once, and one whose change failed not at all. After them stands what deletes, pushes or
+publishes, in the words it has on a line of its own, and that a call was broken off. In a narrow room the last kind joins
+the others first, and what is risky stays longest; no number is cut. Calls without a kind (tasks, reminders) are the first
+by its words, and how many they are. A tap opens a sheet: one call its details (the thought before it, what it was given,
+what came back), several their list, and each call its details from there. Nothing opens in the chat itself, so a command never pushes what is being read. A
 thought has no line; it is in the details of the call beside it. At work there is one line under the head, the step it is
 on, and it is as high whatever it says: the list does not move while it changes. A tap on the head brings the rest.
 

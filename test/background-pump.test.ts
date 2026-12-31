@@ -1,4 +1,4 @@
-// Unit & integration tests for background delivery (`BackgroundPump`, 4 release events, slot cap, projection).
+// Unit & integration tests for background delivery (`BackgroundPump`, 4 release events, projection).
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -81,7 +81,7 @@ function makeMemorySource(intent: "job" | "pr_follow", customType: "gooko-job" |
   return source;
 }
 
-describe("BackgroundPump delivery, release events, slot cap & projection", () => {
+describe("BackgroundPump delivery, release events & projection", () => {
   it("coalesces multiple ready sources into one wake_claim batch and confirms each via onEntriesPersisted", () => {
     const dir = scratch("pump-coalesce");
     const store = testStore(join(dir, "app.sqlite"));
@@ -130,7 +130,6 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
         recordCommand: (key, _id, claim) => recorded.push({ key, intent: claim.intent }),
         markCommandDelivered: (key) => deliveredKeys.push(key),
         wakePi: async () => true,
-        sessionOwnerOf: () => undefined,
         isStopped: () => false,
         nextCommandKey: (intent) => `k-${intent}-${++seq}`,
         scheduleTimers: false,
@@ -188,7 +187,6 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
         recordCommand: () => undefined,
         markCommandCancelled: (key) => cancelledKeys.push(key),
         wakePi: async () => true,
-        sessionOwnerOf: () => TEST_USER,
         isStopped: () => false,
         scheduleTimers: false,
       }).register(jobsSrc);
@@ -209,61 +207,6 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
       }
       pump.dispose();
     }
-  });
-
-  it("enforces session concurrency cap atomically and wakes waiting session on slotFreed(userId)", async () => {
-    const MAX_SLOTS = 2;
-    const running = new Set<string>(["s1", "s2"]);
-    const starting = new Set<string>();
-    const woken: string[] = [];
-
-    const activeCount = () => new Set([...running, ...starting]).size;
-
-    const gate = new WakeGate({
-      isArchived: () => false,
-      awaitingOwnerInput: () => false,
-      isRunning: (id) => running.has(id) || starting.has(id),
-      sessionSlotFree: (id) => running.has(id) || starting.has(id) || activeCount() < MAX_SLOTS,
-      isBusy: () => false,
-    });
-    const jobsSrc = makeMemorySource("job", "gooko-job");
-    jobsSrc.enqueue("s3", "j-s3");
-
-    const pump = new BackgroundPump({
-      gate,
-      isBusyForClaim: () => false,
-      beginBackgroundRun: (id) => {
-        if (running.has(id) || starting.has(id) || activeCount() >= MAX_SLOTS) return false;
-        starting.add(id);
-        return true;
-      },
-      cancelBackgroundRunIfStarting: (id) => starting.delete(id),
-      recordCommand: () => undefined,
-      wakePi: async (id) => {
-        const res = pump.handleWakeClaim(id, true);
-        if (res.messages.length === 0) return false;
-        woken.push(id);
-        return true;
-      },
-      sessionOwnerOf: () => TEST_USER,
-      isStopped: () => false,
-      scheduleTimers: false,
-    }).register(jobsSrc);
-
-    // 2 slots already occupied -> s3 must stay blocked (`no_slot`), zero wakes.
-    pump.poke("s3");
-    await Promise.resolve();
-    assert.deepEqual(woken, []);
-    assert.equal(activeCount(), 2);
-
-    // s1 finishes and frees its slot -> slotFreed(TEST_USER) wakes s3!
-    running.delete("s1");
-    pump.slotFreed(TEST_USER);
-    await Promise.resolve();
-    assert.deepEqual(woken, ["s3"]);
-    assert.equal(starting.has("s3"), true);
-    assert.equal(activeCount(), 2);
-    pump.dispose();
   });
 
   it("reconciles claimed Jobs and PrFollower state against persisted entries on boot", async () => {
@@ -555,7 +498,6 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
 
   it("handles send_message_error backoff, repoke during #waking, 0ms readyInMs boundary, and handleWakeClaim throw rollback", async () => {
     const scheduled: Array<{ id: string; delay: number }> = [];
-    const slotScans: Array<{ userId: string; exclude?: string }> = [];
     let starting = false;
     let wakeCalls = 0;
     let resolveWake: ((ran: boolean) => void) | undefined;
@@ -586,9 +528,8 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
         starting = true;
         return true;
       },
-      cancelBackgroundRunIfStarting: (id) => {
+      cancelBackgroundRunIfStarting: () => {
         starting = false;
-        slotScans.push({ userId: TEST_USER, exclude: id });
       },
       recordCommand: () => {
         if (throwOnRecord) throw new Error("disk full");
@@ -599,7 +540,6 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
           resolveWake = resolve;
         });
       },
-      sessionOwnerOf: (id) => (id === "s1" ? TEST_USER : undefined),
       isStopped: () => false,
       retryMs: 100,
       scheduleTimers: false,
@@ -616,7 +556,7 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
     assert.equal(starting, false, "throw in recordCommand must clear startingRun");
     assert.equal(jobsSrc.pending("main_u1"), true, "throw in recordCommand must release claimed job");
 
-    // 2. send_message_error on non-session (`main_u1`) arms exponential backoff (never strands!) and on session excludes self from slotFreed.
+    // 2. send_message_error arms exponential backoff (never strands!).
     const claimed = pump.handleWakeClaim("main_u1", true);
     assert.equal(claimed.messages.length, 1);
     pump.releaseUnpersisted("main_u1", "send_message_error");
@@ -627,7 +567,6 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
     pump.handleWakeClaim("main_u1", true);
     pump.releaseUnpersisted("main_u1", "send_message_error");
     assert.equal(scheduled[1]?.delay, 200);
-    assert.equal(slotScans[slotScans.length - 1]?.exclude, "main_u1");
 
     // 3. New work arriving while `#waking` triggers `#repoke` when in-flight wakePi finishes empty.
     jobsSrc.enqueue("s1", "j-repoke");
@@ -654,7 +593,6 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
       cancelBackgroundRunIfStarting: () => undefined,
       recordCommand: () => undefined,
       wakePi: async () => true,
-      sessionOwnerOf: () => undefined,
       isStopped: () => false,
       scheduleTimers: false,
       onScheduleTimer: (id, delay) => scheduled.push({ id, delay }),
