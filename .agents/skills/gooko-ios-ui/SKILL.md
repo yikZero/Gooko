@@ -33,6 +33,9 @@ read it first. This is how to write them.
 - A fix comes with a test that fails without it: take the fix out once and see it fail. In the chat that is a scenario of
   the scroll lab (`ChatScrollLabTests`), which looks at every frame: `expectHeld`, `expectFollowed`, `expectCleanFrames`.
   Something new that opens in place is a case of `LabOpening`.
+- What moves only for a moment is where our bugs are. Do not wait until the screen is still and look then: say what must
+  hold in every frame, and check that. A recording's contact sheet can miss a flash of a few frames.
+- A simulator says nothing about dropped frames or 120 Hz. Write "not checked for smoothness" and leave it for an iPhone.
 - Where no test can see it, leave a rule in its place, a sentence or two: about the chat list in
   `docs/guardrails/scroll-and-chat-list.md`, UIKit in `references/uikit-interop.md`, else here.
 - All tests run at once in one app, on one main thread. A sleep is no frame: `CATransaction.flush()` is. Nor is what they
@@ -109,6 +112,8 @@ read it first. This is how to write them.
 - What asks for the person takes its color from `AlertTone` (`new`, `waiting`, `unpaired`; `ink` for words)
   and its dot from `AlertDot`: in a row's mark (`RowMarkView`, from the server's `mark`; `docs/design-system.md` §3).
   Running state uses `RunningSpinner`. A pull request shows as its number in its state's color (`PrNumberLabel`).
+- A `.transition` does nothing without an animation on the value that brings it. A new bar over the composer goes into
+  `barsOverComposer` (`ChatView`), or it is gone in one frame.
 - Respect Reduce Motion: use `.motionTransition(...)` in SwiftUI (`apps/ios/Gooko/App/Interaction.swift`) and skip
   transforms (alpha-only) under `UIAccessibility.isReduceMotionEnabled` in UIKit.
 - Sheets with dynamic content or errors wrap content in `ScrollView` (`.scrollBounceBehavior(.basedOnSize)`) and size

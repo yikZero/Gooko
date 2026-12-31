@@ -34,6 +34,8 @@ public struct ChatComposerBar: View {
     let textRevision: Int
     @Binding var stagedAttachments: [StagedAttachment]
     @Binding var isInputFocused: Bool
+    /// The text being written takes so much of the height.
+    let onTextHeight: (CGFloat) -> Void
     /// How many files go with a message, as the server says.
     let maxAttachments: Int
     let isRunning: Bool
@@ -80,6 +82,7 @@ public struct ChatComposerBar: View {
         textRevision: Int = 0,
         stagedAttachments: Binding<[StagedAttachment]>,
         isInputFocused: Binding<Bool>,
+        onTextHeight: @escaping (CGFloat) -> Void = { _ in },
         maxAttachments: Int,
         isRunning: Bool,
         queuesMidTurn: Bool = false,
@@ -110,6 +113,7 @@ public struct ChatComposerBar: View {
         self.textRevision = textRevision
         self._stagedAttachments = stagedAttachments
         self._isInputFocused = isInputFocused
+        self.onTextHeight = onTextHeight
         self.maxAttachments = maxAttachments
         self.isRunning = isRunning
         self.queuesMidTurn = queuesMidTurn
@@ -211,6 +215,7 @@ public struct ChatComposerBar: View {
                     canPasteImages: canAddAttachments,
                     onPasteImages: onPasteImages
                 )
+                .onHeight(onTextHeight)
                 actions
             }
             .padding(ComposerMetrics.rowPadding)

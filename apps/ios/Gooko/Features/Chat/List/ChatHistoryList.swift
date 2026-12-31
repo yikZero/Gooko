@@ -15,8 +15,8 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     /// Target row id + monotonic nonce for search jump scrolling.
     var jumpRowId: String? = nil
     var jumpNonce: Int = 0
-    /// Space the bars, the composer and the keyboard cover; the list itself runs full screen beneath them.
-    let insets: EdgeInsets
+    /// What the bars, the composer and the keyboard cover; the list itself runs full screen beneath them.
+    let cover: ChatListCover
     var onNearBottomChange: (Bool) -> Void
     var onNearTopEdgeChange: (Bool) -> Void
     var onNeedOlder: () -> Void
@@ -62,7 +62,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.bubbleTone = bubbleTone
         controller.mentionTargets = mentions
         controller.isGenerating = isGenerating
-        controller.setInsets(top: insets.top, bottom: insets.bottom)
+        controller.setInsets(top: cover.top, bottom: cover.bottom, bars: cover.bars, written: cover.written)
         return controller
     }
 
@@ -76,7 +76,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.bubbleTone = bubbleTone
         controller.mentionTargets = mentions
         controller.isGenerating = isGenerating
-        controller.setInsets(top: insets.top, bottom: insets.bottom)
+        controller.setInsets(top: cover.top, bottom: cover.bottom, bars: cover.bars, written: cover.written)
         let currentLang = AppLanguage.shared.resolved
         if context.coordinator.language != currentLang {
             context.coordinator.language = currentLang
