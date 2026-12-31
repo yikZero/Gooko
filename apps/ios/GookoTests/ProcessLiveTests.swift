@@ -47,6 +47,14 @@ struct ProcessLiveTests {
         #expect(ProcessLive.thoughtLine("  ") == "")
     }
 
+    @Test("How long a step took is said from a full second on, and one just under it is not rounded up")
+    func stepDurationFromASecond() {
+        #expect(ProcessLive.formatStepDuration(0) == nil)
+        #expect(ProcessLive.formatStepDuration(999) == nil)
+        #expect(ProcessLive.formatStepDuration(1000) == "1.0s")
+        L10n.withLanguage(.zhHans) { #expect(ProcessLive.formatStepDuration(72_000) == "1 分 12 秒") }
+    }
+
     @Test("At work, one line under the head says the step it is on, and the block is as high whatever that is")
     func oneLineAtWork() {
         L10n.withLanguage(.zhHans) {

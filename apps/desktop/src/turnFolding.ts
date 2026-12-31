@@ -129,6 +129,12 @@ export function formatTurnDuration(ms: number, lang: string): string {
   return formatSeconds(Math.max(1, Math.round(ms / 1000)), lang);
 }
 
+/** How long one step took ("1.4s", from a minute on "1m 12s"); nothing under a second, which says nothing about a step. */
+export function formatStepDuration(ms: number, lang: string): string | undefined {
+  if (ms < 1000) return undefined;
+  return ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : formatTurnDuration(ms, lang);
+}
+
 /** In whole minutes, for what a row says and moves on once a minute ("14 分", "2h 5m"); empty within the first. */
 export function formatMinutes(ms: number, lang: string): string {
   const minutes = Math.floor(ms / 60_000);

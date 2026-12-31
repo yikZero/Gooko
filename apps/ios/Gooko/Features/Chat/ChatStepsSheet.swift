@@ -323,8 +323,8 @@ private struct ChatNestedCallRow: View {
                 Spacer(minLength: 0)
                 if call.status == .unfinished {
                     Text(L10n.t("process.unfinished")).font(GookoFont.meta).foregroundStyle(.muted)
-                } else if let ms = call.durationMs {
-                    Text(ProcessLive.formatStepDuration(ms)).font(GookoFont.metaDigits).foregroundStyle(.muted)
+                } else if let took = call.durationMs.flatMap(ProcessLive.formatStepDuration) {
+                    Text(took).font(GookoFont.metaDigits).foregroundStyle(.muted)
                 }
             }
             if let summary = call.summary {
@@ -355,12 +355,12 @@ extension ChatToolRow {
     fileprivate var status: String? {
         if isInterrupted { return L10n.t("process.stepInterrupted") }
         if isRunning { return L10n.t("process.stepRunning") }
-        return detail?.durationMs.map(ProcessLive.formatStepDuration)
+        return detail?.durationMs.flatMap(ProcessLive.formatStepDuration)
     }
 
     /// Under its name, where nothing else says what the time is.
     fileprivate var statusLine: String? {
-        guard !isInterrupted, !isRunning, let ms = detail?.durationMs else { return status }
-        return L10n.t("process.stepTook", ProcessLive.formatStepDuration(ms))
+        guard !isInterrupted, !isRunning else { return status }
+        return status.map { L10n.t("process.stepTook", $0) }
     }
 }
