@@ -116,7 +116,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
   and the new ones, so nothing may replace `rows` from where that is worked out until UIKit has it, or it stops the app
   ("invalid batch updates"). `ChatUpdateGate` is taken from building the rows until the commit is over: `scheduleUpdate`
   in between is noted, and one more update follows. `commit` is only ever the last step of an update, and the only place
-  that sets `rows`. A callback needs no check of its own.
+  that sets `rows`. A callback needs no check of its own. An update whose commit is put off (`.wait`) does not ask for
+  the next one: the end of the scroll does, or it would go round without end.
 
 ## Before you change it
 

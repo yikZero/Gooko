@@ -36,15 +36,20 @@ final class LabFling {
         object_setClass(pan, puppet)
     }
 
-    /// Flings the list on at `speed` points a second (above 0: down the conversation). It coasts when this returns.
-    func throwDown(speed: CGFloat) async {
+    /// The finger drags the list by `dy` (above 0: down the conversation), at `speed` points a second as it gets there,
+    /// and stays on it.
+    func drag(by dy: CGFloat, speed: CGFloat = 0) async {
         finger.speed = CGPoint(x: 0, y: -speed)
         pan(.began)
         for step in 1...4 {
-            finger.moved.y = -CGFloat(step) * 15
+            finger.moved.y = -CGFloat(step) * dy / 4
             pan(.changed)
             try? await Task.sleep(for: .milliseconds(16))
         }
+    }
+
+    /// Lets go of it. A list that was dragged with speed coasts when this returns.
+    func letGo() {
         pan(.ended)
         finger.state = .possible
         finger.moved = .zero

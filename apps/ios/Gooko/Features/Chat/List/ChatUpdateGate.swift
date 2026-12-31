@@ -19,11 +19,10 @@ final class ChatUpdateGate {
         return true
     }
 
-    /// The update is over, its commit included. `next` begins another one if it was asked for meanwhile, or `again`: what
-    /// went in is not all there is.
-    func end(again: Bool, next: () -> Void) {
+    /// The update is over, its commit included. `next` begins another one if it was asked for meanwhile.
+    func end(next: () -> Void) {
         isUpdating = false
-        if asked || again {
+        if asked {
             asked = false
             next()
         }
@@ -33,7 +32,7 @@ final class ChatUpdateGate {
         for waiter in done { waiter.resume() }
     }
 
-    /// What the update under way was worked out from has changed: another follows.
+    /// The update under way is not all there is, or was worked out from what is old by now: another follows.
     func askAgain() { asked = true }
 
     /// Resolves once no update is under way.

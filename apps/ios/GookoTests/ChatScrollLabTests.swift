@@ -1268,25 +1268,47 @@ struct ChatScrollLabTests {
         let lab = try ChatLab("fling-end", history: fixture.history)
         defer { lab.close() }
         await lab.pass(800)
-        try await lab.replay(fixture.next, until: "text")
+        lab.vm.applyEntry(.user(fixture.next.user))
         await lab.scroll(by: -4000)
         #expect(lab.controller.reader.mode == .reading)
+        // Goes in with the call that asks for it, whatever the machine's speed: the fling is on UIKit's time.
+        func add(_ key: String) {
+            lab.vm.addSending(key: key, text: "还有一件事", files: [])
+            lab.controller.scheduleUpdate()
+        }
 
-        // On UIKit's time, not the lab's: from far enough up that each moment lasts.
-        await LabFling(lab.cv).throwDown(speed: 10_000)
+        let fling = LabFling(lab.cv)
+        await fling.drag(by: 60, speed: 10_000)
+        fling.letGo()
         // Below what they read: put off until the fling ends.
-        lab.vm.applyEntry(.assistant(fixture.next.rounds[0].assistant))
-        while !lab.controller.reader.waiting || lab.controller.reader.mode != .following, lab.cv.isDecelerating {
+        add("k-first")
+        #expect(lab.controller.reader.waiting)
+        while lab.controller.reader.mode != .following, lab.cv.isDecelerating {
             try await Task.sleep(for: .milliseconds(1))
         }
         #expect(lab.controller.reader.waiting && lab.cv.isDecelerating, "at the bottom, the fling not over yet")
         let rows = lab.controller.rows.count
-        lab.vm.applyEntry(.user(fixture.after.user))
-        await lab.settle()
+        add("k-second")
         #expect(!lab.cv.isDecelerating, "going to the new rows ended the fling")
-        #expect(lab.controller.rows.count > rows)
+        #expect(lab.controller.rows.count == rows + 2)
         #expect(lab.cv.numberOfItems(inSection: 0) == lab.controller.rows.count)
         await lab.pass(1000)
+        #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
+    }
+
+    @Test("Pulled down while it is still empty: the messages that arrive show once the finger lets go")
+    func pulledWhileEmpty() async throws {
+        let lab = try ChatLab("pull-empty", history: fixture.history, load: false)
+        defer { lab.close() }
+        let finger = LabFling(lab.cv)
+        await finger.drag(by: -200)
+        #expect(lab.controller.reader.mode == .reading && lab.cv.isDragging)
+        lab.vm.applySnapshot(ChatLab.snapshot("pull-empty", fixture.history))
+        await lab.settle()
+        finger.letGo()
+        while lab.cv.isDragging || lab.cv.isDecelerating { try await Task.sleep(for: .milliseconds(5)) }
+        await lab.pass(800)
+        #expect(lab.controller.rows.count > 12)
         #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
     }
 

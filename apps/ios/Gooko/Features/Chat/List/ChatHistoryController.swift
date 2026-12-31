@@ -495,7 +495,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
         if missing.isEmpty {
             commit(showing, partial: partial, keep: keep)
-            return updates.end(again: partial, next: scheduleUpdate)
+            return updates.end(next: scheduleUpdate)
         }
 
         let palette = palette
@@ -538,7 +538,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 if current.commit {
                     self.commit(showing, partial: partial, keep: keep)
                 }
-                self.updates.end(again: partial || !current.exact, next: self.scheduleUpdate)
+                if !current.exact { self.updates.askAgain() }
+                self.updates.end(next: self.scheduleUpdate)
             }
         }
     }
@@ -657,6 +658,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
         // Before any layout or offset change: a scroll callback during this commit must already see it.
         showingPartial = partial
+        // The rest follows now that this part goes in; one put off (above) goes in when the scroll ends.
+        if partial { updates.askAgain() }
         rows = newRows
         displayed = Dictionary(
             uniqueKeysWithValues: newRows.compactMap { row in prepared[row.id].map { (row.id, $0.layout) } })
