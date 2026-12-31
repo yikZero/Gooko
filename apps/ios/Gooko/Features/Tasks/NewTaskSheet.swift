@@ -36,6 +36,9 @@ struct NewTaskSheet: View {
     private var project: ProjectInfo? { appState.projects.first { $0.id == projectId } }
     /// What a link asks for, unless a task is being started: then it waits.
     private var asked: NewTaskLink? { busy ? nil : appState.pendingNewTask }
+    private var draft: Binding<String> {
+        $text.typed(into: appState.draftStore, for: ComposerDraftStore.newSessionMessageKey)
+    }
     private var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canSubmit: Bool { !typed.isEmpty && !busy && appState.connectionStatus == .connected }
 
@@ -43,7 +46,7 @@ struct NewTaskSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    TextField(L10n.t("tasks.newWhat"), text: $text, axis: .vertical)
+                    TextField(L10n.t("tasks.newWhat"), text: draft, axis: .vertical)
                         .lineLimit(3...10)
                         .font(GookoFont.body)
                         .focused($typing)
@@ -135,9 +138,6 @@ struct NewTaskSheet: View {
             .onChange(of: unplaced?.namedProject(in: appState.projects, all: appState.hostInfo != nil)) { _, named in
                 if let named { place(named) }
             }
-            .onChange(of: text) { _, value in
-                appState.draftStore.setText(value, for: ComposerDraftStore.newSessionMessageKey)
-            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -165,7 +165,7 @@ struct NewTaskSheet: View {
     /// Goes under what is written already, and changes no project chosen by hand. Starts nothing.
     private func take(_ link: NewTaskLink) {
         appState.pendingNewTask = nil
-        text = ComposerDraftStore.joined(text, link.prompt)
+        draft.wrappedValue = ComposerDraftStore.joined(text, link.prompt)
         unplaced = link
         if link.cut { errorText = L10n.t("tasks.newLinkCut", NewTaskLink.promptMax) }
     }
@@ -197,6 +197,8 @@ struct NewTaskSheet: View {
                 errorText = L10n.t("error.newTaskNoId")
                 return
             }
+            // Before the draft is emptied: the keyboard may write its own last word as it goes.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             appState.draftStore.clear(for: ComposerDraftStore.newSessionMessageKey)
             dismiss()
             onStarted(id, project?.id)

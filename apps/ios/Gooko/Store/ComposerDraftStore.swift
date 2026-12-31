@@ -51,13 +51,15 @@ public final class ComposerDraftStore {
     public private(set) var quoteRevision: Int = 0
 
     @ObservationIgnored private var previewCache: [String: String] = [:]
+    /// When each draft was last typed in here.
+    @ObservationIgnored var typedAt: [String: Double] = [:]
 
     @ObservationIgnored public var cloudPusher: (@MainActor (String, DraftRecord) async -> Bool)?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let storageURL: URL?
     /// Nil where drafts are not on disk either.
     @ObservationIgnored private let pendingUploads: PendingUploads?
-    @ObservationIgnored private let nowMs: () -> Double
+    @ObservationIgnored let nowMs: () -> Double
     @ObservationIgnored private let cloudDebounceNs: UInt64
     @ObservationIgnored private var textDrafts: [String: StoredDraft] = [:]
     @ObservationIgnored private var stagedAttachments: [String: [StagedAttachment]] = [:]
@@ -112,7 +114,7 @@ public final class ComposerDraftStore {
 
     func textRevision(for key: String) -> Int { textRevisions[key] ?? 0 }
 
-    private func textChanged(_ key: String) { textRevisions[key, default: 0] &+= 1 }
+    private func textChanged(_ key: String) { (textRevisions[key], typedAt[key]) = (textRevision(for: key) &+ 1, nil) }
 
     /// What a composer that shows `shown` has to show: the draft, unless `shown` is that draft as it was typed (blank, or
     /// longer than what is kept).
@@ -597,6 +599,8 @@ public final class ComposerDraftStore {
         if textDrafts[conversation]?.quote != quote { quoteRevision &+= 1 }
         let clamped = Self.clamped(text)
         if clamped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty && quote == nil {
+            // Sent or emptied there, with every word typed here: they are not to come back.
+            if textDrafts[conversation]?.dirtyCloud != true { typedAt[conversation] = nil }
             let hadRefs = (stagedAttachments[conversation] ?? []).contains { $0.uploadedFile != nil }
             if hadRefs { adoptRemoteFiles(conversation, []) }
             let had = textDrafts.removeValue(forKey: conversation) != nil || hadRefs
