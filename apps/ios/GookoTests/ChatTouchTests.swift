@@ -133,9 +133,12 @@ struct ChatTouchTests {
         override func location(in view: UIView?) -> CGPoint { view?.convert(at, from: nil) ?? at }
     }
 
-    /// The words, icons and grounds under `view` that are fainter than they are drawn.
-    private func dimmed(_ view: ChatRowView) -> [CGRect] {
-        view.subviews.flatMap(\.subviews).filter { !$0.isHidden && $0.alpha < 1 }.map(\.frame)
+    /// The words, icons and grounds of a row.
+    private func pieces(_ row: ChatRowView) -> [UIView] { row.subviews.flatMap { $0.subviews } }
+
+    /// Those that are fainter than they are drawn.
+    private func dimmed(_ row: ChatRowView) -> [CGRect] {
+        pieces(row).filter { !$0.isHidden && $0.alpha < 1 }.map { $0.frame }
     }
 
     @Test("A finger on a file, a line of steps, a head, a quote or Expand dims what shows of it, and nothing else")
@@ -164,15 +167,16 @@ struct ChatTouchTests {
                 cards: [card("a"), card("b", .error)], closed: closed([card("a"), card("b", .error)])),
             gapAbove: 0)
         let host = Host()
+        let cases: [(ChatRow, Set<String>)] = [
+            (message, []), (message, ["user:u"]), (turn, ["proc:p", "err:t"]), (results, ["notice:r"]),
+        ]
         var seen = 0
         for size in Self.sizes {
-            for (row, expanded) in [
-                (message, []), (message, ["user:u"]), (turn, ["proc:p", "err:t"]), (results, ["notice:r"]),
-            ] as [(ChatRow, Set<String>)] {
+            for (row, expanded) in cases {
                 let drawn = layout(row, size, expanded: expanded)
                 let view = ChatRowView(frame: CGRect(x: 0, y: 0, width: 393, height: drawn.height))
                 view.apply(drawn, rowId: row.id, host: host)
-                let before = view.subviews.flatMap(\.subviews).map(\.frame)
+                let before = pieces(view).map { $0.frame }
                 // What stands in the row, by the frames it is drawn in.
                 let parts: [CGRect] = drawn.nodes.compactMap {
                     switch $0 {
@@ -191,8 +195,9 @@ struct ChatTouchTests {
                     // Its words and its icon, whole; nothing that stands beside, above or below them.
                     let its = parts.filter { shown.contains(CGPoint(x: $0.midX, y: $0.midY)) && $0.height < 60 }
                     #expect(its.count >= 2, "\(action)")
-                    #expect(Set(dimmed(view).map(\.debugDescription)) == Set(its.map(\.debugDescription)), "\(action)")
-                    #expect(view.subviews.flatMap(\.subviews).map(\.frame) == before)
+                    #expect(
+                        Set(dimmed(view).map { "\($0.integral)" }) == Set(its.map { "\($0.integral)" }), "\(action)")
+                    #expect(pieces(view).map { $0.frame } == before)
 
                     // It begins to move away, as a scroll does.
                     finger.at.y += 11

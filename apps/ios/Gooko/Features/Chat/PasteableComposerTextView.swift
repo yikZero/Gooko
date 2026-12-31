@@ -63,6 +63,7 @@ struct PasteableComposerTextView: UIViewRepresentable {
                 uiView.invalidateIntrinsicContentSize()
             }
         }
+        if uiView.text == text { context.coordinator.shown = text }
 
         if isFocused, !uiView.isFirstResponder, uiView.window != nil {
             uiView.becomeFirstResponder()
@@ -103,6 +104,8 @@ struct PasteableComposerTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: PasteableComposerTextView
         var shownRevision: Int
+        /// What the view held as the text last changed, or was last the same.
+        var shown = ""
 
         init(parent: PasteableComposerTextView) {
             self.parent = parent
@@ -111,14 +114,25 @@ struct PasteableComposerTextView: UIViewRepresentable {
 
         func textViewDidChange(_ textView: UITextView) {
             let current = textView.text ?? ""
-            if parent.text != current {
-                parent.text = current
+            let next = Self.typed(current, over: shown, into: parent.text)
+            shown = current
+            if parent.text != next {
+                parent.text = next
             }
             if let pasteable = textView as? PasteableUITextView {
                 pasteable.updatePlaceholderVisibility()
                 pasteable.updateScrollEnabledIfNeeded()
             }
             textView.invalidateIntrinsicContentSize()
+        }
+
+        /// The text after a key that made `current` of `shown`. It may have got more by then than the view shows (a message
+        /// put back before or after what is there): that stays, or the key would write over it.
+        private static func typed(_ current: String, over shown: String, into text: String) -> String {
+            guard text != shown else { return current }
+            if text.hasSuffix(shown) { return text.dropLast(shown.count) + current }
+            if text.hasPrefix(shown) { return current + text.dropFirst(shown.count) }
+            return current
         }
 
         func textViewDidBeginEditing(_: UITextView) {
