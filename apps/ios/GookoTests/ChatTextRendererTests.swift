@@ -57,8 +57,11 @@ struct ChatTextRendererTests {
         let second = SlowDrawable(delay: 0)
         _ = renderer.renderNow(second, scale: 2)
         view.setDrawable(second)
-        await waitUntil { renderer.cached(first) != nil }
-        try? await Task.sleep(for: .milliseconds(20))
+        // Asked after the view, so answered after it. Not looked for in the cache, which all tests share: it lets go of a
+        // bitmap when it is full, or when one of them says that memory is short.
+        let waiter = Waiter()
+        renderer.render(first, scale: 2) { image in MainActor.assumeIsolated { waiter.answer(image) } }
+        await waitUntil { waiter.answered }
         // Evicted, then shown again.
         renderer.evict(first)
         #expect(renderer.cached(first) == nil)

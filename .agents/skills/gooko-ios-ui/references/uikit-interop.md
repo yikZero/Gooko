@@ -21,6 +21,8 @@ Read this only when touching `UIViewRepresentable`, `ChatHistoryController`, `Ch
   - `proposedWidth <= 0` → return `CGSize(width: 0, height: minHeight)` (never a hardcoded 240pt minimum that overflows
     narrow screens beside sibling buttons).
   - `!proposedWidth.isFinite` → return `CGSize(width: CGFloat.greatestFiniteMagnitude, height: minHeight)`.
+- **Never resign the first responder inside `updateUIView`**: the composer then drops behind the keyboard at once instead
+  of going down with it. In a `Task` after the update (`PasteableComposerTextView`); no test sees this one.
 - **Observe Dynamic Type live in UIKit**: register `registerForTraitChanges([UITraitPreferredContentSizeCategory.self])`
   on custom `UIView` / `UITextView` subclasses so font metrics and `textContainerInset` update without needing a SwiftUI
   re-render.
@@ -40,8 +42,6 @@ Read this only when touching `UIViewRepresentable`, `ChatHistoryController`, `Ch
     Use an O(1) key like `DisplayItemsTailKey(count:lastId:)` (`apps/ios/Gooko/Features/Chat/ChatUnseenTracker.swift`).
   - Bind filtered/sorted collections once at the top of `body` (`let assistants = ...`, `let currentSessions = ...`) and
     use `.contains(where: \.unread)` instead of allocating ID arrays just to check `.isEmpty`.
-- **Avoid negative offsets inside SwiftUI `List` rows**: reserve leading indicator space with an `HStack` + row inset
-  math (`5 + 6 + 5 = 16pt`) so indicators never clip on `NavigationLink` / `UICollectionViewCell` bounds.
 
 ## 4. Swift 6 Strict Concurrency & `AppState` Async Flows
 

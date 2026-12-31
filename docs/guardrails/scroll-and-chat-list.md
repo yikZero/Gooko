@@ -62,7 +62,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I7 iOS commit.** A commit that is not a reload runs inside `CATransaction.setDisableActions(true)` and
   `UIView.performWithoutAnimation`. When the offset must move (`ChatScroll.change`) and the anchor is not the bottom, it
   is written through `bounds.origin.y`, so a fling in progress keeps its momentum. `setContentOffset(_:animated: false)`
-  is for the bottom anchor, where it also cancels a scroll animation in flight.
+  is for the bottom anchor, where it also cancels a scroll animation in flight. A change of the insets moves nothing
+  under a finger (`isTracking`), which pulls the keyboard down; `LabFling`'s finger is no touch, so no test holds this.
 - **I8 iOS thresholds.** `nearBottom` 24 in `ChatScroll.swift`; `buttonShowThreshold` 120 and
   `buttonHideThreshold` 48 in `ChatHistoryController.swift` (points). `ChatReader.intent` returns `.wait` in `reading` when the list is `moving` and
   the change is not `topOnly`: the commit waits for the scroll to end.
@@ -77,10 +78,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
   and leaves the others (`olderPageArrives` in the scroll lab). A display formula is the exception.
 - **I12 iOS text selection.** Rows stay drawn bitmaps: selecting builds `ChatSelectableText` from the row's layout when it
   is pressed, and one `ChatSelectionView` lies on the list at the row's frame, never in a cell. Every commit finds the
-  selected words again in the new layout (`ChatTextSelection.follow`) and lets go when they themselves changed. While a
-  message's menu is open the list keeps its insets, since the keyboard goes away for the menu and comes back after it.
-  A cell shown again starts its code blocks and tables at x = 0 without a scroll event: `cellShown` and `place` read
-  where they are. Going to the bottom ends the selection, or the reply coming in would not be followed.
+  selected words again in the new layout (`ChatTextSelection.follow`) and lets go when they themselves changed. A cell
+  shown again starts its code blocks and tables at x = 0 without a scroll event: `cellShown` and `place` read where they
+  are. Going to the bottom ends the selection, or the reply coming in would not be followed.
 - **I13 A message sent mid-turn changes nothing above it.** It is drawn at the tail as the message it will be, and as it
   is stored no frame is without it and nothing moves. When the answer gives way to it (I4 of `waiting-messages.md`),
   the line of what comes next stands below it from the first frame. The part of the turn above it stays open while the
@@ -165,9 +165,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - `pnpm verify`: `test/conversation-render-window.test.ts`, `test/conversation-scroll-memory.test.ts`,
   `test/conversation-settle-anchor.test.ts`, `test/conversation-rhythm.test.ts`, `test/turn-folding.test.ts`,
   `test/turnMemo.test.ts`.
-- `pnpm verify:ios`: `apps/ios/GookoTests/ChatScrollLabTests.swift`, `apps/ios/GookoTests/ChatReaderTests.swift`,
-  `apps/ios/GookoTests/ChatListTests.swift`, `apps/ios/GookoTests/ChatRowChangeTests.swift`,
-  `apps/ios/GookoTests/ChatTextSelectionTests.swift`.
+- `pnpm verify:ios`: `apps/ios/GookoTests/ChatScrollLabTests.swift` (what opens in place:
+  `ChatScrollLabTests+Opening.swift`), and beside it `ChatReaderTests.swift`, `ChatListTests.swift`,
+  `ChatRowChangeTests.swift` and `ChatTextSelectionTests.swift`.
 
   The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far
   (`ChatTextRenderer.isRendering`), and its frames wait for none: a "never blank" check then says whether a text was

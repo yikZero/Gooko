@@ -40,6 +40,9 @@ Before changing one of these, read its page: the invariants no compiler or lint 
 | What the server logs; also how to find a cause in its log | `docs/log.md` |
 | `apps/desktop/electron/`, `src/update/`, `scripts/launchd.sh` | `docs/guardrails/electron-and-updater.md` |
 
+Before any change in `apps/ios`, read `.agents/skills/gooko-ios-ui/SKILL.md`; before one of its chat list also
+`references/uikit-interop.md` beside it and `docs/guardrails/scroll-and-chat-list.md`.
+
 ## Boundaries
 
 - **Ask first:** changing a decision in `docs/architecture.md`, adding a dependency, anything that deletes user data
