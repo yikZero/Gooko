@@ -245,7 +245,6 @@ export class Gooko {
       isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived" || store.tasks.finishedByPerson(id),
       awaitingOwnerInput: (id) => this.#store.attention.hasBlocking(id),
       isRunning: (id) => host.isRunning(id),
-      sessionSlotFree: (id) => host.sessionSlotFree(id),
       isBusy: (id) => host.isBusy(id) || this.#syncingSessions.has(id),
       busyRetryMs: Math.max(500, this.#wakeDebounceMs),
     });
@@ -426,13 +425,12 @@ export class Gooko {
         ...this.#mcp.notices(id).map((n) => ({ kind: "mcp_signin" as const, ...n })),
       ],
       runningChanged: (id) => this.#recomputeStatus(id),
-      slotWaitChanged: () => this.tasks.later(),
+      roomWaitChanged: () => this.tasks.later(),
       awaitsJob: (id) => {
         const row = this.#store.conversation(id);
         return row !== undefined && this.#background.awaited(row);
       },
       backgroundRelease: (id, reason) => this.#pump.releaseUnpersisted(id, reason),
-      slotFreed: (userId, excludeId) => this.#pump.slotFreed(userId, excludeId),
       askPushDue: (id, callId) => this.#notifyAsk(id, callId),
     });
     if (this.#autoGreet) {

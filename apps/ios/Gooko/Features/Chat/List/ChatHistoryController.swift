@@ -417,7 +417,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let shownPending = readOnly ? [] : viewModel.pendingNotes
         let next = readOnly ? nil : viewModel.dockNext
         var rows = ChatRow.rows(
-            items: items, draft: viewModel.draftSegments, isGenerating: isGenerating,
+            items: items, draft: viewModel.draftSegments,
+            isGenerating: isGenerating && (!viewModel.state.isQueued || viewModel.state.isTurnGoing),
             isCompacting: isCompacting && (!longTerm || waiting) && !viewModel.showsOlderPart,
             compactionReason: viewModel.state.compactionReason, retry: viewModel.state.retry,
             atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,
@@ -427,10 +428,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             replySent: next.map { $0.callId == quickReplySent } ?? false,
             waitingForAnswer: isGenerating && viewModel.pendingDecisions?.holdsTurn == true)
         for row in rows { for id in [row.id] + row.absorbedIds { places[id] = row.id } }
-        // What waits at the tail while the conversation compacts says so (it goes in once that ends).
-        if isCompacting {
+        // What waits at the tail while the conversation compacts, or for room on the host, says so.
+        if isCompacting || viewModel.state.isQueued {
             for index in rows.indices where rows[index].id.hasPrefix("sending-") {
-                rows[index].pendingNote = L10n.t("queue.afterCompaction")
+                rows[index].pendingNote = L10n.t(isCompacting ? "queue.afterCompaction" : "tasks.state.queued")
             }
         }
         return rows

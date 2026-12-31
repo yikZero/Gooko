@@ -2,7 +2,7 @@
 # Installs the Gooko server as a user LaunchAgent: starts at login, restarts after a crash, drains on stop.
 # Usage: scripts/launchd.sh [install|uninstall|restart|status|logs]
 # Optional settings in ~/.gooko/server/gooko.env (KEY=value lines), e.g. GOOKO_REQUIRE_MOUNT=/Users/me/Code when the
-# code lives on an external volume, GOOKO_MAX_RUNNING_SESSIONS=3, GOOKO_IDLE_MINUTES=30.
+# code lives on an external volume, GOOKO_MAX_PROCESSES=16, GOOKO_IDLE_MINUTES=30.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 IDENTITY="$REPO/apps/desktop/electron/identity.json"

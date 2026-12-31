@@ -110,8 +110,7 @@ restart it after a change (Settings → Computer & devices → Advanced → Repa
 | `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the setting (`127.0.0.1` until you let other devices in; a Linux server: [server.md](server.md#who-can-reach-it)) |
 | `GOOKO_IDLE_MINUTES` | a conversation's Pi process is stopped after this long idle | `30` |
 | `GOOKO_LONG_TERM_IDLE_MINUTES` | the same for the long-lived conversations of Gooko and the assistants | `65` |
-| `GOOKO_MAX_PROCESSES` | Pi processes at once; at the limit the least recently used idle one is stopped | `8` |
-| `GOOKO_MAX_RUNNING_SESSIONS` | coding sessions running at once, per person; more wait their turn | `3` |
+| `GOOKO_MAX_PROCESSES` | Pi processes at once, everybody's together; at the limit the least recently used idle one is stopped, and while none is idle new work waits, what people write first | one for each GB of memory, at least `8` |
 | `GOOKO_MAX_LOAD_PER_CORE` | load average for each CPU core from which an agent's builds and tests wait while other work runs, when the CPUs are fully taken; at most 10 minutes | `4` |
 | `GOOKO_MODEL` | model (`provider/model`) used instead of the one chosen in Settings | none |
 | `GOOKO_PUBLIC_URLS` | extra addresses for pairing links, comma-separated (`wss://host:4801`); Settings → Computer & devices → Advanced → Remote access URLs does the same | none |

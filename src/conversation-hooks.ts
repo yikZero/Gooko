@@ -13,10 +13,8 @@ export interface HostOptions {
   /** An idle conversation's Pi process is stopped after this long (default 30 min; main/assistant 65 min via longTermIdleMs). */
   readonly idleMs?: number;
   readonly longTermIdleMs?: number;
-  /** Pi processes alive at once; the least recently used idle one is stopped to make room (default 8). */
+  /** Pi processes alive at once, everybody's together (src/process-room.ts; default by the computer's memory). */
   readonly maxProcesses?: number;
-  /** Each person's sessions running at once (other conversations do not count; default 3). A message over it waits its turn. */
-  readonly maxRunningSessions?: number;
   /** Wraps the child's command line (`AgentProcessOptions.prepare`); tests run a scripted child through it. */
   readonly prepare?: AgentProcessOptions["prepare"];
   /** How long Stop waits for each of Pi's answers (default: 30 s for the queue, 120 s for the abort); tests shorten it. */
@@ -71,10 +69,8 @@ export interface HostHooks {
   awaitsJob?(id: string): boolean;
   /** Called on background delivery release events (`send_message_error`, `settled`, `exit`). */
   backgroundRelease?(id: string, reason: "send_message_error" | "settled" | "exit"): void;
-  /** Called whenever a session of `userId` gives up a concurrency slot so `BackgroundPump` can scan waiting sessions. */
-  slotFreed?(userId: string, excludeConversationId?: string): void;
-  /** A session's message began to wait for a free slot, or was given up while it waited. */
-  slotWaitChanged?(): void;
+  /** A conversation began to wait for room for its process, or does no more. */
+  roomWaitChanged?(): void;
   /** An `ask_user` card waiting in its turn is still open after a grace: its person is told now, not at the turn's end. */
   askPushDue?(id: string, callId: string): void;
 }

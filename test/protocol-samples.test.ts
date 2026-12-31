@@ -1173,9 +1173,13 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
     name: "state",
     message: { t: "state", conversation: "s-1", epoch: 3, seq: 2, state: { running: true, streaming: true, turnStartedAt: 1_765_000_090_400 } },
   },
+  {
+    name: "state, waiting for room",
+    message: { t: "state", conversation: "s-1", epoch: 3, seq: 2, state: { running: false, streaming: false, queued: true } },
+  },
   { name: "history", message: { t: "history", conversation: "s-1", entries: [userEntry] } },
   { name: "ack, accepted", message: { t: "ack", key: "k1", status: "accepted", disposition: "started" } },
-  { name: "ack, refused while busy", message: { t: "ack", key: "k2", status: "failed", error: "Too many sessions are running", busy: true } },
+  { name: "ack, refused", message: { t: "ack", key: "k2", status: "failed", error: "This member is disabled" } },
   {
     name: "ack, a stop that took waiting messages with it",
     message: {

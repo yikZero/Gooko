@@ -49,7 +49,7 @@ export interface BackgroundSource {
   replyStored?(conversationId: string): void;
   /** Returns items claimed for tool calls whose result no reply followed back to pending; how many. */
   releaseCalls?(conversationId: string): number;
-  /** Conversations that currently hold pending (ready or throttled) items (used at boot and on slot release). */
+  /** Conversations that currently hold pending (ready or throttled) items (used at boot). */
   pendingConversations?(): readonly string[];
 }
 

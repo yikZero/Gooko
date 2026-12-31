@@ -25,8 +25,8 @@ and teardown code in `src/gooko.ts`.
   process, becomes the call's result and the turn goes on (`answers` of the `prompt` that hands it over). When other calls of the round still run, or
   messages wait, the call ends with `awaiting_owner_response` and the answer is a new turn's input.
 - **A question the agent goes on without** (`keep_working`). The call returns at once; the answer is a message, steered or a new turn.
-- **`WakeGate`** (`src/gooko/wake-gate.ts`): five questions, always in this order: `archived`, `awaiting`, `running`,
-  `no_slot`, `transient_busy`. Only the last one carries a retry delay (`busyRetryMs`, default 500 ms, floor 50 ms).
+- **`WakeGate`** (`src/gooko/wake-gate.ts`): four questions, always in this order: `archived`, `awaiting`, `running`,
+  `transient_busy`. Only the last one carries a retry delay (`busyRetryMs`, default 500 ms, floor 50 ms).
 - **`BackgroundPump`** (`src/background/pump.ts`): one claim, confirm and release loop for the `job`, `pr_follow` and
   `notes_wake` sources. It delivers through the internal `/gooko-wake` call.
 
@@ -36,8 +36,8 @@ and teardown code in `src/gooko.ts`.
   (`beginStartingRun` refuses otherwise). Several `settling` runs may exist. `finishSettlingRun` removes a run by its
   `runId` only, so an older run that finishes settling never touches a newer run.
 - **I2 No leaked `starting` run.** Every path that refuses, queues, fails, stops or loses Pi must take the `starting`
-  run out again (`cancelStartingRun`, `takeActiveRunForExit`). A leaked one holds the conversation as running and keeps a
-  session slot forever.
+  run out again (`cancelStartingRun`, `takeActiveRunForExit`). A leaked one holds the conversation as running and keeps
+  its process, and the room it takes, forever.
 - **I3 Status priority.** `computeConversationStatus` (`src/attention/status.ts`): `running` wins over `waiting`, except
   a run waiting on its `ask_user` card, or beside an open one it goes on without (`askingInTurn`), which is `waiting`;
   `waiting.on` is always ordered `["question", "update", "secret"]`. `buildConversationDock` shows no attention while a
@@ -60,12 +60,12 @@ and teardown code in `src/gooko.ts`.
   (`confirmInTurn` in `src/conversation-asks.ts`) ends with its call instead: an answer after it would do nothing, so its
   card is resolved then, and expires on its own when a restart took the call away.
 - **I7 The background claim has no `await`.** In `BackgroundPump.handleWakeClaim`, checking the gate, claiming the
-  sources, `beginBackgroundRun` (which takes the session slot) and recording the commands happen in one synchronous
+  sources, `beginBackgroundRun` and recording the commands happen in one synchronous
   stretch. An `await` in between lets two wakes pass the same check.
 - **I8 Claims are released by events, not by a timer.** A claim that never became an entry is released on exactly these
   reasons: `send_message_error`, `settled`, `exit`, `wake_failed`, `retired` (`BackgroundReleaseReason`). Only
-  `send_message_error` backs off, from 2 s doubling up to 60 s. A wake blocked by `awaiting`, `running` or `no_slot`
-  arms no retry timer. It waits for `poke()` or `slotFreed()`. A released note was due already: it stays urgent and does
+  `send_message_error` backs off, from 2 s doubling up to 60 s. A wake blocked by `awaiting` or `running`
+  arms no retry timer. It waits for `poke()`. One that needs a process waits for room (I19) before anything is claimed. A released note was due already: it stays urgent and does
   not wait for its batch again (`NotesBackgroundSource.release`).
 - **I9 Archiving cleans up.** The teardown steps in `src/gooko.ts` call `BackgroundPump.cancel` (timers, backoff and
   unpersisted claims) and resolve every open attention item of the conversation as `retired`.
@@ -114,8 +114,8 @@ and teardown code in `src/gooko.ts`.
   has a row in `open_turns` (`src/open-turns.ts`). When its agent dies the run stays (`holdForNextAgent`: `starting`,
   `resumes` set, same id, start and commands) and `resumeTurn` (`src/conversation-resume.ts`) hands it to a new agent
   with `go_on`; `settled` is told at its real end only. The row is closed by `agent_settled`, by a Stop before anything
-  else happens, by archiving, and when the turn is given up (`MAX_RESUMES`, counted before each try; a full
-  house is no try). A drain leaves it and sets its tries back: the next server, or the end of the hold, decides
+  else happens, by archiving, and when the turn is given up (`MAX_RESUMES`, counted before each try, however long
+  that waits for room). A drain leaves it and sets its tries back: the next server, or the end of the hold, decides
   (`fateOf`). It goes on with it, or reports it when it waits for its person or was cut off over a day ago; a row of a
   conversation that has had a turn since (a rolled-back server knows no such rows) is only dropped. So an agent that is ending never says `agent_settled`
   (`Session.close`). A turn of which nothing was stored is lost, not resumed: the agent would take up the one before it.
@@ -134,6 +134,12 @@ and teardown code in `src/gooko.ts`.
   server and starts it anew (`endInOrder` in `src/shut-down.ts`); the turns then keep their count of tries
   (`OpenTurns.keepTries`), as one of them may be why.
 
+- **I19 No room is a wait, never an error.** Whatever starts an agent process goes through `ConversationHost.#ensure`, which
+  waits in the one line of `ProcessRoom` (`src/process-room.ts`); only a subagent needs no room. Whose turn it is is asked
+  anew each time, of the conversation: a message its person writes moves up what waits there already. While it waits,
+  `Runtime.starting` is not set, so Stop and archiving do not wait for it: `gaveUp` ends the wait. A turn that hands work to
+  another conversation does not wait for its room (`answerWhenHeld`): its own process may be what takes it.
+
 ## Before you change it
 
 - [ ] Editing `src/conversation-runs.ts`, `src/attention/store.ts`, `src/attention/rules.ts`, `src/background/pump.ts`
@@ -146,6 +152,7 @@ and teardown code in `src/gooko.ts`.
       `setInterval`.
 - [ ] Changing the start order in `src/gooko.ts`? Keep `retireUpdatesOnBoot()`, then `setCallbacks`, then
       `attention.start()`, all before the background sources start.
+- [ ] Adding something that waits for room or ends such a wait? Call `ProcessRoom.wake` when it may be over.
 - [ ] Adding a reason the pump waits? Decide whether it is passive (woken by a poke) or transient (retried). Do not add
       a fixed timeout.
 
@@ -164,7 +171,7 @@ and teardown code in `src/gooko.ts`.
 
 - `pnpm verify`: `test/agent-session.test.ts`, `test/agent-rest.test.ts`, `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
   `test/conversation-resume.test.ts`,
-  `test/conversation-handoff.test.ts`, `test/command-room.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/shut-down.test.ts`, `test/pbt-wake-gate.test.ts`
+  `test/conversation-handoff.test.ts`, `test/command-room.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/shut-down.test.ts`, `test/pbt-wake-gate.test.ts`, `test/host-runtime.test.ts` (I19)
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
   `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`

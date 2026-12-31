@@ -472,7 +472,8 @@ scenario("delegation/routine-that-takes-too-long", { timeout: 180_000 }, async (
   await lab.until(() => processes(nap) === 0, "its command to end", 10_000);
 });
 
-scenario("delegation/sessions-wait-for-a-slot", { host: { maxRunningSessions: 1 } }, async (lab) => {
+// Three processes, of which work that is handed out takes one: two are kept for people, and the assistant itself has one.
+scenario("delegation/sessions-wait-for-room", { host: { maxProcesses: 3 } }, async (lab) => {
   const first = gate();
   working(lab, { One: [{ text: ["Work", "ing."], hold: first.held }], Two: [says("Two done.")] });
   const open = (title: string) => call("create_task", { title, message: title });

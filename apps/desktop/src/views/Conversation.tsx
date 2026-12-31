@@ -806,7 +806,7 @@ export function Conversation({
   // Never staple today's live streaming draft onto an old historical anchor window.
   // Its line in the conversation is stored a moment before the state says that it is over: never both.
   const isCompacting = !view.anchorHasNewer && Boolean(view.state.compacting) && items.at(-1)?.kind !== "compaction";
-  const heldNote = isCompacting ? t("queue.afterCompaction") : undefined;
+  const heldNote = isCompacting ? t("queue.afterCompaction") : view.state.queued ? t("tasks.state.queued") : undefined;
   const retry = view.anchorHasNewer ? undefined : view.state.retry;
   const liveStartedAt = view.state.turnStartedAt;
   const turnGoing = liveStartedAt !== undefined;
@@ -814,8 +814,8 @@ export function Conversation({
     !view.anchorHasNewer && (turnGoing || view.draft.parts.some((part) => part.type !== "tool_call" && part.text.trim() !== "") || Boolean(retry));
   const attachLiveToLastTurn = hasLiveDraft && !sending?.length && items.at(-1)?.kind === "assistant";
   // A message drawn at the tail starts a turn (one sent while a turn runs queues instead): its live line shows with it,
-  // so the run starting a moment later changes nothing on screen.
-  const startsTurn = !view.anchorHasNewer && !hasLiveDraft && !isCompacting && Boolean(sending?.some((item) => !item.trigger));
+  // so the run starting a moment later changes nothing on screen. One that waits for room says that instead.
+  const startsTurn = !view.anchorHasNewer && !hasLiveDraft && !isCompacting && !view.state.queued && Boolean(sending?.some((item) => !item.trigger));
   // The answer gives way to its person's message (src/agent/giving-way.ts). Drawn so from the moment they send it: the
   // thought it breaks off is gone and what comes next is announced below the message, where both will be a moment later.
   const madeWay =

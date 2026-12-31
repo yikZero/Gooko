@@ -26,7 +26,7 @@ import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
 
 type Host = Pick<ConversationHost, "conversationInfo" | "isRunning" | "watchList"> &
-  Partial<Pick<ConversationHost, "isSettling" | "askWaiting" | "awaitsSlot" | "listChanged">>;
+  Partial<Pick<ConversationHost, "isSettling" | "askWaiting" | "awaitsRoom" | "listChanged">>;
 
 /** Whether a session is in a turn that goes on by itself: not one held by an `ask_user` card, which waits on its person. */
 export const atWork = (host: Pick<Host, "isRunning" | "askWaiting">, id: string): boolean => host.isRunning(id) && host.askWaiting?.(id) === undefined;
@@ -52,7 +52,7 @@ function lastWordWithTodo(store: Store, id: string, afterSeq: number) {
 /** What the server knows about a session now, as a task's state needs it. `command`: the background command it waits for. */
 export function sessionFactsOf(
   store: Store,
-  host: Pick<Host, "conversationInfo" | "isRunning" | "isSettling" | "askWaiting" | "awaitsSlot">,
+  host: Pick<Host, "conversationInfo" | "isRunning" | "isSettling" | "askWaiting" | "awaitsRoom">,
   id: string,
   command?: JobWait,
 ): SessionFacts {
@@ -68,8 +68,8 @@ export function sessionFactsOf(
   const running = (works && !asksMeanwhile) || host.isSettling?.(id) === true;
   const preparing = row.status === "preparing";
   const waitsFor = asksMeanwhile ? undefined : command;
-  // A message for it waits for a free slot: it starts by itself. One that also waits for its folder says that.
-  const queued = !preparing && host.awaitsSlot?.(id) === true;
+  // It waits for room for its process: it starts by itself. One that also waits for its folder says that.
+  const queued = !preparing && host.awaitsRoom?.(id) === true;
   if (running || queued || preparing || waitsFor) return sessionFacts({ exists: true, running, queued, preparing, waitsFor });
   // Its own words for what went wrong when it left some; else that much, in the person's language (a card shows it).
   if (row.status === "failed") {

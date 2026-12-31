@@ -4,7 +4,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { QueuedPlace } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
-import { RoomFull } from "./command-refusals.ts";
 import { containIn } from "./contain.ts";
 import { arrangeAs, recordAsWaits, type TrackedQueuedItem } from "./conversation-queue.ts";
 import { isRunActive, onRunAgentStart, type Run, resumingRunOf } from "./conversation-runs.ts";
@@ -129,12 +128,7 @@ export async function resumeTurn({ runtime, run, store, draining, agent, over }:
       if (run.phase === "starting") run.phase = "streaming"; // the answer may be read before the `agent_start` after it
       return;
     } catch (error) {
-      if (error instanceof RoomFull) {
-        // No agent died of it: it waits for room, however long that takes.
-        run.resumes = time - 1;
-        await delay(PAUSE_MS);
-        continue;
-      }
+      if (isOver()) continue; // stopped, or the server going down, while it waited for room
       log.error("conversation", "could not go on with its turn", { conversation: runtime.id, time, of: MAX_RESUMES, error });
     }
   }

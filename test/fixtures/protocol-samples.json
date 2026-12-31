@@ -2476,6 +2476,20 @@
     }
   },
   {
+    "name": "state, waiting for room",
+    "message": {
+      "t": "state",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 2,
+      "state": {
+        "running": false,
+        "streaming": false,
+        "queued": true
+      }
+    }
+  },
+  {
     "name": "history",
     "message": {
       "t": "history",
@@ -2506,13 +2520,12 @@
     }
   },
   {
-    "name": "ack, refused while busy",
+    "name": "ack, refused",
     "message": {
       "t": "ack",
       "key": "k2",
       "status": "failed",
-      "error": "Too many sessions are running",
-      "busy": true
+      "error": "This member is disabled"
     }
   },
   {

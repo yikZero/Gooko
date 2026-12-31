@@ -1,4 +1,4 @@
-// Tear model E: Unified BackgroundPump + WakeGate + AttentionStore + per-person session slot cap.
+// Tear model E: Unified BackgroundPump + WakeGate + AttentionStore.
 // Exercises real production `BackgroundPump`, `WakeGate`, and `AttentionStore` with two-phase async `/gooko-wake` RPCs,
 // real scheduled retry timers (ZERO artificial polling), partial multi-message persistence, and per-step Invariant #11!
 //
@@ -6,7 +6,6 @@
 //   #1  Background sources never deliver while an attention item is open.
 //   #5  Every background item is delivered at most once and never lost across Stop, Pi exit, `send_message` error,
 //       wake RPC failure, partial batch persistence, server restart, or conversation archival.
-//   #10 Per-person active sessions (`starting + running`, including background wakes & concurrent RPC races) <= MAX_SESSION_SLOTS.
 //   #11 `startingRun` always exits (to `streaming`, `idle` on `send_message` error / `exit` / `retire`), checked every step.
 import { assert, type Choice, choice, host, test } from "@anomaly/tear/mbt";
 import { MemoryAttentionBackend } from "../../src/attention/backend.ts";
@@ -17,8 +16,6 @@ import { WakeGate } from "../../src/gooko/wake-gate.ts";
 
 export const BUG = "skip-send-message-release";
 
-const USER_ID = "u1";
-const MAX_SESSION_SLOTS = 2;
 const SESSIONS = ["s1", "s2", "s3"] as const;
 const ASSISTANT = "main_u1" as const;
 const ALL_CONVS = [ASSISTANT, ...SESSIONS] as const;
@@ -168,8 +165,6 @@ export type Act =
   | { op: "quiesce_and_drain" };
 
 interface Snap {
-  readonly activeSessions: number;
-  readonly maxActiveSessionsSeen: number;
   readonly illegalWhileAwaiting: boolean;
   readonly duplicateDeliveryId: string | undefined;
   readonly lostItemId: string | undefined;
@@ -200,7 +195,6 @@ class BackgroundPumpModelApp {
   pump!: BackgroundPump;
 
   seq = 0;
-  maxActiveSessionsSeen = 0;
   illegalWhileAwaiting = false;
   duplicateDeliveryId: string | undefined;
   lostItemId: string | undefined;
@@ -226,31 +220,6 @@ class BackgroundPumpModelApp {
     this.#mountServer();
   }
 
-  #activeSessionCount(): number {
-    let n = 0;
-    for (const s of SESSIONS) {
-      const rt = this.runtimes.get(s)!;
-      if (rt.streaming || rt.startingRun) n += 1;
-    }
-    return n;
-  }
-
-  #recordSlotHighWater(): void {
-    const n = this.#activeSessionCount();
-    if (n > this.maxActiveSessionsSeen) this.maxActiveSessionsSeen = n;
-  }
-
-  #sessionSlotFree(id: string): boolean {
-    if (!SESSIONS.includes(id as (typeof SESSIONS)[number])) return true;
-    let others = 0;
-    for (const s of SESSIONS) {
-      if (s === id) continue;
-      const rt = this.runtimes.get(s)!;
-      if (rt.streaming || rt.startingRun) others += 1;
-    }
-    return others < MAX_SESSION_SLOTS;
-  }
-
   #mountServer(): void {
     this.scheduledTimers.clear();
     this.attention = new AttentionStore(this.attentionBackend, { scheduleTimer: false });
@@ -264,7 +233,6 @@ class BackgroundPumpModelApp {
         const rt = this.runtimes.get(id as ConvId);
         return Boolean(rt?.streaming || rt?.startingRun);
       },
-      sessionSlotFree: (id) => this.#sessionSlotFree(id),
       isBusy: (id) => {
         const rt = this.runtimes.get(id as ConvId);
         return Boolean(rt && (rt.streaming || rt.startingRun || rt.compacting || rt.archived));
@@ -279,10 +247,8 @@ class BackgroundPumpModelApp {
       beginBackgroundRun: (id) => {
         const rt = this.runtimes.get(id as ConvId);
         if (!rt || rt.archived || rt.streaming || rt.startingRun || rt.compacting) return false;
-        if (!this.#sessionSlotFree(id)) return false;
         rt.startingRun = true;
         rt.bgStarting = true;
-        this.#recordSlotHighWater();
         return true;
       },
       cancelBackgroundRunIfStarting: (id) => {
@@ -290,7 +256,6 @@ class BackgroundPumpModelApp {
         if (!rt?.bgStarting || !rt.startingRun || rt.streaming) return;
         rt.startingRun = false;
         rt.bgStarting = false;
-        if (SESSIONS.includes(id as (typeof SESSIONS)[number])) this.pump.slotFreed(USER_ID, id);
       },
       recordCommand: () => undefined,
       // Two-phase async RPC: pauses until `finish_wake_rpc` executes, allowing real interleavings while `#waking`!
@@ -303,7 +268,6 @@ class BackgroundPumpModelApp {
           }
           rt.pendingWakeRpc = { resolve, reject };
         }),
-      sessionOwnerOf: (id) => (SESSIONS.includes(id as (typeof SESSIONS)[number]) ? USER_ID : undefined),
       isStopped: () => false,
       scheduleTimers: false,
       onScheduleTimer: (id) => this.scheduledTimers.add(id as ConvId),
@@ -333,7 +297,6 @@ class BackgroundPumpModelApp {
         this.stuckStartingConv = conv;
       }
     }
-    this.#recordSlotHighWater();
   }
 
   async step(act: Act): Promise<void> {
@@ -380,9 +343,7 @@ class BackgroundPumpModelApp {
       case "owner_start_turn": {
         const rt = this.runtimes.get(act.conv)!;
         if (rt.archived || rt.streaming || rt.startingRun || rt.compacting) return;
-        if (!this.#sessionSlotFree(act.conv)) return;
         rt.streaming = true;
-        this.#recordSlotHighWater();
         break;
       }
 
@@ -437,7 +398,6 @@ class BackgroundPumpModelApp {
         rt.startingRun = false;
         rt.bgStarting = false;
         rt.streaming = true;
-        this.#recordSlotHighWater();
         if (act.persistBeforeSettle) {
           const entries = batch.map((msg) => ({ type: "custom_message", customType: msg.customType, details: msg.details }));
           for (const msg of batch) {
@@ -485,7 +445,6 @@ class BackgroundPumpModelApp {
         rt.streaming = false;
         rt.unstoredCalls = []; // a stopped turn can leave results that are never stored, or stored and never read
         this.pump.releaseUnpersisted(act.conv, "settled");
-        if (SESSIONS.includes(act.conv as (typeof SESSIONS)[number])) this.pump.slotFreed(USER_ID);
         this.pump.poke(act.conv);
         break;
       }
@@ -506,7 +465,6 @@ class BackgroundPumpModelApp {
           rpc.resolve(false);
           await flushMicrotasks();
         }
-        if (SESSIONS.includes(act.conv as (typeof SESSIONS)[number])) this.pump.slotFreed(USER_ID);
         if (ranTurn) this.pump.poke(act.conv); // a turn cut off settles too (`onExit` in src/conversations.ts)
         break;
       }
@@ -543,7 +501,6 @@ class BackgroundPumpModelApp {
             item.voided = true;
           }
         }
-        if (SESSIONS.includes(act.conv as (typeof SESSIONS)[number])) this.pump.slotFreed(USER_ID);
         break;
       }
 
@@ -622,8 +579,6 @@ class BackgroundPumpModelApp {
 
   snapshot(): Snap {
     return {
-      activeSessions: this.#activeSessionCount(),
-      maxActiveSessionsSeen: this.maxActiveSessionsSeen,
       illegalWhileAwaiting: this.illegalWhileAwaiting,
       duplicateDeliveryId: this.duplicateDeliveryId,
       lostItemId: this.lostItemId,
@@ -650,7 +605,7 @@ const bgHost = host<BackgroundPumpModelApp, Act, void, Snap>({
 
 export default test<Act, RefState, { bg: typeof bgHost }>({
   id: "background-pump",
-  description: "BackgroundPump delivery, async wake races, session slot cap, 4 release events, and real timer liveness",
+  description: "BackgroundPump delivery, async wake races, 4 release events, and real timer liveness",
   maxSteps: 35,
   bug: BUG,
   hosts: { bg: bgHost },
@@ -711,11 +666,6 @@ export default test<Act, RefState, { bg: typeof bgHost }>({
     assert(!snap.illegalWhileAwaiting, "inv1-no-bg-while-awaiting", "background source claimed while attention was open");
     assert(snap.duplicateDeliveryId === undefined, "inv5-no-duplicate-delivery", `item ${snap.duplicateDeliveryId} delivered more than once`);
     assert(snap.lostItemId === undefined, "inv5-no-lost-item", `item ${snap.lostItemId} lost after drain`);
-    assert(
-      snap.maxActiveSessionsSeen <= MAX_SESSION_SLOTS,
-      "inv10-session-slot-cap",
-      `active sessions ${snap.maxActiveSessionsSeen} exceeded cap ${MAX_SESSION_SLOTS}`,
-    );
     assert(snap.stuckStartingConv === undefined, "inv11-starting-always-exits", `conversation ${snap.stuckStartingConv} stuck in starting`);
   },
 });
