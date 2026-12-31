@@ -67,7 +67,7 @@ struct DevicesSettingsView: View {
         }
         .navigationTitle(L10n.t("devices.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load() }
+        .pullToRefresh { await load() }
         .loads(appState, isLoaded: !devices.isEmpty) { await load() }
         // Presence changes (a device comes or goes, or one just paired from here): read the list again.
         .onChange(of: appState.onlineDevices.map(\.deviceId).sorted()) { _, _ in

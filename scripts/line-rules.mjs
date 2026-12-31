@@ -53,6 +53,14 @@ export const LINE_RULES = [
     allows: 'log.error("memory", "capture failed", { conversation: id, error });',
   },
   {
+    // The system leaves a pulled list where it is when the app is left, its spinner over the first row.
+    files: /^apps\/ios\/(?!.*\/PullToRefresh\.swift$).*\.swift$/,
+    line: /\.refreshable\b/,
+    say: "a list the system can leave pulled down, its spinner over the first row; use .pullToRefresh (PullToRefresh.swift)",
+    refuses: ".refreshable { await load() }",
+    allows: ".pullToRefresh { await load() }",
+  },
+  {
     // Two icon sets side by side. The system's own back arrow is the one exception, marked where it stands.
     files: /^apps\/ios\/.*\.swift$/,
     line: /\bsystem(?:Name|Image):(?!.*guard: system-icon)/,

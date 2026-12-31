@@ -55,7 +55,7 @@ struct HomeShellView: View {
                 }
             }
             // Awaited, so the spinner stays until the connection is checked; it never tears down a working socket.
-            .refreshable {
+            .pullToRefresh {
                 await appState.refresh()
             }
             .navigationTitle(L10n.t("home.section.assistants"))

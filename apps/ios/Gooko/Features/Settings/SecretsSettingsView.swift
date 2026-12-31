@@ -42,7 +42,7 @@ public struct SecretsSettingsView: View {
                 .accessibilityLabel(L10n.t("secrets.addLongTermA11y"))
             }
         }
-        .refreshable {
+        .pullToRefresh {
             await reload()
         }
         .loads(appState, isLoaded: loaded) { await reload() }

@@ -110,7 +110,7 @@ public struct SessionDetailSheet: View {
                     if pr?.isOpen == true { followToggle }
                 }
             }
-            .refreshable {
+            .pullToRefresh {
                 await loadOverview()
             }
             // Laid out once it is known what there is, and faded in where it stands: rows that came one by one would push
