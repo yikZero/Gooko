@@ -154,9 +154,10 @@ export class TaskPrs {
    * ended before the task began is what its branch's name was used for before, not its work.
    */
   record(id: string, pr: PrInfo, claim: PrClaim): void {
-    if (claim === "worked" && pr.endedAt && pr.endedAt <= this.#begun(id)) return;
     const key = prKey(pr.url);
     const row = this.#db.prepare("SELECT * FROM task_prs WHERE key = ?").get(key) as Sql | undefined;
+    // Asked only of one that is new to the task: this clock and GitHub's differ.
+    if (row?.conversation_id !== id && claim === "worked" && pr.endedAt && pr.endedAt <= this.#begun(id)) return;
     const before = row && (JSON.parse(row.info) as PrInfo);
     const stronger = !row || RANK[claim] > RANK[row.claim];
     const moves = row !== undefined && row.conversation_id !== id && (stronger || (isOpen(pr) && claim !== "named" && this.#over(row.conversation_id)));
