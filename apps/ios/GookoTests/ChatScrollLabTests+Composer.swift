@@ -42,6 +42,29 @@ extension ChatScrollLabTests {
         }
     }
 
+    @Test("A command ends while a message has its menu open: the messages move along once the menu is closed")
+    func barGoesUnderMenu() async throws {
+        let lab = try ChatLab("bar-menu", history: fixture.history)
+        defer { lab.close() }
+        lab.setBar(36)
+        await lab.pass(800)
+        lab.holdUIKitTime()
+        let menu = UIContextMenuConfiguration()
+        lab.controller.collectionView(lab.cv, willDisplayContextMenu: menu, animator: nil)
+        lab.setBar(0)
+        lab.record()
+        await lab.pass(100)
+        let still = try #require(lab.frames.last?.offset)
+        #expect(lab.frames.allSatisfy { abs($0.offset - still) <= ChatLab.pixel }, "nothing moves under the menu")
+        lab.controller.collectionView(lab.cv, willEndContextMenuInteraction: menu, animator: nil)
+        await lab.pass(400)
+        lab.stopRecording()
+        let steps = zip(lab.frames, lab.frames.dropFirst()).map { abs($1.offset - $0.offset) }
+        #expect((steps.max() ?? 0) <= 9, "moves by \(steps.max() ?? 0) of 36pt in a frame")
+        #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
+        lab.expectOneWayDown("a bar gone under a menu")
+    }
+
     @Test(
         "Reading earlier messages as a bar over the composer comes and goes: nothing moves",
         arguments: [CGFloat(36), 200])

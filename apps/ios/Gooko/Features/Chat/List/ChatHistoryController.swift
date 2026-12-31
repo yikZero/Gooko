@@ -295,9 +295,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     /// What covers the list now (`ChatListCover`).
     func setInsets(top: CGFloat, bottom: CGFloat, bars: CGFloat = 0, written: CGFloat = 0) {
-        let before = insets
         insets = ChatListCover(top: top, bottom: bottom, bars: bars, written: written)
-        if insetsMeasured, insets.move(from: before) == .glide, !UIAccessibility.isReduceMotionEnabled {
+        if insetsMeasured, insets.move(from: applied) == .glide, !UIAccessibility.isReduceMotionEnabled {
             // With the messages: there at once, it would cut off the last line until they have moved up.
             UIView.animate(springDuration: ChatGlideSpring.duration, options: .allowUserInteraction) { layoutBlurs() }
         } else {
@@ -314,7 +313,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// only here: a following reader keeps the bottom, a reader reading keeps the passage.
     private func applyGeometry(cover: ChatListCover? = nil, frame: CGRect? = nil, animated: Bool = true) {
         let before = applied
-        applied = cover ?? before
         // Keep the first and last messages clear of the stronger upper/lower blur zone without excess blank padding.
         let inset =
             cover.map {
@@ -323,6 +321,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             } ?? collectionView.contentInset
         let newFrame = frame ?? collectionView.frame
         guard inset != collectionView.contentInset || newFrame != collectionView.frame else { return }
+        applied = cover ?? before
         let stick = (reader.sticksToBottom || rows.isEmpty) && !collectionView.isTracking
         // Never against an active finger drag.
         let moves = animated && view.window != nil && !collectionView.isTracking
@@ -1145,9 +1144,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         menuGate.ended()
         guard menuOpen else { return }
         menuOpen = false
+        // Who follows does so again first: a bar that went under the menu then moves the messages as at any other time.
+        let selects = textSelection.isActive || textSelection.isOpening
+        if !selects { holdStill(false, resume: resume) }
         setInsets(top: insets.top, bottom: insets.bottom, bars: insets.bars, written: insets.written)
         if textSelection.isActive { return textSelection.menuEnded() }
-        holdStill(false, resume: resume && !textSelection.isOpening)
+        if selects { holdStill(false) }
     }
 
     /// Nothing on screen moves by itself while a message has its menu open or some of its text selected.
