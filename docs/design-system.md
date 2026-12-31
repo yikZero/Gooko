@@ -431,6 +431,9 @@ about, in the column of the steps under the last of them. The timeline changes i
 opens something, and for nothing else: not for what a command prints, nor for its wait for room on the computer, which is
 said on the step's own line.
 
+**How long a step took.** It is said in the step's details from a full second on, the same for a call made inside it; under
+a second nothing stands in its place, not even an empty line.
+
 Live operational state (such as running background commands) belongs in the header while it lasts, not in
 chat messages. There it is a `HeaderButton`: words beside the icon buttons, as high and as quiet as they are; only the
 task's next step is a framed button.
