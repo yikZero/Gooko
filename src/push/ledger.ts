@@ -6,6 +6,13 @@ import type { DevicePlatform, NotificationReply } from "../protocol.ts";
 import type { PushNotificationKind } from "./crypto.ts";
 import type { PushNoticeRow } from "./store.ts";
 
+/** The card a notice asks: once that is closed there is nothing left to tell (`overtaken` in src/push/routing.ts). */
+export interface NoticeAsk {
+  readonly id: string;
+  /** The title of the choice it recommends. */
+  readonly recommended?: string;
+}
+
 /** What a notice says: the words of its latest revision. */
 export interface NoticeText {
   readonly title: string;
@@ -15,6 +22,8 @@ export interface NoticeText {
   readonly conversationKind: "main" | "assistant" | "session";
   /** What can be sent from the notification that says it. */
   readonly reply?: NotificationReply;
+  /** The card its words ask. */
+  readonly asks?: NoticeAsk;
 }
 
 /** A task the inbox's notice names, with what its own notification would say. */

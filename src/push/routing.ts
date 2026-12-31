@@ -3,7 +3,7 @@
 // (`seen`). src/push/service.ts carries the decision out.
 import type { ClientPresenceState, DesktopNotification, DevicePlatform, NotificationReply } from "../protocol.ts";
 import type { AlertLevel, PushNotificationKind } from "./crypto.ts";
-import type { Notice, NoticeTask } from "./ledger.ts";
+import type { Notice, NoticeAsk, NoticeTask } from "./ledger.ts";
 
 /** Where an emergency came from: a routine its person asked to hear from at once, or an agent's own judgment (capped). */
 export type TimeSensitiveSource = "agreed" | "judged";
@@ -30,6 +30,8 @@ export interface PushNotifyEvent {
   readonly tasks?: readonly NoticeTask[];
   /** What its person can send from the notification; absent: it only opens the conversation. */
   readonly reply?: NotificationReply;
+  /** The card the words ask. */
+  readonly asks?: NoticeAsk;
 }
 
 export interface ClientPresenceSnapshot {
@@ -190,6 +192,17 @@ export function remember(seen: SeenSubjects | undefined, notice: Notice): SeenSu
 }
 
 /**
+ * Whether nothing is left to tell: the card the notice asks is closed (answered elsewhere, stopped, replaced), and all it
+ * told before that and nobody has seen were cards that are closed too. A reply or a result among them is still news.
+ */
+export function overtaken(notice: Notice, isClosed: (card: string) => boolean): boolean {
+  if (!notice.words.asks || !isClosed(notice.words.asks.id)) return false;
+  const told = Object.entries(notice.subjects);
+  // Fewer subjects than revisions: one came without a subject, and what it told of is not known.
+  return told.length >= notice.rev && told.every(([subject, rev]) => rev === notice.rev || (subject.startsWith("ask:") && isClosed(subject.slice(4))));
+}
+
+/**
  * The notice an event makes (D6), or undefined when it is nothing new: its subject is known, or it names the cards a
  * turn parked on (`covers`) and all of them are known. A subject is known from the notice, or from the ones seen before
  * it (`seen`). An emergency is nothing new only when one of those subjects already carried it. An event without a
@@ -233,6 +246,7 @@ export function raise(prev: Notice | undefined, event: PushNotifyEvent, now: num
       senderId: event.senderId,
       conversationKind: event.conversationKind,
       ...(event.reply ? { reply: event.reply } : {}),
+      ...(event.asks ? { asks: event.asks } : {}),
     },
     ...urgent,
     ...origin,

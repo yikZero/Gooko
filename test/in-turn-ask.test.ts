@@ -286,7 +286,7 @@ test("a card the agent goes on without is pushed on its own, and the end of the 
     assert.deepEqual(
       alerts.map(({ kind, body }) => [kind, body]),
       [
-        ["ask_user", "Which branch?"],
+        ["ask_user", "Which branch?\n1. main\n2. dev"],
         ["reply", "The tests are done."],
       ],
     );

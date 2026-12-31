@@ -120,6 +120,13 @@ test("push AES-256-GCM round-trip, AAD binding, UTF-8 byte budget and determinis
   );
   assert.deepEqual(decryptPushPayload(key, deviceId, kv, enc), plain);
 
+  // A question, whose card the iPhone answers (`decryptsNodeQuestionVector`).
+  const question = { request: "call_1", header: "Git", question: "Which branch?", options: ["main", "dev"] };
+  assert.equal(
+    encryptPushPayload(key, deviceId, kv, { ...plain, kind: "ask_user", body: "Which branch?\n1. main\n2. dev", question }, nonce),
+    "oKGio6SlpqeoqaqrnToKD3/6Lp0WDPO/Ylj6/DfDNnv9lW5O/mFC/12RV1a6HySXj0AhXDH/bPdVFLLXZ3YnIQyMdExvfm870lKpktfT6xlV15eBgIuQdsaq7oDvZsrNq57sS8xZHOnU9Cnx/c1PiTmM4vr3tSR8p+OERkByW4y/RvBjWry71pZ50DywdMMLui3uNQ0i3Pl3O+Sz+62PUZyzm+CRkozXg+VcTqd8esOUUGJR634JDk2jw4QEUpT3bESUHNXqH1o0on0lVVgvoV/zl8+cLTSmJkpBl2iyxoVeCraaweM8gCvkhxoVleIGAANjIcoVKWiH+E0Y6g==",
+  );
+
   // Tampered AAD (different deviceId or kv) must fail authentication.
   assert.throws(() => decryptPushPayload(key, "dev_other", kv, enc));
   assert.throws(() => decryptPushPayload(key, deviceId, 2, enc));

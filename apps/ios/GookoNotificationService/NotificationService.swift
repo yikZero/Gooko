@@ -31,6 +31,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         updatedInfo["conversationId"] = decrypted.conversationId
         updatedInfo["senderId"] = decrypted.senderId
         updatedInfo["kind"] = decrypted.kind
+        updatedInfo[PushQuestion.userInfoKey] = decrypted.question?.userInfoValue
         mutable.userInfo = updatedInfo
         lock.withLock { content = mutable }
 

@@ -14,7 +14,7 @@ import type { Store } from "../store.ts";
 import { personTimeZone } from "../time-zone.ts";
 import type { EnvelopeVault } from "../vault/envelope.ts";
 import { DirectApnsTransport, type PushSendResult, type PushTransport, parseApnsPrivateKey } from "./apns.ts";
-import { type AlertLevel, buildEncryptedApnsEnvelope, decodePushKey, notificationWords, type PushPlaintextPayload, tokenHash } from "./crypto.ts";
+import { type AlertLevel, type AlertPayload, buildEncryptedApnsEnvelope, decodePushKey, notificationWords, tokenHash } from "./crypto.ts";
 import { InboxNotice } from "./inbox.ts";
 import { type Notice, type NoticeText, PushLedger } from "./ledger.ts";
 import { PushLimits } from "./limits.ts";
@@ -24,6 +24,7 @@ import {
   isBehind,
   isUrgent,
   level,
+  overtaken,
   type PhonePlan,
   type PushClientPresence,
   type PushNotifyEvent,
@@ -61,8 +62,6 @@ const deliveryKey = (userId: string, conversationId: string, deviceId: string): 
 const askTurnedOff = (words: Pick<NoticeText, "conversationKind" | "kind">, person: PersonSettings): boolean =>
   words.conversationKind === "session" && words.kind === "ask_user" && person.push.sessionAskUser === false;
 
-type AlertPayload = Omit<PushPlaintextPayload, "v">;
-
 interface Alert {
   readonly level: AlertLevel;
   /** A silent one may wait until the phone is awake anyway (the person's quiet hours); beside one that rings it may not. */
@@ -97,6 +96,7 @@ export class PushService {
   /** What the log last said of each notice, so a pass that changes nothing says nothing. */
   readonly #said = new Map<string, string>();
   #blockedTasks: (userId: string) => number = () => 0;
+  readonly #offCards: () => void;
   /** Closed: a delivery still finishing starts nothing more. */
   #closed = false;
 
@@ -153,6 +153,10 @@ export class PushService {
       },
     });
     this.#inbox = new InboxNotice(this.#store, this.#ledger);
+    this.#offCards = this.#store.attention.addResolvedListener((card) => {
+      const userId = this.#store.conversation(card.conversationId)?.userId;
+      if (userId !== undefined) void this.#reconcile(userId);
+    });
     if (!this.#disabledByEnv) this.#ledger.start(options.restartGraceMs ?? DEFAULT_RESTART_GRACE_MS);
   }
 
@@ -416,7 +420,7 @@ export class PushService {
 
   /**
    * The loop every input runs for a person (D3): for each notice, the desktops of a new revision first, then it is
-   * settled if seen (D11), else the phones are told as `plan` says, each with one sound for all of a pass (`level`).
+   * settled if seen (D11) or overtaken, else the phones are told as `plan` says, each with one sound for all of a pass (`level`).
    * Returns, for `focus`, how many phones were pushed.
    */
   #reconcile(userId: string, focus?: string): Promise<number> | undefined {
@@ -437,7 +441,7 @@ export class PushService {
     for (const before of stored.sort(byPress(phones))) {
       let notice = this.#inbox.now(before, devices, told);
       const { conversationId } = notice;
-      if (notice.tasks?.length === 0) {
+      if (notice.tasks?.length === 0 || overtaken(notice, (card) => this.#store.attention.get(card)?.resolvedAt !== null)) {
         this.#settle(userId, conversationId);
         continue;
       }
@@ -565,8 +569,12 @@ export class PushService {
       (this.#generation.get(noticeKey(userId, conversationId)) ?? 0) === generation && this.#ledger.get(userId, conversationId) !== undefined;
     this.#inFlight.add(key);
     try {
-      const { title, body, senderId, kind, reply } = notice.words;
-      const payload: AlertPayload = { conversationId, title, body, senderId, kind, ...(reply ? {} : { opensOnly: true }) };
+      const { title, body, senderId, kind, reply, asks } = notice.words;
+      const question = reply?.question;
+      const recommended = say(clientUiLanguage(this.#store, userId), " (recommended)", "（推荐）");
+      const choices = question?.options.map((title) => (title === asks?.recommended ? `${title}${recommended}` : title));
+      const sends = question ? { question, choices } : reply ? {} : { opensOnly: true as const };
+      const payload: AlertPayload = { conversationId, title, body, senderId, kind, ...sends };
       const result = await this.#dispatchOne(row, payload, badge, alert, current);
       if (result.ok) {
         if (current()) {
@@ -783,6 +791,7 @@ export class PushService {
 
   close(): void {
     this.#closed = true;
+    this.#offCards();
     this.#ledger.close();
     this.#syncs.close();
     this.#transport.close();
