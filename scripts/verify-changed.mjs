@@ -181,6 +181,7 @@ export const CHECKS = [
       "apps/desktop/src/scrollLab/",
       "apps/desktop/scripts/scroll-lab.mjs",
       "apps/desktop/scripts/scroll-lab-runner.cjs",
+      "apps/desktop/scripts/start-electron.mjs",
       "apps/desktop/scroll-lab.html",
     ],
     command: () => ["pnpm test:scroll"],

@@ -4,13 +4,12 @@
 // sandboxed preload, the IPC handler and its sender check. On a Mac the apps Settings lists must each have an icon of
 // their own. Run unpackaged, so the app's server and updater stay idle.
 //   node scripts/electron-smoke.mjs
-import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { startElectron } from "./start-electron.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 for (const built of ["dist/index.html", "dist-electron/main.cjs", "dist-electron/preload.cjs"]) {
@@ -27,15 +26,9 @@ const port = await new Promise((done, fail) => {
 });
 
 const home = mkdtempSync(join(tmpdir(), "gooko-electron-smoke-"));
-const electron = createRequire(import.meta.url)("electron");
-const env = { ...process.env, HOME: home };
-delete env.GOOKO_DEV_URL;
-// Chromium's sandbox refuses to start as root, which is who one is in a container.
-const appArgs = [`--user-data-dir=${join(home, "user-data")}`, ...(process.getuid?.() === 0 ? ["--no-sandbox"] : [])];
-
-const child = spawn(electron, [`--remote-debugging-port=${port}`, "--remote-allow-origins=*", ...appArgs, root], {
+const child = startElectron([`--remote-debugging-port=${port}`, "--remote-allow-origins=*", root], {
+  home,
   cwd: root,
-  env,
   stdio: ["ignore", "inherit", "inherit"],
 });
 let exited;

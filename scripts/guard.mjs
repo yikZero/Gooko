@@ -661,7 +661,7 @@ for (const path of activeFiles) {
 
 // One-line rules (scripts/line-rules.mjs), and that each still refuses the line it was written for.
 for (const rule of brokenRules()) fail(`scripts/line-rules.mjs: a rule no longer tells its own two examples apart: ${rule}`);
-for (const path of activeFiles) if (/\.(?:swift|tsx?)$/.test(path)) for (const problem of lineProblems(path, readFileSync(path, "utf8"))) fail(problem);
+for (const path of activeFiles) if (/\.(?:swift|tsx?|mjs)$/.test(path)) for (const problem of lineProblems(path, readFileSync(path, "utf8"))) fail(problem);
 
 // Two facts are not joined with "·" (scripts/middle-dots.mjs).
 if (!dotCheckWorks) fail("scripts/middle-dots.mjs: the check no longer tells its own examples apart");
