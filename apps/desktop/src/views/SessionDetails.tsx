@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCrossMedium, IconPlay } from "@/icons/central";
 import type { SessionInfo } from "../../../../src/shared/rpc-results.ts";
-import type { ConversationInfo, GookoClient } from "../client.ts";
+import type { ConversationInfo, GookoClient, PrInfo } from "../client.ts";
 import { useT } from "../i18n.ts";
 import type { ModelChoices } from "../models.ts";
 import { SessionBranchTab } from "./session/SessionBranchTab.tsx";
@@ -37,7 +37,7 @@ export interface SessionDetailsProps {
   onTabChange: (tab: SessionDetailsTab) => void;
   onRefresh: () => void;
   onSendPrompt: (text: string) => void;
-  onOpenMerge: () => void;
+  onOpenMerge: (pr: PrInfo) => void;
   onDone: () => void;
   onClose?: () => void;
 }

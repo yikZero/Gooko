@@ -18,7 +18,7 @@ import {
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/Resizable";
 import { toast } from "@/components/ui/Toaster";
 import { isLongTermId, isMainId } from "../../../../src/shared/conversation-ids.ts";
-import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../client.ts";
+import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, type PrInfo, useClient } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { stepNamesOf } from "../components/stepWords.ts";
@@ -39,6 +39,7 @@ import { useSidePanel } from "./conversation/useSidePanel.ts";
 import { EMPTY_SEARCH } from "./history/historySearch.ts";
 import type { SettingsSection } from "./Sidebar.tsx";
 import type { SessionDetailsTab } from "./session/sessionInfo.ts";
+import { prsOf } from "./session/shownPrs.ts";
 import { useTaskActions } from "./tasks/taskText.ts";
 
 const SessionDetails = lazyView(() => import("./SessionDetails.tsx").then((m) => m.SessionDetails));
@@ -156,7 +157,8 @@ export function ConversationPage({
   const [selectedWorkspace, setSelectedWorkspace] = useState<string | undefined>(undefined);
   const [actionBusy, setActionBusy] = useState(false);
   const actionBusyRef = useRef(false);
-  const [mergeOpen, setMergeOpen] = useState(false);
+  /** The pull request being merged. */
+  const [toMerge, setToMerge] = useState<PrInfo>();
   const [merging, setMerging] = useState(false);
   const chatHandleRef = useRef<ChatColumnHandle>(null);
   const focusComposer = useRef(false);
@@ -253,7 +255,7 @@ export function ConversationPage({
     const task = client.tasks.find((item) => item.id === id);
     return task?.reason === "ready" ? `ready:${task.line ?? ""}` : task?.reason === "done" ? "done" : "";
   });
-  const prKey = infoPr ? `${infoPr.number}:${infoPr.tone}:${infoPr.draft ? "draft" : ""}` : "";
+  const prKey = infoPr ? `${infoPr.number}:${infoPr.tone}:${infoPr.draft ? "draft" : ""}:${infoPr.open?.count ?? 0}:${infoPr.open?.tone ?? ""}` : "";
   const { sessionInfo, sessionRefreshTick, sessionLoading, sessionAsking, sessionFailed, loadSessionInfo, refreshSession } = useSessionInfo(
     client,
     id,
@@ -316,18 +318,13 @@ export function ConversationPage({
   const finishTask = useCallback(() => void taskActions.done({ id }), [id, taskActions]);
   const reopenTask = useCallback(() => void taskActions.reopen({ id }), [id, taskActions]);
 
-  const openMergeDialog = useCallback(() => {
-    setMergeOpen(true);
-  }, []);
-
-  const closeMergeDialog = useCallback(() => {
-    setMergeOpen(false);
-  }, []);
+  const closeMergeDialog = useCallback(() => setToMerge(undefined), []);
 
   const project = effectiveInfo?.project ? projects.find((p) => p.id === effectiveInfo.project) : undefined;
   const projectTitle = effectiveInfo?.kind === "run" ? t("routines.resultFrom") : (project?.title ?? effectiveInfo?.project ?? t("nav.noProject"));
   const running = !readOnly && turnGoing;
-  const pr = sessionInfo?.git?.pr;
+  // As last read: its checks may end while the dialog is open.
+  const merges = toMerge && (prsOf(sessionInfo).find((one) => one.url === toMerge.url) ?? toMerge);
   const assistantName = specialist?.name ?? (isMainId(id) ? own.name : undefined);
   const chatColumn = (
     <StepNamesContext value={stepNames}>
@@ -410,7 +407,7 @@ export function ConversationPage({
             onTabChange={setDetailsTab}
             onRefresh={refreshSession}
             onSendPrompt={sendPromptText}
-            onOpenMerge={openMergeDialog}
+            onOpenMerge={setToMerge}
             onDone={finishTask}
             {...(floating ? { onClose: closeDetails } : {})}
           />
@@ -445,7 +442,7 @@ export function ConversationPage({
         onToggleHistory={historyOpen ? closeHistory : openHistory}
         onOpenDetailsOn={openDetailsOn}
         onSendPrompt={sendPromptText}
-        onOpenMerge={openMergeDialog}
+        onOpenMerge={setToMerge}
         onDone={finishTask}
         onReopen={reopenTask}
         onRename={onRename}
@@ -500,12 +497,12 @@ export function ConversationPage({
         )}
       </section>
 
-      {mergeOpen && pr && (
+      {merges && (
         <MergePrDialog
           client={client}
           conversationId={id}
           workspace={sessionInfo?.activeWorkspace ?? selectedWorkspace}
-          pr={pr}
+          pr={merges}
           onClose={closeMergeDialog}
           onMerged={refreshSession}
           onMergingChange={setMerging}

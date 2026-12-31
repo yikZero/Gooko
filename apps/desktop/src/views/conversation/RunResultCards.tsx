@@ -16,9 +16,8 @@ import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { useMentions } from "../../components/MentionChip.tsx";
-import { PrMark } from "../../components/PrMark.tsx";
+import { PrMark, prMark, prWords } from "../../components/PrMark.tsx";
 import type { ProcessImage } from "../../components/TurnProcess.tsx";
-import { prStateKey } from "../../format.ts";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
@@ -149,8 +148,8 @@ function Report({ client, card, stateKey }: { client: GookoClient; card: RunResu
           </span>
         )}
         {pr && (
-          <span {...stylex.props(styles.meta)} title={[`PR #${pr.number}`, t(prStateKey(pr.tone))].join(t("common.factJoin"))}>
-            <PrMark number={pr.number} tone={pr.tone} />
+          <span {...stylex.props(styles.meta)} title={prWords(t, pr)}>
+            <PrMark {...prMark(pr)} />
           </span>
         )}
         <span {...stylex.props(styles.meta)}>{clock.time(card.at)}</span>

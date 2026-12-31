@@ -47,7 +47,7 @@ export function MergePrDialog({ client, conversationId, workspace, pr, onClose, 
     try {
       await client.request(
         "sessions.pr.merge",
-        { id: targetId, ...(workspace ? { workspace } : {}), method: mergeMethod, deleteBranch: mergeDeleteRemote },
+        { id: targetId, ...(workspace ? { workspace } : {}), pr: pr.url, method: mergeMethod, deleteBranch: mergeDeleteRemote },
         undefined,
         90_000,
       );

@@ -304,6 +304,9 @@
 
 /* Session Detail & PR */
 "session.pr.accessibility" = "PR %@, %@";
+"session.pr.several.one" = "%lld PR";
+"session.pr.several.other" = "%lld PRs";
+"session.pr.severalAccessibility" = "%@ open, %@";
 "session.detail.title" = "Task details";
 "session.detail.checksPending.one" = "%lld check running";
 "session.detail.checksPending.other" = "%lld checks running";
@@ -313,6 +316,17 @@
 "session.detail.checksPassed.other" = "%lld checks passed";
 "session.detail.prStatusSeparator" = ", ";
 "session.detail.prStatus" = "PR #%@: %@";
+"session.detail.prs.open.one" = "%lld PR open";
+"session.detail.prs.open.other" = "%lld PRs open";
+"session.detail.prs.merged.one" = "%lld PR merged";
+"session.detail.prs.merged.other" = "%lld PRs merged";
+"session.detail.others.merged.one" = "%lld merged";
+"session.detail.others.merged.other" = "%lld merged";
+"session.detail.prs.closed.one" = "%lld PR closed";
+"session.detail.prs.closed.other" = "%lld PRs closed";
+"session.detail.others.closed.one" = "%lld closed";
+"session.detail.others.closed.other" = "%lld closed";
+"session.detail.prTitle" = "PR #%@";
 "session.detail.branchInfo" = "Branches";
 "session.detail.deleteBranch" = "Delete the branch on GitHub";
 "session.detail.mergeConfirm" = "Merge";

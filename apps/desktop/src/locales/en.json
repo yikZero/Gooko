@@ -661,6 +661,8 @@
   "session.mergeConflict": "Conflicts",
   "session.prFollow": "Handle this PR automatically",
   "session.prFollowHint": "Continue this task by itself to fix failing checks, answer reviews and resolve conflicts",
+  "session.prCount": "{count} PRs",
+  "session.prCountOne": "1 PR",
   "session.prComments": "{count} comments",
   "session.prCommentsOne": "1 comment",
   "session.diffScope": "Diff scope",

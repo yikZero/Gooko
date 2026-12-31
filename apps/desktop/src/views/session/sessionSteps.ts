@@ -1,6 +1,6 @@
 // The buttons for what a session's work can go on with. Which steps there are, their order and the message each sends
 // are the server's (`steps` and `next` of `sessions.get`, src/sessions/next-steps.ts); this words them.
-import type { SessionStep, SessionStepKind } from "../../../../../src/protocol.ts";
+import type { PrInfo, SessionStep, SessionStepKind } from "../../../../../src/protocol.ts";
 import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
 import type { PlainMessageKey } from "../../i18n.ts";
 
@@ -17,12 +17,13 @@ export const STEP_LABEL = {
 export const stepsLeft = (data: SessionInfo | undefined, done: boolean): readonly SessionStep[] =>
   (data?.steps ?? []).filter((step) => !(step.kind === "finish" && done));
 
-/** What a step's button does: its message goes out as the person's own, or the app does it. */
+/** What a step's button does: its message goes out as the person's own, or the app does it. `pr`: the one it is about. */
 export function runStep(
   step: SessionStep,
-  does: { readonly onSendPrompt: (text: string) => void; readonly onOpenMerge: () => void; readonly onDone: () => void },
+  does: { readonly onSendPrompt: (text: string) => void; readonly onOpenMerge: (pr: PrInfo) => void; readonly onDone: () => void },
+  pr?: PrInfo,
 ): void {
   if (step.prompt) does.onSendPrompt(step.prompt);
-  else if (step.kind === "merge") does.onOpenMerge();
+  else if (step.kind === "merge" && pr) does.onOpenMerge(pr);
   else if (step.kind === "finish") does.onDone();
 }

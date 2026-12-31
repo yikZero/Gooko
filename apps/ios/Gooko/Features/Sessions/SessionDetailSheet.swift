@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A task's details, from its conversation: what it is and where it stands, the one thing to do next, then what it changed
-/// and the rest about its pull request. Renaming, setting aside and finishing are in the menu.
+/// and the rest about its pull request. Of several, each has a page of its own. Renaming, setting aside and finishing are in the menu.
 public struct SessionDetailSheet: View {
     let appState: AppState
     let conversation: ConversationInfo
@@ -19,8 +19,8 @@ public struct SessionDetailSheet: View {
     /// The setup action under way.
     @State private var running: RpcMethod?
     @State private var problem = ScreenProblem()
-    /// Bridges the switch while the request runs; then `sessions.get` is the truth again.
-    @State private var prFollow: Bool?
+    /// Bridges a pull request's switch, by its number, while the request runs; then `sessions.get` is the truth again.
+    @State private var prFollow: [Int: Bool] = [:]
     @State private var prFollowBusy = false
     @State private var showsMerge = false
 
@@ -45,27 +45,23 @@ public struct SessionDetailSheet: View {
     }
 
     public var body: some View {
-        let pr = SessionPullRequest(info)
-        let action = onSendPrompt == nil ? nil : SessionNextAction.resolve(conversation: conversation, info: info)
+        let prs = SessionPullRequest.all(info)
+        let pr = prs.count == 1 ? prs.first : nil
+        let action = nextAction(pr)
         NavigationStack {
             GookoForm {
                 Section {
                     SessionHeading(
-                        conversation: conversation, pr: pr, isLoading: loadingInfo && info == nil)
+                        title: pr?.title ?? conversation.title, pr: pr,
+                        line: prs.count > 1 ? SessionPullRequest.summary(prs) : nil,
+                        isLoading: conversation.pr != nil && loadingInfo && info == nil)
                     if let errorMessage = problem.text {
                         ProblemText(errorMessage)
                     }
-                    if let action {
-                        WideButton(title: action.title) {
-                            dismiss()
-                            onSendPrompt?(action.prompt)
-                        }
-                        .disabled(actionBusy)
-                        .sheetBlockRow()
-                    } else if canMerge {
-                        WideButton(title: L10n.t("session.detail.merge")) { showsMerge = true }
-                            .sheetBlockRow()
-                    }
+                    leadButton(action, pr) { showsMerge = true }
+                }
+                if prs.count > 1 {
+                    Section { ForEach(prs, id: \.number) { prRow($0) } }
                 }
                 setupSection
                 Section {
@@ -85,29 +81,11 @@ public struct SessionDetailSheet: View {
                             }
                         }
                     }
-                    if action != nil, canMerge {
-                        NavigationLink {
-                            mergePage(pr)
-                        } label: {
-                            Text(L10n.t("session.detail.merge")).font(GookoFont.body)
-                        }
-                    }
+                    if action != nil, let pr, pr.canMerge { mergeRow(pr) }
                     changesRows
                     branchRow
-                    if let url = (pr?.url ?? conversation.pr?.url).flatMap(URL.init(string:)) {
-                        Link(destination: url) {
-                            HStack(spacing: 8) {
-                                Text(L10n.t("session.detail.viewOnGitHub"))
-                                    .font(GookoFont.body)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                Image(icon: .arrowUpRight)
-                                    .font(GookoFont.metaMedium)
-                                    .foregroundStyle(.muted)
-                            }
-                        }
-                    }
-                    if pr?.isOpen == true { followToggle }
+                    if prs.count < 2 { gitHubRow(pr?.url ?? conversation.pr?.url) }
+                    if let pr, pr.isOpen { followToggle(pr) }
                 }
             }
             .pullToRefresh {
@@ -119,7 +97,9 @@ public struct SessionDetailSheet: View {
             .accessibilityHidden(!isReady)
             .background(Color(uiColor: PageMetrics.sheetGround).ignoresSafeArea())
             .overlay { if !isReady { LateSpinner() } }
-            .navigationDestination(isPresented: $showsMerge) { mergePage(pr) }
+            .navigationDestination(isPresented: $showsMerge) {
+                if let pr { mergePage(pr) }
+            }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
             .sheetClose(busy: desk.isWaiting(conversation.id)) { dismiss() }
@@ -172,7 +152,102 @@ public struct SessionDetailSheet: View {
         .disabled(!isConnected || desk.isWaiting(conversation.id))
     }
 
-    private func mergePage(_ pr: SessionPullRequest?) -> some View {
+    /// What to ask next: for commits without a pull request whatever the others are at, else for the pull request shown.
+    private func nextAction(_ pr: SessionPullRequest?) -> SessionNextAction? {
+        guard onSendPrompt != nil else { return nil }
+        let work = info?["next"]?.stringValue == "open_pr" ? info : pr?.work
+        return SessionNextAction.resolve(conversation: conversation, info: work)
+    }
+
+    private func send(_ prompt: String) {
+        dismiss()
+        onSendPrompt?(prompt)
+    }
+
+    /// The one thing to do next, over the rest: what to ask for, else merging.
+    @ViewBuilder
+    private func leadButton(
+        _ action: SessionNextAction?, _ pr: SessionPullRequest?, openMerge: @escaping () -> Void
+    ) -> some View {
+        if let action {
+            WideButton(title: action.title) { send(action.prompt) }
+                .disabled(actionBusy)
+                .sheetBlockRow()
+        } else if pr?.canMerge == true {
+            WideButton(title: L10n.t("session.detail.merge"), action: openMerge)
+                .sheetBlockRow()
+        }
+    }
+
+    private func prRow(_ pr: SessionPullRequest) -> some View {
+        NavigationLink {
+            prPage(pr)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(pr.title ?? conversation.title)
+                    .font(GookoFont.body)
+                    .foregroundStyle(pr.isOpen ? .primary : Color.muted)
+                    .lineLimit(1)
+                Text(pr.status)
+                    .font(GookoFont.secondaryDigits)
+                    .foregroundStyle(pr.isStuck ? AlertTone.waiting.ink : .muted)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// One of several: what the details of a task with one say of it.
+    private func prPage(_ pr: SessionPullRequest) -> some View {
+        let action =
+            onSendPrompt == nil ? nil : SessionNextAction.resolve(conversation: conversation, info: pr.work)
+        return PageWithMerge { openMerge in
+            GookoForm {
+                Section {
+                    SessionHeading(title: pr.title ?? conversation.title, pr: pr)
+                    if let errorMessage = problem.text {
+                        ProblemText(errorMessage)
+                    }
+                    leadButton(action, pr, openMerge: openMerge)
+                }
+                Section {
+                    if action != nil, pr.canMerge { mergeRow(pr) }
+                    gitHubRow(pr.url)
+                    if pr.isOpen { followToggle(pr) }
+                }
+            }
+        } merge: {
+            mergePage(pr)
+        }
+        .navigationTitle(L10n.t("session.detail.prTitle", String(pr.number)))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func mergeRow(_ pr: SessionPullRequest) -> some View {
+        NavigationLink {
+            mergePage(pr)
+        } label: {
+            Text(L10n.t("session.detail.merge")).font(GookoFont.body)
+        }
+    }
+
+    @ViewBuilder
+    private func gitHubRow(_ address: String?) -> some View {
+        if let url = address.flatMap(URL.init(string:)) {
+            Link(destination: url) {
+                HStack(spacing: 8) {
+                    Text(L10n.t("session.detail.viewOnGitHub"))
+                        .font(GookoFont.body)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Image(icon: .arrowUpRight)
+                        .font(GookoFont.metaMedium)
+                        .foregroundStyle(.muted)
+                }
+            }
+        }
+    }
+
+    private func mergePage(_ pr: SessionPullRequest) -> some View {
         SessionMergeView(appState: appState, conversation: conversation, pr: pr) {
             successHapticTick += 1
             await loadOverview()
@@ -217,11 +292,6 @@ public struct SessionDetailSheet: View {
         .disabled(actionBusy || !isConnected)
     }
 
-    /// Merging is offered as the server has it among the steps: not for a draft, nor with a conflict.
-    private var canMerge: Bool {
-        info?["steps"]?.arrayValue?.contains { $0["kind"]?.stringValue == "merge" } ?? false
-    }
-
     private func infoRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
         HStack(spacing: 12) {
             Text(label)
@@ -243,11 +313,11 @@ public struct SessionDetailSheet: View {
         }
     }
 
-    private var followToggle: some View {
+    private func followToggle(_ pr: SessionPullRequest) -> some View {
         Toggle(
             isOn: Binding(
-                get: { prFollow ?? info?["prFollow"]?.boolValue ?? false },
-                set: { on in Task { await setPrFollow(on) } })
+                get: { prFollow[pr.number] ?? pr.isFollowed },
+                set: { on in Task { await setPrFollow(pr, on) } })
         ) {
             RowText(title: L10n.t("session.detail.autoFollowUp"), hint: L10n.t("session.detail.autoFollowUpDesc"))
         }
@@ -302,20 +372,22 @@ public struct SessionDetailSheet: View {
         _ = await (infoLoad, diffLoad)
     }
 
-    private func setPrFollow(_ enabled: Bool) async {
+    private func setPrFollow(_ pr: SessionPullRequest, _ enabled: Bool) async {
         prFollowBusy = true
         defer { prFollowBusy = false }
-        prFollow = enabled
+        prFollow[pr.number] = enabled
+        var params: [String: JSONValue] = ["id": .string(conversation.id), "enabled": .bool(enabled)]
+        if let url = pr.url { params["pr"] = .string(url) }
         do {
             let res = try await appState.request(
                 method: .sessionsPrSetFollowed,
-                params: ["id": .string(conversation.id), "enabled": .bool(enabled)],
+                params: params,
                 timeout: .seconds(15)
             )
             // The server's answer stands until the next `sessions.get` says otherwise.
-            prFollow = res?["prFollow"]?.boolValue ?? enabled
+            prFollow[pr.number] = res?["prFollow"]?.boolValue ?? enabled
         } catch {
-            prFollow = nil
+            prFollow[pr.number] = nil
             problem.changeFailed(error.textUnlessCancelled)
         }
     }
@@ -328,7 +400,7 @@ public struct SessionDetailSheet: View {
                 params: ["id": .string(conversation.id)],
                 timeout: .seconds(25)
             )
-            prFollow = nil
+            prFollow = [:]
         } catch {
             problem.loadFailed(error)
         }
@@ -379,15 +451,29 @@ public struct SessionDetailSheet: View {
     }
 }
 
-/// What the pull request is called (without one, the task), over one line of its number and where it stands.
+/// A page that opens the merging of its pull request from a button of its own.
+private struct PageWithMerge<Page: View, Merge: View>: View {
+    @ViewBuilder let page: (_ openMerge: @escaping () -> Void) -> Page
+    @ViewBuilder let merge: () -> Merge
+    @State private var showsMerge = false
+
+    var body: some View {
+        page { showsMerge = true }
+            .navigationDestination(isPresented: $showsMerge, destination: merge)
+    }
+}
+
+/// What the pull request is called (without one or with several, the task), over one line of its number and where it stands.
 struct SessionHeading: View {
-    let conversation: ConversationInfo
+    let title: String
     let pr: SessionPullRequest?
+    /// Of several pull requests, where they stand together.
+    var line: String?
     var isLoading = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(pr?.title ?? conversation.title)
+            Text(title)
                 .font(GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -395,7 +481,11 @@ struct SessionHeading: View {
                 Text(pr.status)
                     .font(GookoFont.secondaryDigits)
                     .foregroundStyle(pr.isStuck ? AlertTone.waiting.ink : .muted)
-            } else if conversation.pr != nil, isLoading {
+            } else if let line {
+                Text(line)
+                    .font(GookoFont.secondaryDigits)
+                    .foregroundStyle(.muted)
+            } else if isLoading {
                 SkeletonBar(width: 200, height: 13).padding(.vertical, 3)
             }
         }
