@@ -315,6 +315,21 @@ test("a branch's name used before the task began, and one only checked out to lo
   s.close();
 });
 
+test("one that is on the task's list is read on when GitHub's clock is behind this one", async () => {
+  const s = setup("clock");
+  s.work("alice/one");
+  s.github([pr(1, "OPEN", { headRef: "alice/one" })]);
+  await s.turn();
+  s.github([pr(1, "MERGED", { headRef: "alice/one", endedAt: 1 })]);
+  s.later(DAY);
+  await s.turn();
+  assert.deepEqual(
+    s.store.prs.of("s1").map((one) => one.state),
+    ["MERGED"],
+  );
+  s.close();
+});
+
 test("the branches worked on, from what git keeps: committed on, started from a commit made there, renamed; none of a detached HEAD", async () => {
   const s = setup("reflog");
   s.work("alice/one");
@@ -531,6 +546,9 @@ test("GitHub is asked for branches of several repositories and for named ones at
   );
   assert.equal(await lookUpPrs(question, env), undefined);
   gh(`${data({ data: { viewer, a0, a1: null }, errors: [{ type: "NOT_FOUND", path: ["a1"] }] })}\nexit 1`);
+  assert.deepEqual((await lookUpPrs(question, env))?.unread, [address(9, "lib")]);
+  // A token that may read the repository and not its pull requests.
+  gh(`${data({ data: { viewer, a0, a1: { pullRequest: null } }, errors: [{ type: "FORBIDDEN", path: ["a1", "pullRequest"] }] })}\nexit 1`);
   assert.deepEqual((await lookUpPrs(question, env))?.unread, [address(9, "lib")]);
   // One on a server of one's own is asked for by itself, and said when it could not be.
   const own = "https://git.example.com/acme/lib/pull/3";

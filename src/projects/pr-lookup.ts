@@ -92,7 +92,11 @@ async function ask(asked: readonly Asked[], env: NodeJS.ProcessEnv | undefined):
   const said = (type: string) => (answer.errors ?? []).filter((error) => error.type === type);
   // The repository is there and the pull request is not; or this account is told nothing of the repository.
   const gone = new Set(said("NOT_FOUND").flatMap(({ path }) => (path?.length === 2 ? [path[0]] : [])));
-  const refused = new Set([...said("NOT_FOUND"), ...said("FORBIDDEN")].flatMap(({ path }) => (path?.length === 1 ? [path[0]] : [])));
+  const refused = new Set([
+    ...said("NOT_FOUND").flatMap(({ path }) => (path?.length === 1 ? [path[0]] : [])),
+    // A token may read a repository and not its pull requests.
+    ...said("FORBIDDEN").flatMap(({ path }) => (path ? [path[0]] : [])),
+  ]);
   const ofBranches: PrInfo[] = [];
   const named: PrInfo[] = [];
   const unread: string[] = [];
