@@ -4,7 +4,9 @@
 // localized fallback key.
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { clientError } from "../client-errors.ts";
+import type { NotificationReply } from "../protocol.ts";
 import { humanizeGookoUris } from "../shared/gooko-uri.ts";
+import { plainPreview } from "../shared/plain-preview.ts";
 import { clipUtf8 } from "../utf8.ts";
 
 export const PUSH_PROTOCOL_VERSION = 1;
@@ -32,6 +34,8 @@ export interface PushPlaintextPayload {
   readonly kind: PushNotificationKind;
   /** Nothing can be sent from it, it only opens the conversation (I15a). Absent: the phone offers a message. */
   readonly opensOnly?: true;
+  /** The card it asks: what is written answers that card (I15a). An app that does not know it sends a message. */
+  readonly question?: NonNullable<NotificationReply["question"]>;
 }
 
 export interface EncryptedApnsPayload {
@@ -185,41 +189,37 @@ export function truncateUtf8(text: string, maxBytes: number): string {
 const NOTIFICATION_TITLE_BYTES = 120;
 const NOTIFICATION_BODY_BYTES = 600;
 
+const oneLine = (text: string): string => humanizeGookoUris(text).replace(/\s+/g, " ").trim();
+
 /** A notification's title and body as shown, on a phone and on a desktop alike: one line each, cut to a preview's length. */
 export function notificationWords(title: string, body: string): { readonly title: string; readonly body: string } {
   return {
-    title: truncateUtf8(humanizeGookoUris(title).replace(/\s+/g, " ").trim() || "Gooko", NOTIFICATION_TITLE_BYTES),
-    body: truncateUtf8(humanizeGookoUris(body).replace(/\s+/g, " ").trim(), NOTIFICATION_BODY_BYTES),
+    title: truncateUtf8(oneLine(title) || "Gooko", NOTIFICATION_TITLE_BYTES),
+    body: truncateUtf8(oneLine(body), NOTIFICATION_BODY_BYTES),
   };
 }
 
+/** What an alert says; `choices`: those of the card it asks, as they are listed below the question. */
+export type AlertPayload = Omit<PushPlaintextPayload, "v"> & { readonly choices?: readonly string[] };
+
 /**
- * Builds an encrypted APNs JSON envelope guaranteed to stay within `MAX_APNS_PAYLOAD_BYTES`.
- * Trims `body` (and if needed `title`) on UTF-8 boundaries before encrypting.
+ * Builds an encrypted APNs JSON envelope guaranteed to stay within `MAX_APNS_PAYLOAD_BYTES`. A question is shown whole,
+ * with its numbered choices, or not to be answered there: one too long for that only opens. Any other `body` is trimmed
+ * on UTF-8 boundaries before encrypting.
  */
 export function buildEncryptedApnsEnvelope(options: {
   readonly key: Buffer;
   readonly deviceId: string;
   readonly kv: number;
-  readonly payload: Omit<PushPlaintextPayload, "v">;
+  readonly payload: AlertPayload;
   readonly badge?: number;
   readonly level?: AlertLevel;
   readonly nonce?: Buffer;
 }): { readonly envelope: EncryptedApnsPayload; readonly json: string; readonly collapseId: string } {
-  const { title: cleanTitle, body: cleanBody } = notificationWords(options.payload.title, options.payload.body);
-  let bodyLimit = NOTIFICATION_BODY_BYTES;
-  let body = cleanBody;
-
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    const plain: PushPlaintextPayload = {
-      v: PUSH_PROTOCOL_VERSION,
-      title: cleanTitle,
-      body,
-      conversationId: options.payload.conversationId,
-      senderId: options.payload.senderId,
-      kind: options.payload.kind,
-      ...(options.payload.opensOnly ? { opensOnly: true as const } : {}),
-    };
+  const { conversationId, senderId, kind, question, choices = [] } = options.payload;
+  const { title, body: cleanBody } = notificationWords(options.payload.title, options.payload.body);
+  const seal = (body: string, sends: Pick<PushPlaintextPayload, "opensOnly" | "question">) => {
+    const plain: PushPlaintextPayload = { v: PUSH_PROTOCOL_VERSION, title, body, conversationId, senderId, kind, ...sends };
     const enc = encryptPushPayload(options.key, options.deviceId, options.kv, plain, options.nonce);
     const envelope: EncryptedApnsPayload = {
       aps: {
@@ -234,11 +234,23 @@ export function buildEncryptedApnsEnvelope(options: {
       enc,
     };
     const json = JSON.stringify(envelope);
-    if (Buffer.byteLength(json, "utf8") <= MAX_APNS_PAYLOAD_BYTES) {
-      // An emergency has its own: a quieter push of the same conversation after it never replaces or coalesces it.
-      const collapseKey = options.level === "time-sensitive" ? `${options.payload.conversationId}:time-sensitive` : options.payload.conversationId;
-      return { envelope, json, collapseId: collapseIdFor(options.key, collapseKey) };
-    }
+    if (Buffer.byteLength(json, "utf8") > MAX_APNS_PAYLOAD_BYTES) return undefined;
+    // An emergency has its own: a quieter push of the same conversation after it never replaces or coalesces it.
+    const collapseKey = options.level === "time-sensitive" ? `${conversationId}:time-sensitive` : conversationId;
+    return { envelope, json, collapseId: collapseIdFor(options.key, collapseKey) };
+  };
+
+  if (question) {
+    const listed = choices.map((choice, index) => `${index + 1}. ${oneLine(choice)}`);
+    // The card's own words: a turn's end tells of its question cut short.
+    const asked = seal([oneLine(plainPreview(question.question)), ...listed].join("\n").toWellFormed(), { question });
+    if (asked) return asked;
+  }
+  let bodyLimit = NOTIFICATION_BODY_BYTES;
+  let body = cleanBody;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const built = seal(body, question || options.payload.opensOnly ? { opensOnly: true } : {});
+    if (built) return built;
     bodyLimit = Math.max(0, Math.floor(bodyLimit / 2) - 20);
     body = truncateUtf8(body, bodyLimit);
   }

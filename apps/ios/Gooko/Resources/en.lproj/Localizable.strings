@@ -137,6 +137,7 @@
 "push.replyPlaceholder" = "Message";
 "push.replyNotSent" = "Couldn’t send your reply";
 "push.replyNotSentHint" = "Saved to the input box. Open Gooko to review and send.";
+"push.replyKept" = "Saved to the input box";
 "push.enable" = "Push notifications";
 "push.alwaysPushToPhone" = "Also push while you’re at your computer";
 "push.sessionAskUser" = "When a task needs you";
@@ -612,6 +613,7 @@
 "serverUpdate.current" = "Current";
 "serverUpdate.target" = "Target";
 "serverUpdate.changes" = "Changes";
+"serverUpdate.latestCommit" = "Latest commit";
 "serverUpdate.commitCount" = "%lld commits";
 "serverUpdate.commitCountOne" = "1 commit";
 "serverUpdate.notStarted" = "Update didn’t start: %@";

@@ -22,7 +22,7 @@ struct DecisionDraftTests {
         var draft = conversation.decisionDraft(for: "call-1")
         draft.choose("b", in: asked)
         draft.write("after the release", on: asked)
-        draft.index = 1
+        draft.go(to: 1, of: card(asked, question("q2")))
         conversation.decisionDraft = draft
         let reopened = conversation.decisionDraft(for: "call-1")
         #expect(reopened.answer(to: asked) == .choice(option: "b", text: "after the release"))
@@ -158,15 +158,86 @@ struct DecisionDraftTests {
     func severalQuestions() {
         let (first, last) = (question("q1"), question("q2", kind: .approval))
         let both = card(first, last)
+        let start = ContinuousClock.now
+        let later = start + .seconds(2)
         var draft = DecisionDraft(callId: "call-1")
         #expect(draft.bar(for: last, of: both) == .steps)
-        #expect(draft.press(.approve, on: last, of: both) == nil)
-        #expect(draft.press(.submit, on: last, of: both) == nil)
-        #expect(draft.press(.option("a"), on: first, of: both) == nil)
+        #expect(draft.press(.approve, on: last, of: both, at: start) == nil)
+        #expect(draft.press(.submit, on: last, of: both, at: start) == nil)
+        #expect(draft.press(.option("a"), on: first, of: both, at: start) == nil)
         var skipped = draft
-        #expect(words(draft.press(.submit, on: last, of: both)) == ["a", L10n.t("decision.approve")])
-        #expect(skipped.press(.skip, on: first, of: both) == nil)
-        #expect(words(skipped.press(.skip, on: last, of: both)) == [L10n.t("common.skip"), L10n.t("common.skip")])
+        #expect(words(draft.press(.submit, on: last, of: both, at: later)) == ["a", L10n.t("decision.approve")])
+        #expect(skipped.press(.skip, on: first, of: both, at: later) == nil)
+        #expect(
+            words(skipped.press(.skip, on: last, of: both, at: later + .seconds(2)))
+                == [L10n.t("common.skip"), L10n.t("common.skip")])
+    }
+
+    @Test("A tap that answers a question moves on to the next; the last waits for Submit, and several options for Next")
+    func movesOn() {
+        let questions = [
+            question("choice"), question("yes", kind: .approval), question("many", multiSelect: true), question("last"),
+        ]
+        let all = PendingDecisionBatch(callId: "call-1", questions: questions)
+        var now = ContinuousClock.now
+        var draft = DecisionDraft(callId: "call-1")
+        func tap(_ button: DecisionButton) {
+            #expect(draft.press(button, on: questions[draft.index], of: all, at: now) == nil)
+            now += .seconds(1)
+        }
+        tap(.option("a"))
+        #expect(draft.index == 1)
+        tap(.decline)
+        #expect(draft.index == 2)
+        tap(.option("a"))
+        tap(.option("b"))
+        #expect(draft.index == 2)
+        draft.go(to: 3, of: all, at: now)
+        now += .seconds(1)
+        tap(.option("c"))
+        #expect(draft.index == 3)
+        #expect(draft.sending == nil)
+        // Back to the first, to answer it otherwise.
+        draft.go(to: 0, of: all, at: now)
+        now += .seconds(1)
+        #expect(draft.index == 0)
+        #expect(draft.isChosen("a", in: questions[0]))
+        tap(.option("b"))
+        #expect(draft.index == 1)
+        #expect(draft.approval(of: questions[1]) == false)
+        #expect(
+            words(draft.press(.submit, on: questions[3], of: all, at: now))
+                == [
+                    "b", L10n.t("decision.decline"), ["a", "b"].joined(separator: L10n.t("tool.listSeparator")), "c",
+                ])
+    }
+
+    @Test("A second tap on the heels of the one that moved on does nothing to the next question")
+    func secondTapAfterMovingOn() {
+        let questions = [question("one"), question("two"), question("three")]
+        let all = PendingDecisionBatch(callId: "call-1", questions: questions)
+        for button in [DecisionButton.option("a"), .skip] {
+            let now = ContinuousClock.now
+            var draft = DecisionDraft(callId: "call-1")
+            _ = draft.press(button, on: questions[0], of: all, at: now)
+            let moved = draft
+            // The place of Skip is taken by Previous on the next question.
+            draft.go(to: 0, of: all, at: now + .milliseconds(300))
+            _ = draft.press(button, on: questions[1], of: all, at: now + .milliseconds(300))
+            #expect(draft == moved)
+            _ = draft.press(button, on: questions[1], of: all, at: now + .milliseconds(600))
+            #expect(draft.index == 2)
+        }
+        // Nor is Submit pressed with Next, whose place it has on the last question.
+        let now = ContinuousClock.now
+        var draft = DecisionDraft(callId: "call-1")
+        for (step, asked) in questions.enumerated() {
+            #expect(draft.press(.option("a"), on: asked, of: all, at: now + .seconds(step)) == nil)
+        }
+        draft.go(to: 1, of: all, at: now + .seconds(4))
+        draft.go(to: 2, of: all, at: now + .seconds(5))
+        #expect(draft.press(.submit, on: questions[2], of: all, at: now + .seconds(5.3)) == nil)
+        #expect(draft.press(.submit, on: questions[2], of: all, at: now + .seconds(6)) != nil)
     }
 
     @Test("While an answer is on its way no tap sends another or changes it")

@@ -11,6 +11,7 @@ import { isMainId } from "../shared/conversation-ids.ts";
 import { plainPreview } from "../shared/plain-preview.ts";
 import type { Store } from "../store.ts";
 import type { PushNotificationKind } from "./crypto.ts";
+import type { NoticeAsk } from "./ledger.ts";
 import type { PushNotifyEvent, TimeSensitiveSource } from "./routing.ts";
 import type { TimeSensitiveReplies } from "./time-sensitive.ts";
 
@@ -44,7 +45,7 @@ export interface NoticeWords {
   /** An emergency known without a turn: a routine its person asked to hear from at once, a run's judged notify_user. */
   readonly timeSensitive?: TimeSensitiveSource;
   readonly turn?: NoticeTurn;
-  /** The card these words ask, when they say its question: what can be sent from the notification answers it (`replyToCard`). */
+  /** The card these words ask, when they say its question: what can be sent from the notification answers it (`replyToCard`), and it goes with the card. */
   readonly card?: NoticeCard;
 }
 
@@ -62,6 +63,13 @@ function replyToCard(card: NoticeCard): NotificationReply | undefined {
   if (!asked || more.length > 0 || asked.kind !== "decision" || asked.multiSelect) return undefined;
   const { header, question, options } = asked;
   return { question: { request: card.id, ...(header ? { header } : {}), question, options: options.map((option) => option.title) } };
+}
+
+/** What a notice keeps of the card it asks. */
+function askedCard(card: NoticeCard): NoticeAsk {
+  const [asked] = card.kind === "question" ? (card.payload as QuestionAttentionPayload).questions : [];
+  const recommended = asked?.options.find((option) => option.recommended)?.title;
+  return { id: card.id, ...(recommended ? { recommended } : {}) };
 }
 
 /** Who drove the turn that asked: the one running, or the last one, which may end before its card is told of. */
@@ -104,5 +112,6 @@ export function pushEvent(sources: NoticeSources, userId: string, conversationId
     ...(words.subject ? { subject: words.subject } : {}),
     ...(words.covers ? { covers: words.covers } : {}),
     ...(reply ? { reply } : {}),
+    ...(words.card ? { asks: askedCard(words.card) } : {}),
   };
 }

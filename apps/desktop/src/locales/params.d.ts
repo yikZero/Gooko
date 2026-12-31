@@ -174,6 +174,7 @@ export interface MessageParams {
   "receipt.scheduleChanged": { readonly name: string | number };
   "receipt.scheduleDelete": { readonly name: string | number };
   "receipt.moreChanges": { readonly count: string | number };
+  "decision.notSent": { readonly error: string | number };
   "decision.waiting": { readonly count: number };
   "decision.of": { readonly index: string | number; readonly total: string | number };
   "decision.askedWaiting": { readonly summary: string | number };

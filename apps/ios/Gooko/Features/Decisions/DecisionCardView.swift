@@ -43,16 +43,23 @@ public struct DecisionSheetView: View {
     private func isHeldBack(_ button: DecisionButton) -> Bool { draft.sending != nil && draft.sending != button }
 
     private func press(_ button: DecisionButton) {
-        guard draft.sending == nil else { return }
-        if let reply = draft.press(button, on: currentQuestion, of: batch) { return onReply(reply) }
+        guard draft.takesTaps() else { return }
+        var pressed = draft
+        let reply = pressed.press(button, on: currentQuestion, of: batch)
+        show(pressed)
+        if let reply { return onReply(reply) }
         selectionTick += 1
-        if button == .skip && currentIndex < batch.questions.count - 1 { navigate(to: currentIndex + 1) }
     }
 
     private func navigate(to nextIndex: Int) {
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
-            draft.index = nextIndex
-        }
+        var moved = draft
+        moved.go(to: nextIndex, of: batch)
+        show(moved)
+    }
+
+    private func show(_ next: DecisionDraft) {
+        guard next.index != draft.index else { return draft = next }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { draft = next }
     }
 
     public var body: some View {

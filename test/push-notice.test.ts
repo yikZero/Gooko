@@ -267,7 +267,7 @@ test("a task whose time came takes a message, but none beside an open approval, 
   }
 });
 
-test("an iPhone offers a message on a question, but not on an approval, which the message would put away", async () => {
+test("an iPhone shows a question with its choices and answers its card; an approval, or a question too long to show whole, only opens", async () => {
   const { home, store, cleanup } = setup();
   const { push, alerts, settle, close } = phonePush(home, store);
   try {
@@ -277,15 +277,71 @@ test("an iPhone offers a message on a question, but not on an approval, which th
       notifyPushForInTurnAsk({ home, store, push, row, callId: id });
       await settle();
     };
-    await ask("ask-1", { question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] });
+    await ask("ask-1", { question: "Which branch?", options: [{ label: "main" }, { label: "dev", recommended: true }] });
     await ask("ask-2", { question: "Delete the branch?", kind: "approval" });
+    // The end of a turn tells of the question cut short, with its header: what can be answered is said whole all the same.
+    const asked = `${"Which of these two branches goes out ".repeat(5)}today?`;
+    const payload = {
+      callId: "ask-4",
+      questions: normalizeAskQuestions("ask-4", [{ question: asked, header: "Git", options: [{ label: "main" }, { label: "dev" }] }]),
+    };
+    store.attention.open({ id: "ask-4", conversationId: TEST_MAIN, kind: "question", payload });
+    const host = { lastClient: () => undefined } as never;
+    const main = store.conversation(TEST_MAIN)!;
+    notifyPushForSettled({ home, store, host, push, row: main, run: { fromSeq: 0, actors: [] }, manualAbort: false, continuing: false });
+    await settle();
+    assert.equal(alerts.pop()!.body, `${asked}\n1. main\n2. dev`);
+    const long = "先看一下这几个方案".repeat(30);
+    await ask("ask-3", { question: long, options: [1, 2, 3, 4].map((n) => ({ label: `${n}${"长".repeat(100)}` })) });
     assert.deepEqual(
-      alerts.map(({ body, takesMessage }) => [body, takesMessage]),
+      alerts.slice(0, 2).map(({ body, takesMessage, answers }) => [body, takesMessage, answers]),
       [
-        ["Which branch?", true],
-        ["Delete the branch?", false],
+        ["Which branch?\n1. main\n2. dev (recommended)", true, "ask-1"],
+        ["Delete the branch?", false, undefined],
       ],
     );
+    const cut = alerts[2]!;
+    assert.deepEqual([cut.takesMessage, cut.answers, cut.body.includes("1.")], [false, undefined, false], "never some of its choices");
+    assert.ok(long.startsWith(cut.body.replace("…", "")), cut.body);
+  } finally {
+    close();
+    cleanup();
+  }
+});
+
+test("a card closed elsewhere leaves the iPhone, and is not told of late; a reply nobody has seen stays", async () => {
+  const { home, store, cleanup } = setup();
+  const { push, alerts, clears, state, userId, settle, close } = phonePush(home, store, { silentSyncDebounceMs: 0 });
+  try {
+    const row = store.conversation(ASSISTANT)!;
+    const ask = async (id: string) => {
+      const payload = { callId: id, questions: normalizeAskQuestions(id, [{ question: `${id}?`, options: [{ label: "a" }, { label: "b" }] }]) };
+      store.attention.open({ id, conversationId: ASSISTANT, kind: "question", payload });
+      notifyPushForInTurnAsk({ home, store, push, row, callId: id });
+      await settle();
+    };
+    await ask("ask-1");
+    store.attention.resolve("ask-1", "cancelled", "stop");
+    await settle();
+    assert.equal(alerts.length, 1);
+    assert.deepEqual(clears, [[ASSISTANT]]);
+
+    // Held for a Mac in use, and closed before the person leaves it.
+    const desk = { deviceId: "mac-1", platform: "macos", state: "present", conversationId: null, canNotify: true } as const;
+    state.devices = [desk];
+    await ask("ask-2");
+    store.attention.resolve("ask-2", "cancelled", "stop");
+    state.devices = [];
+    push.onPresenceChanged(userId);
+    await settle();
+    assert.equal(alerts.length, 1);
+
+    await push.notify(pushEvent({ home, store }, TEST_USER, ASSISTANT, { body: "Deployed.", kind: "reply", subject: "turn:9" }));
+    await ask("ask-3");
+    store.attention.resolve("ask-3", "cancelled", "stop");
+    await settle();
+    assert.equal(alerts.length, 3);
+    assert.equal(clears.length, 1, "the reply is still to be read");
   } finally {
     close();
     cleanup();

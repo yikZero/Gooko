@@ -385,8 +385,10 @@ extension ChatRowLayoutEngine.Builder {
         }
         for part in rest.parts {
             if x > origin.x { x += part.gap }
-            guard right - x >= legible else { break }
-            say(part.text, width: min(Self.measureWidth(part.text, font: font) + 6, right - x), part.style)
+            let whole = Self.measureWidth(part.text, font: font)
+            // One that fits is said however short it is; a hair less is the rounding of the sums before it.
+            guard right - x >= min(legible, whole) - 0.01 else { break }
+            say(part.text, width: min(whole + 6, right - x), part.style)
         }
         guard let steps else { return height }
         out.append(

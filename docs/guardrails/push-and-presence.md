@@ -44,7 +44,8 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
 - **I1 Both ends encrypt byte for byte alike.** `src/push/crypto.ts` and
   `apps/ios/GookoPushShared/PushEnvelope.swift` agree on `v = 1`, a 32-byte key, a 12-byte nonce, a 16-byte tag, the
   AAD `gooko-push:v1:<kv>:<deviceId>` and `tokenHash` (the first 32 hex characters of the SHA-256). The server also
-  keeps the payload under `MAX_APNS_PAYLOAD_BYTES` (3800), the title under 120 bytes and the body under 600.
+  keeps the payload under `MAX_APNS_PAYLOAD_BYTES` (3800), the title under 120 bytes and the body under 600;
+  a question that can be answered there is whole or not answered there (I15a), up to the payload's limit.
 - **I2 Looking at it waits, never drops.** A device `focused` on the conversation makes the phone wait out the ack
   wait (or hold, when it is a desktop); it is never taken as a read while the conversation is flagged unread. A client
   that crashed and never sends `conversations.markRead` still gets the push. Only where the flag is off (an in-turn card, a
@@ -102,8 +103,10 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   refusal makes it unsent. It goes in the input box behind the draft the server has now (`apps/desktop/src/replyPlacing.ts`),
   so it covers nothing written on another device. A Mac without a server takes none, and forgets all when it is paired.
 - **I15a What can be sent from a notification is the server's decision** (`pushEvent` in `src/push/notice.ts`): a message,
-  or the answer to a card of one question with choices when the notification says that question. An iPhone only learns
-  whether anything can (`opensOnly`), and takes a message for such a question too. An approval, a server update, a secret,
+  or the answer to a card of one question with choices when the notification says that question. An iPhone learns whether
+  anything can (`opensOnly`) and which card it answers (`question`); an app from before that field sends a message, and
+  so does this one for an older server. Its notification lists the choices by number, and a number alone names one. A
+  question that does not fit whole, choices and all, is not answered there: it only opens. An approval, a server update, a secret,
   a confirmation the server asks for (`confirmInTurn`) and a card with more to answer have nothing to press: they only open. So does whatever else is told of
   a conversation with an open card (a task whose time came, a routine's result): a message would put the card away unread.
   The answer goes as an `answer` to that card, so one that was answered elsewhere is refused, not sent as a message. macOS
@@ -114,6 +117,9 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
 - **I15c A notification shows no picture that is the app's icon.** The system puts the icon there itself. Each app decides
   it once, by whether Gooko's picture was changed, never by whose notification it is: `avatarKey`
   (`apps/desktop/electron/notifications.ts`) and `AvatarFace.isAppIcon` (`apps/ios/Gooko/Store/AvatarSpec.swift`).
+- **I15d A notice goes with the card it asks.** Closed in any way (answered elsewhere, stopped, replaced), there is
+  nothing left to tell: the loop settles the notice (`overtaken` in `src/push/routing.ts`) and the phone is cleared, though
+  nobody read the conversation. Not when it also told of a reply or a result nobody has seen.
 
 - **I16 What piled up rings once.** All notices a phone is told in one pass of the loop (it left the desktop, the grace
   or a backoff is over) make one sound: the first by `byPress` (an emergency, a question, the newest) rings, the others go
