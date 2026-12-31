@@ -44,6 +44,7 @@ struct TaskParkSheet: View {
                     choice(L10n.t("tasks.park.tomorrow"), at: times.tomorrowMorning)
                     choice(L10n.t("tasks.park.nextWeek"), at: times.nextWeek)
                     Button {
+                        guard asked == nil else { return }
                         if reduceMotion {
                             picking.toggle()
                         } else {
@@ -116,6 +117,8 @@ struct TaskParkSheet: View {
     private func park(_ until: Date) {
         // The times are not disabled meanwhile, which would fade the one that turns.
         guard asked == nil else { return }
+        // Before the note is read: the keyboard may write its own last word as it goes.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let isAsked = desk.park(
             appState, task, until: until, note: note, then: { dismiss() },
             refused: { reason in

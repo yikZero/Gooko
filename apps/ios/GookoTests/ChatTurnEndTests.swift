@@ -86,4 +86,33 @@ struct ChatTurnEndTests {
         #expect(SensoryFeedback.turnEnded(answered, stoppedHere: false, asks: true) == nil)
         #expect(SensoryFeedback.turnEnded(answered, stoppedHere: false, asks: false) == .success)
     }
+
+    @Test("A turn that ends by asking for a secret is felt once, by its card, which comes before the end does")
+    func asksForASecret() {
+        let conversation = ConversationViewModel(id: "s-1")
+        conversation.applySnapshot(
+            SnapshotPayload(
+                conversation: "s-1", epoch: 1, seq: 2, entries: [Self.answer()], total: 1, state: Self.turn,
+                draft: .empty))
+        let request: JSONValue = .object([
+            "id": .string("req-1"), "conversationId": .string("s-1"), "name": .string("API_KEY"),
+            "suggestedScope": .string("hour"), "existsInKeychain": .bool(false), "createdAt": .number(1000),
+        ])
+        conversation.applyLiveEvent(
+            .object([
+                "type": .string("gooko_dock"),
+                "dock": .object([
+                    "queue": .array([]), "handoff": .array([]), "notes": .array([]), "notices": .array([]),
+                    "attention": .array([
+                        .object([
+                            "id": .string("req-1"), "kind": .string("secret"), "createdAt": .number(1000),
+                            "payload": request,
+                        ])
+                    ]),
+                ]),
+            ]))
+        #expect(conversation.pendingSecretRequest != nil)
+        conversation.applyState(.idle)
+        #expect(conversation.feedback(atEndOf: Self.turn) == nil)
+    }
 }

@@ -21,7 +21,7 @@ extension ConversationViewModel {
     /// in there.
     func feedback(atEndOf turn: ConversationState) -> SensoryFeedback? {
         guard !showsOlderPart else { return nil }
-        return .turnEnded(
-            displayItems.last, stoppedHere: stoppedHere(turn), asks: pendingDecisions.map { !$0.inTurn } ?? false)
+        let asks = pendingSecretRequest != nil || pendingDecisions.map { !$0.inTurn } ?? false
+        return .turnEnded(displayItems.last, stoppedHere: stoppedHere(turn), asks: asks)
     }
 }

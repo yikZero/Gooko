@@ -323,8 +323,9 @@ final class ChatRowView: UIView {
     private func makeTap() -> ChatTapView {
         let view = ChatTapView()
         view.onPress = { [weak self, weak view] isDown in
-            self?.pressed = isDown ? view : nil
-            self?.showPress()
+            guard let self, isDown || pressed === view else { return }
+            pressed = isDown ? view : nil
+            showPress()
         }
         return view
     }

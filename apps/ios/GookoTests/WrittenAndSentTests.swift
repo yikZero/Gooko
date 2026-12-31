@@ -218,6 +218,18 @@ struct WrittenAndSentTests {
         await phone.close()
     }
 
+    @Test(
+        "A key typed before the field shows what was put with its text takes nothing of either away",
+        arguments: [
+            ("See you t", "See you ", "See you\n\nThe first", "See you t\n\nThe first"),
+            ("anothe", "another", "The first\n\nanother", "The first\n\nanothe"),
+            ("a", "", "https://example.com", "https://example.com\n\na"),
+            (" a", " ", "The first", "The first\n\n a"),
+        ])
+    func keyBeforeTheFieldShowsIt(current: String, shown: String, text: String, whole: String) {
+        #expect(PasteableComposerTextView.Coordinator.typed(current, over: shown, into: text) == whole)
+    }
+
     @Test("What is shared to a chat goes under what is typed in it at that moment", arguments: Pressed.allCases)
     func typedAsSomethingIsShared(_ pressed: Pressed) async throws {
         let phone = try await Phone { app in

@@ -522,7 +522,7 @@ public struct ChatView: View {
                         .modifier(
                             SharedContentReceiver(
                                 appState: appState, conversationId: conversationId,
-                                isInputFocused: $isInputFocused, paused: !isOnScreen,
+                                text: $draftText, isInputFocused: $isInputFocused, paused: !isOnScreen,
                                 attach: handlePickedFiles)
                         )
                         .modifier(

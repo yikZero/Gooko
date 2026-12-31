@@ -128,10 +128,14 @@ struct PasteableComposerTextView: UIViewRepresentable {
 
         /// The text after a key that made `current` of `shown`. It may have got more by then than the view shows (a message
         /// put back before or after what is there): that stays, or the key would write over it.
-        private static func typed(_ current: String, over shown: String, into text: String) -> String {
+        static func typed(_ current: String, over shown: String, into text: String) -> String {
             guard text != shown else { return current }
+            // The spaces at its end are gone where something was put under it (`ComposerDraftStore.joined`).
+            var head = shown[...]
+            while head.last?.isWhitespace == true { head.removeLast() }
+            if head.isEmpty { return ComposerDraftStore.joined(text, current) }
             if text.hasSuffix(shown) { return text.dropLast(shown.count) + current }
-            if text.hasPrefix(shown) { return current + text.dropFirst(shown.count) }
+            if text.hasPrefix(head) { return current + text.dropFirst(head.count) }
             return current
         }
 
