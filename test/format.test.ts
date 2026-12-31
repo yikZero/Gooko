@@ -29,11 +29,14 @@ test("plainPreview is bounded without halving an emoji, which the iPhone would n
   assert.ok(plainPreview(`${"a".repeat(4095)}😀`).isWellFormed());
 });
 
-test("plainPreview reads a table as its cells, not as pipes and dashes", () => {
+test("plainPreview leaves a table out, unless there is nothing else", () => {
   const table = "按人数算。\n\n| 方案 | 离线 |\n|---|:---:|\n| 自己托管 | 支持 |";
-  assert.equal(plainPreview(table), "按人数算。 方案 · 离线 自己托管 · 支持");
-  // Stored on one line before the cells were read this way.
-  assert.equal(plainPreview(table.replace(/\s+/g, " ")), "按人数算。 · 方案 · 离线 自己托管 · 支持");
+  assert.equal(plainPreview(table), "按人数算。");
+  assert.equal(plainPreview(`${table}\n\n推荐自己托管。`), "按人数算。 推荐自己托管。");
+  assert.equal(plainPreview(`${table}\n推荐自己托管。\n\na | b 是或`), "按人数算。 推荐自己托管。 a | b 是或");
+  // Stored on one line.
+  assert.equal(plainPreview(`${table}\n\n推荐自己托管。`.replace(/\s+/g, " ")), "按人数算。 推荐自己托管。");
+  assert.equal(plainPreview(table.slice(table.indexOf("|"))), "方案 | 离线 自己托管 | 支持");
   assert.equal(plainPreview("用 `ls | wc -l` 数一下"), "用 ls | wc -l 数一下");
 });
 

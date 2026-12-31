@@ -96,12 +96,13 @@ export const MessageRow = memo(function MessageRow({
 function ItemLines({ title, detail, at }: { title: string; detail: string; at: number }) {
   return (
     <span {...stylex.props(styles.lines)}>
-      <span {...stylex.props(styles.name)} dir="auto">
-        {title}
+      <span {...stylex.props(styles.nameLine)}>
+        <span {...stylex.props(styles.name)} dir="auto">
+          {title}
+        </span>
+        <time {...stylex.props(styles.meta, styles.metaWhole)}>{formatMessageTime(at)}</time>
       </span>
-      <span {...stylex.props(styles.meta)}>
-        {detail} · {formatMessageTime(at)}
-      </span>
+      <span {...stylex.props(styles.meta)}>{detail}</span>
     </span>
   );
 }

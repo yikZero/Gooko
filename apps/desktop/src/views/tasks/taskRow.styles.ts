@@ -79,7 +79,13 @@ export const rowStyles = stylex.create({
     transitionDuration: motion.fast,
   },
   endAway: { opacity: 0 },
+  endLine: { display: "flex", justifyContent: "flex-end", gap: 12, maxWidth: "100%" },
+  endSecond: { alignItems: "center", gap: 4, minHeight: 16 },
+  // As wide as most of them are, so that what stands before it ends at one edge.
+  moved: { flexShrink: 0, minWidth: { default: 56, [NARROW]: 0 } },
+  until: { lineHeight: lineHeight.small },
   meta: {
+    minWidth: 0,
     maxWidth: "100%",
     overflow: "hidden",
     color: colors.muted,

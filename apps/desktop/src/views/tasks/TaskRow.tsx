@@ -39,7 +39,9 @@ export function RowMarkSlot({ mark, label, flush }: { mark: RowMark | undefined;
 export function TaskRow({
   task,
   second,
+  until,
   who,
+  moved,
   menu,
   onOpen,
   onDone,
@@ -52,8 +54,12 @@ export function TaskRow({
   task: TaskInfo;
   /** Concise muted line under the title. */
   second?: string;
-  /** Right-aligned context metadata (project / assistant / relative time). */
+  /** Until when it is set aside, or how long it has waited: across from that line. */
+  until?: string;
+  /** What it is filed under (a project, an assistant), in a column of its own. */
   who?: string;
+  /** When it last moved ("4 min ago"). */
+  moved?: string;
   menu: MenuItem[];
   onOpen: () => void;
   onDone?: () => void;
@@ -86,8 +92,22 @@ export function TaskRow({
           )}
         </span>
         <span {...stylex.props(rowStyles.end, held && rowStyles.endAway)}>
-          {who && <span {...stylex.props(rowStyles.meta)}>{who}</span>}
-          {task.mark && <RowMarkSlot mark={task.mark} flush />}
+          {(who || moved) && (
+            <span {...stylex.props(rowStyles.endLine)}>
+              {who && (
+                <span dir="auto" {...stylex.props(rowStyles.meta)}>
+                  {who}
+                </span>
+              )}
+              {moved && <span {...stylex.props(rowStyles.meta, rowStyles.moved)}>{moved}</span>}
+            </span>
+          )}
+          {(until || task.mark) && (
+            <span {...stylex.props(rowStyles.endLine, rowStyles.endSecond)}>
+              {until && <span {...stylex.props(rowStyles.meta, rowStyles.until)}>{until}</span>}
+              {task.mark && <RowMarkSlot mark={task.mark} flush />}
+            </span>
+          )}
         </span>
       </button>
       <span {...stylex.props(rowStyles.actions, held && rowStyles.actionsOn)}>

@@ -243,6 +243,10 @@ export const styles = stylex.create({
     whiteSpace: "nowrap",
     fontVariantNumeric: "tabular-nums",
   },
+  // As wide as most of them are, so that what stands before it ends at one edge.
+  rowTime: { minWidth: 56, textAlign: "end" },
+  // With the row's own 4 px, 12 before the time.
+  rowNote: { maxWidth: 180, marginInlineEnd: 8, overflow: "hidden", textOverflow: "ellipsis" },
   footer: {
     flexShrink: 0,
     display: "flex",

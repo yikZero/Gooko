@@ -6,14 +6,29 @@ import { humanizeGookoUris } from "./gooko-uri.ts";
 import { cut, safeSlice } from "./message-format.ts";
 
 /** The row under a table's head (`|---|:--:|`), also where a stored preview already joined the lines. */
-const TABLE_RULE = /\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?/g;
+const TABLE_RULE = /\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?/;
 
-/** A table's cells with " · " between them, as search has them (markdown-text.ts). A `|` in a text without one stays. */
-function cellsInline(text: string): string {
-  const withoutRules = text.replace(TABLE_RULE, "\n");
-  if (withoutRules === text) return text;
-  return withoutRules.replace(/^[ \t]*\||\|[ \t]*$/gm, "").replace(/(?:[ \t]*\|)+[ \t]*/g, " · ");
+/** `text` without its tables, which say little on one line: from the row over the rule to the last row with a `|`. */
+function withoutTables(text: string): string {
+  if (!TABLE_RULE.test(text)) return text;
+  const kept: string[] = [];
+  let inTable = false;
+  for (const line of text.split("\n")) {
+    if (TABLE_RULE.test(line)) {
+      inTable = line.replace(TABLE_RULE, "").trim() === "";
+      // The lines were joined: the table is what lies between its first and its last `|`.
+      if (!inTable) kept.push(`${line.slice(0, line.indexOf("|"))} ${line.slice(line.lastIndexOf("|") + 1)}`);
+      else if (kept.at(-1)?.includes("|")) kept.pop();
+      continue;
+    }
+    inTable &&= line.includes("|");
+    if (!inTable) kept.push(line);
+  }
+  return kept.join("\n");
 }
+
+/** A table's cells as they stand, for a text that is nothing else. */
+const withoutRules = (text: string): string => text.replace(new RegExp(TABLE_RULE, "g"), "\n").replace(/^[ \t]*\||\|[ \t]*$/gm, "");
 
 /** Where a link or picture goes: an address, or one in `<…>` for a path with spaces, and a title in quotes after it. */
 const TARGET = String.raw`(?:<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?`;
@@ -38,8 +53,8 @@ const withoutEmphasis = (markdown: string): string =>
     .replace(/(?<![\w*`/.\\-])(\*{3}|\*)(?=[^\s*])([^*\n`]+?)(?<=[^\s\\])\1(?![\w*`/.])/g, "$2")
     .replace(/(?<![\w`/.\\-])_(?=[^\s_])([^_\n`]+?)(?<=[^\s\\])_(?![\w`/.])/g, "$1");
 
-const strip = (text: string): string =>
-  imagesAsWords(cellsInline(withoutCode(text)).replace(/<br\s*\/?>/gi, " "))
+const strip = (text: string, tables = withoutTables): string =>
+  imagesAsWords(tables(withoutCode(text)).replace(/<br\s*\/?>/gi, " "))
     .replace(LINK, "$1")
     .replace(SPACED_LINK, "$1")
     .replace(/!\[([^[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*(?:\([^()\n]*)?$/g, "$1")
@@ -53,13 +68,13 @@ const strip = (text: string): string =>
     .trim();
 
 /**
- * A Markdown text on one line, without its syntax. Its code is left out, unless there is nothing
+ * A Markdown text on one line, without its syntax. Its tables and its code are left out, unless there is nothing
  * else to show.
  */
 export const plainPreview = (text: string): string => {
   // Bounded before the regex passes, so a pathological message never stalls a transaction.
   const start = humanizeGookoUris(withoutEmphasis(safeSlice(text, 0, 4096)));
-  return strip(start) || strip(start.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, ""));
+  return strip(start) || strip(start, withoutRules) || strip(start.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, ""));
 };
 
 /** The first sentence of a text on one line, for the line the whole of it opens under. */

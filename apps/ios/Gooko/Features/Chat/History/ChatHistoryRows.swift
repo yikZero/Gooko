@@ -44,25 +44,38 @@ struct ChatHistoryItemRow<Mark: View>: View {
     let detail: String
     let timestampMs: Double
     @ViewBuilder let mark: Mark
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let time = TaskText.time(timestampMs)
+        // Large text leaves no room for it beside the name.
+        let isTimeBelow = dynamicTypeSize.isAccessibilitySize
+        let below = Facts.line([detail, isTimeBelow ? time : nil])
         HStack(spacing: 12) {
             mark
                 .frame(width: 36, height: 36)
                 .background(
                     Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(GookoFont.secondary)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text("\(detail) · \(TaskText.time(timestampMs))")
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(title)
+                        .font(GookoFont.secondary)
+                        .foregroundStyle(.primary)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !isTimeBelow {
+                        Text(time)
+                            .font(GookoFont.metaDigits)
+                            .foregroundStyle(.muted)
+                            .fixedSize()
+                    }
+                }
+                Text(below)
+                    .accessibilityLabel(Facts.spoken(below))
                     .font(GookoFont.metaDigits)
                     .foregroundStyle(.muted)
-                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
+            .lineLimit(1)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

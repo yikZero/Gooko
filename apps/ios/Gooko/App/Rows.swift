@@ -88,6 +88,8 @@ struct ListRowMark: View {
 struct ListRowText: View {
     let title: String
     var line = ""
+    /// At the end of that line, whole ("Until 18:00"); under it where the text is large.
+    var end = ""
     /// What is over: the name is as gray as the line.
     var isDone = false
     /// The pull request it became: its icon, in its state's color, before the line.
@@ -107,9 +109,16 @@ struct ListRowText: View {
                             .accessibilityHidden(true)
                     }
                     Text(line.isEmpty ? pr?.label ?? "" : line)
-                        .foregroundStyle(.muted)
+                    if !end.isEmpty && !dynamicTypeSize.isAccessibilitySize {
+                        Spacer(minLength: 7)
+                        Text(end).font(GookoFont.secondaryDigits).fixedSize()
+                    }
                 }
                 .font(GookoFont.secondary)
+                .foregroundStyle(.muted)
+                if !end.isEmpty && dynamicTypeSize.isAccessibilitySize {
+                    Text(end).font(GookoFont.secondaryDigits).foregroundStyle(.muted)
+                }
             }
         }
         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)

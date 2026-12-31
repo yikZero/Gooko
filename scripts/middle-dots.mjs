@@ -38,11 +38,6 @@ const STAYS = {
 /** From before the rule, to go when the page is next worked on. No new ones. */
 const TO_CLEAR = {
   "apps/desktop/src/components/ChatImage.tsx": ['const metaText = metaParts.length ? metaParts.join(" · ") : undefined;'],
-  "apps/desktop/src/components/CommandPalette.tsx": [
-    'return [state, project ? branch : projectTitle(projectId)].filter(Boolean).join(" · ") || undefined;',
-    'subtitle: subParts.join(" · "),',
-    "subtitle: `${roleLabel(m.role)} · ${ago(m.timestampMs)}`,",
-  ],
   "apps/desktop/src/components/DecisionCard.tsx": ["·"],
   "apps/desktop/src/components/FilePreview.tsx": ['description={facts.join(" · ")}'],
   "apps/desktop/src/components/VideoViewer.tsx": [
@@ -55,7 +50,6 @@ const TO_CLEAR = {
   "apps/desktop/src/views/ProjectSettingsView.tsx": ['{detail.folders.length > 1 ? ` · ${t("project.folderCount", { count: detail.folders.length })}` : ""}'],
   "apps/desktop/src/views/SecretsSettingsView.tsx": ['.join(" · ") || t("secrets.updatedAt", { time: ago(item.updatedAt) });', "{` · ${ago(item.createdAt)}`}"],
   "apps/desktop/src/views/conversation/ReceiptChanges.tsx": ["const label = folder ? `${name} · ${folder}` : name;"],
-  "apps/desktop/src/views/history/HistoryRows.tsx": ["{detail} · {formatMessageTime(at)}"],
   "apps/desktop/src/views/mcp/McpServerCard.tsx": ['.join(" · ");'],
   "apps/desktop/src/views/routines/RoutineDetail.tsx": [
     'const why = first.summary ? ` · ${first.summary}` : "";',
@@ -73,25 +67,13 @@ const TO_CLEAR = {
   "apps/desktop/src/views/tasks/NewTaskDialog.tsx": [
     'description: p.folders.length > 1 ? `${shortHome(p.path)} · ${t("project.folderCount", { count: p.folders.length })}` : shortHome(p.path),',
   ],
-  "apps/desktop/src/views/tasks/TasksPage.tsx": [
-    'return [scope, at > 0 ? ago(at) : undefined].filter(Boolean).join(" · ") || undefined;',
-    '{!runningOpen && <span {...stylex.props(styles.runningTitles)}>{running.map((task) => task.title).join(" · ")}</span>}',
-  ],
-  "apps/desktop/src/views/tasks/taskReasons.ts": ['return [says, when].filter(Boolean).join(" · ");'],
   "apps/ios/Gooko/Features/Chat/ChatComposerBar.swift": ['return failed.contains(where: \\.canRetry) ? "\\(text) · \\(L10n.t("composer.tapToRetry"))" : text'],
-  "apps/ios/Gooko/Features/Chat/History/ChatHistoryRows.swift": ['Text("\\(detail) · \\(TaskText.time(timestampMs))")'],
-  "apps/ios/Gooko/Features/Tasks/TasksView.swift": ['return [says, when].filter { !$0.isEmpty }.joined(separator: " · ")'],
   "apps/ios/Gooko/Store/DecisionParser.swift": ['value: commits + (card.subject.flatMap { $0.isEmpty ? nil : " · \\($0)" } ?? "")))'],
   "src/entry-projection.ts": [
     ".replace(MEMBER_WRAPPER_RE, (_, person: string, assistant: string) => `${person.trim()} · ${assistant.trim()}: `)",
     '.replace(MEMBER_WRAPPER_RE, (_m, person, assistant) => (count > 1 ? `**${String(person).trim()} · ${String(assistant).trim()}**\\n` : ""))',
   ],
   "src/projects/config.ts": ["const label = project.folders.length > 1 ? `${project.title} · ${folder.name}` : project.title;"],
-  "src/search.ts": [
-    "title: cleanLabel && cleanLabel !== cleaned ? `${ticketKey} · ${cleanLabel}` : ticketKey,",
-    "title: cleanLabel && cleanLabel !== cleaned ? `${ticketKey} · ${cleanLabel}` : ticketKey,",
-  ],
-  "src/shared/plain-preview.ts": ['return withoutRules.replace(/^[ \\t]*\\||\\|[ \\t]*$/gm, "").replace(/(?:[ \\t]*\\|)+[ \\t]*/g, " · ");'],
 };
 
 /** Code and words of the apps, and what the server says to them. Tests and the design page may show what they like. */

@@ -66,6 +66,8 @@ interface PaletteRow {
   readonly icon: ReactNode;
   readonly badge?: { readonly label: string; readonly tone: BadgeTone };
   readonly meta?: string;
+  /** Where it stands, or what it was found in: at the end of the row, before `meta`. */
+  readonly note?: string;
   readonly url?: string;
   readonly copyValue?: string;
   readonly onSelect: () => void;
@@ -195,19 +197,21 @@ export function CommandPalette({ client, conversations, projects, assistants, on
   );
   const tasks = useClient(client, () => client.tasks);
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
-  // The second line of a conversation: where it stands (what its mark says first), then its project (left out once a project is picked).
+  // Where a conversation stands, what its mark says first. That it works its mark shows by itself.
   const stateLabels = useMemo(
     () => ({ waiting: t("chat.waitingForAnswer"), running: t("search.stateRunning"), preparing: t("search.statePreparing"), failed: t("row.failed") }),
     [t],
   );
   const whereItStands = useCallback(
-    (live: ConversationInfo | undefined, projectId?: string, branch?: string) => {
+    (live: ConversationInfo | undefined) => {
       const task = live && taskById.get(live.id);
-      const state = task && (waitsOnPerson(task) || task.mark === "new") ? t(`tasks.reason.${task.reason}`) : conversationState(live, stateLabels);
-      return [state, project ? branch : projectTitle(projectId)].filter(Boolean).join(" · ") || undefined;
+      if (task && (waitsOnPerson(task) || task.mark === "new")) return t(`tasks.reason.${task.reason}`);
+      return task?.mark === "running" ? undefined : conversationState(live, stateLabels);
     },
-    [project, projectTitle, stateLabels, taskById, t],
+    [stateLabels, taskById, t],
   );
+  /** What it is filed under; its branch once a project is picked. */
+  const whereItIs = useCallback((projectId?: string, branch?: string) => (project ? branch : projectTitle(projectId)) || undefined, [project, projectTitle]);
 
   // Sessions only: the assistants have their own place in the sidebar. Matched here at once while the host is asked.
   const sessions = useMemo(
@@ -221,13 +225,14 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       group: "sessions",
       kind: "conversation",
       title: s.title || s.id,
-      subtitle: whereItStands(s, s.project, s.branch),
+      subtitle: whereItIs(s.project, s.branch),
+      note: whereItStands(s),
       meta: ago(s.updatedAt),
       badge: doneBadge(Boolean(s.doneAt)),
       icon: <SessionGlyph task={taskById.get(s.id)} />,
       onSelect: () => jumpTo(s.id, s.title),
     }),
-    [jumpTo, whereItStands, doneBadge, taskById],
+    [jumpTo, whereItIs, whereItStands, doneBadge, taskById],
   );
 
   const sections = useMemo<PaletteSection[]>(() => {
@@ -259,7 +264,8 @@ export function CommandPalette({ client, conversations, projects, assistants, on
         group: "conversations",
         kind: "conversation",
         title: c.title,
-        subtitle: whereItStands(live, c.project, c.branch),
+        subtitle: whereItIs(c.project, c.branch),
+        note: whereItStands(live),
         meta: ago(c.updatedAt),
         badge: doneBadge(finished(c)),
         icon,
@@ -280,15 +286,14 @@ export function CommandPalette({ client, conversations, projects, assistants, on
           <Icon icon={IconChainLink1} />
         );
       const icon = brand ? <LinkBrandIcon kind={brand} className={stylex.props(styles.brandIcon).className} /> : fallbackIcon;
-      const displaySub = e.kind === "file" && e.subtitle ? shortHome(e.subtitle) : e.subtitle;
-      const subParts = [displaySub, e.conversationTitle].filter(Boolean);
       const badge = e.prTone ? { label: t(prStateKey(e.prTone)), tone: PR_BADGE_TONE[e.prTone] } : undefined;
       return {
         key: `ent:${e.kind}:${e.key}:${e.conversationId}:${e.seq}`,
         group: e.kind,
         kind: "entity",
         title: e.title,
-        subtitle: subParts.join(" · "),
+        subtitle: e.kind === "file" && e.subtitle ? shortHome(e.subtitle) : e.subtitle,
+        note: e.conversationTitle,
         meta: ago(e.timestampMs),
         badge,
         icon,
@@ -320,7 +325,8 @@ export function CommandPalette({ client, conversations, projects, assistants, on
         group: "messages",
         kind: "message",
         title: m.conversationTitle,
-        subtitle: `${roleLabel(m.role)} · ${ago(m.timestampMs)}`,
+        subtitle: roleLabel(m.role),
+        meta: ago(m.timestampMs),
         snippet: m.snippet,
         highlights: m.highlights,
         icon,
@@ -432,6 +438,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     onClose,
     onPage,
     onNewTask,
+    whereItIs,
   ]);
 
   const listboxId = useId();
@@ -747,7 +754,7 @@ const ResultRow = memo(function ResultRow({ domId, row, selected, actions }: { d
               </Badge>
             </span>
           )}
-          {row.kind !== "message" && row.subtitle && (
+          {row.subtitle && (
             <span {...stylex.props(styles.rowSubtitle)} dir="auto">
               {row.subtitle}
             </span>
@@ -760,6 +767,11 @@ const ResultRow = memo(function ResultRow({ domId, row, selected, actions }: { d
         )}
       </div>
       <div {...stylex.props(styles.rowTrail)}>
+        {row.note && (
+          <span {...stylex.props(styles.rowMeta, styles.rowNote)} dir="auto">
+            {row.note}
+          </span>
+        )}
         {row.kind === "entity" && selected ? (
           // biome-ignore lint/a11y/noStaticElementInteractions: keeps focus in the input after a click on Copy/Open, so the arrows and ⌘C go on working
           <div {...stylex.props(styles.rowActions)} onMouseDown={(e) => e.preventDefault()}>
@@ -792,10 +804,8 @@ const ResultRow = memo(function ResultRow({ domId, row, selected, actions }: { d
               </Tooltip>
             )}
           </div>
-        ) : row.kind === "message" && row.subtitle ? (
-          <span {...stylex.props(styles.rowMeta)}>{row.subtitle}</span>
         ) : row.meta ? (
-          <span {...stylex.props(styles.rowMeta)}>{row.meta}</span>
+          <span {...stylex.props(styles.rowMeta, styles.rowTime)}>{row.meta}</span>
         ) : null}
       </div>
     </div>

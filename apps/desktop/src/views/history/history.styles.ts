@@ -144,7 +144,9 @@ export const historyStyles = stylex.create({
   },
   tileMark: { display: "block", width: 16, height: 16 },
   lines: { display: "flex", flex: 1, flexDirection: "column", gap: 2, minWidth: 0 },
-  name: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: fontSize.body, lineHeight: lineHeight.body },
+  nameLine: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, minWidth: 0 },
+  name: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: fontSize.body, lineHeight: lineHeight.body },
+  metaWhole: { flexShrink: 0 },
   meta: {
     overflow: "hidden",
     textOverflow: "ellipsis",
