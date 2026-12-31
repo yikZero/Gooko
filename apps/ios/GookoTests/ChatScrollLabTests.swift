@@ -1263,6 +1263,80 @@ struct ChatScrollLabTests {
         lab.expectHeld(was.id, at: was.top, "a reply after the content got shorter")
     }
 
+    @Test("Flung back to the bottom, and new rows come before the fling is over: they go in, and it follows on")
+    func rowsArriveAsFlingEnds() async throws {
+        let lab = try ChatLab("fling-end", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.vm.applyEntry(.user(fixture.next.user))
+        await lab.scroll(by: -4000)
+        #expect(lab.controller.reader.mode == .reading)
+        // Goes in with the call that asks for it, whatever the machine's speed: the fling is on UIKit's time.
+        func add(_ key: String) {
+            lab.vm.addSending(key: key, text: "还有一件事", files: [])
+            lab.controller.scheduleUpdate()
+        }
+
+        let fling = LabFling(lab.cv)
+        await fling.drag(by: 60, speed: 10_000)
+        fling.letGo()
+        // Below what they read: put off until the fling ends.
+        add("k-first")
+        #expect(lab.controller.reader.waiting)
+        while lab.controller.reader.mode != .following, lab.cv.isDecelerating {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(lab.controller.reader.waiting && lab.cv.isDecelerating, "at the bottom, the fling not over yet")
+        let rows = lab.controller.rows.count
+        add("k-second")
+        #expect(!lab.cv.isDecelerating, "going to the new rows ended the fling")
+        #expect(lab.controller.rows.count == rows + 2)
+        #expect(lab.cv.numberOfItems(inSection: 0) == lab.controller.rows.count)
+        await lab.pass(1000)
+        #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
+    }
+
+    @Test("Pulled down while it is still empty: the messages that arrive show once the finger lets go")
+    func pulledWhileEmpty() async throws {
+        let lab = try ChatLab("pull-empty", history: fixture.history, load: false)
+        defer { lab.close() }
+        let finger = LabFling(lab.cv)
+        await finger.drag(by: -200)
+        #expect(lab.controller.reader.mode == .reading && lab.cv.isDragging)
+        lab.vm.applySnapshot(ChatLab.snapshot("pull-empty", fixture.history))
+        await lab.settle()
+        finger.letGo()
+        while lab.cv.isDragging || lab.cv.isDecelerating { try await Task.sleep(for: .milliseconds(5)) }
+        await lab.pass(800)
+        #expect(lab.controller.rows.count > 12)
+        #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
+    }
+
+    @Test(
+        "What is called back in the middle of a commit asks for an update: it goes in after that commit, not inside it")
+    func updateAskedForInsideCommit() async throws {
+        let lab = try ChatLab("inside-commit", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        let controller = lab.controller
+        var asked = false
+        var changedInside = false
+        controller.onCommit = {
+            guard !asked else { return }
+            asked = true
+            let rows = controller.rows.map(\.id)
+            // Laid out in the same call, so nothing but the commit under way keeps it out.
+            lab.vm.addSending(key: "k-inside", text: "还有一件事", files: [])
+            controller.scheduleUpdate()
+            changedInside = controller.rows.map(\.id) != rows
+        }
+        lab.vm.applyEntry(.user(fixture.next.user))
+        await lab.settle()
+        #expect(asked && !changedInside)
+        #expect(controller.rows.last?.id == "sending-k-inside", "\(controller.rows.suffix(2).map(\.id))")
+        #expect(lab.cv.numberOfItems(inSection: 0) == controller.rows.count)
+    }
+
     @Test("The reply starts and streams while the message sent still glides in: one way, to the bottom")
     func replyWhileGliding() async throws {
         let lab = try ChatLab("reply-gliding", history: fixture.history)
