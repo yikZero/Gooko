@@ -93,11 +93,14 @@ export class ProcessRoom {
         const row = conversation(runtime.id);
         if (row?.status === "failed") return REFUSALS.setupFailed(row.error ?? "");
         if (this.holds(runtime.id)) return undefined;
-        if (this.#next() === waiter && (await this.#enter(runtime))) continue;
-        if (!runtime.awaitingRoom) {
+        const isNext = this.#next() === waiter;
+        if (isNext && (await this.#enter(runtime))) continue;
+        // One behind another that is just being let in does not wait yet.
+        if (!runtime.awaitingRoom && (isNext || row?.status === "preparing" || this.#next()?.runtime.awaitingRoom)) {
           runtime.awaitingRoom = true;
           runtime.handoff.holdAll();
           waitChanged(runtime);
+          this.wake();
         }
         const timer = setTimeout(woken.resolve, LOOK_MS);
         timer.unref();

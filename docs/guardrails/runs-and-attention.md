@@ -60,13 +60,13 @@ and teardown code in `src/gooko.ts`.
   (`confirmInTurn` in `src/conversation-asks.ts`) ends with its call instead: an answer after it would do nothing, so its
   card is resolved then, and expires on its own when a restart took the call away.
 - **I7 The background claim has no `await`.** In `BackgroundPump.handleWakeClaim`, checking the gate, claiming the
-  sources, `beginBackgroundRun` and recording the commands happen in one synchronous
-  stretch. An `await` in between lets two wakes pass the same check.
+  sources, `beginBackgroundRun` and recording the commands happen in one synchronous stretch. An `await` in between lets two
+  wakes pass the same check.
 - **I8 Claims are released by events, not by a timer.** A claim that never became an entry is released on exactly these
   reasons: `send_message_error`, `settled`, `exit`, `wake_failed`, `retired` (`BackgroundReleaseReason`). Only
   `send_message_error` backs off, from 2 s doubling up to 60 s. A wake blocked by `awaiting` or `running`
-  arms no retry timer. It waits for `poke()`. One that needs a process waits for room (I19) before anything is claimed. A released note was due already: it stays urgent and does
-  not wait for its batch again (`NotesBackgroundSource.release`).
+  arms no retry timer. It waits for `poke()`. One that needs a process waits for room (I19) before anything is claimed.
+  A released note was due already: it stays urgent and does not wait for its batch again (`NotesBackgroundSource.release`).
 - **I9 Archiving cleans up.** The teardown steps in `src/gooko.ts` call `BackgroundPump.cancel` (timers, backoff and
   unpersisted claims) and resolve every open attention item of the conversation as `retired`.
 - **I10 A hold stops new work only.** `setHold(true)` in `src/gooko.ts` holds off new sessions and routine runs and

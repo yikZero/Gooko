@@ -846,7 +846,8 @@ function busyHost(name: string, maxProcesses?: number) {
 test("all of a person's tasks run at the same time, beside another person's", async () => {
   await using lab = busyHost("host-many");
   const all = ["s1", "s2", "s3", "s4", "s5", "s6", "b1", "b2"];
-  await Promise.all(all.map((id) => (id === "s1" || id === "b1" ? lab.writes(id) : lab.handsOut(id))));
+  const acks = await Promise.all(all.map((id) => (id === "s1" || id === "b1" ? lab.writes(id) : lab.handsOut(id))));
+  assert.deepEqual(new Set(acks.map((ack) => ack.t === "ack" && ack.disposition)), new Set(["started"]), "none waited, not for a moment");
   await until(() => lab.running().length === all.length, "all of them to run");
 });
 
