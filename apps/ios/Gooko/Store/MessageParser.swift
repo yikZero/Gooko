@@ -460,7 +460,8 @@ public enum MessageParser {
                         isRunning: true,
                         detail: ToolStepDetail(
                             label: tool.step,
-                            input: ToolStepLabel.rawInput(tool.args), tail: tool.tail)
+                            input: ToolStepLabel.rawInput(tool.args), given: ToolStepLabel.given(tool.args),
+                            tail: tool.tail)
                     )
                 )
                 continue
@@ -573,6 +574,7 @@ public enum MessageParser {
                             detail: ToolStepDetail(
                                 label: stepLabel,
                                 input: ToolStepLabel.rawInput(args),
+                                given: ToolStepLabel.given(args),
                                 // The server has worked the time out (measured, else from the stored times).
                                 durationMs: result?.durationMs,
                                 thoughtMs: thoughtMs,

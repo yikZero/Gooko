@@ -41,11 +41,12 @@ extension ChatRow {
                             id: callId, name: runName, summary: runSummary, isError: runError, output: runOutput,
                             isRunning: true,
                             detail: ToolStepDetail(
-                                label: run.label, input: run.input, tail: run.tail, thought: detail.thought,
+                                label: run.label, input: run.input, given: run.given, tail: run.tail,
+                                thought: detail.thought,
                                 thoughtMs: detail.thoughtMs))
                     }
                     let running = ToolStepDetail(
-                        label: detail.label, input: detail.input, tail: detail.tail,
+                        label: detail.label, input: detail.input, given: detail.given, tail: detail.tail,
                         durationMs: detail.durationMs, thought: detail.thought, thoughtMs: detail.thoughtMs)
                     return .tool(
                         id: callId, name: name, summary: summary, isError: isError, output: output, isRunning: true,
