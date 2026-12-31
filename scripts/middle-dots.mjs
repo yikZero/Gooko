@@ -1,0 +1,104 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: pieces of the code the check looks at
+// The "·" between two facts ("Failed · 3s"), which guard keeps from spreading. Written once it was written everywhere: a
+// page full of it reads as noise, a screen reader says it, and on a phone the line breaks in the middle of a fact.
+// Two facts are set apart by place instead (docs/design-system.md §3).
+//
+// Both lists hold the lines that have one, whole, and an entry lets one line through. So a new one fails also where another
+// went away in the same file, which a count would not see. An edit of the line fails too: that is the moment to do
+// without. An entry whose line is gone may go.
+
+/** Meant to stay: between a source and the name of something in it, a mark of a list, and text that is no interface. */
+const STAYS = {
+  "apps/desktop/src/components/ImageLightbox.tsx": ['<Tooltip content={t("common.close")} shortcut="Esc · ⌘W" side="bottom">'],
+  "apps/desktop/src/components/VideoViewer.tsx": ['<Tooltip content={t("common.close")} shortcut="Esc · ⌘W" side="bottom">'],
+  "apps/desktop/src/views/conversation/PreviewCards.tsx": ['{selected ? <Icon icon={IconCheckmark2} size={12} /> : "·"}'],
+  "apps/ios/Gooko/Store/MarkdownPlainText.swift": ['.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " · ")'],
+  "src/export/archive.ts": ["yield { name: path, modifiedAt, content: markdown(`${assistant} · ${month}`, items, transcript(assistant)) };"],
+  "src/export/markdown.ts": [
+    'const about = oneLine([subject, target, where].filter(Boolean).join(" · ")).replace(/[`*_[\\]<>\\\\]/g, "\\\\$&");',
+    'return `${closing}## ${oneLine(who)}${at === undefined ? "" : ` · ${this.#options.time(at)}`}\\n\\n`;',
+  ],
+  "src/gooko/browsers.ts": ["return person ? `${person} · ${title}` : title;"],
+  "src/gooko/launch.ts": [
+    "const label = p.folders.length > 1 ? `${p.title} · ${folder.name}` : p.title;",
+    "const label = p.folders.length > 1 ? `${p.title} · ${f.name}` : p.title;",
+  ],
+  "src/routines/dialog.ts": ['content: `Routine result: ${name} · ${clock(run.finishedAt ?? run.startedAt)}\\n\\n${run.result ?? run.summary ?? ""}`,'],
+  "src/search.ts": ['return { summary: safeSlice(parts.join(" · "), 0, 400), ...(filePath ? { filePath } : {}) };'],
+  "src/shared/gooko-steps.ts": ['return `${server.charAt(0).toUpperCase()}${server.slice(1)} · ${words.join(" ")}`;'],
+  "src/shared/link-label.ts": [
+    "if (repo) return `GitHub · ${repo[1]}/${repo[2]}#${repo[3]}`;",
+    'return `${host.endsWith(".atlassian.net") ? "Jira" : "Linear"} · ${ticket.toUpperCase()}`;',
+    'if (host.endsWith(".slack.com")) return `Slack · ${host.replace(/\\.slack\\.com$/, "")}`;',
+    "return short ? `${host} · ${short}` : host;",
+  ],
+  "src/shared/markdown-text.ts": ['.join(" · ");'],
+};
+
+/** From before the rule, to go when the page is next worked on. No new ones. */
+const TO_CLEAR = {
+  "apps/desktop/src/components/ChatImage.tsx": ['const metaText = metaParts.length ? metaParts.join(" · ") : undefined;'],
+  "apps/desktop/src/components/FilePreview.tsx": ['description={facts.join(" · ")}'],
+  "apps/desktop/src/components/VideoViewer.tsx": [
+    'const meta = [state.width ? `${state.width} × ${state.height}` : undefined, source.size ? formatBytes(source.size) : undefined].filter(Boolean).join(" · ");',
+  ],
+  "apps/desktop/src/views/Onboarding.tsx": ['{localNote && clipLink && <span aria-hidden="true"> · </span>}'],
+  "apps/desktop/src/views/ProjectSettingsView.tsx": ['{detail.folders.length > 1 ? ` · ${t("project.folderCount", { count: detail.folders.length })}` : ""}'],
+  "apps/desktop/src/views/SecretsSettingsView.tsx": ['.join(" · ") || t("secrets.updatedAt", { time: ago(item.updatedAt) });', "{` · ${ago(item.createdAt)}`}"],
+  "apps/desktop/src/views/conversation/ReceiptChanges.tsx": ["const label = folder ? `${name} · ${folder}` : name;"],
+  "apps/desktop/src/views/mcp/McpServerCard.tsx": ['.join(" · ");'],
+  "apps/desktop/src/views/routines/RoutineDetail.tsx": [
+    'const why = first.summary ? ` · ${first.summary}` : "";',
+    'nextAt !== undefined && `${t(schedule.enabled && !allPaused ? "routines.nextLabel" : "routines.pausedNext")} ${when(nextAt, now)} · ${rel(nextAt, now)}`;',
+  ],
+  "apps/desktop/src/views/routines/RunDaysCard.tsx": [
+    '{amiss > 0 && <span {...stylex.props(styles.amissWords)}> · {t("routines.unfinished", { count: amiss })}</span>}',
+  ],
+  "apps/desktop/src/views/session/CommitTrail.tsx": ['<span aria-hidden="true">·</span>', '<span aria-hidden="true">·</span>'],
+  "apps/desktop/src/views/settings/HostSection.tsx": ['? `${t("automation.hostRemoteShort")} · ${serverHost}`'],
+  "apps/desktop/src/views/tasks/NewTaskBranchControls.tsx": [
+    '? `${t("new.modeLocalPlain")} · ${branches.current}`',
+    '{[folder.primary && t("project.primary"), !cfg.worktree && t("new.referenceOnly")].filter(Boolean).join(" · ")}',
+  ],
+  "apps/desktop/src/views/tasks/NewTaskDialog.tsx": [
+    'description: p.folders.length > 1 ? `${shortHome(p.path)} · ${t("project.folderCount", { count: p.folders.length })}` : shortHome(p.path),',
+  ],
+  "apps/ios/Gooko/Features/Chat/ChatComposerBar.swift": ['return failed.contains(where: \\.canRetry) ? "\\(text) · \\(L10n.t("composer.tapToRetry"))" : text'],
+  "src/entry-projection.ts": [
+    ".replace(MEMBER_WRAPPER_RE, (_, person: string, assistant: string) => `${person.trim()} · ${assistant.trim()}: `)",
+    '.replace(MEMBER_WRAPPER_RE, (_m, person, assistant) => (count > 1 ? `**${String(person).trim()} · ${String(assistant).trim()}**\\n` : ""))',
+  ],
+  "src/projects/config.ts": ["const label = project.folders.length > 1 ? `${project.title} · ${folder.name}` : project.title;"],
+};
+
+/** Code and words of the apps, and what the server says to them. Tests and the design page may show what they like. */
+const CHECKED =
+  /^(?:apps\/desktop\/(?:src(?!\/(?:designSystem|scrollLab)\/)|electron)\/.*\.tsx?|apps\/desktop\/src\/locales\/(?!glossary\.).*\.json|apps\/ios\/Gooko(?!Tests)\w*\/.*\.swift|(?:src|extensions)\/.*\.ts)$/;
+/** One by itself: "···" is a menu. */
+const DOT = /(?<!·)·(?!·)/;
+
+const COMMENT = /^\s*(?:\/\/|\*|\/\*).*|\s\/\/ .*$|\/\*.*?\*\//g;
+
+/** What is wrong with the "·" in `text` at `path`. */
+export function dotProblems(path, text, lines = [...(STAYS[path] ?? []), ...(TO_CLEAR[path] ?? [])]) {
+  if (!CHECKED.test(path) || !text.includes("·")) return [];
+  const left = [...lines];
+  return text.split("\n").flatMap((line, i) => {
+    if (!DOT.test(line.replace(COMMENT, ""))) return [];
+    const at = left.indexOf(line.trim());
+    if (at < 0)
+      return [`${path}:${i + 1}: joins two facts with "·"; leave the second out, give it a place of its own, or use words (docs/design-system.md §3)`];
+    left.splice(at, 1);
+    return [];
+  });
+}
+
+/** The files the lists name. */
+export const dotFiles = [...new Set([...Object.keys(STAYS), ...Object.keys(TO_CLEAR)])];
+
+const SAMPLE = "src/sample.ts";
+/** What the check must refuse and let through, tried on every run, so that an edit cannot leave one that never fires. */
+export const dotCheckWorks =
+  dotProblems(SAMPLE, 'b = [x, y].join(" · "); // both', ['a = [x, y].join(" · ");']).length === 1 &&
+  dotProblems(SAMPLE, '  a = "x · y";\n  a = "x · y";', ['a = "x · y";']).length === 1 &&
+  dotProblems(SAMPLE, 'menu("···"); // a · b\n  // a · b', []).length === 0;

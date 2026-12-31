@@ -23,6 +23,8 @@ export interface MessageParams {
   "chat.step.done.read": { readonly target: string | number };
   "chat.step.running.search": { readonly target: string | number };
   "chat.step.done.search": { readonly target: string | number };
+  "chat.step.searchIn.running": { readonly target: string | number; readonly where: string | number };
+  "chat.step.searchIn.done": { readonly target: string | number; readonly where: string | number };
   "chat.step.running.list": { readonly target: string | number };
   "chat.step.done.list": { readonly target: string | number };
   "chat.step.running.edit": { readonly target: string | number };
@@ -31,6 +33,8 @@ export interface MessageParams {
   "chat.step.done.write": { readonly target: string | number };
   "chat.step.running.run": { readonly target: string | number };
   "chat.step.done.run": { readonly target: string | number };
+  "chat.step.runIn.running": { readonly target: string | number; readonly where: string | number };
+  "chat.step.runIn.done": { readonly target: string | number; readonly where: string | number };
   "chat.step.running.script": { readonly target: string | number };
   "chat.step.done.script": { readonly target: string | number };
   "chat.step.running.findTool": { readonly target: string | number };
@@ -117,12 +121,14 @@ export interface MessageParams {
   "chat.step.moreLines": { readonly count: number };
   "chat.step.earlierLines": { readonly count: number };
   "chat.step.calls": { readonly count: number };
+  "chat.step.callsNoted": { readonly calls: string | number; readonly note: string | number };
   "chat.step.argsOmitted": { readonly size: string | number };
   "chat.runningTool": { readonly name: string | number };
   "chat.modelErrorLine": { readonly hint: string | number; readonly title: string | number };
   "chat.ownerTodo": { readonly todo: string | number };
   "chat.interrupted": { readonly count: number };
   "chat.notesCount": { readonly count: number };
+  "chat.notesWithCount": { readonly counted: string | number; readonly line: string | number };
   "chat.notesMemberFrom": { readonly assistant: string | number; readonly person: string | number };
   "chat.findingLine": { readonly text: string | number; readonly title: string | number };
   "chat.notesUnread": { readonly name: string | number };
@@ -147,6 +153,7 @@ export interface MessageParams {
   "chat.triggerSecretCancelled": { readonly name: string | number };
   "chat.triggerSecretsUpdated": { readonly count: string | number };
   "chat.triggerTaskHandover": { readonly title: string | number };
+  "chat.triggerTaskHandoverIn": { readonly project: string | number; readonly title: string | number };
   "chat.triggerTaskNamed": { readonly name: string | number };
   "chat.triggerTaskNamedFailed": { readonly name: string | number };
   "chat.triggerTaskNamedStopped": { readonly name: string | number };
@@ -424,6 +431,7 @@ export interface MessageParams {
   "routines.lastDays": { readonly count: string | number };
   "routines.runCount": { readonly count: number };
   "routines.unfinished": { readonly count: string | number };
+  "routines.unfinishedWhich": { readonly count: string | number; readonly names: string | number };
   "picker.providerContext": { readonly provider: string | number; readonly size: string | number };
   "project.primaryNamed": { readonly name: string | number };
   "automation.setup.driverUpdateWhy": { readonly version: string | number };

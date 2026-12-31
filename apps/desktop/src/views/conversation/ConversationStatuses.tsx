@@ -117,15 +117,19 @@ export function ExtensionErrorNotice({
     .map((line) => line.trim())
     .find(Boolean);
   const clipped = firstLine && cut(firstLine, 52);
-  const label = clipped ? `${t("chat.extensionFailed")} · ${clipped}` : t("chat.extensionFailed");
-  const source = [extensionPath, event].filter(Boolean).join(" · ");
-  const hasDetails = Boolean(source || body.trim());
+  const label = clipped ? t("chat.findingLine", { title: t("chat.extensionFailed"), text: clipped }) : t("chat.extensionFailed");
+  const source = [extensionPath, event].filter(Boolean);
+  const hasDetails = source.length > 0 || Boolean(body.trim());
   return (
     <EntryBoundary fallback={fallback} gap={gap}>
       <NotesLine label={label} dot="wait" itemId={id} highlighted={highlighted}>
         {hasDetails ? (
           <div {...stylex.props(extStyles.detail)}>
-            {source && <div {...stylex.props(extStyles.source)}>{source}</div>}
+            {source.map((line) => (
+              <div key={line} {...stylex.props(extStyles.source)}>
+                {line}
+              </div>
+            ))}
             {body.trim() && <pre {...stylex.props(extStyles.body)}>{body.trim()}</pre>}
           </div>
         ) : null}

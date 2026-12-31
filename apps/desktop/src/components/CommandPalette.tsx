@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, memo, type ReactNode, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { FactPause } from "@/components/ui/Facts";
 import { fieldStyles } from "@/components/ui/field.styles";
 import { IconButton } from "@/components/ui/IconButton";
 import { Kbd } from "@/components/ui/Kbd";
@@ -66,6 +67,8 @@ interface PaletteRow {
   readonly icon: ReactNode;
   readonly badge?: { readonly label: string; readonly tone: BadgeTone };
   readonly meta?: string;
+  /** Where it stands, or what it was found in: at the end of the row, before `meta`. */
+  readonly note?: string;
   readonly url?: string;
   readonly copyValue?: string;
   readonly onSelect: () => void;
@@ -195,19 +198,30 @@ export function CommandPalette({ client, conversations, projects, assistants, on
   );
   const tasks = useClient(client, () => client.tasks);
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
-  // The second line of a conversation: where it stands (what its mark says first), then its project (left out once a project is picked).
+  // Where a conversation stands, what its mark says first. That it works its mark shows by itself.
   const stateLabels = useMemo(
     () => ({ waiting: t("chat.waitingForAnswer"), running: t("search.stateRunning"), preparing: t("search.statePreparing"), failed: t("row.failed") }),
     [t],
   );
   const whereItStands = useCallback(
-    (live: ConversationInfo | undefined, projectId?: string, branch?: string) => {
+    (live: ConversationInfo | undefined) => {
       const task = live && taskById.get(live.id);
-      const state = task && (waitsOnPerson(task) || task.mark === "new") ? t(`tasks.reason.${task.reason}`) : conversationState(live, stateLabels);
-      return [state, project ? branch : projectTitle(projectId)].filter(Boolean).join(" · ") || undefined;
+      if (task && (waitsOnPerson(task) || task.mark === "new")) return t(`tasks.reason.${task.reason}`);
+      const state = conversationState(live, stateLabels);
+      return task?.mark === "running" && state === stateLabels.running ? undefined : state;
     },
-    [project, projectTitle, stateLabels, taskById, t],
+    [stateLabels, taskById, t],
   );
+  /** Its mark; one that spins says so to a screen reader. */
+  const glyphOf = useCallback(
+    (id: string) => {
+      const task = taskById.get(id);
+      return <SessionGlyph task={task} label={task?.mark === "running" ? stateLabels.running : undefined} />;
+    },
+    [stateLabels, taskById],
+  );
+  /** What it is filed under; its branch once a project is picked. */
+  const whereItIs = useCallback((projectId?: string, branch?: string) => (project ? branch : projectTitle(projectId)) || undefined, [project, projectTitle]);
 
   // Sessions only: the assistants have their own place in the sidebar. Matched here at once while the host is asked.
   const sessions = useMemo(
@@ -221,13 +235,14 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       group: "sessions",
       kind: "conversation",
       title: s.title || s.id,
-      subtitle: whereItStands(s, s.project, s.branch),
+      subtitle: whereItIs(s.project, s.branch),
+      note: whereItStands(s),
       meta: ago(s.updatedAt),
       badge: doneBadge(Boolean(s.doneAt)),
-      icon: <SessionGlyph task={taskById.get(s.id)} />,
+      icon: glyphOf(s.id),
       onSelect: () => jumpTo(s.id, s.title),
     }),
-    [jumpTo, whereItStands, doneBadge, taskById],
+    [jumpTo, whereItIs, whereItStands, doneBadge, glyphOf],
   );
 
   const sections = useMemo<PaletteSection[]>(() => {
@@ -252,14 +267,15 @@ export function CommandPalette({ client, conversations, projects, assistants, on
         ) : specialist ? (
           <SpecialistAvatar id={specialist.id} name={specialist.name} avatar={specialist.avatar} size={20} />
         ) : (
-          <SessionGlyph task={taskById.get(c.id)} />
+          glyphOf(c.id)
         );
       return {
         key: `conv:${c.id}`,
         group: "conversations",
         kind: "conversation",
         title: c.title,
-        subtitle: whereItStands(live, c.project, c.branch),
+        subtitle: whereItIs(c.project, c.branch),
+        note: whereItStands(live),
         meta: ago(c.updatedAt),
         badge: doneBadge(finished(c)),
         icon,
@@ -280,15 +296,14 @@ export function CommandPalette({ client, conversations, projects, assistants, on
           <Icon icon={IconChainLink1} />
         );
       const icon = brand ? <LinkBrandIcon kind={brand} className={stylex.props(styles.brandIcon).className} /> : fallbackIcon;
-      const displaySub = e.kind === "file" && e.subtitle ? shortHome(e.subtitle) : e.subtitle;
-      const subParts = [displaySub, e.conversationTitle].filter(Boolean);
       const badge = e.prTone ? { label: t(prStateKey(e.prTone)), tone: PR_BADGE_TONE[e.prTone] } : undefined;
       return {
         key: `ent:${e.kind}:${e.key}:${e.conversationId}:${e.seq}`,
         group: e.kind,
         kind: "entity",
         title: e.title,
-        subtitle: subParts.join(" · "),
+        subtitle: e.kind === "file" && e.subtitle ? shortHome(e.subtitle) : e.subtitle,
+        note: e.conversationTitle,
         meta: ago(e.timestampMs),
         badge,
         icon,
@@ -320,7 +335,8 @@ export function CommandPalette({ client, conversations, projects, assistants, on
         group: "messages",
         kind: "message",
         title: m.conversationTitle,
-        subtitle: `${roleLabel(m.role)} · ${ago(m.timestampMs)}`,
+        subtitle: roleLabel(m.role),
+        meta: ago(m.timestampMs),
         snippet: m.snippet,
         highlights: m.highlights,
         icon,
@@ -425,13 +441,14 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     assistants,
     projectTitle,
     whereItStands,
-    taskById,
     t,
     jumpTo,
     isOwner,
     onClose,
     onPage,
     onNewTask,
+    whereItIs,
+    glyphOf,
   ]);
 
   const listboxId = useId();
@@ -747,8 +764,9 @@ const ResultRow = memo(function ResultRow({ domId, row, selected, actions }: { d
               </Badge>
             </span>
           )}
-          {row.kind !== "message" && row.subtitle && (
-            <span {...stylex.props(styles.rowSubtitle)} dir="auto">
+          {row.subtitle && (
+            <span {...stylex.props(styles.rowSubtitle)} dir="auto" data-full-text={row.subtitle}>
+              <FactPause />
               {row.subtitle}
             </span>
           )}
@@ -760,6 +778,12 @@ const ResultRow = memo(function ResultRow({ domId, row, selected, actions }: { d
         )}
       </div>
       <div {...stylex.props(styles.rowTrail)}>
+        {row.note && (
+          <span {...stylex.props(styles.rowMeta, styles.rowNote)} dir="auto" data-full-text={row.note}>
+            <FactPause />
+            {row.note}
+          </span>
+        )}
         {row.kind === "entity" && selected ? (
           // biome-ignore lint/a11y/noStaticElementInteractions: keeps focus in the input after a click on Copy/Open, so the arrows and ⌘C go on working
           <div {...stylex.props(styles.rowActions)} onMouseDown={(e) => e.preventDefault()}>
@@ -792,10 +816,11 @@ const ResultRow = memo(function ResultRow({ domId, row, selected, actions }: { d
               </Tooltip>
             )}
           </div>
-        ) : row.kind === "message" && row.subtitle ? (
-          <span {...stylex.props(styles.rowMeta)}>{row.subtitle}</span>
         ) : row.meta ? (
-          <span {...stylex.props(styles.rowMeta)}>{row.meta}</span>
+          <span {...stylex.props(styles.rowMeta, styles.rowTime)}>
+            <FactPause />
+            {row.meta}
+          </span>
         ) : null}
       </div>
     </div>

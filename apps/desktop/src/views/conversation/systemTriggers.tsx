@@ -4,6 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
 import { Dot } from "@/components/ui/Dot";
+import { Facts } from "@/components/ui/Facts";
 import { colors, fontSize, lineHeight, radii, typography } from "@/theme/tokens.stylex";
 import type { InputDetails, JobOutcomeDetail } from "../../../../../src/protocol.ts";
 import type { SystemTrigger } from "../../../../../src/shared/system-trigger.ts";
@@ -17,14 +18,15 @@ import { anyFailed, triggerWords } from "./triggerWords.ts";
 function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
   const t = useT();
   const statusText = job.exitCode ? t("chat.jobExitCode", { code: job.exitCode }) : job.failed ? t("chat.step.failed") : t("chat.resultDone");
-  const meta = [statusText, job.duration].filter(Boolean).join(" · ");
 
   return (
     <div {...stylex.props(styles.jobBlock)}>
       <div {...stylex.props(styles.jobHead)}>
         {job.failed && <Dot tone="idle" />}
         <span {...stylex.props(styles.jobName)}>{job.description}</span>
-        <span {...stylex.props(styles.jobMeta, job.failed && styles.jobMetaFailed)}>{meta}</span>
+        <span {...stylex.props(styles.jobMeta, job.failed && styles.jobMetaFailed)}>
+          <Facts of={[statusText, job.duration]} />
+        </span>
       </div>
       {job.command && <pre {...stylex.props(styles.code)}>{job.command}</pre>}
       {job.logPath && (
