@@ -182,7 +182,9 @@ struct ChatMentionTests {
         #expect(try font(of: "Biscuit", in: bold) == font(of: "words", in: bold))
     }
 
-    @Test("Marks and pictures line up: left edge, gap to the words and middle", arguments: [17, 23] as [CGFloat])
+    @Test(
+        "Whatever stands before words is in the middle of one box, and the words begin in one column",
+        arguments: [17, 23] as [CGFloat])
     func marksLineUp(size: CGFloat) throws {
         var style = style
         style.baseFont = .systemFont(ofSize: size)
@@ -195,19 +197,19 @@ struct ChatMentionTests {
         let drawn = try kinds.map { try Self.drawn($0, style: style) }
         let site = try #require(drawn.first)
         for (kind, mark) in zip(kinds, drawn) {
-            // A fifth of a point is less than a pixel of an iPhone.
-            #expect(abs(mark.left) < 0.2, "\(kind) starts at \(mark.left)")
-            #expect(abs(mark.gap - site.gap) < 0.2, "\(kind) is \(mark.gap) from its words, a site's \(site.gap)")
+            // A fifth of a point is less than a pixel of an iPhone. The site's circle fills the box, so its middle is the box's.
+            #expect(
+                abs(mark.words - site.words) < 0.2, "\(kind): words begin at \(mark.words), a site's at \(site.words)")
+            #expect(
+                abs(mark.middle - site.middle) < 0.2, "\(kind): the middle is at \(mark.middle), not \(site.middle)")
             #expect(abs(mark.above - mark.below) < 0.3, "\(kind) is \(mark.above) over and \(mark.below) under the H")
         }
-        // The two that fill their box are one size: their words start in one column.
-        #expect(abs(try #require(drawn.last).width - site.width) < 0.2)
     }
 
     /// A mark and the H after it as they are drawn, in points.
     private static func drawn(
         _ markdown: String, style: ChatMarkdown.Style
-    ) throws -> (left: CGFloat, width: CGFloat, gap: CGFloat, above: CGFloat, below: CGFloat) {
+    ) throws -> (middle: CGFloat, words: CGFloat, above: CGFloat, below: CGFloat) {
         guard case .text(let text) = ChatMarkdown.blocks(markdown, style: style).first else {
             throw CocoaError(.featureUnsupported)
         }
@@ -236,7 +238,7 @@ struct ChatMentionTests {
         let mark = rows(left..<next.0 + 1)
         let stem = rows(next.1..<next.1 + Int(scale))
         return (
-            CGFloat(left) / scale - margin, CGFloat(next.0 + 1 - left) / scale, CGFloat(next.1 - next.0 - 1) / scale,
+            CGFloat(left + next.0 + 1) / 2 / scale - margin, CGFloat(next.1) / scale - margin,
             CGFloat(stem[0] - mark[0]) / scale, CGFloat(mark[mark.count - 1] - stem[stem.count - 1]) / scale
         )
     }

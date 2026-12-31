@@ -160,11 +160,6 @@ final class ChatMentionAvatar: NSObject, @unchecked Sendable {
         monogram = AvatarFace.initial(of: target.name)
     }
 
-    static func textRect(x: CGFloat, midY: CGFloat, font: UIFont) -> CGRect {
-        let side = ChatInlineMark.side(for: font)
-        return CGRect(x: x, y: midY - side / 2, width: side, height: side)
-    }
-
     /// For a view of its own, where there is no text to draw it into.
     @MainActor
     func image(side: CGFloat, traits: UITraitCollection) -> UIImage {
@@ -246,8 +241,7 @@ enum ChatMention {
             }
             let chip = NSMutableAttributedString(string: "\u{2060}\(match.target.name)", attributes: name)
             attributes[.gookoMention] = ChatMentionAvatar(match.target)
-            chip.insert(
-                ChatInlineMark.placeholder(width: ChatInlineMark.side(for: font), attributes: attributes), at: 0)
+            chip.insert(ChatInlineMark.placeholder(font: font, attributes: attributes), at: 0)
             attributed.replaceCharacters(in: match.range, with: chip)
         }
     }

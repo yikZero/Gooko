@@ -278,22 +278,21 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
                 }
                 if let icon = attrs[.gookoLinkIcon] as? ChatLinkIcon {
                     let font = (attrs[.font] as? UIFont) ?? ChatMetrics.body
-                    let iconRect = icon.textRect(
-                        x: origin.x + ChatInlineMark.start(of: run),
-                        midY: ChatInlineMark.midY(baseline: origin.y, font: font), font: font)
+                    let box = ChatInlineMark.box(
+                        x: origin.x + ChatInlineMark.start(of: run), baseline: origin.y, font: font)
                     let value = attrs[.ctForegroundColor] as CFTypeRef?
                     let fallback =
                         value.flatMap { CFGetTypeID($0) == CGColor.typeID ? ($0 as! CGColor) : nil } ?? palette?.link
                         ?? CGColor(gray: 0, alpha: 1)
                     linkIcons.append(
-                        (iconRect, icon, icon.color(isDark: palette?.isDark ?? false, fallback: fallback)))
+                        (icon.gridRect(in: box), icon, icon.color(isDark: palette?.isDark ?? false, fallback: fallback))
+                    )
                 }
                 if let avatar = attrs[.gookoMention] as? ChatMentionAvatar {
                     let font = (attrs[.font] as? UIFont) ?? ChatMetrics.body
-                    let avatarRect = ChatMentionAvatar.textRect(
-                        x: origin.x + ChatInlineMark.start(of: run),
-                        midY: ChatInlineMark.midY(baseline: origin.y, font: font), font: font)
-                    mentionAvatars.append((avatarRect, avatar, palette?.isDark ?? false))
+                    let box = ChatInlineMark.box(
+                        x: origin.x + ChatInlineMark.start(of: run), baseline: origin.y, font: font)
+                    mentionAvatars.append((box, avatar, palette?.isDark ?? false))
                 }
             }
         }

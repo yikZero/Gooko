@@ -51,27 +51,23 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
     /// The space between the text and a mark right after it, where none is written.
     static func leadingGap(for font: UIFont) -> CGFloat { font.pointSize * 0.32 }
 
-    /// The side of the grid the mark is drawn on. A site's mark fills it, a file's is an outline with room around it:
-    /// these sizes make them about equally tall, as on the desktop (`LinkBrandIcon.tsx`).
-    func glyphSize(for font: UIFont) -> CGFloat {
-        isFile ? round(font.pointSize * 16 / 14 * 2) / 2 : ChatInlineMark.side(for: font)
-    }
-
-    private var isFile: Bool { ChatFileMarkShapes.shared.marks[rawValue] != nil }
-
-    /// The part of the grid that is drawn on, from left to right.
-    private var span: ClosedRange<CGFloat> {
-        if self == .figma || self == .stripe { return 3.5...20.5 }
-        guard let span = ChatFileMarkShapes.shared.marks[rawValue]?.span, span.count == 2, span[0] < span[1] else {
-            return 0...24
+    /// The part of the 24 grid that fills the box, from its middle: less is a larger mark. A circle, a square, a page and
+    /// a wide shape look as large as one another when their areas are about the same (docs/design-system.md, 8). The
+    /// outlines are drawn that way, so they share one frame: what their circle takes. A site's mark fills its grid; the two
+    /// that are squares or nearly so are drawn smaller by it. The desktop has the same (`LinkBrandIcon.tsx`).
+    private var frame: CGFloat {
+        switch self {
+        case .trello: 27
+        case .notion: 25.5
+        default:
+            ChatFileMarkShapes.shared.marks[rawValue] == nil ? 24 : 18.5 + ChatFileMarkShapes.shared.textStrokeWidth
         }
-        return span[0]...span[1]
     }
 
-    /// Where the grid goes when the mark starts at `x`: its empty side hangs out to the left.
-    func textRect(x: CGFloat, midY: CGFloat, font: UIFont) -> CGRect {
-        let side = glyphSize(for: font)
-        return CGRect(x: x - span.lowerBound * side / 24, y: midY - side / 2, width: side, height: side)
+    /// Where the grid goes for the mark to stand in `box`: its empty sides may reach out of it.
+    func gridRect(in box: CGRect) -> CGRect {
+        let reach = box.width * (24 / frame - 1) / 2
+        return box.insetBy(dx: -reach, dy: -reach)
     }
 
     /// Creates a `\u{FFFC}\u{2060}` (object replacement + word joiner) inline prefix that reserves exact icon space
@@ -83,8 +79,6 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         color: CGColor,
         paragraphStyle: NSParagraphStyle? = nil
     ) -> NSAttributedString {
-        let span = icon.span
-        let width = icon.glyphSize(for: font) * (span.upperBound - span.lowerBound) / 24
         var iconAttrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .link: url,
@@ -96,7 +90,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
             iconAttrs[.paragraphStyle] = paragraphStyle
         }
         let result = NSMutableAttributedString(
-            attributedString: ChatInlineMark.placeholder(width: width, attributes: iconAttrs))
+            attributedString: ChatInlineMark.placeholder(font: font, attributes: iconAttrs))
         var joinerAttrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .link: url,
