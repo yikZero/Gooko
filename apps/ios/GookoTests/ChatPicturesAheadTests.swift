@@ -38,32 +38,49 @@ extension ChatScrollLabTests {
         for case let cell as ChatRowCell in lab.cv.visibleCells { cell.rowView.retryFailedImages() }
         lab.controller.picturesAhead.retry()
         await lab.waitReal(300)
+        // Another test beside this one tells the app that it goes to the background, and the system empties every cache of
+        // decoded pictures then: a way that met that is gone again.
+        var emptied = 0
+        let watch = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+        ) { _ in MainActor.assumeIsolated { emptied += 1 } }
+        defer { NotificationCenter.default.removeObserver(watch) }
         for direction in [CGFloat(-1), 1] {
-            lab.record()
-            var seen = Set<String>()
-            // 240 pt between two waits is 2400 pt a second with a tenth of a second for each picture.
-            for _ in 0..<60 {
-                lab.controller.scrollViewWillBeginDragging(lab.cv)
-                for _ in 0..<6 {
-                    let y = lab.cv.contentOffset.y + direction * 40
-                    lab.cv.contentOffset.y = min(max(y, -lab.cv.contentInset.top), lab.maxY)
-                    lab.nextFrame()
-                }
-                lab.controller.scrollViewDidEndDragging(lab.cv, willDecelerate: false)
-                await lab.settle()
-            }
-            lab.stopRecording()
-            for frame in lab.frames { seen.formUnion(frame.pictures.keys) }
+            var before = 0
+            repeat {
+                before = emptied
+                // Their decoded pictures are let go, as in a long conversation; the reader is at one end, and moves a little.
+                await lab.appState.fileCache.clearMemoryCache()
+                await lab.scroll(toTop: direction < 0 ? lab.maxY : -lab.cv.contentInset.top)
+                await lab.scroll(by: direction * 130)
+                await lab.waitReal(300)
+                await goPastPictures(lab, direction)
+            } while emptied != before
+            let seen = Set(lab.frames.flatMap(\.pictures.keys))
             #expect(seen.count >= 20, "it went past the pictures: \(seen.count)")
             let empty = lab.frames.enumerated().flatMap { index, frame in
                 frame.pictures.filter { !$0.value }.map { "\($0.key) at frame \(index)" }
             }
             #expect(
                 empty.isEmpty, "\(direction < 0 ? "up" : "back down"): \(empty.count) empty, first \(empty.prefix(3))")
-            // Their decoded pictures are let go, as in a long conversation, and the reader moves a little.
-            await lab.appState.fileCache.clearMemoryCache()
-            await lab.scroll(by: -direction * 130)
         }
+    }
+
+    /// Records the way through the whole conversation: 240 pt between two waits is 2400 pt a second, with a tenth of a
+    /// second for the pictures asked for.
+    private func goPastPictures(_ lab: ChatLab, _ direction: CGFloat) async {
+        lab.record()
+        for _ in 0..<60 {
+            lab.controller.scrollViewWillBeginDragging(lab.cv)
+            for _ in 0..<6 {
+                let y = lab.cv.contentOffset.y + direction * 40
+                lab.cv.contentOffset.y = min(max(y, -lab.cv.contentInset.top), lab.maxY)
+                lab.nextFrame()
+            }
+            lab.controller.scrollViewDidEndDragging(lab.cv, willDecelerate: false)
+            await lab.settle()
+        }
+        lab.stopRecording()
     }
 
     @Test("Opened, and as older messages come in above: first the pictures the reader goes up to, the closest first")
