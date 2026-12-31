@@ -178,4 +178,4 @@ const styles = stylex.create({
 });
 
 /** How the tip of a link in text shows, one to the web or to a file. It waits longer than over a control: one reads with the pointer on the text. */
-export const linkTip = { side: "bottom", align: "start", delay: 380, xstyle: styles.tip } as const;
+export const linkTip = { side: "bottom", align: "center", delay: 380, xstyle: styles.tip } as const;
