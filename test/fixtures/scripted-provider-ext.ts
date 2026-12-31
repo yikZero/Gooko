@@ -203,7 +203,7 @@ function makeMessage(
 function settleVerdict(prompt: string, messages: readonly { role?: string; toolsAdded?: readonly unknown[] }[] | undefined): string | undefined {
   if ((messages ?? []).some((m) => m.role === "system" && (m.toolsAdded?.length ?? 0) > 0)) return undefined;
   const stands = prompt.includes("<closing_message>") && /\[STANDS:(\w+)\]/.exec(prompt)?.[1];
-  if (stands) return `STANDS: ${stands}\nLINE: Check the notes`;
+  if (stands) return `STANDS: ${stands}\nLINE: Check the notes\nSUMMARY: The notes are written`;
   const verdict = /\[SETTLE:(ok|concern|blocker)\]/.exec(prompt)?.[1];
   if (!verdict) return undefined;
   return verdict === "ok" ? "VERDICT: ok" : `VERDICT: ${verdict}\n- The reply says done, but no test ran after the last write.`;

@@ -10,7 +10,7 @@
 
 import type { TaskAttention, TaskReason } from "../protocol.ts";
 import { cutLine } from "../shared/message-format.ts";
-import type { TaskStanding } from "../shared/task-standing.ts";
+import { STANDS_AS_BEFORE, type StoodBefore, type TaskReading, type TaskStanding } from "../shared/task-standing.ts";
 import type { SessionFacts, TaskStatus } from "./state.ts";
 import { attentionOf, DONE_BY_SERVER, parkDue, parkedOver, parkHolds } from "./state.ts";
 import type { TaskPatch, TaskResource, TaskRow, TaskStore } from "./store.ts";
@@ -21,6 +21,8 @@ const TITLE_MAX = 120;
 const SUMMARY_MAX = 600;
 const NOTE_MAX = 280;
 export const RESOURCES_MAX = 5;
+/** A summary written this long before its turn ended is the last word on where the work stands; an older one may be behind what was read. */
+const OWN_SUMMARY_MS = 5 * 60_000;
 
 /** A task as it is read: its row and where it stands. */
 export interface TaskView extends TaskRow {
@@ -85,9 +87,28 @@ const saysWhy = (task: Pick<TaskRow, "needsKind" | "proposedDone" | "waitingOn">
 /** A park off: nobody set it aside, and nothing came back from one. */
 const PARK_OFF = { parkedAt: null, parkUntil: null, parkNote: null, parkOver: null, wokeAt: null } satisfies TaskPatch;
 
+/** How a task stands by what was said of it: its marks and its park. */
+type Stood = Pick<TaskRow, keyof typeof MARKS_OFF | keyof typeof PARK_OFF>;
+const stoodOf = (task: TaskRow): Stood => {
+  const { needsKind, needsText, proposedDone, doneNote, waitingOn, markedBy, parkedAt, parkUntil, parkNote, parkOver, wokeAt } = task;
+  return { needsKind, needsText, proposedDone, doneNote, waitingOn, markedBy, parkedAt, parkUntil, parkNote, parkOver, wokeAt };
+};
+
 /** A standing as the mark that says it. */
 const marksOf = ({ stands, line }: TaskStanding): TaskMarksInput =>
   stands === "person" ? { needsKind: "review", needsText: line } : stands === "others" ? { waitingOn: line } : { proposedDone: true, doneNote: line };
+
+/** The other way round: how a task stood, for the reading of its next closing message. */
+const standingOf = (stood: Stood): StoodBefore => {
+  const [stands, line] = stood.needsKind
+    ? (["person", stood.needsText] as const)
+    : stood.waitingOn
+      ? (["others", stood.waitingOn] as const)
+      : stood.proposedDone
+        ? (["done", stood.doneNote] as const)
+        : (["aside", stood.parkNote] as const);
+  return { stands, ...(line ? { line } : {}) };
+};
 
 export const titleKey = (title: string) => title.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -107,7 +128,16 @@ export class Tasks {
   /** Tasks their person moved since the last look (`transitions`): the change is theirs, not news to them. */
   readonly #movedByPerson = new Set<string>();
   /** What the closing message of a turn that is about to end was read to say (`standingRead`), until the turn has ended. */
-  readonly #read = new Map<string, TaskStanding>();
+  readonly #read = new Map<string, TaskReading>();
+  /** When a task's summary was last written in the turn it is in. */
+  readonly #summarizedAt = new Map<string, number>();
+  /**
+   * How a task stood before the turn it is in, until that has ended: put back when the turn only answered something on
+   * the side. In memory, like the reading that decides it: a turn that a restart cut in two ends without it.
+   */
+  readonly #before = new Map<string, Stood>();
+  /** The same for the turn to come, where something changed the task before it began: a message, a turn that goes on in the next. */
+  readonly #carried = new Map<string, Stood>();
   /** Tasks moved since the last look by something that told their person itself (`transitions`). */
   readonly #told = new Set<string>();
 
@@ -147,6 +177,7 @@ export class Tasks {
     const patch: { -readonly [K in keyof TaskPatch]: TaskPatch[K] } = {};
     if (input.title !== undefined) patch.title = cutLine(input.title, TITLE_MAX);
     if (input.summary !== undefined) patch.summary = cutLine(input.summary, SUMMARY_MAX);
+    if (input.summary) this.#summarizedAt.set(id, this.#now());
     if (input.resources !== undefined) patch.resources = input.resources.slice(0, RESOURCES_MAX);
     if (input.list !== undefined) patch.list = input.list;
     if (input.sourceKey !== undefined) patch.sourceKey = input.sourceKey;
@@ -159,9 +190,11 @@ export class Tasks {
 
   /**
    * What writing these marks changes. A task stops for one reason: writing one takes the others off. A to-do or a result
-   * needs its person now, so it ends a park whoever wrote it.
+   * needs its person now, so it ends a park whoever wrote it. One written or taken off is how the task stands from now
+   * on: the turn it is in does not put back what stood before.
    */
   #marks(task: TaskRow, input: TaskMarksInput, by: TaskRow["markedBy"] = "assistant"): TaskPatch {
+    if (input.needsKind !== undefined || input.waitingOn !== undefined || input.proposedDone !== undefined) this.#forget(task.id);
     if (input.proposedDone === true)
       return { ...MARKS_OFF, ...PARK_OFF, markedBy: by, proposedDone: true, doneNote: input.doneNote ? cutLine(input.doneNote, NOTE_MAX) : null };
     if (input.needsKind) {
@@ -183,14 +216,19 @@ export class Tasks {
   }
 
   /**
-   * A new turn of the task's session began: what the last stop concluded no longer stands. That goes for a finished one
-   * too: what is at work is on its person's list (who may write in a finished task is `send_to_task`'s to say).
+   * A new turn of the task's session began: what the last stop concluded no longer stands, unless the turn turns out to
+   * change nothing (`turnEnded`). That goes for a finished one too: what is at work is on its person's list (who may
+   * write in a finished task is `send_to_task`'s to say). Said twice of one turn, it keeps what stood before that.
    */
   turnStarted(id: string): void {
     this.#read.delete(id);
+    this.#summarizedAt.delete(id);
+    if (this.#store.get(id)?.doneAt) this.takenUp(id, false);
     const task = this.#store.get(id);
-    if (task?.doneAt) return void this.reopen(id, false);
     if (!task) return;
+    const before = this.#carried.get(id) ?? (saysWhy(task) ? stoodOf(task) : this.#before.get(id));
+    this.#forget(id);
+    if (before) this.#before.set(id, before);
     // Its person's park is not the last stop's conclusion: it stays while the session goes on in the background.
     // Of what it was stopped on, the park covers no more: if it stops on the same again, that is new.
     if (saysWhy(task) || task.parkOver !== null) this.#store.update(task.id, { ...MARKS_OFF, parkOver: null }, this.#now());
@@ -202,12 +240,26 @@ export class Tasks {
     return Boolean(task && !task.doneAt && !task.parkedAt && !saysWhy(task));
   }
 
+  /** How the task stood before the turn it is in, if anything said so. */
+  stoodBefore(id: string): StoodBefore | undefined {
+    const before = this.#before.get(id);
+    return before && standingOf(before);
+  }
+
+  /** Something new is so of the task: what it stood at before is over, and so is its person's knowing of it. */
+  #forget(id: string): void {
+    this.#before.delete(id);
+    this.#carried.delete(id);
+    this.#told.delete(id);
+  }
+
   /**
-   * What a session's closing message says of whose move it is, when the session did not (extensions/task-standing.ts).
-   * It comes just before the turn is over: written on the task when it is (`turnEnded`). `undefined`: it holds no more.
+   * What a session's closing message says of whose move it is and of where the work stands, when the session did not say
+   * the first (extensions/task-standing.ts). It comes just before the turn is over: written on the task when it is
+   * (`turnEnded`). `undefined`: it holds no more.
    */
-  standingRead(id: string, standing: TaskStanding | undefined): void {
-    if (standing) this.#read.set(id, standing);
+  standingRead(id: string, reading: TaskReading | undefined): void {
+    if (reading) this.#read.set(id, reading);
     else this.#read.delete(id);
   }
 
@@ -219,18 +271,40 @@ export class Tasks {
    * A park still on after a turn its person started (`session_person`) was set during it ("remind me on Monday"), as
    * their message ends an older one: it holds, and the to-do comes back with it.
    * With no such line and nothing else said, what its closing message was read to say (`standingRead`) is written the
-   * same way.
+   * same way. Read to have changed nothing, the task stands as it did before the turn, which is no news to its person:
+   * the answer is true then.
+   * The summary is where the work stands as of this stop: the one written in this turn, or the one read. Without either
+   * the one from before the turn goes, as nobody can say that it still holds. `goesOn`: the next turn is sure to come (a
+   * command's end starts it, a message has), so the work has not stopped: what stood before waits for that one's end.
    */
-  turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session"): void {
+  turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session", goesOn = false): boolean {
+    const now = this.#now();
     const read = this.#read.get(id);
+    const before = this.#before.get(id);
+    const writtenAt = this.#summarizedAt.get(id);
     this.#read.delete(id);
+    this.#summarizedAt.delete(id);
+    this.#forget(id);
     const task = this.#store.get(id);
-    const says = todo ? { stands: "person" as const, line: todo } : read && this.unsaid(id) ? read : undefined;
-    if (!says || !task || task.doneAt) return;
+    if (!task) return false;
+    const unsaid = this.unsaid(id);
+    const standing = todo ? { stands: "person" as const, line: todo } : read?.standing;
+    const asBefore = standing === STANDS_AS_BEFORE;
+    const says = !asBefore && (todo || unsaid) ? standing : undefined;
+    if (goesOn && unsaid && (!standing || asBefore) && before) this.#carried.set(id, before);
     const { parkedAt, parkUntil, parkNote } = task;
-    const saidLater = by === "session_person" && parkHolds(task, this.#now()) ? { parkedAt, parkUntil, parkNote } : {};
-    this.#store.update(id, { ...this.#marks(task, marksOf(says), by), ...saidLater }, this.#now());
+    const saidLater = by === "session_person" && parkHolds(task, now) ? { parkedAt, parkUntil, parkNote } : {};
+    const restored = asBefore && unsaid && !goesOn && before !== undefined;
+    const marks = restored ? before : says && !task.doneAt ? { ...this.#marks(task, marksOf(says), by), ...saidLater } : {};
+    const fresh = writtenAt !== undefined && now - writtenAt <= OWN_SUMMARY_MS;
+    const summary =
+      read?.summary && !fresh && !asBefore ? cutLine(read.summary, SUMMARY_MAX) : writtenAt !== undefined || goesOn || asBefore ? task.summary : "";
+    const patch = { ...marks, ...(summary === task.summary ? {} : { summary }) };
+    if (Object.keys(patch).length === 0) return false;
+    if (restored) this.#told.add(id);
+    this.#store.update(id, patch, now);
     this.#changed();
+    return restored;
   }
 
   /**
@@ -280,8 +354,19 @@ export class Tasks {
     return done;
   }
 
+  /**
+   * A finished task is written in: open again. When that only asked something on the side, it is ready to finish with
+   * what came out of it (`turnEnded`); finishing it stays its person's.
+   */
+  takenUp(id: string, byPerson = true): void {
+    const { doneNote, markedBy } = this.#need(id);
+    this.reopen(id, byPerson);
+    this.#carried.set(id, { ...MARKS_OFF, ...PARK_OFF, proposedDone: true, doneNote, markedBy });
+  }
+
   reopen(id: string, byPerson = true): TaskView {
     this.#need(id);
+    this.#forget(id);
     if (byPerson) this.#movedByPerson.add(id);
     this.#changed();
     const open = this.#store.update(id, { doneAt: null, doneBy: null, ...MARKS_OFF, ...PARK_OFF }, this.#now())!;
@@ -314,9 +399,9 @@ export class Tasks {
   followUpCame(id: string, text: string): TaskView | undefined {
     const task = this.#store.get(id);
     if (!task || task.doneAt) return undefined;
-    this.#told.add(id);
     this.#changed();
     const patch = this.#marks(task, { needsKind: "review", needsText: text }, "server");
+    this.#told.add(id);
     return this.view(this.#store.update(id, patch, this.#now())!);
   }
 
@@ -329,11 +414,13 @@ export class Tasks {
 
   /**
    * Its person wrote in its session: a park ends (a new reply alone ends none), and one whose time came has been
-   * answered.
+   * answered. Both are back when they only asked something on the side.
    */
   personWrote(id: string): void {
     const task = this.#store.get(id);
-    if (task && (task.parkedAt || task.wokeAt)) this.#parkEnds(id);
+    if (!task || !(task.parkedAt || task.wokeAt)) return;
+    this.#parkEnds(id);
+    this.#carried.set(id, stoodOf(task));
   }
 
   /** Its session needs its person now (a question, a failure): a park from before does not hide that, and does not come back after. */
@@ -355,6 +442,11 @@ export class Tasks {
   }
 
   #parkEnds(id: string): TaskView | undefined {
+    // It does not come back with what stood before the turn either.
+    for (const stood of [this.#before, this.#carried]) {
+      const kept = stood.get(id);
+      if (kept) stood.set(id, { ...kept, ...PARK_OFF });
+    }
     this.#changed();
     const row = this.#store.update(id, PARK_OFF, this.#now());
     return row ? this.view(row) : undefined;
