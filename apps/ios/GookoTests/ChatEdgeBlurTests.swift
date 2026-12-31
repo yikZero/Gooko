@@ -110,13 +110,13 @@ struct ChatEdgeBlurTests {
         #expect(ChatFloatingDatePill.label(for: 0, now: now, calendar: cal, locale: zh) == nil)
     }
 
-    @Test("StagedAttachment enables tap-to-retry only when failed with in-memory retry payload")
+    @Test("StagedAttachment enables tap-to-retry only when failed with its file still there")
     func stagedAttachmentCanRetryFlag() {
         var item = StagedAttachment(name: "photo.jpg")
         #expect(!item.canRetry)
         item.error = "HTTP 500"
         #expect(!item.canRetry)
-        item.retryData = Data([0xFF, 0xD8])
+        item.retryFile = URL(fileURLWithPath: "/tmp/photo.jpg")
         item.retryMimeType = "image/jpeg"
         #expect(item.canRetry)
         item.error = nil

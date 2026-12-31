@@ -25,27 +25,6 @@ extension AppState {
         }
     }
 
-    /// Uploads binary data directly via pinned-TLS `POST /v1/files` (zero Base64 bloat).
-    public func uploadFile(
-        conversation id: String,
-        data: Data,
-        name: String,
-        mimeType: String,
-        purpose: String? = nil,
-        onProgress: (@MainActor (Double) -> Void)? = nil
-    ) async throws -> FileObject {
-        guard let target = await connection.currentHTTPSTarget() else { throw TransportError.disconnected }
-        return try await PinnedHTTPSClient.uploadFile(
-            target: target,
-            conversation: id,
-            data: data,
-            name: name,
-            mimeType: mimeType,
-            purpose: purpose,
-            onProgress: wrapProgress(onProgress)
-        )
-    }
-
     /// Streams a local file (e.g. video) directly from disk via pinned-TLS `POST /v1/files`.
     public func uploadFile(
         conversation id: String,

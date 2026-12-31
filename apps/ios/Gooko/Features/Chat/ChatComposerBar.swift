@@ -443,64 +443,42 @@ public struct ChatComposerBar: View {
 
     @ViewBuilder
     private func stagedChip(_ item: StagedAttachment) -> some View {
-        if let img = item.previewImage {
-            stagedImageChip(item, image: img)
-        } else if item.uploadedFile?.isRenderableInlineImage == true || item.uploadedFile?.isVideo == true
+        // As large while its picture is on its way, so that the tray never jumps from a file's card to a thumbnail.
+        if item.previewImage != nil || item.lacksPreview
             || (item.isPicture && item.error == nil && item.uploadedFile == nil)
         {
-            // Reserve the thumb frame while the host preview loads so the tray never jumps from a file card.
-            let shape = RoundedRectangle(cornerRadius: ComposerMetrics.innerRadius, style: .continuous)
-            ZStack(alignment: .topTrailing) {
-                ZStack {
-                    Color(.tertiarySystemFill)
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                .frame(width: Self.thumbSize, height: Self.thumbSize)
-                .clipShape(shape)
-                .overlay {
-                    shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
-                }
-                Button {
-                    onRemoveAttachment(item.id)
-                } label: {
-                    ZStack {
-                        Circle()
-                            .fill(Color.black.opacity(0.64))
-                            .frame(width: 20, height: 20)
-                        Image(icon: .crossLarge)
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
-                    }
-                    .frame(width: 40, height: 40, alignment: .topTrailing)
-                    .padding(.top, 4)
-                    .padding(.trailing, 4)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
-            }
-            .frame(width: Self.thumbSize, height: Self.thumbSize)
+            stagedImageChip(item)
         } else {
             stagedFileChip(item)
         }
     }
 
     @ViewBuilder
-    private func stagedImageChip(_ item: StagedAttachment, image: UIImage) -> some View {
+    private func stagedImageChip(_ item: StagedAttachment) -> some View {
         let shape = RoundedRectangle(cornerRadius: ComposerMetrics.innerRadius, style: .continuous)
         ZStack(alignment: .topTrailing) {
-            Color.clear
+            Color(item.previewImage == nil ? .tertiarySystemFill : .clear)
                 .overlay {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .allowsHitTesting(false)
+                    if let image = item.previewImage {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .allowsHitTesting(false)
+                    }
                 }
                 .frame(width: Self.thumbSize, height: Self.thumbSize)
                 .clipShape(shape)
                 .overlay {
-                    if item.uploadedFile == nil && item.error == nil {
+                    if item.previewImage == nil && item.error == nil {
+                        if item.previewFailed && item.uploadedFile != nil {
+                            Image(icon: .imageAlert)
+                                .font(GookoFont.body)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    } else if item.uploadedFile == nil && item.error == nil {
                         shape.fill(.black.opacity(0.42))
                         ProgressView(value: item.uploadProgress)
                             .progressViewStyle(.circular)
@@ -530,16 +508,17 @@ public struct ChatComposerBar: View {
                 )
                 .contentShape(shape)
                 .onTapGesture {
-                    if item.canRetry {
+                    if item.canRetry || (item.previewFailed && item.error == nil) {
                         onRetryAttachment(item.id)
                     } else if item.error == nil {
                         preview(item)
                     }
                 }
                 .accessibilityLabel(L10n.t(item.isVideo ? "attach.video" : "attach.photo"))
-                .accessibilityValue(item.uploadState ?? "")
-                .accessibilityHint(item.canRetry ? L10n.t("common.retry") : "")
-                .accessibilityAddTraits(item.canRetry || (item.error == nil && !item.isVideo) ? .isButton : [])
+                .accessibilityValue(item.uploadState ?? (item.previewFailed ? L10n.t("media.loadFailed") : ""))
+                .accessibilityHint(item.canRetry || item.previewFailed ? L10n.t("common.retry") : "")
+                .accessibilityAddTraits(
+                    item.canRetry || (item.error == nil && (!item.isVideo || item.previewFailed)) ? .isButton : [])
 
             // Inset close pill inside top-right corner (matching affectUI desktop `.composer-file-rm`), with generous hit target.
             Button {

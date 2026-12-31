@@ -47,6 +47,15 @@ enum PickedFile {
         }
     }
 
+    /// A picture made ready to go up, in a temporary file of ours.
+    static func write(_ data: Data) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("gooko-\(UUID().uuidString).jpg")
+            try data.write(to: file)
+            return file
+        }.value
+    }
+
     static func copy(_ url: URL, maxBytes: Int) async -> Result<Copy, Error> {
         await Task.detached(priority: .userInitiated) {
             let accessed = url.startAccessingSecurityScopedResource()

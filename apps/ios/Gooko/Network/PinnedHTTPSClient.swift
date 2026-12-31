@@ -424,27 +424,8 @@ public enum PinnedHTTPSClient {
         return http
     }
 
-    /// Uploads raw binary data via `POST /v1/files` (zero Base64 bloat) with byte-level progress.
-    public static func uploadFile(
-        target: HTTPSMediaTarget,
-        conversation: String,
-        data: Data,
-        name: String,
-        mimeType: String,
-        purpose: String? = nil,
-        onProgress: (@Sendable (Double) -> Void)? = nil
-    ) async throws -> FileObject {
-        let req = try buildUploadRequest(
-            target: target, conversation: conversation, name: name, mimeType: mimeType, purpose: purpose)
-        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: .transfer)
-        let progressDelegate = onProgress.map {
-            TransferProgressDelegate(fingerprint: target.fingerprint, onProgress: $0)
-        }
-        let (body, response) = try await session.upload(for: req, from: data, delegate: progressDelegate)
-        return try parseUploadResponse(body: body, response: response, onProgress: onProgress)
-    }
-
-    /// Uploads a local file directly from disk via `POST /v1/files` (streams without buffering multi-hundred-MB videos in RAM).
+    /// Uploads a local file directly from disk via `POST /v1/files` with byte-level progress (streams without buffering
+    /// multi-hundred-MB videos in RAM).
     public static func uploadFile(
         target: HTTPSMediaTarget,
         conversation: String,

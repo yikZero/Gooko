@@ -401,6 +401,7 @@
 "composer.replyingToA11y" = "Replying to %@";
 "composer.removeQuoteA11y" = "Remove quote";
 "composer.uploading" = "Uploading…";
+"composer.uploadInterrupted" = "Upload interrupted";
 "composer.attachLimit" = "Up to %lld attachments per message";
 "composer.someFailed" = "%lld attachments weren’t added";
 "dictation.title" = "Dictation";

@@ -401,6 +401,7 @@
 "composer.replyingToA11y" = "正在回复 %@";
 "composer.removeQuoteA11y" = "移除引用";
 "composer.uploading" = "上传中…";
+"composer.uploadInterrupted" = "上传中断";
 "composer.attachLimit" = "每条消息最多 %lld 个附件";
 "composer.someFailed" = "%lld 个附件没加上";
 "dictation.title" = "语音输入";

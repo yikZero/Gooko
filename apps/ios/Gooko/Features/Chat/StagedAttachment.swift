@@ -24,14 +24,21 @@ public struct StagedAttachment: Identifiable, Equatable, Sendable {
     public var uploadedFile: FileObject?
     public var uploadProgress: Double
     public var error: String?
-    /// What to send again, kept only while an upload is in a failed state so tapping the chip retries immediately: a
-    /// picture's bytes, or the temporary copy of any other file.
-    public var retryData: Data?
+    /// What is sent, a copy of ours: until it is up, so that it can be sent again after it failed or the app was closed.
     public var retryFile: URL?
     public var retryMimeType: String?
+    /// It broke off because the connection or the app was gone: it goes on by itself once the computer is there.
+    var resumes = false
+    /// Its picture could not be read, for now: the tray has a mark in its place, and a tap tries again.
+    var previewFailed = false
 
-    public var canRetry: Bool {
-        error != nil && (retryData != nil || retryFile != nil) && retryMimeType != nil
+    public var canRetry: Bool { error != nil && retryFile != nil && retryMimeType != nil }
+
+    /// Its picture is somewhere, on the host or in our copy, and not read yet.
+    var lacksPreview: Bool {
+        guard previewImage == nil else { return false }
+        if let uploadedFile { return uploadedFile.isRenderableInlineImage || uploadedFile.isVideo }
+        return isPicture && retryFile != nil
     }
 
     /// How its upload stands, for the chip of a file and for VoiceOver: why it failed, or that it is under way. Nil once it
@@ -54,6 +61,7 @@ public struct StagedAttachment: Identifiable, Equatable, Sendable {
             && lhs.uploadProgress == rhs.uploadProgress
             && lhs.error == rhs.error
             && lhs.canRetry == rhs.canRetry
+            && lhs.previewFailed == rhs.previewFailed
     }
 
     public init(
