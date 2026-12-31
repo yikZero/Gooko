@@ -11,6 +11,8 @@ struct ChatToolRow: Equatable {
     let output: String?
     let isRunning: Bool
     let detail: ToolStepDetail?
+    /// The pictures it returned, for the opened steps and its details: never outside them.
+    var images: [AssistantToolImage] = []
     /// What was thought once it was over and led to no call: before the words that follow, or at the end of the turn.
     var after = ""
 }
@@ -25,19 +27,23 @@ enum ChatProcessRow {
 
     /// Steps as rows. Calls with nothing said between them share one. A thought has no row: it goes with the call it led
     /// to, else with the one before it. While `streaming`, one at the end is still being thought and is left out.
-    /// `lookups`: with the ones that worked, which are not worth a mention.
+    /// `images`: the turn's, each of which goes with its call. `lookups`: with the ones that worked, which are not worth
+    /// a mention.
     static func rows(
-        _ steps: [ProcessStep], streaming: Bool = false, names: StepNames = StepNames(), lookups: Bool = false
+        _ steps: [ProcessStep], images: [AssistantToolImage] = [], streaming: Bool = false,
+        names: StepNames = StepNames(), lookups: Bool = false
     ) -> [ChatProcessRow] {
+        let imagesByCall = Dictionary(grouping: images, by: \.callId)
         let folded = ProcessLive.foldThoughts(steps)
         var rows: [ChatProcessRow] = []
         var lastTools: Int?
         // Thoughts no call came before, for the first that does.
         var early: (id: String, text: String, at: Int)?
         for (index, step) in folded.enumerated() {
-            // Preparation that worked (a tool lookup) is left out unless nothing but thoughts follows it or it carries one.
-            if !lookups, case .tool(_, _, _, false, _, false, let detail) = step, detail?.label.minor == true,
-                detail?.thought == nil,
+            // Preparation that worked (a tool lookup) is left out unless nothing but thoughts follows it or it carries one,
+            // or a picture.
+            if !lookups, case .tool(let id, _, _, false, _, false, let detail) = step, detail?.label.minor == true,
+                detail?.thought == nil, imagesByCall[id] == nil,
                 folded[(index + 1)...].contains(where: { if case .thinking = $0 { false } else { true } })
             {
                 continue
@@ -63,7 +69,7 @@ enum ChatProcessRow {
                 let words = detail?.label.text(running: isRunning, names: names) ?? summary
                 let tool = ChatToolRow(
                     id: id, name: name, words: words, isError: isError, output: output, isRunning: isRunning,
-                    detail: detail)
+                    detail: detail, images: imagesByCall[id] ?? [])
                 if case .tools(let previous) = rows.last {
                     rows[rows.count - 1] = .tools(previous + [tool])
                 } else {
@@ -104,7 +110,8 @@ extension ChatRowLayoutEngine.Builder {
     mutating func process(
         key: String, steps: [ProcessStep], files: [String: FileObject], streaming: Bool, durationMs: Int?,
         autoOpen: Bool = false, indicator: Bool = false,
-        images: [AssistantToolImage] = [], stoppedSuffix: String? = nil, triggers: [SystemTriggerItem] = [],
+        images: [AssistantToolImage] = [], reported: Set<String> = [], stoppedSuffix: String? = nil,
+        triggers: [SystemTriggerItem] = [],
         unanswered: Bool = false
     ) {
         let open = isOpen(key)
@@ -187,17 +194,7 @@ extension ChatRowLayoutEngine.Builder {
             }
             if !steps.isEmpty { cy += 6 }
         }
-        let rows = ChatProcessRow.rows(steps, streaming: streaming, names: context.names)
-        var imagesLeft = images
-        // The pictures of these calls, under their row.
-        func appendImages(of tools: [ChatToolRow]) {
-            let ids = Set(tools.map(\.id))
-            let mine = imagesLeft.filter { $0.callId.map(ids.contains) == true }
-            guard !mine.isEmpty else { return }
-            imagesLeft.removeAll { $0.callId.map(ids.contains) == true }
-            cy += Self.stepLineReach
-            cy += toolImageNodes(mine, at: CGPoint(x: textX, y: cy), width: textWidth, into: &stepNodes) + 8
-        }
+        let rows = ChatProcessRow.rows(steps, images: images, streaming: streaming, names: context.names)
         if open {
             for (index, row) in rows.enumerated() {
                 switch row {
@@ -234,18 +231,19 @@ extension ChatRowLayoutEngine.Builder {
                     cy += toolsLine(
                         tools, live: streaming && index == rows.count - 1,
                         at: CGPoint(x: textX, y: cy), width: textWidth, into: &stepNodes)
-                    appendImages(of: tools)
+                    let pictures = tools.flatMap(\.images).filter { !reported.contains($0.id) }
+                    if !pictures.isEmpty {
+                        cy += Self.stepLineReach
+                        cy +=
+                            toolImageNodes(
+                                pictures, at: CGPoint(x: textX, y: cy), width: textWidth, into: &stepNodes) + 8
+                    }
                 }
             }
         } else {
             cy += currentLine(
                 rows, steps: steps, streaming: streaming, indicator: indicator, at: CGPoint(x: textX, y: cy),
                 width: textWidth, into: &stepNodes)
-        }
-        // A call without a line of its own still shows its pictures, at the end.
-        if open, !imagesLeft.isEmpty {
-            cy += 4
-            cy += toolImageNodes(imagesLeft, at: CGPoint(x: textX, y: cy), width: textWidth, into: &stepNodes) + 6
         }
         guard !stepNodes.isEmpty else { return }
         // From the top of the first words to the foot of the last.
@@ -255,22 +253,6 @@ extension ChatRowLayoutEngine.Builder {
                 CGRect(x: bodyX, y: ruleTop, width: 1, height: max(0, cy - 8 - ruleTop)), color: .separator, radius: 0))
         nodes.append(contentsOf: stepNodes)
         y = cy
-    }
-
-    /// The pictures of each process segment's calls, by segment id (in the turn's order).
-    static func placeToolImages(_ images: [AssistantToolImage], in segments: [TurnSegment]) -> [String:
-        [AssistantToolImage]]
-    {
-        var placed: [String: [AssistantToolImage]] = [:]
-        for case .process(let id, let steps) in segments {
-            let ids = Set(
-                steps.compactMap { step -> String? in
-                    if case .tool(let toolId, _, _, _, _, _, _) = step { toolId } else { nil }
-                })
-            let mine = images.filter { $0.callId.map(ids.contains) == true }
-            if !mine.isEmpty { placed[id] = mine }
-        }
-        return placed
     }
 
     /// One picture at its size, several as a strip; returns the height used.

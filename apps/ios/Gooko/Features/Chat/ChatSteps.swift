@@ -95,13 +95,13 @@ final class ChatStepsModel: Identifiable {
     ) -> (line: [ChatStep], turn: () -> [ChatStep])? {
         // From the newest: what is tapped is mostly the turn going on.
         for row in rows.reversed() {
-            guard case .assistant(let segments, _, _, _, let streaming, _, _, _) = row.kind else { continue }
+            guard case .assistant(let segments, let images, _, _, let streaming, _, _, _) = row.kind else { continue }
             for (index, segment) in segments.enumerated() {
                 guard case .process(_, let steps) = segment, holds(ref, steps) else { continue }
                 let isAtWork = streaming && index == segments.count - 1
                 // A lookup that was tapped while it ran is in no line once it worked.
                 let lines = [false, true].lazy.flatMap {
-                    ChatProcessRow.rows(steps, streaming: isAtWork, names: names, lookups: $0)
+                    ChatProcessRow.rows(steps, images: images, streaming: isAtWork, names: names, lookups: $0)
                 }
                 for line in lines {
                     switch line {
@@ -116,7 +116,9 @@ final class ChatStepsModel: Identifiable {
                         return (
                             (ref.isGroup ? tools : [tapped]).map(ChatStep.tool),
                             {
-                                ChatProcessRow.rows(steps, streaming: isAtWork, names: names, lookups: true).flatMap {
+                                ChatProcessRow.rows(
+                                    steps, images: images, streaming: isAtWork, names: names, lookups: true
+                                ).flatMap {
                                     if case .tools(let tools) = $0 { tools.map(ChatStep.tool) } else { [ChatStep]() }
                                 }
                             }

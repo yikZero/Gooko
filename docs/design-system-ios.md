@@ -35,7 +35,11 @@ what came back), several their list, and each call its details from there. Nothi
 thought has no line; it is in the details of the call beside it. At work there is one line under the head, the step it is
 on, and it is as high whatever it says: the list does not move while it changes. While it thinks, a tap on that line opens
 the whole thought in a sheet: it grows there as it is written and stays once it is over, whatever the turn does next. A tap
-on the head brings the rest.
+on the head brings the rest. What a call returned to look at (a picture it read, a screenshot) is one of the steps: under the
+line of its call once they are open, and in the call's details, never beside or below closed steps, whether the turn is at
+work, done or stopped. So a picture that comes in moves nothing. Two kinds are not steps and show without a tap: those in the
+answer, and, small under the head, those of a report a task handed back. What either of them shows is not repeated among
+the steps.
 
 **The bar of a chat.** Back, what the chat is called, and one button. In a task's chat that is a check: one tap finishes the
 task, without a question since nothing is deleted, and once the server has it finished the chat is left for the page it was

@@ -406,11 +406,14 @@ struct MessageParserTests {
         }
         #expect(toolImages.map(\.callId) == ["c2"])
         #expect(toolImages.first?.sourcePath == "/tmp/other.png")
-        guard case .process(let processId, _) = segments.first else {
-            Issue.record("Expected the process first")
+        // It is with the call that returned it.
+        guard case .process(_, let steps) = segments.first,
+            case .tools(let tools) = ChatProcessRow.rows(steps, images: toolImages).first
+        else {
+            Issue.record("Expected the steps first")
             return
         }
-        #expect(ChatRowLayoutEngine.Builder.placeToolImages(toolImages, in: segments)[processId]?.count == 1)
+        #expect(tools.map(\.images.count) == [0, 1])
     }
 
     @Test("A reply stopped for a tool call written as text carries structured EntryStop.aborted(leakedToolCall:)")
