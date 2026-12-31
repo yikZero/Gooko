@@ -353,6 +353,12 @@ export class Jobs implements BackgroundSource {
     return count;
   }
 
+  /** The one background command this conversation has running, as its description says it; none when there are several. */
+  onlyRunning(row: ConversationRow): string | undefined {
+    const running = this.#ofConversation(row.id).filter((job) => job.userId === row.userId && job.state === "running");
+    return running.length === 1 ? running[0]!.description : undefined;
+  }
+
   /** Whether any conversation's background command is at work (a subagent is a run, which its host knows): not a server or watcher left running (`none`, `on_failure`). */
   atWork(): boolean {
     return [...this.#jobs.values()].some((job) => job.state === "running" && !job.subagent && job.notify === "on_complete");

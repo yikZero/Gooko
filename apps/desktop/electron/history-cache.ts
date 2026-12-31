@@ -13,8 +13,11 @@ import { PROTOCOL_VERSION } from "./transport.ts";
 export { contiguousRuns };
 
 export const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
-/** Raise it when the tables or what `extractSearchIndexFields` writes change: every device's cache is then rebuilt from the server. */
-const CACHE_SCHEMA_VERSION = 9;
+/**
+ * Raise it when the tables or what `extractSearchIndexFields` writes change, or what the server counts into entries that
+ * are kept already (10: a turn's time goes on across a compaction): every device's cache is then rebuilt from the server.
+ */
+const CACHE_SCHEMA_VERSION = 10;
 const KEEP_ACTIVE_TAIL = 200;
 
 /** SQLITE_CORRUPT (11) and SQLITE_NOTADB (26), including their extended codes. */

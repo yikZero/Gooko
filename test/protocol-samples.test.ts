@@ -93,6 +93,7 @@ const conversationFull = {
   lastClientDeviceId: "dev-1",
   pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending", tone: "pending" },
   runningJobs: 1,
+  runningJob: "Run the page tests",
   pendingJobs: 2,
 } satisfies ConversationInfo;
 
@@ -545,6 +546,7 @@ const compactionEntry = {
   timestamp: 1_765_440_050_000,
   kind: "compaction",
   summary: "Earlier discussion summarized.",
+  asked: true,
 } satisfies ProjectedEntry;
 
 const taskFull = {

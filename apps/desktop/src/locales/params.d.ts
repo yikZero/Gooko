@@ -123,7 +123,6 @@ export interface MessageParams {
   "chat.step.calls": { readonly count: number };
   "chat.step.callsNoted": { readonly calls: string | number; readonly note: string | number };
   "chat.step.argsOmitted": { readonly size: string | number };
-  "chat.runningTool": { readonly name: string | number };
   "chat.modelErrorLine": { readonly hint: string | number; readonly title: string | number };
   "chat.ownerTodo": { readonly todo: string | number };
   "chat.interrupted": { readonly count: number };
@@ -132,7 +131,7 @@ export interface MessageParams {
   "chat.notesMemberFrom": { readonly assistant: string | number; readonly person: string | number };
   "chat.findingLine": { readonly text: string | number; readonly title: string | number };
   "chat.notesUnread": { readonly name: string | number };
-  "chat.retrying": { readonly attempt: string | number; readonly delay: string | number; readonly maxAttempts: string | number };
+  "chat.retrying": { readonly attempt: string | number; readonly maxAttempts: string | number };
   "chat.organizeMemoryFailed": { readonly error: string | number };
   "chat.connectFirst": { readonly name: string | number };
   "chat.fromAssistant": { readonly name: string | number };

@@ -29,6 +29,17 @@ describe("a turn written into before it said anything", () => {
     assert.deepEqual([joined.id, joined.earlierMs], ["a2", 20_000]);
   });
 
+  it("takes the compactions on its way along, in order", () => {
+    const organized = (id: string) => [{ seq: 1, id, kind: "compaction", summary: "" }] as const;
+    const items = joinWordlessTurns(
+      [{ ...turn("a1", [call("c1")]), compactions: organized("k1") } as Item, user("u2"), { ...answer, compactions: organized("k2") } as Item],
+      results,
+      new Map(),
+    );
+    const joined = items.at(-1);
+    assert.deepEqual(joined && "compactions" in joined && joined.compactions?.map(({ id }) => id), ["k1", "k2"]);
+  });
+
   it("stays where it is when it said, asked or left something, or something else woke it", () => {
     const apart = (first: Item) => assert.deepEqual(shape([first, user("u2"), answer]), ["a1-m", "u2", "a2-m"]);
     apart(turn("a1", [{ type: "text", text: "Looking." }, call("c1")]));

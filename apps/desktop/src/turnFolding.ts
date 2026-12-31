@@ -31,28 +31,23 @@ export interface FoldedTurnView<TStep, TFiles> {
  * thing it said then stays out, as nothing else tells what it was doing. Not one that was `stopped`: that is said on the
  * bar. iOS: `MessageParser.foldFinishedSegments`.
  *
- * Live streaming turns are never folded so the user can follow progress in real time.
+ * `isAside`: a step that is no work of the turn's (its memory was organized): after the answer it does not make the
+ * answer one of the things said on the way, and alone it is nothing to head.
  */
 export function foldTurnSegments<TStep, TFiles>(
   segments: readonly RawTurnSegment<TStep, TFiles>[],
-  streaming: boolean,
   stopped = false,
+  isAside: (step: TStep) => boolean = () => false,
 ): FoldedTurnView<TStep, TFiles> {
-  if (streaming || segments.length === 0) {
-    return { folded: false, processTimeline: [] };
-  }
-
   const normalized = segments.filter((seg) => seg.kind === "process" || seg.text.trim().length > 0);
-  if (normalized.length === 0) {
-    return { folded: false, processTimeline: [] };
-  }
+  const works = (seg: RawTurnSegment<TStep, TFiles>) => seg.kind === "process" && !seg.steps.every(isAside);
 
   // Pure text answer (no thinking/tool process at all): render as-is.
-  if (!normalized.some((seg) => seg.kind === "process")) {
+  if (!normalized.some(works)) {
     return { folded: false, processTimeline: [] };
   }
 
-  const answered = normalized.at(-1)!.kind === "text";
+  const answered = normalized.findLast((seg) => seg.kind === "text" || works(seg))!.kind === "text";
   const finalText = answered || !stopped ? normalized.findLast((seg) => seg.kind === "text") : undefined;
 
   const timeline: FoldedStep<TStep, TFiles>[] = [];
@@ -73,6 +68,20 @@ export function foldTurnSegments<TStep, TFiles>(
     finalText,
     answered,
   };
+}
+
+/**
+ * What a turn at work has under its head by now, by its segments' keys: all but the latest thing said and the steps
+ * since. A new thing said takes the place of the one before it only once it is whole, which the step after it tells;
+ * the steps between the two go as its first words come, in their room. iOS: `MessageParser.liveView`.
+ */
+export function foldedWhileLive(segments: readonly { readonly kind: "process" | "text"; readonly key: string }[]): ReadonlySet<string> {
+  const said = segments.flatMap((seg, at) => (seg.kind === "text" ? [at] : []));
+  const last = said.at(-1);
+  if (last === undefined) return new Set();
+  const isWriting = last === segments.length - 1;
+  const shown = isWriting ? (said.at(-2) ?? last) : last;
+  return new Set(segments.filter((seg, at) => at < shown || (at < last && seg.kind === "process")).map((seg) => seg.key));
 }
 
 /** Converts a folded turn's timeline into flat `ProcessStep` entries for `<TurnProcess>`. */

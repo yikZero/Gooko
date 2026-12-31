@@ -398,7 +398,7 @@ export class Session {
     const goesOn = await this.#endRest();
     await this.#endLeft();
     if (!goesOn || stops !== this.#stops) return this.#becameIdle();
-    if (instructions || !this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
+    if (instructions || !this.#compactor.running) await this.#compactor.byHand(instructions || undefined, true).catch(() => undefined);
   }
 
   async #sendCustom(message: CustomMessage, options: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" } = {}): Promise<void> {

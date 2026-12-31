@@ -38,7 +38,7 @@ describe("timeline-events policy registry", () => {
     assert.ok(Object.keys(CUSTOM_MESSAGE_POLICIES).length >= 9);
   });
 
-  it("hides idle internal gooko-notes in long-lived assistants while preserving cards and routine findings", () => {
+  it("hides what gooko-notes tell the agent of its own work, in an assistant and a task alike, and keeps cards and routine findings", () => {
     const idleInternal = {
       type: "custom_message",
       customType: "gooko-notes",
@@ -47,7 +47,7 @@ describe("timeline-events policy registry", () => {
       details: { mode: "idle" },
     };
     assert.equal(isHiddenCustomMessage(idleInternal, true), true);
-    assert.equal(isHiddenCustomMessage(idleInternal, false), false);
+    assert.equal(isHiddenCustomMessage(idleInternal, false), true);
 
     // What the notes are about goes with them (their details), not in their text.
     const idleFinding = {
@@ -61,16 +61,19 @@ describe("timeline-events policy registry", () => {
     const card = { conversationId: "s1", title: "Fix", state: "done", at: 1, reply: "ok" };
     const idleWithCards = { ...idleInternal, details: { mode: "idle", cards: [card], rest: { text: "[17:10] Minor status update", count: 1 } } };
     assert.equal(isHiddenCustomMessage(idleWithCards, true), false);
-    assert.equal(isVisibleNotesRest(idleWithCards, true), false);
+    assert.equal(isVisibleNotesRest(idleWithCards), false);
     const findingRest = { text: "[17:10] [Routine: 早报] 有进展", count: 1, finding: { title: "早报", text: "有进展" } };
-    assert.equal(isVisibleNotesRest({ ...idleWithCards, details: { ...idleWithCards.details, rest: findingRest } }, true), true);
+    assert.equal(isVisibleNotesRest({ ...idleWithCards, details: { ...idleWithCards.details, rest: findingRest } }), true);
 
     const wakeNotes = {
       ...idleInternal,
       details: { mode: "wake" },
     };
     assert.equal(isHiddenCustomMessage(wakeNotes, true), true);
-    assert.equal(isHiddenCustomMessage(wakeNotes, false), false);
+    // In a task too: a project note or a folder tidied up asks nothing of the person.
+    assert.equal(isHiddenCustomMessage(wakeNotes, false), true);
+    assert.equal(isHiddenCustomMessage(idleFinding, false), false);
+    assert.equal(isHiddenCustomMessage(idleWithCards, false), false);
 
     const wakeWithSuggestions = {
       ...idleInternal,
@@ -90,7 +93,7 @@ describe("timeline-events policy registry", () => {
     assert.equal(isHiddenCustomMessage({ ...memberWake, details: { mode: "wake" } }, true), true);
     assert.equal(isHiddenCustomMessage(memberWake, true), false);
     const memberRest = { text: memberWake.content, count: 1, member };
-    assert.equal(isVisibleNotesRest({ ...idleWithCards, details: { ...idleWithCards.details, rest: memberRest } }, true), true);
+    assert.equal(isVisibleNotesRest({ ...idleWithCards, details: { ...idleWithCards.details, rest: memberRest } }), true);
   });
 
   it("reads who passed a message on from the note, however their names are written", () => {
@@ -99,16 +102,15 @@ describe("timeline-events policy registry", () => {
     assert.deepEqual(notesHeadline([obrien]), { member: { person: "O'Brien", assistant: "Helper (Ops)" } });
   });
 
-  it("filters pending notes in long-lived assistants down to routine findings", () => {
+  it("filters pending notes down to routine findings", () => {
     const notes = [
       { id: 1, text: "Session foo finished", priority: "info" as const, createdAt: 100 },
       { id: 2, text: "3 items need attention", priority: "action" as const, createdAt: 200, routine: "早报" },
     ];
     assert.deepEqual(
-      visiblePendingNotes(notes, true).map((n) => n.id),
+      visiblePendingNotes(notes).map((n) => n.id),
       [2],
     );
-    assert.equal(visiblePendingNotes(notes, false).length, 2);
   });
 });
 

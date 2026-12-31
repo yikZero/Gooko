@@ -31,6 +31,9 @@ describe("v11 entry projection guardrails", () => {
     const sessionCompaction = projectEntry({ seq: 8, entryId: "c2", entry: { id: "c2", type: "compaction", summary: "Summary" } }, { longTerm: false });
     assert.equal(sessionCompaction.kind, "compaction");
     assert.equal(sessionCompaction.summary, "Summary");
+    assert.equal("asked" in sessionCompaction, false, "one from before this was stored is a step of its turn");
+    const asked = projectEntry({ seq: 9, entryId: "c3", entry: { id: "c3", type: "compaction", summary: "S", asked: true } }, { longTerm: false });
+    assert.deepEqual(asked, { seq: 9, id: "c3", kind: "compaction", summary: "S", asked: true });
   });
 
   it("cleans multi-block user entries: prefers commandMessage, strips [Image note: ...], <routine-run>, and projects bound FileObjects", () => {
@@ -391,13 +394,10 @@ describe("v11 entry projection guardrails", () => {
 
   it("fitPendingNotes cleans session slugs and markdown images with surrogate-safe truncation", () => {
     const emoji = "🎉".repeat(220);
-    const notes = fitPendingNotes(
-      [
-        { id: 1, subject: "s1", text: `[10:00] Fixed bug (fix-bug-a1b2c3) ![shot](/tmp/a.png) ${emoji}`, priority: "info", createdAt: 1, routine: "Check" },
-        { id: 2, subject: "s2", text: "[10:01] Ordinary note hidden in long-term", priority: "info", createdAt: 2 },
-      ],
-      true,
-    );
+    const notes = fitPendingNotes([
+      { id: 1, subject: "s1", text: `[10:00] Fixed bug (fix-bug-a1b2c3) ![shot](/tmp/a.png) ${emoji}`, priority: "info", createdAt: 1, routine: "Check" },
+      { id: 2, subject: "s2", text: "[10:01] What Gooko tells the agent", priority: "info", createdAt: 2 },
+    ]);
     assert.equal(notes.length, 1);
     assert.equal(notes[0]!.id, 1);
     assert.equal(notes[0]!.text.includes("fix-bug-a1b2c3"), false);
@@ -406,8 +406,6 @@ describe("v11 entry projection guardrails", () => {
     // Ensure no lone UTF-16 surrogate was produced at the truncation boundary.
     const lastCodeUnit = notes[0]!.text.charCodeAt(notes[0]!.text.length - 2);
     assert.equal(lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff, false);
-    // In short-lived sessions (longTerm = false), both notes remain visible.
-    assert.equal(fitPendingNotes([{ id: 2, subject: "s2", text: "[10:01] Session note (s-1a2b3c)", priority: "info", createdAt: 2 }], false).length, 1);
   });
 
   it("SQLite migration v10 adds tool_duration_ms, bumps history_generation, and persists 0 ms durations accurately", (t) => {

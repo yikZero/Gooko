@@ -35,6 +35,12 @@ const styles = stylex.create({
     animationTimingFunction: "ease-in-out",
     animationIterationCount: "infinite",
   },
+  pillLabel: {
+    maxWidth: "220px",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   popup: {
     userSelect: "text",
     width: 348,
@@ -219,12 +225,15 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
   client,
   conversationId,
   count,
+  name,
   pendingCount = 0,
   onOpenChange,
 }: {
   client: GookoClient;
   conversationId: string;
   count: number;
+  /** What the one that runs does; none while several do. */
+  name?: string;
   pendingCount?: number;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -243,14 +252,14 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
 
   const running = count > 0 && t("chat.runningJobsActive", { count });
   const waiting = pendingCount > 0 && t("chat.pendingJobsActive", { count: pendingCount });
-  const pillLabel = running || waiting || t("chat.fromJobs");
+  const pillLabel = (count === 1 && name) || running || waiting || t("chat.fromJobs");
 
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
       <Tooltip content={t("chat.fromJobs")} side="bottom" disabled={open}>
         <Popover.Trigger render={<HeaderButton pressed={open} />}>
           <Dot tone="idle" xstyle={count > 0 && styles.liveDot} />
-          {pillLabel}
+          <span {...stylex.props(styles.pillLabel)}>{pillLabel}</span>
         </Popover.Trigger>
       </Tooltip>
       <Popover.Panel align="end" data-menu="" xstyle={styles.popup}>

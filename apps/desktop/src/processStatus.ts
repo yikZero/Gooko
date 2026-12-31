@@ -6,7 +6,7 @@ import { thoughtLine } from "./turnFolding.ts";
 type StatusStep =
   | { readonly kind: "thinking"; readonly text: string; readonly streaming?: boolean; readonly startedAt?: number }
   | { readonly kind: "tool"; readonly status: "running" | "success" | "error"; readonly thought?: { readonly text: string } }
-  | { readonly kind: "narration" | "trigger" };
+  | { readonly kind: "narration" | "trigger" | "organized" };
 
 export type ProcessStatus =
   /** What the thought is about: its heading or first sentence. */
@@ -37,7 +37,7 @@ function workingOn(steps: readonly StatusStep[]): string | undefined {
 /**
  * The line under the timeline, for the whole live turn: what is being thought, else what the tools are for (the
  * thought before them). Never a tool's label or output (those are its row), and never narration (already a row).
- * `indicator`: a retry, compaction or stopped note is shown instead, so the line is not.
+ * `indicator`: it is said instead that the turn waits or stopped, so the line is not.
  */
 export function processStatus(steps: readonly StatusStep[], active: boolean, now: number, indicator = false): ProcessStatus | undefined {
   if (indicator) return undefined;

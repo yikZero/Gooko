@@ -14,7 +14,7 @@ import { identityAvatar } from "./identity.ts";
 
 interface ListedFrom {
   readonly home: GookoHome;
-  readonly jobs: Pick<Jobs, "runningCount" | "pendingCount">;
+  readonly jobs: Pick<Jobs, "runningCount" | "onlyRunning" | "pendingCount">;
   readonly prCache: ReadonlyMap<string, ConversationPrSummary>;
   readonly setupTrackers: ReadonlyMap<string, SetupTracker>;
   readonly statusInput: (id: string) => StatusInput;
@@ -31,7 +31,8 @@ function placeOf(home: GookoHome, { id, userId, createdAt }: ConversationRow): P
 export function listedExtras(row: ConversationRow, { home, jobs, prCache, setupTrackers, statusInput }: ListedFrom): ListedExtras {
   const runningJobs = jobs.runningCount(row);
   const pendingJobs = jobs.pendingCount(row);
-  const jobsPart = { ...(runningJobs > 0 ? { runningJobs } : {}), ...(pendingJobs > 0 ? { pendingJobs } : {}) };
+  const runningJob = runningJobs === 1 ? jobs.onlyRunning(row) : undefined;
+  const jobsPart = { ...(runningJobs > 0 ? { runningJobs } : {}), ...(runningJob ? { runningJob } : {}), ...(pendingJobs > 0 ? { pendingJobs } : {}) };
   if (row.kind === "session") {
     const pr = prBadgeIn(prCache, row.id);
     const setupStage =

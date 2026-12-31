@@ -80,8 +80,8 @@ export const CUSTOM_MESSAGE_POLICIES = {
   },
   "gooko-notes": {
     inAssistant: "content",
-    inSession: "quiet-line",
-    why: "Delegation result cards, routine findings, or quiet wake notes; idle internal notes stay hidden",
+    inSession: "content",
+    why: "Delegation result cards, routine findings and messages passed on; internal notes stay hidden",
   },
   "gooko-job": {
     inAssistant: "turn-trigger",
@@ -146,7 +146,7 @@ export const INTENT_POLICIES = {
   },
   notes_wake: {
     inAssistant: "content",
-    inSession: "quiet-line",
+    inSession: "content",
     why: "Background notes wake-up delivered via custom message",
   },
   greet: {
@@ -200,9 +200,9 @@ export interface TimelineEntryLike {
 
 /**
  * Whether a stored `custom_message` should be omitted from the conversation timeline.
- * In long-lived assistants (`main` / `assistant`), `gooko-notes` stays visible only when it carries
- * delegation result cards, waiting task suggestions, a routine finding, or a cross-member message;
- * internal operational wake-ups (MCP ready, setup retry, restart recovery) stay out of the chat stream.
+ * `gooko-notes` stays visible only when it carries delegation result cards, waiting task suggestions, a routine finding,
+ * or a cross-member message; what Gooko tells the agent about its own work (a project note, a folder tidied up, setup
+ * retried, a restart) stays out of the chat stream, an assistant's and a task's alike.
  */
 export function isHiddenCustomMessage(entry: TimelineEntryLike, longTerm: boolean): boolean {
   if (entry.type !== "custom_message") return false;
@@ -213,7 +213,7 @@ export function isHiddenCustomMessage(entry: TimelineEntryLike, longTerm: boolea
     const surface = longTerm ? policy.inAssistant : policy.inSession;
     if (surface === "hidden") return true;
   }
-  if (customType === "gooko-notes" && longTerm) {
+  if (customType === "gooko-notes") {
     const hasCards = Array.isArray(entry.details?.cards) && entry.details.cards.length > 0;
     if (hasCards) return false;
     const hasSuggestions = Array.isArray(entry.details?.suggestionIds) && entry.details.suggestionIds.length > 0;
@@ -225,20 +225,19 @@ export function isHiddenCustomMessage(entry: TimelineEntryLike, longTerm: boolea
 
 /**
  * Whether the leftover `rest` text beneath `RunResultCards` in a `gooko-notes` entry is worth showing.
- * In long-lived assistants, only routine findings and cross-member messages surface alongside result cards.
+ * Only routine findings and cross-member messages surface alongside result cards.
  */
-export function isVisibleNotesRest(entry: TimelineEntryLike, longTerm: boolean): boolean {
+export function isVisibleNotesRest(entry: TimelineEntryLike): boolean {
   const rest = entry.details?.rest as { readonly text?: unknown; readonly finding?: unknown; readonly member?: unknown } | undefined;
   if (typeof rest?.text !== "string" || !rest.text.trim()) return false;
   if (Array.isArray(entry.details?.suggestionIds) && entry.details.suggestionIds.length > 0) return true;
-  return !longTerm || hasNotesHeadline(rest);
+  return hasNotesHeadline(rest);
 }
 
 /**
- * Filters pending unread notes at the bottom of a long-lived assistant conversation:
- * only routine findings stay visible before the next turn; internal status notes wait silently for the model.
+ * Filters the pending unread notes at the bottom of a conversation: only routine findings stay visible before the next
+ * turn; internal status notes wait silently for the model.
  */
-export function visiblePendingNotes(notes: readonly PendingNoteSummary[], longTerm: boolean): readonly PendingNoteSummary[] {
-  if (!longTerm) return notes;
+export function visiblePendingNotes(notes: readonly PendingNoteSummary[]): readonly PendingNoteSummary[] {
   return notes.filter((note) => note.routine !== undefined);
 }
