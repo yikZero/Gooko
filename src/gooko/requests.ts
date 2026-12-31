@@ -48,7 +48,7 @@ import type { AddSessionWorktreeOptions } from "../sessions/lifecycle.ts";
 import type { PrFollower } from "../sessions/pr-follow.ts";
 import { sessionAnswers } from "../sessions/requests.ts";
 import type { SessionRunner } from "../sessions/runner.ts";
-import { assertUsable, assistantUses, loadSettings, offeredModels, settingsFor, supportedThinkingLevels } from "../settings.ts";
+import { assertUsable, assistantUses, loadSettings, offeredModels, savePersonSettings, settingsFor, supportedThinkingLevels } from "../settings.ts";
 import { type MethodArea, type MethodsIn, methodSpec } from "../shared/methods.ts";
 import type { AddedSessionWorktree, DeviceInfo } from "../shared/rpc-results.ts";
 import type { ConversationRow, Store } from "../store.ts";
@@ -163,6 +163,17 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
         userId: client.userId,
       });
       return { assistant: withTint(ctx.home, assistant) };
+    },
+    "assistants.reorder": ({ strings }) => {
+      // One deleted meanwhile on another device is passed over, and so is what is not theirs.
+      const assistantOrder = [...new Set(strings("conversationIds"))].filter((id) => {
+        const row = ctx.store.conversation(id);
+        return row?.userId === client.userId && (row.kind === "main" || row.kind === "assistant") && row.status !== "archived";
+      });
+      if (assistantOrder.length === 0) throw clientError("Assistant not found", "找不到这个助手", "not_found");
+      savePersonSettings(ctx.home, client.userId, { assistantOrder });
+      ctx.host.listChanged();
+      return {};
     },
     "assistants.profile.get": ({ need }) => assistantProfile(ctx, need("conversationId")),
     "assistants.profile.save": ({ need, params }) => saveAssistantProfile(ctx, need("conversationId"), params),

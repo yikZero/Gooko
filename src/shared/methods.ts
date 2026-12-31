@@ -118,6 +118,7 @@ export const METHODS = {
   // Assistants
   "assistants.save": { area: "core", access: "self", ids: { "id?": "handler" }, whileRestarting: "refuse" },
   "assistants.delete": { area: "core", access: "self", ids: { id: "handler" }, whileRestarting: "refuse" },
+  "assistants.reorder": { area: "core", access: "self", ids: { conversationIds: "handler" }, whileRestarting: "refuse" },
   "assistants.profile.get": { area: "core", access: "self", ids: { conversationId: "conversation" }, whileRestarting: "allow" },
   "assistants.profile.save": { area: "core", access: "self", ids: { conversationId: "conversation" }, whileRestarting: "refuse" },
   "assistants.memory.list": { area: "core", access: "self", ids: { conversationId: "conversation" }, whileRestarting: "allow" },

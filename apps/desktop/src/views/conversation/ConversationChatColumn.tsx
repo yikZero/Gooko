@@ -4,6 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
+import { useOrderInFlight } from "@/components/ui/useReorder";
 import { chatColors } from "@/theme/chatColors";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { AnswerItem, AssistantTint } from "../../../../../src/protocol.ts";
@@ -32,6 +33,7 @@ import { useLocalPaused } from "../../localService.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
 import { errorText, type Failure, failureOf } from "../../requestError.ts";
+import { inOrder } from "../../rowOrder.ts";
 import { stopConversation, takeBack } from "../../takeBack.ts";
 import { useIsDark } from "../../theme.ts";
 import { composerStyles } from "../Composer.styles.ts";
@@ -128,9 +130,8 @@ export function ConversationChatColumn({
   }, [connected]);
   const [setupBusy, setSetupBusy] = useState<"retry" | "skip" | "cancel" | null>(null);
   const [busyQueueId, setBusyQueueId] = useState<string | null>(null);
-  // Optimistic queue state: ids steered locally before the server confirms, and a local order while a reorder is in flight.
+  // Optimistic queue state: ids steered locally before the server confirms.
   const [steeringIds, setSteeringIds] = useState<readonly string[]>([]);
-  const [localOrder, setLocalOrder] = useState<readonly string[] | null>(null);
   const [sendingAll, setSendingAll] = useState<readonly SendingMessage[]>([]);
   const composerRef = useRef<ComposerHandle>(null);
   const conversationRef = useRef<ConversationHandle>(null);
@@ -170,18 +171,24 @@ export function ConversationChatColumn({
         : [...queuedItems.filter((item) => item.mode === "steer" || steeringIds.includes(item.id)), ...queueing.filter((item) => item.mode === "steer")],
     [readOnly, queuedItems, steeringIds, queueing],
   );
+  const saveQueueOrder = useCallback(
+    (itemIds: string[]) =>
+      client.request("conversations.queue.reorder", { id, itemIds }).catch((err) => {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }),
+    [client, id],
+  );
+  const [localOrder, handleQueueReorder] = useOrderInFlight(saveQueueOrder);
   const followUps = useMemo(() => {
     const rest = queuedItems.filter((item) => item.mode === "follow_up" && !steeringIds.includes(item.id));
     if (!localOrder) return rest;
     // Pin non-person rows in place while optimistically reordering only the person's own slots (mirrors server personOnly reorder).
-    const own = rest.filter((item) => !item.sender);
-    const rank = (item: QueuedMessage) => {
-      const idx = localOrder.indexOf(item.id);
-      return idx === -1 ? localOrder.length : idx;
-    };
-    const orderedOwn = [...own].sort((x, y) => rank(x) - rank(y));
+    const own = inOrder(
+      rest.filter((item) => !item.sender),
+      localOrder,
+    );
     let cursor = 0;
-    return rest.map((item) => (item.sender ? item : orderedOwn[cursor++]!));
+    return rest.map((item) => (item.sender ? item : own[cursor++]!));
   }, [localOrder, queuedItems, steeringIds]);
 
   const handleQueueSteerNow = useCallback(
@@ -202,23 +209,6 @@ export function ConversationChatColumn({
         });
     },
     [client, id, t],
-  );
-
-  const reorderSeq = useRef(0);
-  const handleQueueReorder = useCallback(
-    (itemIds: string[]) => {
-      const seq = ++reorderSeq.current;
-      setLocalOrder(itemIds);
-      void client
-        .request("conversations.queue.reorder", { id, itemIds })
-        .catch((err) => {
-          toast.error(err instanceof Error ? err.message : String(err));
-        })
-        .finally(() => {
-          if (reorderSeq.current === seq) setLocalOrder(null);
-        });
-    },
-    [client, id],
   );
 
   /** Takes a message out of the queue; the message, unless it is not: it was read by then, or the server did not hear. */

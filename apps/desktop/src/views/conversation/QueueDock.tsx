@@ -3,22 +3,20 @@
 // One message alone has no title over it.
 
 import * as stylex from "@stylexjs/stylex";
-import { type DragEvent, type KeyboardEvent, memo, type ReactNode, useRef, useState } from "react";
+import { memo, type ReactNode } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { Spinner } from "@/components/ui/Spinner";
+import { useReorder } from "@/components/ui/useReorder";
 import { IconArrowCornerUpLeft, IconCrossMedium, IconDotGrid2x3, IconPencil, IconTextQuote, IconTrashCan } from "@/icons/central";
 import type { QueuedMessage } from "../../client.ts";
 import { FileMark } from "../../components/LinkBrandIcon.tsx";
 import { SenderAvatar } from "../../components/SenderAvatar.tsx";
 import { type Translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { moveQueueId } from "../../queueOrder.ts";
 import { rowHoverMarker } from "../../theme/markers.stylex.ts";
 import { composerStyles } from "../Composer.styles.ts";
 import { queueDockStyles as styles } from "./QueueDock.styles.ts";
 import { triggerWords } from "./triggerWords.ts";
-
-const DRAG_TYPE = "application/x-gooko-queue";
 
 export interface QueueDockProps {
   /** Queued follow-ups in display order. */
@@ -98,56 +96,15 @@ export const QueueDock = memo(function QueueDock({
   onClearAll,
 }: QueueDockProps) {
   const t = useT();
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [dropSlot, setDropSlot] = useState<number | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-
-  const count = queue.length + waiting.length;
-  if (count === 0) return null;
-
   // Only items without a sender tag belong to the person: drag-reorder, edit, delete, steer-now, and clear-all apply only to them.
   const ownItems = queue.filter((item) => !item.sender);
-  const ids = ownItems.map((item) => item.id);
   const several = ownItems.length > 1;
-  const endDrag = () => {
-    setDragId(null);
-    setDropSlot(null);
-  };
-  // The message being dragged was sent, or is alone now: its handle is gone, and `dragend` with it.
-  if (dragId !== null && !(several && ids.includes(dragId))) endDrag();
-
-  const slotAt = (clientY: number): number => {
-    const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-queue-row]") ?? []);
-    const idx = rows.findIndex((row) => {
-      const rect = row.getBoundingClientRect();
-      return clientY < rect.top + rect.height / 2;
-    });
-    return idx === -1 ? rows.length : idx;
-  };
-  const commit = (id: string, slot: number) => {
-    const next = moveQueueId(ids, id, slot);
-    if (next.some((other, i) => other !== ids[i])) onReorder(next);
-  };
-  const onListDragOver = (e: DragEvent) => {
-    if (!dragId) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    setDropSlot(slotAt(e.clientY));
-  };
-  const onListDrop = (e: DragEvent) => {
-    if (!dragId) return;
-    e.preventDefault();
-    commit(dragId, slotAt(e.clientY));
-    endDrag();
-  };
-  const onHandleKey = (e: KeyboardEvent, ownIdx: number) => {
-    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-    e.preventDefault();
-    const slot = e.key === "ArrowUp" ? ownIdx - 1 : ownIdx + 2;
-    if (slot >= 0 && slot <= ids.length) commit(ids[ownIdx]!, slot);
-  };
-
-  let ownCursor = 0;
+  const order = useReorder(
+    ownItems.map((item) => item.id),
+    onReorder,
+  );
+  const count = queue.length + waiting.length;
+  if (count === 0) return null;
 
   return (
     <section aria-label={t("queue.regionLabel")}>
@@ -159,25 +116,16 @@ export const QueueDock = memo(function QueueDock({
           )}
         </div>
       )}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target for reordering; rows also reorder with arrow keys on the handle */}
-      <div ref={listRef} {...stylex.props(styles.list)} onDragOver={onListDragOver} onDrop={onListDrop}>
+      <div {...stylex.props(styles.list)} {...order.list}>
         {queue.map((item) => {
           if (item.sender) return <FixedRow key={item.id} item={item} />;
           const isBusy = busyItemId === item.id || busyItemId === "__all__";
-          const ownIdx = ownCursor++;
           return (
             <div
               key={item.id}
-              data-queue-row=""
-              {...stylex.props(
-                rowHoverMarker,
-                composerStyles.shelfRow,
-                styles.row,
-                styles.rowOwn,
-                dragId === item.id && styles.rowDragging,
-                dropSlot === ownIdx && styles.dropBefore,
-                dropSlot === ownItems.length && ownIdx === ownItems.length - 1 && styles.dropAfter,
-              )}
+              {...order.row}
+              {...stylex.props(rowHoverMarker, composerStyles.shelfRow, styles.row, styles.rowOwn, ...order.look(item.id))}
+              style={order.shift(item.id)}
             >
               <button type="button" {...stylex.props(styles.textBtn)} disabled={isBusy || !item.ownWords} onClick={() => onEdit(item)}>
                 <span {...stylex.props(styles.text, !item.text && styles.textQuiet)}>{queuedWords(item, t)}</span>
@@ -213,16 +161,9 @@ export const QueueDock = memo(function QueueDock({
                     label={t("queue.dragHandle")}
                     xstyle={styles.handle}
                     disabled={Boolean(busyItemId)}
+                    {...order.grip(item.id)}
                     draggable={!busyItemId}
-                    onKeyDown={(e) => onHandleKey(e, ownIdx)}
-                    onDragStart={(e) => {
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData(DRAG_TYPE, item.id);
-                      const row = e.currentTarget.closest<HTMLElement>("[data-queue-row]");
-                      if (row) e.dataTransfer.setDragImage(row, row.offsetWidth - 16, row.offsetHeight / 2);
-                      setDragId(item.id);
-                    }}
-                    onDragEnd={endDrag}
+                    onKeyDown={(e) => order.onArrow(e, item.id)}
                   />
                 )}
               </div>

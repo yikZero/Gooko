@@ -185,6 +185,7 @@ test("an id a request looks up itself: another person's does nothing and is answ
     "suggestions.dismiss": { id: [alice.suggestion, { reason: "irrelevant" }] },
     "assistants.save": { id: [alice.assistant, { name: "Mine now" }] },
     "assistants.delete": { id: [alice.assistant, {}] },
+    "assistants.reorder": { conversationIds: [[`assistant_${TEST_USER}_${alice.assistant}`], {}] },
     "schedules.save": { assistantId: [alice.assistant, schedule] },
     "skills.get": { id: [alice.skill, {}, "project:p-nobody:notes"] },
     "skills.save": { previousId: [alice.skill, skill, "project:p-nobody:notes"] },

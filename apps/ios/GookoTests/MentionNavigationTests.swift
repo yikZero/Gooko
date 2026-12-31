@@ -64,13 +64,27 @@ struct LaunchNavigationTests {
 struct HomeAssistantsTests {
     private func conv(
         _ id: String, kind: String, updatedAt: Double = 0, setup: String = "ready",
-        unread: Bool = false, mark: RowMark? = nil
+        unread: Bool = false, mark: RowMark? = nil, place: Double? = nil
     ) -> ConversationInfo {
         ConversationInfo(
             id: id, kind: kind, title: id, cwd: "/tmp", project: nil, branch: nil, origin: "gooko",
             setup: setup, setupStage: nil, error: nil, running: false, createdAt: 0, extraDirs: [],
             workspaces: nil, model: nil, unread: unread, unsentMessage: nil, updatedAt: updatedAt, preview: nil,
-            lastClientDeviceId: nil, pr: nil, mark: mark)
+            lastClientDeviceId: nil, pr: nil, place: place, mark: mark)
+    }
+
+    @Test("Home lists the assistants where the person put them, Gooko too, whichever was active last")
+    func chosenOrder() {
+        let list = [
+            conv("main", kind: "main", updatedAt: 9, place: 2), conv("s1", kind: "session", updatedAt: 8),
+            conv("pip", kind: "assistant", updatedAt: 1, place: 0),
+            // Made after the person last moved one.
+            conv("new", kind: "assistant", updatedAt: 7, place: 1_765_000_000_003),
+            conv("biscuit", kind: "assistant", updatedAt: 3, place: 1),
+        ]
+        #expect(list.homeAssistants.map(\.id) == ["pip", "biscuit", "main", "new"])
+        // Folded, Home picks which of them to show: Gooko and those with news first. They keep their order.
+        #expect([list[0], list[3], list[2]].inPlace.map(\.id) == ["pip", "main", "new"])
     }
 
     @Test("Home lists Gooko first, then by latest activity, no sessions or archived")

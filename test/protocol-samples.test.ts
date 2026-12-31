@@ -88,6 +88,7 @@ const conversationFull = {
   preview: "Working on it",
   userId: "u1",
   avatar: { kind: "image", fileId: "c".repeat(64) },
+  place: 2,
   mark: "needs",
   lastClientDeviceId: "dev-1",
   pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending", tone: "pending" },

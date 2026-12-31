@@ -502,6 +502,11 @@ export interface ConversationInfo {
   readonly userId: string;
   /** A person's own Gooko with an avatar of its own (left out: the default Gooko). */
   readonly avatar?: AvatarSpec;
+  /**
+   * Gooko's and an assistant's: where its person put it among them, the lowest first (it says nothing else). Left out
+   * for all of them until their person moves one: an app then lists them in its own order, Gooko first.
+   */
+  readonly place?: number;
   /** Device that most recently sent a message/command to this conversation (for multi-device notification routing). */
   readonly lastClientDeviceId?: string;
   /** Last known PR status for this session (populated asynchronously when inspected). */

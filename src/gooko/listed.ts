@@ -6,6 +6,7 @@ import type { GookoHome } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import type { ConversationPrSummary } from "../protocol.ts";
 import type { SetupTracker } from "../sessions/lifecycle.ts";
+import { loadPersonSettings } from "../settings.ts";
 import type { ConversationRow } from "../store.ts";
 import { hasOwnModel } from "./assistant-profile.ts";
 import { prBadgeIn } from "./helpers.ts";
@@ -17,6 +18,14 @@ interface ListedFrom {
   readonly prCache: ReadonlyMap<string, ConversationPrSummary>;
   readonly setupTrackers: ReadonlyMap<string, SetupTracker>;
   readonly statusInput: (id: string) => StatusInput;
+}
+
+/** Where the person put it among their assistants. One made since they last moved any comes after those, the newest last. */
+function placeOf(home: GookoHome, { id, userId, createdAt }: ConversationRow): Pick<ListedExtras, "place"> {
+  const order = loadPersonSettings(home, userId).assistantOrder;
+  if (order.length === 0) return {};
+  const at = order.indexOf(id);
+  return { place: at === -1 ? order.length + createdAt : at };
 }
 
 export function listedExtras(row: ConversationRow, { home, jobs, prCache, setupTrackers, statusInput }: ListedFrom): ListedExtras {
@@ -33,6 +42,7 @@ export function listedExtras(row: ConversationRow, { home, jobs, prCache, setupT
   return {
     ...jobsPart,
     ...(row.kind === "main" ? identityAvatar(home, row.userId) : undefined),
+    ...placeOf(home, row),
     ...(hasOwnModel(home, row) ? { ownModel: true as const } : {}),
     waiting: computeConversationStatus(statusInput(row.id)).phase === "waiting",
   };

@@ -117,7 +117,7 @@ struct HomeShellView: View {
 
     private func assistantSection(_ assistants: [ConversationInfo], isConnected: Bool) -> some View {
         let split = splitAssistants(assistants)
-        let visibleAssistants = showAllAssistants ? split.primary + split.overflow : split.primary
+        let visibleAssistants = (showAllAssistants ? split.primary + split.overflow : split.primary).inPlace
         return Section {
             ForEach(visibleAssistants) { conv in
                 let assistant = appState.assistants.first(where: { $0.conversationId == conv.id })
@@ -238,7 +238,8 @@ struct HomeShellView: View {
 }
 
 extension [ConversationInfo] {
-    /// The assistants as Home lists them: the person's Gooko first, then the rest by latest activity.
+    /// The assistants as Home lists them: in the order the person gave them. While they gave none, their Gooko first, then
+    /// the rest by latest activity.
     var homeAssistants: [ConversationInfo] {
         filter { conv in
             conv.setup != "archived" && (conv.kind == "main" || conv.kind == "assistant")
@@ -248,6 +249,13 @@ extension [ConversationInfo] {
             if rhs.kind == "main" { return false }
             return lhs.updatedAt > rhs.updatedAt
         }
+        .inPlace
+    }
+
+    /// The assistants where the person put them (`place`); as they are while none was moved.
+    var inPlace: [ConversationInfo] {
+        guard contains(where: { $0.place != nil }) else { return self }
+        return sorted { ($0.place ?? .infinity) < ($1.place ?? .infinity) }
     }
 }
 

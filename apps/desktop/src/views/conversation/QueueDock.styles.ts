@@ -48,16 +48,6 @@ export const queueDockStyles = stylex.create({
     color: colors.muted,
     whiteSpace: "nowrap",
   },
-  rowDragging: {
-    opacity: 0.4,
-  },
-  // Insertion line shown while dragging.
-  dropBefore: {
-    boxShadow: `0 -1.5px 0 0 ${colors.accent}`,
-  },
-  dropAfter: {
-    boxShadow: `0 1.5px 0 0 ${colors.accent}`,
-  },
   textBtn: {
     flexGrow: 0,
     flexShrink: 1,
