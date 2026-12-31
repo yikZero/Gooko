@@ -1,7 +1,7 @@
 // Bundles Electron's main process and its preload (electron/) into dist-electron/, the files the app runs:
 // main.cjs with the packages it needs left as requires, and preload.cjs as the one file a sandboxed preload must be.
 //   node scripts/build-electron.mjs
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "rolldown";
@@ -19,25 +19,31 @@ function assertSelfContainedPreload(file) {
 }
 
 export async function buildElectron() {
-  rmSync(out, { recursive: true, force: true });
+  // Built elsewhere and put in place whole: another app of this checkout may be starting from these files.
+  const fresh = join(root, "node_modules", `.electron-${process.pid}`);
   mkdirSync(out, { recursive: true });
-  await Promise.all([
-    build({
-      input: join(source, "main.ts"),
-      platform: "node",
-      logLevel: "warn",
-      external: ["electron", "original-fs", ...ELECTRON_MAIN_DEPS, /^node:/],
-      output: { file: join(out, "main.cjs"), format: "cjs" },
-    }),
-    build({
-      input: join(source, "preload.ts"),
-      platform: "node",
-      logLevel: "warn",
-      external: ["electron"],
-      output: { file: join(out, "preload.cjs"), format: "cjs" },
-    }),
-  ]);
-  assertSelfContainedPreload(join(out, "preload.cjs"));
+  try {
+    await Promise.all([
+      build({
+        input: join(source, "main.ts"),
+        platform: "node",
+        logLevel: "warn",
+        external: ["electron", "original-fs", ...ELECTRON_MAIN_DEPS, /^node:/],
+        output: { file: join(fresh, "main.cjs"), format: "cjs" },
+      }),
+      build({
+        input: join(source, "preload.ts"),
+        platform: "node",
+        logLevel: "warn",
+        external: ["electron"],
+        output: { file: join(fresh, "preload.cjs"), format: "cjs" },
+      }),
+    ]);
+    assertSelfContainedPreload(join(fresh, "preload.cjs"));
+    for (const file of ["main.cjs", "preload.cjs"]) renameSync(join(fresh, file), join(out, file));
+  } finally {
+    rmSync(fresh, { recursive: true, force: true });
+  }
   return out;
 }
 

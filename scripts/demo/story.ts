@@ -17,9 +17,10 @@ export type Line = { readonly minutesAgo?: number; readonly tag?: string } & (
       /** Quotes an earlier tagged line in this conversation (stored as a real command quote). */
       readonly quote?: { readonly target: string; readonly text: string };
     }
-  /** A reply, with optional thinking, buttons and the to-do it ends on. */
+  /** A reply, with optional thinking, buttons and the to-do it ends on. `error`: what broke the turn off there. */
   | {
       readonly reply: string;
+      readonly error?: string;
       readonly thinking?: string;
       readonly thinkSeconds?: number;
       readonly todo?: string;
@@ -34,8 +35,8 @@ export type Line = { readonly minutesAgo?: number; readonly tag?: string } & (
       readonly thinkSeconds?: number;
       readonly changes?: readonly ReceiptChange[];
     }
-  /** A session's result, as it reaches the conversation that asked for it. */
-  | { readonly card: string }
+  /** A session's result, as it reaches the conversation that asked for it; those of several sessions together. */
+  | { readonly card: string | readonly string[] }
   /** What a routine (its id) wrote. The morning brief's is one line; the reply after it says the rest. */
   | { readonly routine: string; readonly says: string }
   /** What the partner's Gooko passes on. */
@@ -57,6 +58,41 @@ export interface DemoTask {
   readonly laterNote?: string;
 }
 
+/** A part of what the stand-in model answers. A tool it calls is really run, in the session's folder. */
+export type Block = { readonly text: string } | { readonly thinking: string } | { readonly tool: string; readonly input: Readonly<Record<string, unknown>> };
+
+/** One answer of the stand-in model. After one that calls a tool it is asked again; any other ends the turn. */
+export interface Answer {
+  readonly blocks: readonly Block[];
+  /** It is given only after `pnpm demo next`: what the turn shows until then can be looked at in peace. */
+  readonly held?: boolean;
+  /** So often the model says first that it is overloaded, and Gooko tries again. */
+  readonly refused?: number;
+  /** How long the conversation is, in tokens: from about a million on Gooko tidies it up before it asks again. */
+  readonly tokens?: number;
+  /** Its last words never end: the session stays at work until the demo is closed. */
+  readonly open?: boolean;
+}
+
+export interface DemoPr {
+  readonly number: number;
+  readonly state?: "MERGED";
+  readonly checks: Readonly<Record<string, "pass" | "fail" | "pending">>;
+  /** Of a further pull request of the session: a branch of its own, and its title. The first has the session's. */
+  readonly branch?: string;
+  readonly title?: string;
+}
+
+export interface DemoQuestion {
+  readonly header: string;
+  readonly question: string;
+  readonly context?: string;
+  readonly kind?: "decision" | "approval";
+  readonly multi_select?: boolean;
+  readonly facts?: readonly { readonly label: string; readonly value: string }[];
+  readonly options?: readonly { readonly label: string; readonly description?: string; readonly recommended?: boolean }[];
+}
+
 export interface DemoSession {
   readonly id: string;
   readonly title: string;
@@ -64,25 +100,19 @@ export interface DemoSession {
   readonly project?: string;
   readonly branch?: string;
   readonly createdMinutesAgo: number;
-  readonly lines: readonly Line[];
+  readonly lines?: readonly Line[];
   /** What its branch changed: the whole new text of each file. */
   readonly changes?: Readonly<Record<string, string>>;
   readonly commit?: string;
-  readonly pr?: {
-    readonly number: number;
-    readonly state?: "MERGED";
-    readonly checks: Readonly<Record<string, "pass" | "pending">>;
-  };
+  readonly prs?: readonly DemoPr[];
   readonly task?: DemoTask;
   readonly unread?: boolean;
-  readonly question?: {
-    readonly header: string;
-    readonly question: string;
-    readonly context: string;
-    readonly options: readonly { readonly label: string; readonly description: string; readonly recommended?: boolean }[];
-  };
-  /** Sent to the stand-in model once the server is up: this session is at work for as long as the demo runs. */
+  /** The card it stopped on, of up to four questions. */
+  readonly questions?: readonly DemoQuestion[];
+  /** Sent to the session once the server is up. */
   readonly runs?: string;
+  /** What the stand-in model answers this session, one after the other; to anything after that, `Story.canned`. */
+  readonly answers?: readonly Answer[];
 }
 
 export interface DemoAssistant {
@@ -196,8 +226,8 @@ export interface Story {
   readonly dictationCorrections: readonly DemoCorrection[];
   /** Seven-day token and cost curve across Alice and Ben for Settings → Usage. */
   readonly usage: readonly DemoDayUsage[];
-  /** What the running session says before its first step, its command in the background, and what it says while it works. */
-  readonly working: { readonly plan: string; readonly job: string; readonly found: string };
+  /** What the running session calls its command in the background. */
+  readonly working: { readonly job: string };
   /** The stand-in model's answer to anything typed into the demo. */
   readonly canned: string;
 }
@@ -260,6 +290,7 @@ export const FILES = "{files}";
 export function story(language: DemoLanguage): Story {
   const l = (en: string, zh: string) => (language === "zh-CN" ? zh : en);
   const safari = l("Fix Safari export", "修复 Safari 导出");
+  const working = { job: l("Run search on every change", "改动后重跑搜索") };
 
   return {
     person: l("Alice", "小夏"),
@@ -843,7 +874,7 @@ $$
             'import { expect, test } from "vitest";\nimport { exportTrip } from "../src/export";\n\ntest("downloads the trip under its name", async () => {\n  const clicked = spyOnDownloads();\n  await exportTrip({ id: "1", name: "Kyoto", stops: [], updatedAt: 0 });\n  expect(clicked).toEqual(["Kyoto.pdf"]);\n});\n',
         },
         commit: "fix: download the export instead of opening a window",
-        pr: { number: 128, checks: { "test / unit": "pass", "test / browsers": "pass", lint: "pass", build: "pass" } },
+        prs: [{ number: 128, checks: { "test / unit": "pass", "test / browsers": "pass", lint: "pass", build: "pass" } }],
         task: { needsText: l("Review and merge PR #128", "审阅并合并 PR #128") },
       },
       {
@@ -865,16 +896,18 @@ $$
         ],
         changes: { "src/offline.ts": OFFLINE },
         commit: "feat: open saved trips offline",
-        question: {
-          header: l("Map area", "地图范围"),
-          question: l("How much map should a trip keep offline?", "每个行程离线保存多大范围的地图？"),
-          context: l("Sizes are for a five-day city trip.", "以五天的城市行程估算。"),
-          options: [
-            { label: l("Around each stop", "每个地点周边"), description: l("1 km around, about 40 MB", "周边 1 公里，约 40 MB"), recommended: true },
-            { label: l("The whole city", "整座城市"), description: l("Nothing missing, about 300 MB", "不会缺，约 300 MB") },
-            { label: l("Let people choose", "让用户自己选"), description: l("One more setting to explain", "多一个需要解释的设置") },
-          ],
-        },
+        questions: [
+          {
+            header: l("Map area", "地图范围"),
+            question: l("How much map should a trip keep offline?", "每个行程离线保存多大范围的地图？"),
+            context: l("Sizes are for a five-day city trip.", "以五天的城市行程估算。"),
+            options: [
+              { label: l("Around each stop", "每个地点周边"), description: l("1 km around, about 40 MB", "周边 1 公里，约 40 MB"), recommended: true },
+              { label: l("The whole city", "整座城市"), description: l("Nothing missing, about 300 MB", "不会缺，约 300 MB") },
+              { label: l("Let people choose", "让用户自己选"), description: l("One more setting to explain", "多一个需要解释的设置") },
+            ],
+          },
+        ],
       },
       {
         id: "faster-trip-search-c41e08",
@@ -882,8 +915,28 @@ $$
         project: "paperboat",
         branch: "alice/faster-trip-search",
         createdMinutesAgo: 6,
-        lines: [],
         runs: l("Search takes a second with 500 trips. Make it feel instant.", "有 500 个行程时，搜索要等一秒。让它感觉不到等待。"),
+        answers: [
+          {
+            blocks: [
+              { text: l("I’ll look at how search works today, then measure it.", "先看现在的搜索是怎么做的，再测一下时间。") },
+              { tool: "read", input: { path: "src/search.ts" } },
+              { tool: "bash", input: { command: 'grep -rn "searchTrips" src' } },
+              { tool: "start_job", input: { command: "node --watch src/search.ts", description: working.job, notify: "none" } },
+            ],
+          },
+          {
+            open: true,
+            blocks: [
+              {
+                text: l(
+                  "Found it. Every keystroke sorts all 500 trips and turns each one into JSON before looking for the word. I’ll build the text to search once, when a trip changes, and keep the list sorted. ",
+                  "找到了。每敲一个字，都会把 500 个行程重新排序，再逐个转成 JSON 去找。我会在行程变化时把要搜索的文字准备好，并让列表一直保持有序。",
+                ),
+              },
+            ],
+          },
+        ],
       },
       {
         id: "trip-card-redesign-90ab3f",
@@ -920,7 +973,7 @@ $$
         ],
         changes: { "src/theme.ts": 'export const theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";\n' },
         commit: "feat: shared trips follow the reader's appearance",
-        pr: { number: 131, checks: { "test / unit": "pass", lint: "pass", "test / browsers": "pending" } },
+        prs: [{ number: 131, checks: { "test / unit": "pass", lint: "pass", "test / browsers": "pending" } }],
       },
       {
         id: "date-picker-e8f014",
@@ -1214,14 +1267,7 @@ $$
       { daysAgo: 1, ownerTokens: 348_000, ownerCost: 2.38, partnerTokens: 134_000, partnerCost: 0.89 },
       { daysAgo: 0, ownerTokens: 245_000, ownerCost: 1.66, partnerTokens: 92_000, partnerCost: 0.61 },
     ],
-    working: {
-      plan: l("I’ll look at how search works today, then measure it.", "先看现在的搜索是怎么做的，再测一下时间。"),
-      job: l("Run search on every change", "改动后重跑搜索"),
-      found: l(
-        "Found it. Every keystroke sorts all 500 trips and turns each one into JSON before looking for the word. I’ll build the text to search once, when a trip changes, and keep the list sorted. ",
-        "找到了。每敲一个字，都会把 500 个行程重新排序，再逐个转成 JSON 去找。我会在行程变化时把要搜索的文字准备好，并让列表一直保持有序。",
-      ),
-    },
+    working,
     canned: l(
       "This is a demo with made-up data and no model behind it, so I can only say this.",
       "这是演示环境，数据是编的，也没有接模型，所以我只会说这一句。",

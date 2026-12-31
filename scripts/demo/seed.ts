@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Cron } from "croner";
 import { commitsSettled, saveAssistant, saveUserContext } from "../../src/assistant.ts";
 import { resolveAvatarInput, syncAvatarRef } from "../../src/avatar-store.ts";
+import { extractEntryFileTargets, scanEntryFilesSync } from "../../src/files/scan-queue.ts";
 import { memberMessage } from "../../src/gooko/dialog-access.ts";
 import { saveIdentity } from "../../src/gooko/identity.ts";
 import { ensurePersonPiDir } from "../../src/gooko/person.ts";
@@ -21,7 +22,7 @@ import { BUILTIN_SCHEDULES } from "../../src/routines/builtins.ts";
 import { DEFAULT_TIMEZONE } from "../../src/routines/cron.ts";
 import { validateScheduleInput } from "../../src/routines/scheduler.ts";
 import { notesHeadline } from "../../src/sessions/news.ts";
-import { runResultCard } from "../../src/sessions/result-cards.ts";
+import { runResultCard, settledReport } from "../../src/sessions/result-cards.ts";
 import { savePersonSettings, saveSettings } from "../../src/settings.ts";
 import { extractAskQuestionsFromCall } from "../../src/shared/ask-questions.ts";
 import { NOTES_TITLE, notesPath } from "../../src/shared/memory-notes.ts";
@@ -106,7 +107,8 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     dictationCorrections: story.dictationCorrections,
   });
   saveUserContext(home, owner, story.about);
-  ensurePersonPiDir(home, owner);
+  // Next to nothing is kept as it was: the demo's conversations are short, and one that says it is long is to be tidied up.
+  writeFileSync(join(ensurePersonPiDir(home, owner), "settings.json"), JSON.stringify({ compaction: { keepRecentTokens: 1 } }));
   const main = mainOf(owner);
   // Gooko's own working folder, where the apps may open files from.
   const files = join(home.root, "users", owner, "gooko");
@@ -209,8 +211,8 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     message: value,
     ...(extra ?? {}),
   });
-  const assistant = (at: number, content: readonly unknown[], stopReason: "stop" | "toolUse"): Entry =>
-    message(at, { role: "assistant", content, stopReason, usage: msgUsage, model: MODEL.split("/")[1], provider: "anthropic" });
+  const assistant = (at: number, content: readonly unknown[], stopReason: "stop" | "toolUse" | "error", errorMessage?: string): Entry =>
+    message(at, { role: "assistant", content, stopReason, errorMessage, usage: msgUsage, model: MODEL.split("/")[1], provider: "anthropic" });
   const result = (at: number, toolCallId: string, toolName: string, text: string, changes?: readonly ReceiptChange[]): Entry =>
     message(at, {
       role: "toolResult",
@@ -270,9 +272,12 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
         const { name: person, gooko } = story.partner;
         batch = [headed(memberMessage(person, gooko, line.fromPartner), { kind: "member", person, assistant: gooko })];
       } else if ("card" in line) {
-        const { id: conversationId, title } = story.sessions.find((session) => session.id === line.card)!;
-        const run = { kind: "session", conversationId, title, state: "done", fromSeq: 0, toSeq: store.lastSeq(conversationId) } as const;
-        batch = [notes(title, { cards: [runResultCard(store, run, at)] })];
+        const runs = [line.card].flat().map((id) => {
+          // Finds the pictures it names, as the server has done by the time it reports.
+          for (const { entryId, entry } of store.entriesAfter(id, 0)) scanEntryFilesSync(home, store, db, id, entryId, extractEntryFileTargets(entry));
+          return settledReport(store, store.conversation(id)!, { fromSeq: 0, aborted: false }, false, "session").details;
+        });
+        batch = [notes(runs.map((run) => run.title).join("\n"), { cards: runs.map((run) => runResultCard(store, run, at)) })];
       } else if ("tool" in line) {
         const call = `call${++count}`;
         const thinkMs = (line.thinkSeconds ?? (line.thinking ? 4 : 0)) * 1000;
@@ -291,7 +296,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
         at += thinkMs;
         const content: unknown[] = [...(line.thinking ? [{ type: "thinking", thinking: line.thinking }] : []), { type: "text", text: line.reply }];
         if (!line.todo && !line.next) {
-          batch = [assistant(at, content, "stop")];
+          batch = [assistant(at, content, line.error ? "error" : "stop", line.error)];
         } else {
           const wrapUp = { ...(line.todo ? { todo: line.todo } : {}), replies: (line.next ?? []).map((label) => ({ label })) };
           batch = [
@@ -327,7 +332,6 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
         git(cwd, "add", "-A");
         git(cwd, "commit", "-qm", session.commit);
       }
-      if (session.pr) git(cwd, "update-ref", `refs/remotes/origin/${session.branch}`, "HEAD");
     }
     store.upsertConversation({
       id: session.id,
@@ -348,21 +352,21 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
           }
         : {}),
     });
-    write(session.id, session.lines);
+    write(session.id, session.lines ?? []);
     db.prepare("UPDATE conversations SET created_at = ?, moved_at = ? WHERE id = ?").run(
       now - session.createdMinutesAgo * MINUTE,
       now - session.createdMinutesAgo * MINUTE,
       session.id,
     );
     store.setUnread(session.id, session.unread ?? false);
-    const repliedAt = now - (session.lines.findLast((line) => line.minutesAgo !== undefined)?.minutesAgo ?? 0) * MINUTE;
+    const repliedAt = now - (session.lines?.findLast((line) => line.minutesAgo !== undefined)?.minutesAgo ?? 0) * MINUTE;
     const { needsText, doneMinutesAgo, doneNote, laterDays, laterNote } = session.task ?? {};
     if (needsText) tasks.update(session.id, { needsKind: "review", needsText, markedBy: "session" }, repliedAt);
     if (doneMinutesAgo) tasks.update(session.id, { doneAt: now - doneMinutesAgo * MINUTE, doneBy: "person", doneNote: doneNote ?? null }, now);
     if (laterDays) tasks.update(session.id, { parkedAt: now, parkUntil: now + laterDays * 24 * 60 * MINUTE, parkNote: laterNote ?? null }, now);
-    if (session.question) {
+    if (session.questions) {
       const id = `ask-${session.id}`;
-      const call = { id, name: "ask_user", arguments: { questions: [session.question] } };
+      const call = { id, name: "ask_user", arguments: { questions: session.questions } };
       const at = repliedAt + MINUTE;
       store.appendEntries(session.id, [
         assistant(at, [{ type: "toolCall", ...call }], "toolUse"),
@@ -375,17 +379,22 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
         payload: { callId: id, questions: extractAskQuestionsFromCall(call) },
       });
     }
-    if (session.pr) {
-      const { number, checks, state = "OPEN" } = session.pr;
-      const at = new Date(now - 20 * MINUTE).toISOString();
+    for (const [index, { number, checks, state = "OPEN", branch = session.branch, title = session.commit! }] of (session.prs ?? []).entries()) {
+      const at = new Date(now - (20 - index) * MINUTE).toISOString();
+      if (branch !== session.branch) {
+        git(cwd, "checkout", "-q", "-b", branch!);
+        git(cwd, "commit", "-q", "--allow-empty", "-m", title);
+      }
+      git(cwd, "update-ref", `refs/remotes/origin/${branch}`, "HEAD");
       pullRequests.push({
         number,
         url: `https://github.com/acme/${session.project}/pull/${number}`,
-        title: session.commit,
+        title,
         state,
+        ...(state === "MERGED" ? { mergedAt: at, closedAt: at } : {}),
         isDraft: false,
         baseRefName: "main",
-        headRefName: session.branch,
+        headRefName: branch,
         headRepositoryOwner: { login: "acme" },
         mergeable: "MERGEABLE",
         mergeStateStatus: "CLEAN",
@@ -399,8 +408,8 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
         statusCheckRollup: Object.entries(checks).map(([name, status]) => ({
           __typename: "CheckRun",
           name,
-          status: status === "pass" ? "COMPLETED" : "IN_PROGRESS",
-          conclusion: status === "pass" ? "SUCCESS" : null,
+          status: status === "pending" ? "IN_PROGRESS" : "COMPLETED",
+          conclusion: { pass: "SUCCESS", fail: "FAILURE", pending: null }[status],
           startedAt: at,
         })),
       });
