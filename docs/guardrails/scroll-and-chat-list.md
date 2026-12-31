@@ -16,6 +16,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
   stays where it is. Desktop holds this in `ChatScroll.place` (`readerPlace.ts`: `following`,
   `reading`, `jumping`); iOS in `ChatReader.Mode` (`following`,
   `reading`, `jumping`).
+- **In hand (iOS, `ChatReader.inHand`).** From the first drag to the end of its fling, or until the list is sent
+  elsewhere. Only then does where a scroll is, or ends, say whether the reader follows or reads.
 - **Holding (iOS, `ChatReader.holding`).** A message has its menu open or some of its text selected: updates keep the
   page still, at the bottom too.
 - **Reader scroll (`useReaderScroll`).** Whether the current `scroll` event is the reader's: a wheel up, an up key
@@ -97,6 +99,12 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I15 An older part stays until the latest messages are here.** Sending or going to the bottom from an older part of the
   conversation (`anchorHasNewer`) moves nothing and adds nothing to it. The latest messages, with the one sent, take its
   place in one frame at their end (`leavingFor` in `Conversation.tsx`, `leavesOlderPart` on iOS).
+- **I16 On iOS only the person changes following or reading.** Their drag and its fling, the status bar, the bottom
+  button, a message sent, a jump, something they open or close, a finger or a menu that stops the list. Near the bottom
+  says nothing by itself: content gets shorter, a glide arrives, and UIKit ends scrolls of its own, for one the way back
+  of a list that is past its new end (`scrollViewDidEndScrollingAnimation`), also while the list is being sent elsewhere.
+  A new way to go somewhere tells `ChatReader` before it moves the list (`go(to:row:ended:)`), and adds itself to `ways`
+  in `ChatReaderTests.onlyThePersonDecides`.
 
 ## Before you change it
 

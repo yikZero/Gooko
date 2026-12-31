@@ -134,8 +134,7 @@ extension ChatHistoryController {
         let visibleTop = scroll.place + collectionView.contentInset.top
         guard frame.minY < visibleTop else { return }
         let target = frame.minY - collectionView.contentInset.top - 8
-        reader.scrolled(nearBottom: false)
-        scroll.go(to: target, row: id)
+        go(to: target, row: id)
     }
 
     func rowFrame(_ id: String) -> CGRect? {

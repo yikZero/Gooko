@@ -46,8 +46,55 @@ struct ChatReaderTests {
         #expect(r.mode == .reading)
         // Coasting moves following and reading as a finger does.
         var f = reader(.following)
+        f.dragBegan()
         f.scrolled(nearBottom: false, byFinger: false)
         #expect(f.mode == .reading)
+    }
+
+    /// What moves the list without the person: `near` is where that leaves it.
+    private enum Unasked: CaseIterable {
+        case fling, flingCutOff, atRest, update
+
+        func happen(to reader: inout ChatReader, near: Bool) {
+            switch self {
+            case .fling: reader.scrolled(nearBottom: near, byFinger: false)
+            case .flingCutOff: _ = reader.scrollEnded(nearBottom: near)
+            case .atRest: _ = reader.moveEnded()
+            case .update:
+                _ = reader.intent(topOnly: false, fingerDown: false, moving: false)
+                reader.held(nearBottom: near)
+                _ = reader.committed()
+            }
+        }
+    }
+
+    @Test("Whatever moves the list without the person, wherever it leaves it, they follow or read on as before")
+    func onlyThePersonDecides() {
+        // Each way the person comes to follow, to read or to wait for a jump, from a fling that was still going.
+        let ways: [(String, (inout ChatReader) -> Void)] = [
+            ("scrolled up", { _ = $0.scrollEnded(nearBottom: false) }),
+            ("scrolled down", { _ = $0.scrollEnded(nearBottom: true) }),
+            ("bottom button", { _ = $0.toBottom() }),
+            ("status bar", { $0.toTop(atBottom: false) }),
+            ("jump asked", { $0.jump(to: "e9") }),
+            ("jump landed", { _ = $0.landed(atBottom: false) }),
+            ("jump landed at the bottom", { _ = $0.landed(atBottom: true) }),
+        ]
+        let events = Unasked.allCases.flatMap { event in [(event, true), (event, false)] }
+        for (way, act) in ways {
+            for first in events {
+                for second in events {
+                    for third in events {
+                        var r = ChatReader()
+                        r.dragBegan()
+                        act(&r)
+                        let was = r.mode
+                        for (event, near) in [first, second, third] { event.happen(to: &r, near: near) }
+                        #expect(r.mode == was, "\(way), then \([first, second, third])")
+                    }
+                }
+            }
+        }
     }
 
     @Test("The bottom button and a send follow from any mode (a pending jump is dropped) and let a put-off update in")
@@ -66,18 +113,21 @@ struct ChatReaderTests {
         #expect(!r.waiting)
     }
 
-    @Test("A scroll ending settles following or reading, but leaves a pending jump alone")
+    @Test("The reader's own scroll ending settles following or reading, but leaves a jump asked meanwhile alone")
     func scrollEnded() {
-        for mode in Self.modes {
+        for mode in [ChatReader.Mode.following, .reading] {
             for nearBottom in [true, false] {
                 var r = reader(mode)
+                r.dragBegan()
                 _ = r.scrollEnded(nearBottom: nearBottom)
-                switch mode {
-                case .following, .reading: #expect(r.mode == (nearBottom ? .following : .reading), "\(mode)")
-                case .jumping: #expect(r.mode == mode, "\(mode)")
-                }
+                #expect(r.mode == (nearBottom ? .following : .reading), "\(mode)")
             }
         }
+        var r = ChatReader()
+        r.dragBegan()
+        r.jump(to: "e9")
+        _ = r.scrollEnded(nearBottom: true)
+        #expect(r.jumpTarget == "e9")
     }
 
     @Test("A jump waits for its row, then reads there")
@@ -87,9 +137,12 @@ struct ChatReaderTests {
             r.jump(to: "e9")
             #expect(r.jumpTarget == "e9")
             #expect(!r.sticksToBottom)
-            r.jumpLanded()
+            _ = r.landed(atBottom: false)
             #expect(r.mode == .reading)
             #expect(r.jumpTarget == nil)
+            // The newest message: what comes after it is followed.
+            _ = r.landed(atBottom: true)
+            #expect(r.mode == .following)
         }
     }
 
@@ -156,11 +209,13 @@ struct ChatReaderTests {
         #expect(got16 == nil)
     }
 
-    @Test("After a held update the reader follows or reads by where it ended up; a jump is left alone")
+    @Test("After opening or closing something the reader follows or reads by where that left them, but for a jump")
     func heldSettles() {
         for mode in Self.modes {
             for nearBottom in [true, false] {
                 var r = reader(mode)
+                r.toggled(row: "e4", revealTop: false)
+                _ = r.intent(topOnly: false, fingerDown: false, moving: false)
                 r.held(nearBottom: nearBottom)
                 switch mode {
                 case .following, .reading: #expect(r.mode == (nearBottom ? .following : .reading), "\(mode)")
@@ -168,6 +223,24 @@ struct ChatReaderTests {
                 }
             }
         }
+    }
+
+    @Test("A finger resting on the list as the reply grows past the bottom holds it there: they read on")
+    func fingerHoldsBack() {
+        var r = reader(.following)
+        _ = r.intent(topOnly: false, fingerDown: true, moving: false)
+        r.held(nearBottom: false)
+        #expect(r.mode == .reading)
+    }
+
+    @Test("A glide stopped on its way: following no more, unless it was there already")
+    func tookOver() {
+        var far = reader(.following)
+        far.tookOver(nearBottom: false)
+        #expect(far.mode == .reading)
+        var near = reader(.following)
+        near.tookOver(nearBottom: true)
+        #expect(near.mode == .following)
     }
 
     @Test("A commit clears a put-off update")

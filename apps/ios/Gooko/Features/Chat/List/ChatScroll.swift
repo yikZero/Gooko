@@ -93,7 +93,10 @@ final class ChatScroll {
     var place: CGFloat { flight?.place ?? list.contentOffset.y }
     var minY: CGFloat { -list.contentInset.top }
     var maxY: CGFloat { maxY(content: layout.collectionViewContentSize.height) }
-    var isNearBottom: Bool { place >= maxY - Self.nearBottom }
+    var isNearBottom: Bool { isNearBottom(place) }
+    func isNearBottom(_ y: CGFloat) -> Bool { y >= maxY - Self.nearBottom }
+    /// Where the list can be, nearest to `y`.
+    func clamped(_ y: CGFloat) -> CGFloat { min(max(y, minY), maxY) }
     var isGliding: Bool { flight != nil }
     /// The row the list is gliding to.
     var rowAhead: String? { flight?.row }
@@ -120,7 +123,7 @@ final class ChatScroll {
 
     /// To `y`, for the row `row` to be read there. `ended` runs once the picture is there, or was stopped on its way.
     func go(to y: CGFloat, row: String?, ended: (() -> Void)? = nil) {
-        let y = min(max(y, minY), maxY)
+        let y = clamped(y)
         endAnimations()
         let before = flight?.ended
         flight?.ended = nil
