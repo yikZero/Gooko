@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 
 @testable import Gooko
 
@@ -55,12 +56,17 @@ struct InTurnAskTests {
             if case .assistant(let a) = entry { a } else { nil }
         }
         let turn = try #require(MessageParser.buildAssistantTurn(from: assistants, toolResults: results))
-        guard case .assistant(_, _, _, _, _, let durationMs, _, _, let asks) = turn else {
+        guard case .assistant(_, let segments, _, _, _, let durationMs, _, _, let asks) = turn else {
             Issue.record("no turn")
             return
         }
         let dev = [AnsweredItem(question: "Which branch?", answer: "dev")]
         #expect(asks == TurnAsks(asked: true, answered: dev))
+        // What it said before it asked is not the answer: with steps in the turn it goes under the head with them.
+        #expect(segments.map(\.id) == ["text-1-0", "text-3-0"])
+        let folded = MessageParser.foldFinishedSegments(
+            [.process(id: "p", steps: [.thinking(id: "t", text: "Hm")])] + segments)
+        #expect(folded.segments.map(\.id) == ["p", "text-3-0"])
         // As the server counted it on the last message: less the minute it waited on its person.
         #expect(durationMs == 3_000)
 
@@ -82,16 +88,31 @@ struct InTurnAskTests {
                 id: "a1", segments: [.process(id: "p1", steps: [.thinking(id: "t1", text: "想一下")])], toolImages: [],
                 stop: nil, files: [:], asks: TurnAsks(asked: true))
             let waiting = ChatRow.rows(items: [asking], draft: [], isGenerating: true, waitingForAnswer: true)
-            #expect(waiting.last?.id == "live-thinking")
-            #expect(waiting.last?.kind == .thinking(label: "等你回答"))
-            guard case .assistant(_, _, _, _, let streaming, _, _, _) = waiting.first?.kind else {
-                Issue.record("no turn row")
-                return
+            // Its head says so, over the steps it had come to.
+            #expect(waiting.map(\.id) == ["a1"])
+            func said(_ row: ChatRow) -> [String] {
+                let context = ChatLayoutContext(
+                    width: 393, palette: .resolve(UITraitCollection(userInterfaceStyle: .light)), expanded: [],
+                    elapsedSec: row.isLiveWorking ? 5 : nil)
+                return ChatRowLayoutEngine.layout(row, context: context).nodes.compactMap {
+                    if case .text(_, let text) = $0 { text.attributed.string } else { nil }
+                }
             }
-            #expect(!streaming)
-
+            #expect(said(waiting[0]) == ["等你回答", "想一下"])
+            // The call that asks is no step beside it.
+            let call = ProcessStep.tool(
+                id: "draft-tool-c", name: "ask_user", summary: "", isError: false, output: nil, isRunning: true,
+                detail: ToolStepDetail(label: ToolStepLabel(verb: .ask, target: "Branch", activity: .ask), input: ""))
+            let running = ChatRow.rows(
+                items: [asking], draft: [.process(id: "d", steps: [call])], isGenerating: true, waitingForAnswer: true)
+            #expect(running.flatMap(said) == ["等你回答", "想一下"])
             let working = ChatRow.rows(items: [asking], draft: [], isGenerating: true)
-            #expect(working.last?.id != "live-thinking" || working.last?.kind != .thinking(label: "等你回答"))
+            #expect(working.count == 1 && said(working[0]).first == "处理中 5 秒")
+            // One that asked and did nothing else has no row: the line below says it.
+            let bare: DisplayItem = .assistant(
+                id: "a1", segments: [], toolImages: [], stop: nil, files: [:], asks: TurnAsks(asked: true))
+            let alone = ChatRow.rows(items: [bare], draft: [], isGenerating: true, waitingForAnswer: true)
+            #expect(alone.map(\.kind) == [.thinking(label: "等你回答")])
         }
     }
 }

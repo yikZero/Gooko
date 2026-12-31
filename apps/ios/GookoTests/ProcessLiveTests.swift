@@ -67,12 +67,14 @@ struct ProcessLiveTests {
                 ([.thinking(id: "th", text: "Half typed")], ["思考中…"]),
                 ([thought], ["Plan the run"]),
                 ([thought, next], ["正在运行 ./b.sh"]),
-                ([ran, next], ["正在运行 ./b.sh", "第 2 步"]),
-                ([ran, tool("b", words: "运行 b.sh", running: false)], ["运行 ./b.sh", "第 2 步"]),
+                ([ran, next], ["正在运行 ./b.sh"]),
+                ([ran, tool("b", words: "运行 b.sh", running: false)], ["运行 ./b.sh"]),
                 ([ran, next, thought], ["Plan the run"]),
                 ([ran, said], ["运行 ./a.sh"]),
                 ([.narration(id: "n", text: "先看看。\n再说。")], ["先看看。"]),
                 ([ran, said, next], ["正在运行 ./b.sh"]),
+                ([ran, .organized(id: "k", summary: "之前的要点")], ["思考中…"]),
+                ([ran, .doing(words: "正在整理对话记忆…")], ["正在整理对话记忆…"]),
             ]
             let heights = states.map { state in
                 let drawn = layout(state.steps, elapsedSec: 3)
@@ -87,63 +89,42 @@ struct ProcessLiveTests {
         }
     }
 
-    @Test("With a compaction under the turn it does not say that it thinks")
-    func thinkingYieldsToIndicator() {
-        let item = DisplayItem.assistant(
-            id: "t",
-            segments: [
-                .process(
-                    id: "p",
-                    steps: [tool("a", running: false), .thinking(id: "th", text: "**Plan the run**\nStart.")])
-            ],
-            toolImages: [], stop: nil, files: [:], durationMs: nil)
-        let context = ChatLayoutContext(width: 393, palette: palette, expanded: [])
-        let working = ChatRow.rows(items: [item], draft: [], isGenerating: true)
-        #expect(texts(ChatRowLayoutEngine.layout(working[0], context: context)).contains("Plan the run"))
-        let compacting = ChatRow.rows(items: [item], draft: [], isGenerating: true, isCompacting: true)
-        #expect(!texts(ChatRowLayoutEngine.layout(compacting[0], context: context)).contains("Plan the run"))
-        // Nothing else to say: the line stays, or the list would move.
-        let thinking = DisplayItem.assistant(
-            id: "t", segments: [.process(id: "p", steps: [.thinking(id: "th", text: "**Plan the run**\nStart.")])],
-            toolImages: [], stop: nil, files: [:], durationMs: nil)
-        let heights = [false, true].map { isCompacting in
-            let rows = ChatRow.rows(items: [thinking], draft: [], isGenerating: true, isCompacting: isCompacting)
-            return ChatRowLayoutEngine.layout(rows[0], context: context).height
-        }
-        #expect(heights[0] == heights[1])
-    }
-
-    @Test("Memory organized mid-turn: one working mark, and the line stands where the one of what was done will")
-    func organizingHasOneMark() {
-        let context = ChatLayoutContext(width: 393, palette: palette, expanded: [])
-        func marks(_ rows: [ChatRow]) -> Int {
-            rows.flatMap { ChatRowLayoutEngine.layout($0, context: context).nodes }
-                .count { if case .spinner = $0 { true } else { false } }
-        }
-        let steps = TurnSegment.process(id: "p", steps: [tool("a", running: false)])
-        let words = TurnSegment.text(id: "w", markdown: "Done with that.")
-        let asked = DisplayItem.user(id: "u", text: "Go on", files: [], answers: [], sender: nil)
-        func turn(_ segments: [TurnSegment]) -> DisplayItem {
-            .assistant(id: "t", segments: segments, toolImages: [], stop: nil, files: [:], durationMs: nil)
-        }
-        for items in [[asked, turn([steps])], [asked, turn([steps, words])], [asked]] {
-            let organizing = ChatRow.rows(items: items, draft: [], isGenerating: true, isCompacting: true)
-            #expect(organizing.last?.id == "live-compacting")
-            #expect(marks(organizing) == 1)
-            // A message waiting below keeps its distance too.
-            let steer = SendingMessage(key: "k1", mode: "steer", text: "In blue", files: [])
-            let gaps = [(items, true), (items + [.compaction(id: "c", summary: "Before.")], false)].map {
-                ChatRow.rows(items: $0.0, draft: [], isGenerating: true, isCompacting: $0.1, steers: [steer])
-                    .first { $0.id == "sending-k1" }?.gapAbove
+    @Test("Memory organized mid-turn is what the turn is on: one working mark, and nothing moves as it begins or ends")
+    func organizingIsAStep() {
+        L10n.withLanguage(.zhHans) {
+            let context = ChatLayoutContext(width: 393, palette: palette, expanded: [])
+            func drawn(_ rows: [ChatRow]) -> (words: [String], marks: Int, height: CGFloat) {
+                let layouts = rows.map { ChatRowLayoutEngine.layout($0, context: context) }
+                let marks = layouts.flatMap(\.nodes).count { if case .spinner = $0 { true } else { false } }
+                return (
+                    layouts.flatMap(texts), marks, zip(rows, layouts).reduce(0) { $0 + $1.0.gapAbove + $1.1.height }
+                )
             }
-            #expect(gaps[0] != nil && gaps[0] == gaps[1])
-            let done = ChatRow.rows(
-                items: items + [.compaction(id: "c", summary: "Before.")], draft: [], isGenerating: false)
-            #expect(organizing.last?.gapAbove == done.last?.gapAbove)
-            let heights = [organizing, done].map { rows in
-                rows.last.map { ChatRowLayoutEngine.layout($0, context: context).height }
+            let thought = ProcessStep.thinking(id: "th", text: "**Plan the run**\nStart.")
+            let steps = [tool("a", running: false), thought]
+            func turn(_ steps: [ProcessStep]) -> [TurnSegment] {
+                [
+                    .process(id: "p", steps: [tool("z", running: false)]), .text(id: "w", markdown: "先跑一遍。"),
+                    .process(id: "q", steps: steps),
+                ]
             }
-            #expect(heights[0] == heights[1])
+            func rows(_ segments: [TurnSegment], compacting: Bool = false) -> [ChatRow] {
+                let item = DisplayItem.assistant(
+                    id: "t", segments: segments, toolImages: [], stop: nil, files: [:], durationMs: nil)
+                return ChatRow.rows(items: [item], draft: [], isGenerating: true, isCompacting: compacting)
+            }
+            let segments = [turn(steps), [.process(id: "p", steps: steps)], [.process(id: "p", steps: [thought])]]
+            for before in segments {
+                guard case .process(let id, let steps) = before.last else { return }
+                let after: [TurnSegment] =
+                    before.dropLast() + [.process(id: id, steps: steps + [.organized(id: "k", summary: "要点")])]
+                let states = [rows(before), rows(before, compacting: true), rows(after)].map(drawn)
+                #expect(states[0].words.last == "Plan the run")
+                #expect(states[1].words.last == "正在整理对话记忆…" && !states[1].words.contains("Plan the run"))
+                #expect(states[2].words.last == "思考中…")
+                #expect(states.allSatisfy { $0.marks == 1 })
+                #expect(Set(states.map(\.height)).count == 1)
+            }
         }
     }
 
@@ -276,18 +257,16 @@ struct ProcessLiveTests {
         #expect(large.chevrons.allSatisfy { $0.maxX <= large.right + 0.5 })
     }
 
-    @Test("Of a step at work whose words do not fit, which step it is is still said whole")
-    func countStaysWhole() {
+    @Test("A step at work whose words do not fit is cut within its line")
+    func longStepStaysInItsLine() {
         L10n.withLanguage(.zhHans) {
             let long = "运行 " + String(repeating: "x", count: 50)
             let drawn = layout([tool("a", running: false), tool("b", words: long)], expanded: ["proc:p"])
             let line = drawn.nodes.compactMap { node -> (CGRect, String)? in
                 if case .text(let frame, let text) = node { (frame, text.attributed.string) } else { nil }
             }.dropFirst()
-            #expect(line.map(\.1).last == "第 2 步")
-            #expect(line.first?.1.hasPrefix("正在运行 ./x") == true)
-            #expect((line.first?.0.maxX ?? .infinity) <= (line.last?.0.minX ?? 0))
-            #expect((line.last?.0.maxX ?? .infinity) <= 393 - ChatMetrics.sideInset - 16)
+            #expect(line.count == 1 && line.first?.1.hasPrefix("正在运行 ./x") == true)
+            #expect((line.last?.0.maxX ?? .infinity) <= 393 - ChatMetrics.sideInset - 12)
         }
     }
 
@@ -328,8 +307,8 @@ struct ProcessLiveTests {
         #expect(texts(ChatRowLayoutEngine.layout(ended[0], context: context)).contains { $0.contains(cut) })
     }
 
-    @Test("Multi-segment streaming turn spins and shows elapsed time only on its trailing process segment")
-    func multiSegmentStreamingOnlySpinsTail() {
+    @Test("A turn at work has one head over all it wrote, which alone spins and counts")
+    func oneHeadOverAll() {
         L10n.withLanguage(.zhHans) {
             let label = ToolStepLabel(verb: .run, target: "echo hi", activity: .command)
             let doneTool = ProcessStep.tool(
@@ -359,7 +338,7 @@ struct ProcessLiveTests {
             let spinnerCount = drawn.nodes.filter { if case .spinner = $0 { true } else { false } }.count
             #expect(workingCount == 1)
             #expect(spinnerCount == 1)
-            #expect(texts(drawn).contains("使用了 1 个工具"))
+            #expect(texts(drawn) == ["处理中 2 分 5 秒", "First patch done.", "正在运行 echo hi"])
         }
     }
 
@@ -444,26 +423,22 @@ struct ProcessLiveTests {
         }
     }
 
-    @Test("Streaming prose does not tick")
-    func proseDoesNotTick() {
+    @Test("The head goes on counting while the answer is written; words without steps have none")
+    func headCountsOverProse() {
         let label = ToolStepLabel(verb: .run, target: "echo hi", activity: .command)
         let doneTool = ProcessStep.tool(
             id: "t1", name: "bash", summary: "运行 echo hi", isError: false, output: "hi", isRunning: false,
             detail: ToolStepDetail(label: label, input: "echo hi"))
 
-        // Streaming prose after a process segment should not trigger 1Hz live-working relayouts.
-        let streamingProse = ChatRow(
-            id: "a-prose",
-            kind: .assistant(
-                segments: [.process(id: "p1", steps: [doneTool]), .text(id: "txt", markdown: "Writing reply...")],
-                toolImages: [],
-                stop: nil,
-                files: [:],
-                streaming: true
-            ),
-            gapAbove: 0
-        )
-        #expect(streamingProse.isLiveWorking == false)
+        func isCounting(_ segments: [TurnSegment]) -> Bool {
+            ChatRow(
+                id: "a", kind: .assistant(segments: segments, toolImages: [], stop: nil, files: [:], streaming: true),
+                gapAbove: 0
+            ).isLiveWorking
+        }
+        let words = TurnSegment.text(id: "txt", markdown: "Writing reply...")
+        #expect(isCounting([.process(id: "p1", steps: [doneTool]), words]))
+        #expect(!isCounting([words]))
     }
 
     @Test("A failed step looks like any other step: no word after it, and the usual gray")

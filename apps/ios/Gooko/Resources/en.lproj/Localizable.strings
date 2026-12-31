@@ -359,6 +359,7 @@
 /* Chat */
 "chat.fallbackTitle" = "Chat";
 "chat.askPlaceholder" = "Ask %@…";
+"chat.replyPlaceholder" = "Reply…";
 "chat.messagePlaceholder" = "Message…";
 "chat.startConversation" = "Start a conversation";
 "chat.compactionError" = "Failed to organize conversation memory: %@";
@@ -469,7 +470,7 @@
 "chat.row.waitingForAnswer" = "Waiting for your answer";
 "chat.row.compactingOverflow" = "Conversation is long. Organizing memory…";
 "chat.row.compacting" = "Organizing conversation memory…";
-"chat.row.retrying" = "Retrying (%lld/%lld) in %llds";
+"chat.row.retrying" = "Retrying (%lld/%lld)…";
 "chat.row.collapse" = "Show less";
 "chat.row.expandAll" = "Show more";
 "chat.row.errorDetail" = "Error details";
@@ -527,7 +528,6 @@
 "chat.row.routineResult" = "Scheduled task";
 "process.working" = "Working…";
 "process.workingFor" = "Working %@";
-"process.usingTools" = "Running tools…";
 "process.thinking" = "Thinking…";
 "process.processed" = "Worked %@";
 "process.thoughtAndTools.one" = "Thought, used %lld tool";
@@ -544,11 +544,11 @@
 "receipt.schedule" = "Saved scheduled task %@";
 "receipt.scheduleDelete" = "Deleted scheduled task %@";
 "process.thinkingTitle" = "Thinking";
+"process.memoryTitle" = "Conversation memory";
 "process.intermediateTitle" = "Working notes";
 "process.stepInterrupted" = "Interrupted";
 "process.steps.one" = "%lld step";
 "process.steps.other" = "%lld steps";
-"process.atStep" = "(step %lld)";
 "process.ofSteps.one" = "(%lld step)";
 "process.ofSteps.other" = "(%lld steps)";
 "process.did.edit.one" = "edited %lld file";
@@ -701,29 +701,6 @@
 "tool.searchIn.done" = "Search %1$@ for %2$@";
 "tool.runIn.running" = "Running on %1$@: %2$@";
 "tool.runIn.done" = "Run on %1$@: %2$@";
-"tool.live.readFile" = "Reading files…";
-"tool.live.browseDir" = "Browsing directory…";
-"tool.live.editFile" = "Editing files…";
-"tool.live.search" = "Searching…";
-"tool.live.research" = "Researching…";
-"tool.live.waitConfirm" = "Waiting for confirmation…";
-"tool.live.notify" = "Sending notice…";
-"tool.live.session" = "Updating task…";
-"tool.live.routine" = "Updating scheduled task…";
-"tool.live.skill" = "Updating skill…";
-"tool.live.config" = "Updating settings…";
-"tool.live.browser" = "Controlling browser…";
-"tool.live.computer" = "Controlling computer…";
-"tool.live.web" = "Checking the web…";
-"tool.live.toolGeneric" = "Running tool…";
-"tool.live.toolNamed" = "Calling %@…";
-"tool.live.command" = "Running command…";
-"tool.live.git" = "Running Git…";
-"tool.live.github" = "Accessing GitHub…";
-"tool.live.test" = "Running tests…";
-"tool.live.build" = "Building project…";
-"tool.live.network" = "Fetching network data…";
-"tool.live.script" = "Running script…";
 
 /* Tool Step Verbs (done + running) */
 "tool.verb.read.done" = "Read %@";
@@ -921,7 +898,6 @@
 "tasks.suggestion.source" = "Source";
 "tasks.goneAssistant" = "Removed assistant";
 "tasks.requestFailed" = "That didn’t go through";
-"tool.live.task" = "Updating tasks…";
 "home.section.assistants" = "Assistants";
 "tasks.inboxEmpty" = "All caught up";
 "tasks.doneEmpty" = "No completed tasks yet";

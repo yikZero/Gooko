@@ -3,14 +3,40 @@ import Foundation
 // The turn still running: how its stored part and the live draft share one timeline (Desktop `AssistantTurnItem`).
 
 extension ChatRow {
-    /// A stored turn's segments as they are drawn: whole while it is `live` or stays `open`, else folded.
+    /// Which part of a turn at work a row is, where its own segments do not tell.
+    enum LivePart: Equatable, Sendable {
+        /// It has the turn's head, and what is written now is the row below.
+        case goesOnBelow
+        /// It has the turn's head, which says that the turn waits on its person.
+        case waits
+        /// The turn's head is in the row above.
+        case underHead
+    }
+
+    /// What the turn whose head it is does now.
+    enum HeadWork { case none, works, waits }
+
+    /// A stored turn's segments as they are drawn: as `live` has them, else folded; one that stays `open` keeps what it
+    /// showed at work.
     static func shown(
         _ segments: [TurnSegment], stop: EntryStop?, live: [TurnSegment]?, open: Bool
     ) -> (segments: [TurnSegment], folded: Bool, endsInSteps: Bool) {
         if let live { return (live, false, false) }
-        if open { return (segments, false, false) }
+        if open {
+            let fold = MessageParser.LiveFold.due(segments, writes: false)
+            return (MessageParser.liveView(stored: segments, draft: [], fold: fold).stored, false, false)
+        }
         let isCut = MessageParser.isCut(segments: segments, stop: stop, streaming: false)
         return MessageParser.foldFinishedSegments(segments, stopped: stop != nil || isCut)
+    }
+
+    /// The draft without the calls that ask its person something.
+    static func withoutAsking(_ draft: [TurnSegment]) -> [TurnSegment] {
+        draft.compactMap { segment in
+            guard case .process(let id, let steps) = segment else { return segment }
+            let rest = steps.filter { if case .tool(_, "ask_user", _, _, _, _, _) = $0 { false } else { true } }
+            return rest.isEmpty ? nil : .process(id: id, steps: rest)
+        }
     }
 
     /// The turn still running, as Desktop draws it. A stored tool call without a result is running, not cut; the draft's
@@ -77,5 +103,22 @@ extension ChatRow {
             rest.removeFirst()
         }
         return (stored, rest)
+    }
+}
+
+/// Up to where the turn at work has folded, as its reader sees it: it goes on only while they follow the latest, so nothing
+/// they scrolled up to read folds under them. A value of the list's controller.
+struct LiveTurnFold {
+    private var turn: String?
+    private var fold: MessageParser.LiveFold?
+
+    /// `turn`: the message the turn answers, or whatever comes before it.
+    mutating func next(_ segments: [TurnSegment], writes: Bool, turn: String?, follows: Bool) -> MessageParser.LiveFold?
+    {
+        if follows || turn != self.turn {
+            self.turn = turn
+            fold = .due(segments, writes: writes)
+        }
+        return fold
     }
 }

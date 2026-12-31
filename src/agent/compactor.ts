@@ -117,9 +117,9 @@ export class Compactor {
     return false;
   }
 
-  /** The person or an extension asked for it. */
-  async byHand(instructions?: string): Promise<CompactionResult> {
-    const outcome = await this.#run("manual", false, instructions);
+  /** The person or an extension asked for it; `asked`: the person, whom the conversation then shows that it was done. */
+  async byHand(instructions?: string, asked = false): Promise<CompactionResult> {
+    const outcome = await this.#run("manual", false, instructions, asked);
     if (outcome instanceof Error) throw outcome;
     return outcome;
   }
@@ -202,7 +202,7 @@ export class Compactor {
     return !(outcome instanceof Error) && willRetry;
   }
 
-  async #run(reason: Reason, willRetry: boolean, customInstructions?: string): Promise<CompactionResult | Error> {
+  async #run(reason: Reason, willRetry: boolean, customInstructions?: string, asked = false): Promise<CompactionResult | Error> {
     const earlier = this.#running;
     const running: Running = { stop: new AbortController(), over: Promise.withResolvers() };
     // From here on a Stop reaches this one, also while it waits for the other to end.
@@ -211,7 +211,7 @@ export class Compactor {
     let outcome: CompactionResult | Error = new Error("Compaction cancelled");
     try {
       if (earlier) await earlier.over.promise;
-      if (!running.stop.signal.aborted) outcome = await this.#compact(running, reason, willRetry, customInstructions);
+      if (!running.stop.signal.aborted) outcome = await this.#compact(running, reason, willRetry, customInstructions, asked);
       return outcome;
     } finally {
       this.#leave(running);
@@ -220,7 +220,13 @@ export class Compactor {
     }
   }
 
-  async #compact(running: Running, reason: Reason, willRetry: boolean, customInstructions?: string): Promise<CompactionResult | Error> {
+  async #compact(
+    running: Running,
+    reason: Reason,
+    willRetry: boolean,
+    customInstructions: string | undefined,
+    asked: boolean,
+  ): Promise<CompactionResult | Error> {
     const { transcript, emit, model, settings } = this.#core;
     const { stop } = running;
     emit({ type: "compaction_start", reason });
@@ -231,16 +237,16 @@ export class Compactor {
       const preparation = prepareCompaction(transcript, settings.getCompactionSettings(model));
       if (!preparation) throw new Error(transcript.getLeafEntry()?.type === "compaction" ? "Already compacted" : "Nothing to compact (session too small)");
       const branchEntries = transcript.getBranch();
-      const asked = await this.#core.tell((runner) =>
+      const given = await this.#core.tell((runner) =>
         runner.emit({ type: "session_before_compact", preparation, branchEntries, customInstructions, reason, willRetry, signal: stop.signal }),
       );
-      cancelled = asked?.cancel === true;
+      cancelled = given?.cancel === true;
       if (cancelled) throw new Error("Compaction cancelled");
       stop.signal.throwIfAborted();
-      fromExtension = asked?.compaction !== undefined;
-      const summary = asked?.compaction ?? (await this.#summarise(preparation, model, customInstructions, stop.signal));
+      fromExtension = given?.compaction !== undefined;
+      const summary = given?.compaction ?? (await this.#summarise(preparation, model, customInstructions, stop.signal));
       stop.signal.throwIfAborted();
-      const compactionEntry = await this.#store(summary, fromExtension);
+      const compactionEntry = await this.#store(summary, fromExtension, asked);
       const { firstKeptEntryId, tokensBefore, usage, details } = summary;
       const estimatedTokensAfter = sumTokens(transcript.messages);
       await this.#core.tell((runner) => runner.emit({ type: "session_compact", compactionEntry, fromExtension, reason, willRetry }));
@@ -270,7 +276,7 @@ export class Compactor {
     return compact(preparation, model, undefined, undefined, instructions, signal, thinkingLevel, stream, undefined, settings.getRetrySettings());
   }
 
-  async #store({ summary, firstKeptEntryId, tokensBefore, details, usage }: CompactionResult, fromHook: boolean) {
+  async #store({ summary, firstKeptEntryId, tokensBefore, details, usage }: CompactionResult, fromHook: boolean, asked: boolean) {
     const { transcript } = this.#core;
     const systemMessage = getCurrentSystemMessage(transcript.messages);
     const entry = {
@@ -281,6 +287,7 @@ export class Compactor {
       ...(details === undefined ? {} : { details }),
       ...(usage ? { usage } : {}),
       fromHook,
+      ...(asked ? { asked } : {}),
       ...(systemMessage ? { systemMessage } : {}),
     };
     await this.#core.append(...compactionDrafts(entry, transcript));

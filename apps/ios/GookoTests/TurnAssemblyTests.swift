@@ -179,6 +179,9 @@ struct TurnAssemblyTests {
         let assistants = input.entries.compactMap { entry -> ProjectedAssistantEntry? in
             if case .assistant(let assistant) = entry { assistant } else { nil }
         }
+        let compactions = input.entries.compactMap { entry -> ProjectedCompactionEntry? in
+            if case .compaction(let compaction) = entry { compaction } else { nil }
+        }
         var results: [String: ToolResultSummary] = [:]
         for entry in input.entries {
             if let extracted = MessageParser.extractToolResult(from: entry) {
@@ -187,7 +190,7 @@ struct TurnAssemblyTests {
         }
         guard
             case .assistant(_, let stored, let toolImages, let stop, _, let durationMs, let todo, _, let asks) =
-                MessageParser.buildAssistantTurn(from: assistants, toolResults: results)
+                MessageParser.buildAssistantTurn(from: assistants, toolResults: results, compactions: compactions)
         else { return nil }
         // While it streams, the stored part and the draft share one timeline (`ChatRow.liveTurn`): the stored row, then
         // what is left of the draft in its own row.
@@ -242,8 +245,10 @@ struct TurnAssemblyTests {
         switch step {
         case .thinking(_, let text):
             return Case.Step(kind: "thinking", text: text)
-        case .narration:
-            // Folding makes these, and nothing here folds.
+        case .organized(let id, _):
+            return Case.Step(kind: "organized", id: id)
+        case .narration, .doing:
+            // Folding and the live row make these, and nothing here does.
             return nil
         case .tool(let id, _, _, let isError, _, let isRunning, let detail):
             // The draft's run of a call the stored turn does not hold yet carries the draft's prefix.

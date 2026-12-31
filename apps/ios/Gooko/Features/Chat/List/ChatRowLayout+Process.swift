@@ -26,6 +26,8 @@ enum ChatProcessRow {
     case narration(id: String, text: String)
     /// The calls between two things said.
     case tools([ChatToolRow])
+    case organized(id: String, summary: String)
+    case doing(words: String)
 
     /// Steps as rows. Calls with nothing said between them share one. A thought has no row: it goes with the call it led
     /// to, else with the one before it. While `streaming`, one at the end is still being thought and is left out.
@@ -61,6 +63,10 @@ enum ChatProcessRow {
                 }
             case .narration(let id, let text):
                 rows.append(.narration(id: id, text: text))
+            case .organized(let id, let summary):
+                rows.append(.organized(id: id, summary: summary))
+            case .doing(let words):
+                rows.append(.doing(words: words))
             case .tool(let id, let name, let summary, let isError, let output, let isRunning, var detail):
                 if let thought = early?.text {
                     let own = detail ?? ToolStepDetail(label: .unlabeled(name), input: "")
@@ -111,8 +117,8 @@ extension ChatRowLayoutEngine.Builder {
     }
 
     mutating func process(
-        key: String, steps: [ProcessStep], files: [String: FileObject], streaming: Bool, durationMs: Int?,
-        autoOpen: Bool = false, indicator: Bool = false,
+        key: String, steps: [ProcessStep], files: [String: FileObject], streaming: Bool,
+        work: ChatRow.HeadWork = .none, durationMs: Int?, autoOpen: Bool = false,
         images: [AssistantToolImage] = [], reported: Set<String> = [], stoppedSuffix: String? = nil,
         triggers: [SystemTriggerItem] = [],
         unanswered: Bool = false
@@ -120,29 +126,20 @@ extension ChatRowLayoutEngine.Builder {
         let open = isOpen(key)
         let toolCount = steps.reduce(0) { count, step in if case .tool = step { count + 1 } else { count } }
         let hasThinking = steps.contains { if case .thinking = $0 { true } else { false } }
-        let runningTools = steps.compactMap { step -> (name: String, label: ToolStepLabel)? in
-            if case .tool(_, let name, _, _, _, true, let detail) = step {
-                return (name, detail?.label ?? .unlabeled(name))
-            }
-            return nil
-        }
-        let spinning = !runningTools.isEmpty || streaming
+        let spinning = work != .none
         /// Over a reply, which says how a command went and which task it is about.
         let woke = triggers.last.map { unanswered ? $0.turnTitle : $0.turnNamed }
         var label: String
         if steps.isEmpty && !triggers.isEmpty && !spinning {
             label = woke ?? ""
         } else {
-            if streaming, let sec = context.elapsedSec, sec >= 1, sec < 86_400 {
+            if work == .waits {
+                label = L10n.t("chat.row.waitingForAnswer")
+            } else if spinning, let sec = context.elapsedSec, sec >= 1, sec < 86_400 {
                 label = L10n.t("process.workingFor", MessageParser.formatTurnDuration(sec * 1000))
-            } else if spinning && (open || autoOpen) {
-                // The line below already says what is running.
+            } else if spinning {
                 label = L10n.t("process.working")
-            } else if runningTools.count > 1 {
-                label = L10n.t("process.usingTools")
-            } else if let running = runningTools.first {
-                label = running.label.runningHeadline(name: running.name)
-            } else if !streaming, let durationMs, durationMs >= 1_000 {
+            } else if let durationMs, durationMs >= 1_000 {
                 label = L10n.t("process.processed", MessageParser.formatTurnDuration(durationMs))
             } else if hasThinking && toolCount > 0 {
                 label = L10n.plural("process.thoughtAndTools", count: toolCount)
@@ -162,6 +159,7 @@ extension ChatRowLayoutEngine.Builder {
             title: label,
             open: open,
             spin: spinning,
+            opens: !steps.isEmpty || !triggers.isEmpty,
             dotColor: triggerFailedDot
         )
         let results = triggers.flatMap(\.cards)
@@ -230,6 +228,12 @@ extension ChatRowLayoutEngine.Builder {
                                 title: L10n.t("process.intermediateTitle"),
                                 text: GookoURI.humanize(text, files: files)))
                     }
+                case .organized(let id, let summary):
+                    cy += organizedLine(
+                        id: id, summary: summary, at: CGPoint(x: textX, y: cy), width: textWidth, into: &stepNodes)
+                case .doing(let words):
+                    cy += stepLine(
+                        words, at: CGPoint(x: textX, y: cy), width: textWidth, opens: nil, into: &stepNodes)
                 case .tools(let tools):
                     cy += toolsLine(
                         tools, live: streaming && index == rows.count - 1,
@@ -245,17 +249,33 @@ extension ChatRowLayoutEngine.Builder {
             }
         } else {
             cy += currentLine(
-                rows, steps: steps, streaming: streaming, indicator: indicator, at: CGPoint(x: textX, y: cy),
-                width: textWidth, into: &stepNodes)
+                rows, steps: steps, streaming: streaming, at: CGPoint(x: textX, y: cy), width: textWidth,
+                into: &stepNodes)
         }
-        guard !stepNodes.isEmpty else { return }
-        // From the top of the first words to the foot of the last.
-        let ruleTop: CGFloat = if case .text(let frame, _) = stepNodes.first { frame.minY } else { y + 8 }
+        ruled(stepNodes, to: cy)
+    }
+
+    /// The steps since the latest thing a turn at work said, under those words: the turn's head is above all of it.
+    mutating func stepsUnderWords(_ steps: [ProcessStep], images: [AssistantToolImage], streaming: Bool) {
+        let textX = contentLeft + 4 + 1 + 10
+        let rows = ChatProcessRow.rows(steps, images: images, streaming: streaming, names: context.names)
+        var stepNodes: [ChatNode] = []
+        let height = currentLine(
+            rows, steps: steps, streaming: streaming, isUnderHead: false, at: CGPoint(x: textX, y: y),
+            width: contentRight - textX, into: &stepNodes)
+        ruled(stepNodes, to: y + height)
+    }
+
+    /// Steps with the thin line down their side, from the top of the first words to the foot of the last.
+    private mutating func ruled(_ steps: [ChatNode], to foot: CGFloat) {
+        guard !steps.isEmpty else { return }
+        let top: CGFloat = if case .text(let frame, _) = steps.first { frame.minY } else { y + 8 }
         nodes.append(
             .fill(
-                CGRect(x: bodyX, y: ruleTop, width: 1, height: max(0, cy - 8 - ruleTop)), color: .separator, radius: 0))
-        nodes.append(contentsOf: stepNodes)
-        y = cy
+                CGRect(x: contentLeft + 4, y: top, width: 1, height: max(0, foot - 8 - top)), color: .separator,
+                radius: 0))
+        nodes.append(contentsOf: steps)
+        y = foot
     }
 
     /// One picture at its size, several as a strip; returns the height used.
@@ -287,23 +307,36 @@ extension ChatRowLayoutEngine.Builder {
     /// All a turn at work shows under its head, one line and as high whatever it says: the step it is on, or that it
     /// thinks. A tap on the head brings the rest.
     private func currentLine(
-        _ rows: [ChatProcessRow], steps: [ProcessStep], streaming: Bool, indicator: Bool, at origin: CGPoint,
+        _ rows: [ChatProcessRow], steps: [ProcessStep], streaming: Bool, isUnderHead: Bool = true, at origin: CGPoint,
         width: CGFloat, into out: inout [ChatNode]
     ) -> CGFloat {
-        // With a retry or a compaction under it nothing is being thought.
-        if streaming, !indicator, case .thinking(_, let text) = steps.last {
+        switch steps.last {
+        case .thinking(_, let text) where streaming:
             let heading = ProcessLive.thoughtLine(text, whole: true)
             return stepLine(
                 heading.isEmpty ? L10n.t("process.thinking") : heading, at: origin, width: width, opens: .liveThought,
-                into: &out)
+                isUnderHead: isUnderHead, into: &out)
+        case .organized where streaming:
+            // Its memory is in order: what it does next is not here yet.
+            return stepLine(
+                L10n.t("process.thinking"), at: origin, width: width, opens: nil, isUnderHead: isUnderHead, into: &out)
+        case .doing(let words):
+            return stepLine(words, at: origin, width: width, opens: nil, isUnderHead: isUnderHead, into: &out)
+        default: break
         }
         for row in rows.reversed() {
             switch row {
-            case .narration: continue
-            case .thinking(_, let text): return thoughtLine(text, at: origin, width: width, into: &out)
+            case .narration, .organized, .doing: continue
+            case .thinking(_, let text):
+                return thoughtLine(text, at: origin, width: width, isUnderHead: isUnderHead, into: &out)
             case .tools(let tools):
-                return toolsLine(tools, live: streaming, at: origin, width: width, into: &out)
+                return toolsLine(
+                    tools, live: streaming, at: origin, width: width, isUnderHead: isUnderHead, into: &out)
             }
+        }
+        if case .organized(let id, let summary) = steps.last {
+            return organizedLine(
+                id: id, summary: summary, at: origin, width: width, isUnderHead: isUnderHead, into: &out)
         }
         // Nothing but words so far, or a thought that has stopped.
         guard let first = steps.first else { return 0 }
@@ -313,22 +346,34 @@ extension ChatRowLayoutEngine.Builder {
             } else {
                 L10n.t("process.thought")
             }
-        return stepLine(words, at: origin, width: width, opens: nil, into: &out)
+        return stepLine(words, at: origin, width: width, opens: nil, isUnderHead: isUnderHead, into: &out)
     }
 
-    private func thoughtLine(_ text: String, at origin: CGPoint, width: CGFloat, into out: inout [ChatNode]) -> CGFloat
-    {
+    /// Where the memory was organized on the way: what was carried forward is in its sheet.
+    private func organizedLine(
+        id: String, summary: String, at origin: CGPoint, width: CGFloat, isUnderHead: Bool? = nil,
+        into out: inout [ChatNode]
+    ) -> CGFloat {
+        stepLine(
+            L10n.t("chat.row.compacted"), at: origin, width: width, opens: summary.isEmpty ? nil : .organized(id),
+            isUnderHead: isUnderHead, into: &out)
+    }
+
+    private func thoughtLine(
+        _ text: String, at origin: CGPoint, width: CGFloat, isUnderHead: Bool? = nil, into out: inout [ChatNode]
+    ) -> CGFloat {
         let heading = ProcessLive.thoughtLine(text)
         return stepLine(
             heading.isEmpty ? L10n.t("process.thought") : heading, at: origin, width: width, opens: .thought(text),
-            into: &out)
+            isUnderHead: isUnderHead, into: &out)
     }
 
-    /// Calls as one line. While they go on (`live`) it says the one it is on and which that is; of one alone, its words;
+    /// Calls as one line. While they go on (`live`) it says the one it is on; of one alone, its words;
     /// of several that are over, how many of each kind (`ChatStepsTally`). A call that failed is not said: the agent
     /// deals with it.
     private func toolsLine(
-        _ tools: [ChatToolRow], live: Bool, at origin: CGPoint, width: CGFloat, into out: inout [ChatNode]
+        _ tools: [ChatToolRow], live: Bool, at origin: CGPoint, width: CGFloat, isUnderHead: Bool? = nil,
+        into out: inout [ChatNode]
     ) -> CGFloat {
         let steps = tools.contains(where: \.hasDetail) ? ChatStepsRef.calls(tools) : nil
         let running = tools.lastIndex(where: \.isRunning)
@@ -337,16 +382,15 @@ extension ChatRowLayoutEngine.Builder {
                 Self.measureWidth(words, font: palette.typography.secondary)
                     <= stepWordsWidth(width, rest: rest, opens: steps != nil)
             }
-            return stepLine(line.words, rest: line.rest, at: origin, width: width, opens: steps, into: &out)
+            return stepLine(
+                line.words, rest: line.rest, at: origin, width: width, opens: steps, isUnderHead: isUnderHead,
+                into: &out)
         }
-        let at = running ?? tools.count - 1
-        let said = tools[at]
-        let rest = ChatStepRest(
-            count: tools.count > 1 ? L10n.t("process.atStep", at + 1) : "", risks: said.risks,
-            isInterrupted: said.isInterrupted)
+        let said = tools[running ?? tools.count - 1]
+        let rest = ChatStepRest(risks: said.risks, isInterrupted: said.isInterrupted)
         return stepLine(
             said.words.isEmpty ? said.name : said.words, rest: rest, isRunning: said.isRunning,
-            at: origin, width: width, opens: steps, into: &out)
+            at: origin, width: width, opens: steps, isUnderHead: isUnderHead, into: &out)
     }
 
     /// The room a line has for its words beside `rest` and the chevron.
@@ -357,14 +401,15 @@ extension ChatRowLayoutEngine.Builder {
 
     /// A line of the timeline, with a chevron after its words when a tap opens it in a sheet. Of words that do not fit,
     /// `rest` stays whole. Where they would be cut to nothing the count goes, and if that is not enough the words do:
-    /// what is risky and that it was broken off stand alone. Returns its height.
+    /// what is risky and that it was broken off stand alone. The first of a block `isUnderHead`, if not said otherwise.
+    /// Returns its height.
     private func stepLine(
         _ words: String, rest: ChatStepRest = ChatStepRest(), isRunning: Bool = false, at origin: CGPoint,
         width: CGFloat,
-        opens steps: ChatStepsRef?, into out: inout [ChatNode]
+        opens steps: ChatStepsRef?, isUnderHead: Bool? = nil, into out: inout [ChatNode]
     ) -> CGFloat {
         let height = Self.stepLineHeight(for: palette)
-        let isUnderHead = out.isEmpty
+        let isUnderHead = isUnderHead ?? out.isEmpty
         // A line of Chinese alone has another height than one with digits: they stand on one line all the same, beside each
         // other and when one takes the other's place.
         let font = palette.typography.secondary
@@ -423,9 +468,9 @@ extension ChatRowLayoutEngine.Builder {
         max(24, ceil(palette.typography.secondaryMedium.lineHeight) + 4)
     }
 
-    /// One line: a spinner or a dot, the words, a chevron. The whole row toggles `key`.
+    /// One line: a spinner or a dot, the words, a chevron. The whole row toggles `key`, if there is something it `opens`.
     mutating func disclosureHeader(
-        key: String, title: String, open: Bool, spin: Bool = false, dotColor: UIColor? = nil
+        key: String, title: String, open: Bool, spin: Bool = false, opens: Bool = true, dotColor: UIColor? = nil
     ) {
         let height = Self.headerHeight(for: palette)
         var x = contentLeft
@@ -442,6 +487,8 @@ extension ChatRowLayoutEngine.Builder {
             title, .secondaryMediumGray)
         nodes.append(label)
         if case .text(let frame, _) = label { x = frame.maxX }
+        defer { y += height }
+        guard opens else { return }
         nodes.append(
             chevron(
                 open ? .chevronDownMedium : .chevronRightMedium, after: x, midY: y + height / 2,
@@ -451,7 +498,6 @@ extension ChatRowLayoutEngine.Builder {
                 CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height)
                     .inset(by: Self.headerReach),
                 .toggle(key)))
-        y += height
     }
 
     /// The mark of a turn at work, before its words.

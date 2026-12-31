@@ -3,7 +3,8 @@
 // its calls changed for good (`tool_result.receipt`, joined with what the turn changed of the same thing before),
 // which calls a stop broke off (`EntryStop.brokenOff`) and what the wake-ups that began it say together
 // (`lines` of a trigger or of results handed back). A turn here is what the apps show as one: the messages and results after the last thing shown that
-// is neither (a message, a wake-up, a notice, a compaction).
+// is neither (a message, a wake-up, a notice, a compaction its person asked for). One that came by itself is a step of the
+// turn it came in, as the conversation may outgrow its model several times before the turn is over.
 
 import type { ProjectedEntry } from "../protocol.ts";
 import { deletedKey, joinReceipts, type ToolReceipt } from "./receipts.ts";
@@ -103,6 +104,7 @@ function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: 
       return { tally: { ...tally, said }, entry: withLines(entry, said) };
     }
     case "compaction": {
+      if (!entry.asked) return { tally, entry };
       // Before the first reply it is part of what the person waits for; after one, what follows is a turn of its own.
       const { said: _, ...waiting } = tally;
       return { tally: tally.firstAt === undefined ? waiting : NEW_TURN, entry };
@@ -158,15 +160,15 @@ export function tallyEntries(
 
 /**
  * Where the last turn of a run of entries begins, when that is certain without the entries before the run: at a message
- * or a notice of its own, or at the first of the wake-ups and compactions right after a turn's work.
+ * or a notice of its own, or at the first of the wake-ups and compactions asked for right after a turn's work.
  */
 export function lastTurnStart(entries: readonly ProjectedEntry[]): number | undefined {
   let opening: number | undefined;
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i]!;
-    if (wakeUpLine(entry) || entry.kind === "compaction") opening = i;
+    if (wakeUpLine(entry) || (entry.kind === "compaction" && entry.asked)) opening = i;
     else if (entry.kind === "user" || entry.kind === "notice" || entry.kind === "trigger") return i;
-    else if (entry.kind !== "hidden" && opening !== undefined) return opening;
+    else if (entry.kind !== "hidden" && entry.kind !== "compaction" && opening !== undefined) return opening;
   }
   return undefined;
 }

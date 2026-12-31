@@ -2078,13 +2078,253 @@
     }
   },
   {
-    "name": "how long a turn took",
-    "rule": "From the message it answers when that is at most 15 minutes before its first message, otherwise from its first message, to its last message or tool result; under a second is no duration.",
+    "name": "organized into memory on the way",
+    "rule": "A compaction that came by itself is a step where it came and does not end the turn, however often it happens: one head, and the time of all of it.",
     "input": {
       "entries": [
         {
           "seq": 65,
           "id": "a65",
+          "timestamp": 1765000002000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true,
+          "turnMs": 2000
+        },
+        {
+          "seq": 66,
+          "id": "r66",
+          "timestamp": 1765000003000,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 900,
+          "turnMs": 3000
+        },
+        {
+          "seq": 67,
+          "id": "k1",
+          "timestamp": 1765000090000,
+          "kind": "compaction",
+          "summary": "What was said before."
+        },
+        {
+          "seq": 68,
+          "id": "a68",
+          "timestamp": 1765000095000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "The tests are next."
+            },
+            {
+              "type": "tool_call",
+              "callId": "c2",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true,
+          "turnMs": 95000
+        },
+        {
+          "seq": 69,
+          "id": "r69",
+          "timestamp": 1765000096000,
+          "kind": "tool_result",
+          "callId": "c2",
+          "isError": false,
+          "durationMs": 800,
+          "turnMs": 96000
+        },
+        {
+          "seq": 70,
+          "id": "k2",
+          "timestamp": 1765000190000,
+          "kind": "compaction",
+          "summary": "What was said before."
+        },
+        {
+          "seq": 71,
+          "id": "a71",
+          "timestamp": 1765000200000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "All green."
+            }
+          ],
+          "turnMs": 200000
+        }
+      ],
+      "streaming": false
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 900
+            },
+            {
+              "kind": "organized",
+              "id": "k1"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The tests are next."
+        },
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c2",
+              "status": "success",
+              "durationMs": 800
+            },
+            {
+              "kind": "organized",
+              "id": "k2"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "All green."
+        }
+      ],
+      "durationMs": 200000
+    }
+  },
+  {
+    "name": "organized into memory right at the end",
+    "rule": "A compaction after the last answer is that turn's too, and the turn took no longer for it.",
+    "input": {
+      "entries": [
+        {
+          "seq": 72,
+          "id": "a72",
+          "timestamp": 1765000002000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true,
+          "turnMs": 2000
+        },
+        {
+          "seq": 73,
+          "id": "r73",
+          "timestamp": 1765000003000,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 900,
+          "turnMs": 3000
+        },
+        {
+          "seq": 74,
+          "id": "a74",
+          "timestamp": 1765000005000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "All green."
+            }
+          ],
+          "turnMs": 5000
+        },
+        {
+          "seq": 75,
+          "id": "k1",
+          "timestamp": 1765000060000,
+          "kind": "compaction",
+          "summary": "What was said before."
+        }
+      ],
+      "streaming": false
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 900
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "All green."
+        },
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "organized",
+              "id": "k1"
+            }
+          ]
+        }
+      ],
+      "durationMs": 5000
+    }
+  },
+  {
+    "name": "how long a turn took",
+    "rule": "From the message it answers when that is at most 15 minutes before its first message, otherwise from its first message, to its last message or tool result; under a second is no duration.",
+    "input": {
+      "entries": [
+        {
+          "seq": 76,
+          "id": "a76",
           "timestamp": 1765000000000,
           "kind": "assistant",
           "parts": [
@@ -2105,8 +2345,8 @@
           "expectingTools": true
         },
         {
-          "seq": 66,
-          "id": "r66",
+          "seq": 77,
+          "id": "r77",
           "timestamp": 1765000005000,
           "kind": "tool_result",
           "callId": "c1",
@@ -2115,8 +2355,8 @@
           "turnMs": 5000
         },
         {
-          "seq": 67,
-          "id": "a67",
+          "seq": 78,
+          "id": "a78",
           "timestamp": 1765000005400,
           "kind": "assistant",
           "parts": [
@@ -2157,8 +2397,8 @@
     "input": {
       "entries": [
         {
-          "seq": 77,
-          "id": "a77",
+          "seq": 88,
+          "id": "a88",
           "timestamp": 1765000000000,
           "kind": "assistant",
           "parts": [
@@ -2240,8 +2480,8 @@
           "expectingTools": true
         },
         {
-          "seq": 78,
-          "id": "r68",
+          "seq": 89,
+          "id": "r79",
           "timestamp": 1765000000500,
           "kind": "tool_result",
           "callId": "m1",
@@ -2265,8 +2505,8 @@
           }
         },
         {
-          "seq": 79,
-          "id": "r69",
+          "seq": 90,
+          "id": "r80",
           "timestamp": 1765000000600,
           "kind": "tool_result",
           "callId": "p1",
@@ -2283,8 +2523,8 @@
           }
         },
         {
-          "seq": 80,
-          "id": "r70",
+          "seq": 91,
+          "id": "r81",
           "timestamp": 1765000000700,
           "kind": "tool_result",
           "callId": "m2",
@@ -2312,8 +2552,8 @@
           }
         },
         {
-          "seq": 81,
-          "id": "r71",
+          "seq": 92,
+          "id": "r82",
           "timestamp": 1765000000800,
           "kind": "tool_result",
           "callId": "m3",
@@ -2336,8 +2576,8 @@
           }
         },
         {
-          "seq": 82,
-          "id": "r72",
+          "seq": 93,
+          "id": "r83",
           "timestamp": 1765000000900,
           "kind": "tool_result",
           "callId": "m4",
@@ -2347,8 +2587,8 @@
           "output": "EACCES"
         },
         {
-          "seq": 83,
-          "id": "a78",
+          "seq": 94,
+          "id": "a89",
           "timestamp": 1765000001500,
           "kind": "assistant",
           "parts": [
@@ -2456,8 +2696,8 @@
           "turnMs": 1500
         },
         {
-          "seq": 84,
-          "id": "r73",
+          "seq": 95,
+          "id": "r84",
           "timestamp": 1765000002000,
           "kind": "tool_result",
           "callId": "m5",
@@ -2477,8 +2717,8 @@
           "turnMs": 2000
         },
         {
-          "seq": 85,
-          "id": "r74",
+          "seq": 96,
+          "id": "r85",
           "timestamp": 1765000002100,
           "kind": "tool_result",
           "callId": "p2",
@@ -2496,8 +2736,8 @@
           "turnMs": 2100
         },
         {
-          "seq": 86,
-          "id": "r75",
+          "seq": 97,
+          "id": "r86",
           "timestamp": 1765000002200,
           "kind": "tool_result",
           "callId": "m6",
@@ -2538,8 +2778,8 @@
           "turnMs": 2200
         },
         {
-          "seq": 87,
-          "id": "r76",
+          "seq": 98,
+          "id": "r87",
           "timestamp": 1765000002300,
           "kind": "tool_result",
           "callId": "m7",
@@ -2593,8 +2833,8 @@
           "turnMs": 2300
         },
         {
-          "seq": 88,
-          "id": "a79",
+          "seq": 99,
+          "id": "a90",
           "timestamp": 1765000003000,
           "kind": "assistant",
           "parts": [
@@ -2762,8 +3002,8 @@
     "input": {
       "entries": [
         {
-          "seq": 80,
-          "id": "a80",
+          "seq": 91,
+          "id": "a91",
           "timestamp": 1765000000800,
           "kind": "assistant",
           "parts": [
@@ -2791,8 +3031,8 @@
     "input": {
       "entries": [
         {
-          "seq": 81,
-          "id": "a81",
+          "seq": 92,
+          "id": "a92",
           "timestamp": 1765000001000,
           "kind": "assistant",
           "parts": [
@@ -2838,8 +3078,8 @@
           "turnMs": 1000
         },
         {
-          "seq": 82,
-          "id": "r82",
+          "seq": 93,
+          "id": "r93",
           "timestamp": 1765000061000,
           "kind": "tool_result",
           "callId": "ask-2",
@@ -2856,8 +3096,8 @@
           "turnMs": 1000
         },
         {
-          "seq": 83,
-          "id": "a83",
+          "seq": 94,
+          "id": "a94",
           "timestamp": 1765000062000,
           "kind": "assistant",
           "parts": [
@@ -2883,8 +3123,8 @@
           "turnMs": 2000
         },
         {
-          "seq": 84,
-          "id": "r84",
+          "seq": 95,
+          "id": "r95",
           "timestamp": 1765000064000,
           "kind": "tool_result",
           "callId": "c9",
@@ -2895,8 +3135,8 @@
           "turnMs": 4000
         },
         {
-          "seq": 85,
-          "id": "a85",
+          "seq": 96,
+          "id": "a96",
           "timestamp": 1765000065000,
           "kind": "assistant",
           "parts": [

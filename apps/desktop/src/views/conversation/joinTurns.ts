@@ -6,7 +6,15 @@ import { wakeUpOf } from "./triggerLinking.ts";
 
 type AssistantEntry = Extract<ProjectedEntry, { readonly kind: "assistant" }>;
 type ResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_result" }>;
-type AssistantItem = { kind: "assistant"; id: string; entries: AssistantEntry[] /** What the turns joined to it took. */; earlierMs?: number };
+type AssistantItem = {
+  kind: "assistant";
+  id: string;
+  entries: AssistantEntry[];
+  /** The compactions that came by themselves while it went on, in order. */
+  compactions?: readonly Extract<ProjectedEntry, { readonly kind: "compaction" }>[];
+  /** What the turns joined to it took. */
+  earlierMs?: number;
+};
 
 /**
  * In which row each turn was drawn, by their ids. What is on screen stays as its reader has it: a turn is not taken out of
@@ -38,7 +46,8 @@ export function joinWordlessTurns<T extends { readonly kind: string }>(
       const [before] = out.splice(waiting.at, 1) as [AssistantItem];
       ids.push(...members.get(before.id)!);
       members.delete(before.id);
-      turn = { ...turn, entries: [...before.entries, ...turn.entries], earlierMs: (before.earlierMs ?? 0) + took(before, results) };
+      const compactions = [...(before.compactions ?? []), ...(turn.compactions ?? [])];
+      turn = { ...turn, entries: [...before.entries, ...turn.entries], compactions, earlierMs: (before.earlierMs ?? 0) + took(before, results) };
     }
     members.set(turn.id, ids);
     // One that something other than its person woke says so over its steps: it stays there with them.
