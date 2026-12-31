@@ -337,15 +337,27 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   `<SettingsSectionHeader>` (`apps/desktop/src/views/settings/SettingsHeader.tsx`). English uses the typographic
   apostrophe (’) and ellipsis (…); `pnpm i18n check` refuses a straight apostrophe.
 - The marks beside links keep their brands’ colors, in their own block at the end of `styles/tokens.css`.
-- A link in a reply is medium, and a file's mark in text has a line of 2 (`textStrokeWidth`) to go with it; elsewhere
+- A link in a reply is medium, and a file's mark in text has a line of 2.25 (`textStrokeWidth`) to go with it; elsewhere
   its line is 1.5. The mark stands on the middle of the letters, with a space before it and never alone at a line's end.
+- An assistant named in a reply is its picture and its name, medium like a link (bold in bold text) and in the text's
+  color. Its picture is a mark like the others.
+- **What stands before words in text stands in a box**, the same for all: `InlineMark` here, `ChatInlineMark` on iOS. The box is
+  a square of 13/14 of the text's size, the gap after it 0.28 em (4 pt on iOS), so words under one another begin in one column
+  whatever is before them. Its middle is the middle of the capitals and digits, half the cap height; Chinese characters
+  have theirs 0.1 pt lower at 17 pt.
+- **In the box marks look equally large**, not measure equally wide: a circle fills it, and another shape has about the
+  circle's area (its outline without the dents). The outlines of files and tasks are drawn that way on their grid and share
+  one `frame`; Trello and Notion, squares that fill theirs, have a smaller one of their own, and the desktop's square
+  avatars are 12 in a box of 13. Then blur them: a line of 2.25 keeps an outline nearly as dark as a solid mark. A mark that
+  looks off is measured against these; a correction is part of its shape's data (`frame`), never of the place that draws it.
+  GitHub's needs none: it is a full circle.
 - A file is shown by one mark everywhere (`FileMark` in `apps/desktop/src/components/LinkBrandIcon.tsx`): an
   outline in its kind's color. The shapes are `src/shared/file-icons.json`, which iOS draws too; which kind gets which
   is `src/shared/file-preview.json`.
 - **Code** has one line over it wherever it is shown (`CodeHead`: replies, a file, a diff, a script): the language's mark,
   the title in the code font, and copy at the right, on `block-head`. Marks are drawn 12 to 18 px, by how much of their
   square they fill, in a place 14 px wide; a language without one gets the page with brackets.
-- A file named in a reply is a link like any other, with its mark before it and no box. It keeps
+- A file named in a reply is a link like any other, with its mark before it and no pill. It keeps
   its whole name: several formats share a mark, and an app from before the marks shows only the name.
 - A task named in a reply looks the same (`TaskLink`): its title as it is now after the bubble of a conversation, gray like
   a plain page's mark, with a check in it once the task is finished. No other state; the marks are in

@@ -160,16 +160,6 @@ final class ChatMentionAvatar: NSObject, @unchecked Sendable {
         monogram = AvatarFace.initial(of: target.name)
     }
 
-    static let trailingGap: CGFloat = 3
-
-    /// About the capitals' height, a little more so the picture reads at body size.
-    static func side(for font: UIFont) -> CGFloat { (font.capHeight * 1.45).rounded() }
-
-    static func rect(x: CGFloat, baseline: CGFloat, font: UIFont) -> CGRect {
-        let side = side(for: font)
-        return CGRect(x: x, y: baseline - font.capHeight / 2 - side / 2, width: side, height: side)
-    }
-
     /// For a view of its own, where there is no text to draw it into.
     @MainActor
     func image(side: CGFloat, traits: UITraitCollection) -> UIImage {
@@ -229,8 +219,8 @@ enum ChatMention {
     }
 
     /// Turns each known `@Name` of `attributed` that is not part of a link into a chip: the avatar (an object marker
-    /// sized by a run delegate, as the link icons are) and the name, tappable through `.link`.
-    /// `bare`: as it was written, only in the weight of a link (a message bubble).
+    /// sized by a run delegate, as the link icons are) and the name in the weight of a link, tappable through `.link`.
+    /// `bare`: as it was written, without the avatar (a message bubble).
     static func apply(to attributed: NSMutableAttributedString, targets: [MentionTarget], bare: Bool = false) {
         guard !targets.isEmpty else { return }
         let matches = MentionMatcher.find(attributed.string, targets: targets)
@@ -244,25 +234,14 @@ enum ChatMention {
             var attributes = attributed.attributes(at: match.range.location, effectiveRange: nil)
             let font = (attributes[.font] as? UIFont) ?? ChatMetrics.body
             attributes[.link] = url
+            let name = attributes.merging([.font: ChatMarkdown.linkFont(font)]) { $1 }
             if bare {
-                attributes[.font] = ChatMarkdown.linkFont(font)
-                attributed.setAttributes(attributes, range: match.range)
+                attributed.setAttributes(name, range: match.range)
                 continue
             }
-            let chip = NSMutableAttributedString(string: "\u{2060}\(match.target.name)", attributes: attributes)
-            let tenths = Int((ChatMentionAvatar.side(for: font) * 10).rounded())
-            var callbacks = CTRunDelegateCallbacks(
-                version: kCTRunDelegateVersion1,
-                dealloc: { _ in },
-                getAscent: { CGFloat(Int(bitPattern: $0)) / 10 * 0.82 },
-                getDescent: { CGFloat(Int(bitPattern: $0)) / 10 * 0.18 },
-                getWidth: { CGFloat(Int(bitPattern: $0)) / 10 + ChatMentionAvatar.trailingGap }
-            )
+            let chip = NSMutableAttributedString(string: "\u{2060}\(match.target.name)", attributes: name)
             attributes[.gookoMention] = ChatMentionAvatar(match.target)
-            if let delegate = CTRunDelegateCreate(&callbacks, UnsafeMutableRawPointer(bitPattern: tenths)) {
-                attributes[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = delegate
-            }
-            chip.insert(NSAttributedString(string: "\u{FFFC}", attributes: attributes), at: 0)
+            chip.insert(ChatInlineMark.placeholder(font: font, attributes: attributes), at: 0)
             attributed.replaceCharacters(in: match.range, with: chip)
         }
     }

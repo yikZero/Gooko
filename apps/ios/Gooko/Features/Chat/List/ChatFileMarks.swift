@@ -8,8 +8,6 @@ struct ChatFileMarkShapes: Decodable, Sendable {
     struct Mark: Decodable, Sendable {
         let line: String
         let fill: String?
-        /// Where it is drawn from left to right on the grid: in text the empty sides are cut.
-        let span: [CGFloat]
     }
 
     let strokeWidth: CGFloat

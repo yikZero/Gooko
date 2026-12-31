@@ -166,6 +166,83 @@ struct ChatMentionTests {
         #expect(ChatMarkdown.openableURL(from: link.url) == nil)
     }
 
+    @Test("A name has the weight of a link beside it, and stays bold in bold text")
+    func nameWeight() throws {
+        func font(of word: String, in markdown: String) throws -> UIFont {
+            guard case .text(let text) = ChatMarkdown.blocks(markdown, style: style).first else {
+                throw CocoaError(.featureUnsupported)
+            }
+            let at = (text.string as NSString).range(of: word).location
+            return try #require(text.attribute(.font, at: at, effectiveRange: nil) as? UIFont)
+        }
+        let plain = "[Pull](https://github.com/acme/app/pull/7) @Biscuit words"
+        #expect(try font(of: "Biscuit", in: plain) == font(of: "Pull", in: plain))
+        #expect(try font(of: "Biscuit", in: plain) != font(of: "words", in: plain))
+        let bold = "**@Biscuit words**"
+        #expect(try font(of: "Biscuit", in: bold) == font(of: "words", in: bold))
+    }
+
+    @Test(
+        "Whatever stands before words is in the middle of one box, and the words begin in one column",
+        arguments: [17, 23] as [CGFloat])
+    func marksLineUp(size: CGFloat) throws {
+        var style = style
+        style.baseFont = .systemFont(ofSize: size)
+        style.tasks = ["t": TaskRef(title: "HHH", done: false)]
+        style.mentions = [MentionTarget(id: "main", name: "HHH", conversationId: "main_u")]
+        let kinds = [
+            "[HHH](https://github.com/acme/app/pull/7)", "[HHH](https://example.com/a.pdf)",
+            "[HHH](https://example.com/a.xlsx)", "[HHH](gooko://tasks/t)", "@HHH",
+        ]
+        let drawn = try kinds.map { try Self.drawn($0, style: style) }
+        let site = try #require(drawn.first)
+        for (kind, mark) in zip(kinds, drawn) {
+            // A fifth of a point is less than a pixel of an iPhone. The site's circle fills the box, so its middle is the box's.
+            #expect(
+                abs(mark.words - site.words) < 0.2, "\(kind): words begin at \(mark.words), a site's at \(site.words)")
+            #expect(
+                abs(mark.middle - site.middle) < 0.2, "\(kind): the middle is at \(mark.middle), not \(site.middle)")
+            #expect(abs(mark.above - mark.below) < 0.3, "\(kind) is \(mark.above) over and \(mark.below) under the H")
+        }
+    }
+
+    /// A mark and the H after it as they are drawn, in points.
+    private static func drawn(
+        _ markdown: String, style: ChatMarkdown.Style
+    ) throws -> (middle: CGFloat, words: CGFloat, above: CGFloat, below: CGFloat) {
+        guard case .text(let text) = ChatMarkdown.blocks(markdown, style: style).first else {
+            throw CocoaError(.featureUnsupported)
+        }
+        let layout = ChatTextLayout(text, maxWidth: 300, palette: style.palette)
+        let scale: CGFloat = 16
+        let margin: CGFloat = 4
+        let width = Int((layout.size.width + margin * 2) * scale)
+        let height = Int((layout.size.height + margin * 2) * scale)
+        var alpha = [UInt8](repeating: 0, count: width * height)
+        try alpha.withUnsafeMutableBytes { bytes in
+            let ctx = try #require(
+                CGContext(
+                    data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue))
+            ctx.translateBy(x: margin * scale, y: CGFloat(height) - margin * scale)
+            ctx.scaleBy(x: scale, y: -scale)
+            layout.draw(in: ctx)
+        }
+        func rows(_ columns: Range<Int>) -> [Int] {
+            (0..<height).filter { y in columns.contains { alpha[y * width + $0] > 127 } }
+        }
+        let inked = (0..<width).filter { x in (0..<height).contains { alpha[$0 * width + x] > 127 } }
+        let left = try #require(inked.first)
+        // The first H begins after the first gap of more than two points; a mark may have thinner ones in it.
+        let next = try #require(zip(inked, inked.dropFirst()).first { CGFloat($1 - $0) > 2 * scale })
+        let mark = rows(left..<next.0 + 1)
+        let stem = rows(next.1..<next.1 + Int(scale))
+        return (
+            CGFloat(left + next.0 + 1) / 2 / scale - margin, CGFloat(next.1) / scale - margin,
+            CGFloat(stem[0] - mark[0]) / scale, CGFloat(mark[mark.count - 1] - stem[stem.count - 1]) / scale
+        )
+    }
+
     @Test("In a message bubble a mention is as typed, without a picture, and one in code or a link stays text")
     func userMessage() {
         let text = ChatMarkdown.typed(
