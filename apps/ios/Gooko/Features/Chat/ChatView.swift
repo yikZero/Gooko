@@ -476,7 +476,7 @@ public struct ChatView: View {
                         ChatComposerBar(
                             placeholder: composerPlaceholder,
                             tone: tone,
-                            text: $draftText,
+                            text: $draftText.typed(into: appState.draftStore, for: conversationId),
                             textRevision: appState.draftStore.textRevision(for: conversationId),
                             stagedAttachments: $stagedAttachments,
                             isInputFocused: $isInputFocused,
@@ -862,10 +862,11 @@ public struct ChatView: View {
         sendHapticTick += 1
         let store = appState.draftStore
         let conversationId = conversationId
+        // Not `rawDraft`: as the keyboard went, it may have changed the last word, in the draft too.
+        store.clearSubmitted(
+            for: conversationId, expectedText: draftText, submittedAttachmentIds: submittedIds, quote: quote)
         draftText = ""
         stagedAttachments.removeAll { submittedIds.contains($0.id) }
-        store.clearSubmitted(
-            for: conversationId, expectedText: rawDraft, submittedAttachmentIds: submittedIds, quote: quote)
         scrollToBottomTick += 1
         let putBack = {
             // Before whatever was typed or came back meanwhile. (Left meanwhile, the draft is in the store alone.)
