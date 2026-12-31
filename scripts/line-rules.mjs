@@ -68,6 +68,15 @@ export const LINE_RULES = [
     refuses: 'Image(systemName: "plus")',
     allows: "Image(icon: .plusLarge)",
   },
+  {
+    // A check started from a conversation gave the app that person's GOOKO_HOME: it read their server's credential and
+    // dialed it. dev.mjs is the developer's own app, and the demo sets a GOOKO_HOME for all it starts.
+    files: /^(?:apps\/desktop\/)?scripts\/(?!demo\/|(?:dev|start-electron|line-rules)\.mjs$).*\.(?:mjs|ts)$/,
+    line: /\(["']electron["']\)|["']\.bin["'], ["']electron["']|\.bin\/electron\b|\b(?:spawn|exec|fork)\w*\(.*(?:["']electron["']|src\/main\.ts)/,
+    say: "starts Gooko with this shell's environment, which in a conversation names the person's own ~/.gooko; use startElectron (apps/desktop/scripts/start-electron.mjs), or bootServer (boot-server.mjs) for a server",
+    refuses: 'const child = spawn(createRequire(import.meta.url)("electron"), [root], { env: { ...process.env, HOME: home } });',
+    allows: "const child = startElectron([root], { home });",
+  },
 ];
 
 /** The lines of a file that are code, with their numbers. */
