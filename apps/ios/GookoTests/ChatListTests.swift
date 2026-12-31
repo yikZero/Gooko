@@ -1035,7 +1035,10 @@ struct ChatListTests {
         let controller = try #require(findHistoryController(in: host))
         await atRest(controller)
         let cv = try #require(findCollectionView(in: host.view))
-        let maxY = max(-cv.contentInset.top, cv.contentSize.height + cv.contentInset.bottom - cv.bounds.height)
+        // Asked anew each time: the keyboard of another suite's text field makes the list shorter while it is up.
+        var maxY: CGFloat {
+            max(-cv.contentInset.top, cv.contentSize.height + cv.contentInset.bottom - cv.bounds.height)
+        }
 
         // Simulate user scrolling far up from the bottom so the floating scroll-to-bottom button appears.
         controller.scrollViewWillBeginDragging(cv)

@@ -76,6 +76,8 @@ final class ChatScroll {
     private var pace: (remaining: () -> CGFloat, last: CGFloat)?
     /// The picture is where the list is.
     var onArrived: () -> Void = {}
+    /// It was put somewhere else at once: what shows there is on screen with the next frame.
+    var onPut: () -> Void = {}
 
     init(list: UICollectionView, layout: ChatListLayout, clock: ChatFrameClock) {
         self.list = list
@@ -138,12 +140,16 @@ final class ChatScroll {
             list.contentOffset.y = y
             // The row it went to is there for `ended`.
             list.layoutIfNeeded()
+            onPut()
             onArrived()
             ended?()
             return
         }
         flight?.ended = ended
         list.contentOffset.y = y - left
+        guard left == 0 else { return }
+        list.layoutIfNeeded()
+        onPut()
     }
 
     /// The reader's finger moves it (a text selection dragged past the edge).
