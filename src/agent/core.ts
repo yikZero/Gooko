@@ -13,13 +13,20 @@ export type StreamCall = Parameters<AgentSessionServices["modelRuntime"]["stream
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/**
+ * How often Durable is handed what is being written, and with it the apps (`live-source.ts`): about every 50 ms in
+ * practice, so words come evenly. Each time is a commit, which is most of what it costs: 1.4% of a core for each
+ * conversation that is writing, measured with ten at once. At 100 ms that is 0.9%, but the words come in jerks, every
+ * 116 ms. What is written to disk does not depend on it: that is once a second.
+ */
+const PARTIAL_MS = 33;
+
 /** When to compact and what goes next is decided here, not by Durable. */
 export const HARNESS: HarnessSettings = {
   compaction: { enabled: false },
   steeringMode: "one-at-a-time",
   afterFailedRun: "keep",
-  // How often what is being written is told (`live-source.ts`). Durable writes it to disk once a second, whatever this is.
-  progress: { partialIntervalMs: 33 },
+  progress: { partialIntervalMs: PARTIAL_MS },
 };
 
 export interface CoreOptions {
