@@ -30,8 +30,6 @@ import { safeSlice } from "./shared/message-format.ts";
 import { prToneOf } from "./shared/pr-tone.ts";
 import { buildSnippet, foldWidth, inCjkPieces, matchesAllTerms, parseSearchQuery, stripDiacritics } from "./shared/search-match.ts";
 
-export { safeSlice };
-
 export const SEARCH_INDEX_VERSION = "7";
 
 export type SearchDocKind = "user" | "assistant" | "notice" | "tool_meta";

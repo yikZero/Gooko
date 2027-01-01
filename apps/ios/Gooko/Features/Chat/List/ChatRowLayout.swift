@@ -40,7 +40,7 @@ struct ChatRow: Sendable, Equatable {
     /// Wall-clock timestamp in milliseconds (drives the floating glass date pill while scrolling).
     var timestampMs: Double? = nil
 
-    /// Computed lazily only when opening the context menu instead of on every 55ms streaming tick across all rows.
+    /// Computed lazily only when opening the context menu instead of for every row each time words arrive.
     var copyableText: String? {
         switch kind {
         case .user(let text, _, let answers, _, _):
@@ -251,9 +251,7 @@ enum ChatLabelStyle: Sendable {
     /// The head of what opens below it: a time in it may count.
     case head
     case footnoteSecondary
-    case footnotePrimary
     case captionSecondary
-    case captionTertiary
     case expandToggle
     case expandToggleOnAssistant
 }
@@ -340,14 +338,6 @@ final class ChatImageSizes: @unchecked Sendable {
     static let shared = ChatImageSizes()
     private let lock = NSLock()
     private var sizes: [String: CGSize] = [:]
-    private var counter = 0
-
-    /// Bumped whenever a new size is learned.
-    var version: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return counter
-    }
 
     func size(for key: String) -> CGSize? {
         lock.lock()
@@ -363,7 +353,6 @@ final class ChatImageSizes: @unchecked Sendable {
         defer { lock.unlock() }
         if sizes[key] != nil { return false }
         sizes[key] = size
-        counter += 1
         return true
     }
 }
@@ -438,9 +427,7 @@ enum ChatRowLayoutEngine {
                 case .secondaryGray: (typo.secondary, palette.muted)
                 case .head: (typo.secondaryDigits, palette.muted)
                 case .footnoteSecondary: (typo.footnote, palette.muted)
-                case .footnotePrimary: (typo.footnote, palette.label)
                 case .captionSecondary: (typo.caption, palette.muted)
-                case .captionTertiary: (typo.caption, palette.tertiaryLabel)
                 case .expandToggle:
                     (typo.secondaryMedium, palette.userBubbleText.copy(alpha: 0.85) ?? palette.userBubbleText)
                 case .expandToggleOnAssistant: (typo.secondaryMedium, palette.label.copy(alpha: 0.85) ?? palette.label)

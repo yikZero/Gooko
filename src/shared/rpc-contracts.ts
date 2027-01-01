@@ -202,8 +202,8 @@ export interface RpcContracts {
     params: InWorkspace & { readonly pr?: string; readonly method?: "squash" | "merge" | "rebase"; readonly deleteBranch?: boolean };
     result: { readonly merged: true; readonly pr?: PrInfo };
   };
-  /** `pr`: the pull request shown beside the switch; left out, the one of the branch the task's folder is on. */
-  "sessions.pr.setFollowed": { params: ById & { readonly enabled: boolean; readonly pr?: string }; result: { readonly prFollow: boolean } };
+  /** `pr`: the pull request shown beside the switch. */
+  "sessions.pr.setFollowed": { params: ById & { readonly enabled: boolean; readonly pr: string }; result: { readonly prFollow: boolean } };
   "sessions.base.sync": { params: InWorkspace & { readonly mode?: "rebase" | "merge" }; result: { readonly ok: true; readonly summary: string } };
   "sessions.worktrees.add": {
     params: ById & { readonly repo: string; readonly base?: string; readonly branch?: string };
@@ -317,13 +317,10 @@ export interface RpcContracts {
     result: { readonly schedule: ScheduleInfo };
   };
   "schedules.delete": { params: ById; result: { readonly deleted: string } };
-  /** Starts it and answers at once; `wait` for its end, `precheckOnly` for what its script says. */
+  /** Starts it and answers at once; `wait` for its end. */
   "schedules.run": {
-    params: ById & { readonly precheckOnly?: boolean; readonly wait?: boolean };
-    result:
-      | { readonly started: true; readonly id: string }
-      | { readonly runId: number; readonly status: ScheduleRunStatus; readonly summary?: string }
-      | { readonly status: "error" | "proceed" | "skip"; readonly exitCode: number | null; readonly output: string };
+    params: ById & { readonly wait?: boolean };
+    result: { readonly started: true; readonly id: string } | { readonly runId: number; readonly status: ScheduleRunStatus; readonly summary?: string };
   };
   "schedules.setEnabled": { params: ById & { readonly enabled: boolean }; result: { readonly schedule: ScheduleInfo } };
   "schedules.runs.list": { params: ById & { readonly limit?: number }; result: { readonly runs: readonly ScheduleRunInfo[] } };

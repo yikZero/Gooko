@@ -1,5 +1,5 @@
 // When a page says that the conversation's memory is being organized, outside of a turn that goes on. Pure, for
-// test/compacting-shows.test.ts. iOS: `ConversationViewModel.isCompactingByHand`.
+// test/compacting-shows.test.ts. iOS: `ConversationViewModel.isOrganizingByHand`.
 import type { ConversationView } from "../../clientTypes.ts";
 
 /**

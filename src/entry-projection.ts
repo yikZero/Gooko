@@ -1,4 +1,4 @@
-// Single-pass server projection from stored Pi `EntryRow`s into protocol v12 `ProjectedEntry` union items.
+// Single-pass server projection from stored Pi `EntryRow`s into `ProjectedEntry` union items.
 // Raw Pi JSONL stays untouched in SQLite; user text comes from `commands.command` (when command-linked),
 // files come from `file_refs JOIN files`, and assistant Markdown targets are rewritten via `mdast-util-from-markdown`.
 
@@ -391,7 +391,7 @@ export interface ToolCallContext {
   readonly at?: number;
 }
 
-/** Projects one stored `EntryRow` into a strongly-typed protocol v12 `ProjectedEntry` union item. */
+/** Projects one stored `EntryRow` into a strongly-typed `ProjectedEntry` union item. */
 export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): ProjectedEntry {
   const raw = asRecord(row.entry);
   const id = strField(raw, "id") ?? row.entryId;

@@ -11,7 +11,7 @@ struct ChatLayoutKey: Sendable, Equatable {
     let highContrast: Bool
     let bubbleTone: ChatBubbleTone
     let contentSizeCategory: UIContentSizeCategory
-    /// `ChatImageSizes.version` for rows showing images (a newly learned size can change their box).
+    /// Goes up when the size of an image in the row is learned, which can change its box; 0 without images.
     let imageVersion: Int
     let ownerTodo: String?
     let quickReplies: DockNext?

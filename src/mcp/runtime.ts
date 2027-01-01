@@ -204,7 +204,6 @@ interface ActiveLogin {
   /** Resolves once it is over, however it ended. */
   readonly over: Promise<void>;
   readonly end: () => void;
-  readonly initiatorDeviceId?: string;
   readonly isLocal?: boolean;
   authUrl?: string;
   state: "starting" | "waiting" | "done" | "error";
@@ -283,7 +282,7 @@ export class McpLoginManager {
     home: GookoHome,
     server: string,
     env: NodeJS.ProcessEnv,
-    initiator?: { readonly deviceId?: string; readonly isLocal?: boolean; readonly language?: ClientLanguage },
+    initiator?: { readonly isLocal?: boolean; readonly language?: ClientLanguage },
   ): Promise<McpLoginView & { readonly loginId: string }> {
     if (this.#stopped) throw clientError("Gooko is stopping, so sign-in isn’t available right now", "Gooko 正在停止，暂时无法登录", "restarting");
     if (!VALID_SERVER_NAME.test(server)) throw clientError(`Invalid integration name: ${server}`, `无效的集成名称：${server}`, "invalid_params");
@@ -310,7 +309,6 @@ export class McpLoginManager {
       }, LOGIN_LIMIT_MS),
       over,
       end,
-      initiatorDeviceId: initiator?.deviceId,
       isLocal: initiator?.isLocal,
       ...(initiator?.language ? { language: initiator.language } : {}),
       state: "starting",
@@ -372,7 +370,6 @@ export class McpLoginManager {
       state: session.state,
       authUrl: session.authUrl,
       message: resolveLoginMessage(session.message, language ?? session.language),
-      ...(session.initiatorDeviceId ? { initiatorDeviceId: session.initiatorDeviceId } : {}),
       ...(session.isLocal !== undefined ? { isLocal: session.isLocal } : {}),
     };
   }

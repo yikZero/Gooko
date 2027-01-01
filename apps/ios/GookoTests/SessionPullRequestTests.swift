@@ -10,16 +10,12 @@ struct SessionPullRequestTests {
     ) -> SessionPullRequest? {
         SessionPullRequest(
             .object([
-                "git": .object([
-                    "pr": .object([
-                        "number": .number(128), "title": .string(""), "state": .string(state),
-                        "tone": .string(tone), "mergeable": .string(mergeable),
-                        "checks": .object([
-                            "passed": .number(Double(passed)), "failed": .number(Double(failed)),
-                            "pending": .number(Double(pending)),
-                        ]),
-                    ])
-                ])
+                "number": .number(128), "title": .string(""), "state": .string(state), "tone": .string(tone),
+                "mergeable": .string(mergeable),
+                "checks": .object([
+                    "passed": .number(Double(passed)), "failed": .number(Double(failed)),
+                    "pending": .number(Double(pending)),
+                ]),
             ]))
     }
 
@@ -45,8 +41,8 @@ struct SessionPullRequestTests {
 
     @Test("Without a pull request there is none, and an empty title leaves the task's")
     func missing() {
-        #expect(SessionPullRequest(nil) == nil)
-        #expect(SessionPullRequest(.object(["git": .object([:])])) == nil)
+        #expect(SessionPullRequest.all(nil).isEmpty)
+        #expect(SessionPullRequest.all(.object(["prs": .array([])])).isEmpty)
         #expect(pr()?.title == nil)
     }
 
@@ -70,15 +66,5 @@ struct SessionPullRequestTests {
             #expect(SessionPullRequest.summary(prs) == "2 个 PR 待合并，1 个已合并")
             #expect(SessionPullRequest.summary(Array(prs.suffix(1))) == "1 个 PR 已合并")
         }
-    }
-
-    @Test("A server that lists none has the one of its branch")
-    func olderServer() {
-        let info: JSONValue = .object([
-            "git": .object(["pr": .object(["number": .number(7), "state": .string("OPEN")])]), "prFollow": .bool(true),
-        ])
-        #expect(SessionPullRequest.all(info).map(\.number) == [7])
-        #expect(SessionPullRequest.all(info).first?.isFollowed == true)
-        #expect(SessionPullRequest.all(nil).isEmpty)
     }
 }

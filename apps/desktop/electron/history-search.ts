@@ -33,7 +33,7 @@ export interface SearchIndexFields {
   readonly entryId: string;
 }
 
-/** Extracts pre-flattened searchable metadata once at write time from protocol v12 `ProjectedEntry` items. */
+/** Extracts pre-flattened searchable metadata once at write time from `ProjectedEntry` items. */
 export function extractSearchIndexFields(entry: unknown, fallbackSeq: number): SearchIndexFields {
   const projected = loose(entry);
   let role = "";

@@ -64,7 +64,7 @@ public final class PushManager {
         let modes = (pushConfig["modes"]?.arrayValue ?? []).compactMap(\.stringValue)
         let topic = pushConfig["defaultTopic"]?.stringValue
         let topics: [String]? = (topic != nil && !topic!.isEmpty) ? [topic!] : nil
-        hostPush = HostPushInfo(modes: modes, directTopics: topics, relayUrl: hostPush?.relayUrl)
+        hostPush = HostPushInfo(modes: modes, directTopics: topics)
     }
 
     public func refreshAuthorizationStatus() async {

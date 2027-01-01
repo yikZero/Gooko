@@ -10,7 +10,7 @@ import type { StepKind } from "./shared/step-kind.ts";
 import type { SystemTrigger, TriggerLine } from "./shared/system-trigger.ts";
 import type { ToolStep } from "./shared/tool-step.ts";
 
-/** Unified file descriptor shared across protocol v12, storage projection, and HTTP APIs. */
+/** Unified file descriptor shared across the protocol, storage projection, and HTTP APIs. */
 export interface FileObject {
   /** 64-char lowercase hex SHA-256 content id. */
   readonly id: string;
@@ -101,7 +101,7 @@ export interface EntryFrom {
 
 export type ModelErrorKind = "quota" | "context_length" | "rate_limit" | "overloaded" | "auth" | "timeout" | "network" | "server" | "rejected";
 
-/** Static per-entry abnormal stop state on an assistant entry (cross-entry `cut` is computed by clients from `expectingTools`). */
+/** Static per-entry abnormal stop state on an assistant entry. */
 export type EntryStop =
   | {
       readonly kind: "aborted";
@@ -224,7 +224,7 @@ export interface TurnReply {
 }
 
 /**
- * One stored entry of a conversation projected for clients (protocol v12): strict discriminated union by `kind`.
+ * One stored entry of a conversation projected for clients: strict discriminated union by `kind`.
  * Raw Pi JSONL stays untouched in SQLite; hidden runtime plumbing emits a minimal `{ seq, id, kind: "hidden" }`
  * placeholder so clients keep contiguous `seq` range algebra in their local history caches.
  */
@@ -274,7 +274,7 @@ export type ProjectedEntry =
       /** As of this entry: the turn's last message or result says it for the turn. */
       readonly reply?: TurnReply;
       readonly stop?: EntryStop;
-      /** True when Pi stopped with `stopReason === "toolUse"` (clients compute `cut` when tools remain unanswered after streaming ends). */
+      /** True when Pi stopped with `stopReason === "toolUse"`. */
       readonly expectingTools?: true;
       /** It stopped for what its person wrote meanwhile (`src/agent/giving-way.ts`): the run goes on with that. */
       readonly gaveWay?: true;
@@ -327,7 +327,7 @@ export type ProjectedEntry =
        * `src/shared/turn-tally.ts`): the last one's stands for the turn.
        */
       readonly lines?: readonly TriggerLine[];
-      /** A job's outcomes are drawn from it. The rest of it only an app from before `line` reads. */
+      /** A job's outcomes are drawn from it. No app reads the rest of it. */
       readonly details?: InputDetails;
       /** Markdown that opens under the line; empty when there is no more to say. */
       readonly body: string;
@@ -673,7 +673,6 @@ export interface ClientContext {
 export interface HostPushInfo {
   readonly modes: readonly ("direct" | "relay")[];
   readonly directTopics?: readonly string[];
-  readonly relayUrl?: string;
 }
 
 /** Calling device's push registration status advertised in `welcome.self.push`. */
@@ -957,10 +956,6 @@ export interface CopyFilesPreview {
 }
 
 /**
- * `manual`: no schedule, runs only when started by hand. `watch`: a follow-up, checked from `runAt` on with growing
- * gaps until it has something to tell its person or `untilAt` passes.
- */
-/**
  * Where a task stands for its person: the one place it is listed in. Worked
  * out by the server (src/tasks/state.ts `attentionOf`), first that holds: blocked, parked, yours, running, news, quiet.
  * A client only draws it; it never works one out from other fields.
@@ -1088,6 +1083,10 @@ export interface SuggestionInfo {
   readonly expiresAt?: number;
 }
 
+/**
+ * `manual`: no schedule, runs only when started by hand. `watch`: a follow-up, checked from `runAt` on with growing
+ * gaps until it has something to tell its person or `untilAt` passes.
+ */
 export type ScheduleKind = "cron" | "once" | "manual" | "watch";
 export type ScheduleRunStatus = "running" | "ok" | "notified" | "skipped" | "blocked" | "error";
 /** How a run went wrong: it failed, or it could not do its work and said why. */
@@ -1291,7 +1290,6 @@ export interface AutomationStatusResponse {
     readonly healthHints?: readonly string[];
     readonly accessibility?: boolean;
     readonly screenRecording?: boolean;
-    readonly permissionsDetail?: string;
     /** The server installs the driver and asks for its permissions itself (`computer.install`, `computer.grant`); missing from one that does not. */
     readonly setup?: {
       readonly granting: boolean;

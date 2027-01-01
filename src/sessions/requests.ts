@@ -17,7 +17,6 @@ import { assertUsable } from "../settings.ts";
 import { safeSlice } from "../shared/message-format.ts";
 import { samePr } from "../shared/pr-address.ts";
 import { prBadgeOf, prSummaryFromInfo } from "../shared/pr-tone.ts";
-import type { ConversationRow } from "../store.ts";
 import { withAutomation } from "../tools.ts";
 import { nextSteps } from "./next-steps.ts";
 import { prOfBranch } from "./pr-look.ts";
@@ -34,14 +33,6 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
     return { id, row, project, configured: Boolean(project?.start && existsSync(project.start)) };
   };
   const branchOf = (cwd: string) => git(cwd, ["branch", "--show-current"]).catch(() => "");
-  /** The open one an app from before the list shows beside its switch: that of the branch the task's folder is on, else its badge. */
-  const shownBeforeLists = async (row: ConversationRow) => {
-    const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
-    const { activePath, effectiveBase } = resolveSessionWorkspace(row, project);
-    const branch = activePath && existsSync(activePath) ? await branchOf(activePath) : "";
-    const shown = (branch && (await prOfBranch(ctx.store.prs.of(row.id), activePath, effectiveBase, branch))) || ctx.store.prs.badge(row.id);
-    return shown?.state === "OPEN" ? shown.url : undefined;
-  };
   return {
     "sessions.create": ({ str, bool, strings, params }) => {
       const fileIds = parseFileInputs(params.fileIds);
@@ -105,7 +96,6 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
       const logFile = join(conversationSessionDir(ctx.home, row.id), "prepare.log");
       const setupLog = readTailLines(logFile, 80);
       const hasStartScript = Boolean(project?.start && existsSync(project.start));
-      const hasSetupScript = Boolean(project?.folders.some((f) => f.setupFile));
       const toned = (pr: PrInfo) => ({ ...pr, tone: prBadgeOf(prSummaryFromInfo(pr)).tone });
       const prs = ctx.store.prs.of(row.id);
       const current = activeBranch && git?.branch ? await prOfBranch(prs, activePath, effectiveBase, git.branch) : undefined;
@@ -118,7 +108,7 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
         worktree: Boolean(selectedWs ? selectedWs.worktree : row.branch),
         done: Boolean(task?.doneAt),
       };
-      const { done: _done, ...shown } = facts;
+      const { done: _done, primaryCwd: _primary, ...shown } = facts;
       return {
         ...shown,
         branch: activeBranch ?? null,
@@ -146,19 +136,15 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
         setupLog,
         setupProgress: ctx.buildSetupProgress(row, project, setupLog),
         runner: ctx.runner.status(row.id, hasStartScript),
-        hasSetupScript,
         hasStartScript,
-        ...(row.sessionDir ? { sessionDir: row.sessionDir } : {}),
         ...(ctx.store.sessionPort(row.id, PORT_SPAN) ? { port: ctx.store.sessionPort(row.id, PORT_SPAN), portSpan: PORT_SPAN } : {}),
         error: row.error,
-        // For the PR shown: following is chosen one PR at a time.
-        prFollow: ctx.prFollow.follows(row.id, pr?.url),
       };
     },
-    "sessions.pr.setFollowed": async ({ str, need, params }) => {
+    "sessions.pr.setFollowed": ({ need, params }) => {
       const row = ctx.store.conversation(need("id"));
       if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务", "not_found");
-      const pr = str("pr")?.trim() || (await shownBeforeLists(row));
+      const pr = need("pr");
       ctx.prFollow.setEnabled(row.id, params.enabled === true, pr);
       return { prFollow: ctx.prFollow.follows(row.id, pr) };
     },

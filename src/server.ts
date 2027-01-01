@@ -689,8 +689,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 throw clientFailure(error, `Couldn’t listen on the new address, so nothing changed: ${why}`, `无法在新地址上监听，设置未更改：${why}`);
               }
             }
-            // The address the server listens on now (the setting says what it is to be).
-            return reply({ ...(result as Omit<SettingsSnapshot, "listenAddress">), listenAddress: listeningAddress() } satisfies SettingsSnapshot);
+            return reply(result);
           } catch (error) {
             return send({
               t: "response",

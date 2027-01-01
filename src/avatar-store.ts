@@ -14,8 +14,6 @@ import type { GookoHome } from "./home.ts";
 import type { AvatarSpec } from "./protocol.ts";
 import type { Store } from "./store.ts";
 
-export { AVATAR_MAX_PX };
-
 /**
  * Keeps the image at `file` as an avatar in `~/.gooko/files/blobs/` + `files` table: a PNG that is already square
  * and at most 512 px as it is, anything else cropped to a centered square and scaled down. Rejects SVG.

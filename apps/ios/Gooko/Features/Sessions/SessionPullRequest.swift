@@ -18,10 +18,9 @@ struct SessionPullRequest: Equatable, Identifiable {
     /// What can be done about it (`steps` and `next`, as `SessionNextAction` reads them).
     let work: JSONValue?
 
-    /// The task's, the open ones first. A server from before it listed them has the one of the branch it is on.
+    /// The task's, the open ones first.
     static func all(_ info: JSONValue?) -> [SessionPullRequest] {
-        guard let prs = info?["prs"]?.arrayValue else { return [SessionPullRequest(info)].compactMap { $0 } }
-        return prs.compactMap { SessionPullRequest(pr: $0, work: $0, isFollowed: $0["followed"]?.boolValue) }
+        (info?["prs"]?.arrayValue ?? []).compactMap(SessionPullRequest.init)
     }
 
     /// Of several, how many wait to be merged and what became of the others.
@@ -44,14 +43,10 @@ struct SessionPullRequest: Equatable, Identifiable {
         return says.compactMap { $0 }.joined(separator: L10n.t("session.detail.prStatusSeparator"))
     }
 
-    init?(_ info: JSONValue?) {
-        self.init(pr: info?["git"]?["pr"], work: info, isFollowed: info?["prFollow"]?.boolValue)
-    }
-
-    private init?(pr: JSONValue?, work: JSONValue?, isFollowed: Bool?) {
-        guard let pr, let number = pr["number"]?.intValue else { return nil }
-        self.work = work
-        self.isFollowed = isFollowed ?? false
+    init?(_ pr: JSONValue) {
+        guard let number = pr["number"]?.intValue else { return nil }
+        work = pr
+        isFollowed = pr["followed"]?.boolValue ?? false
         self.number = number
         title = pr["title"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         url = pr["url"]?.stringValue

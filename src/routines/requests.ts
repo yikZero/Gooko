@@ -86,7 +86,6 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
     },
     "schedules.run": async ({ bool, need }) => {
       const id = need("id");
-      if (bool("precheckOnly")) return await ctx.scheduler.runPrecheckOnly(id, client.language);
       const job = ctx.scheduler.runNow(id);
       if (bool("wait")) return await job;
       void job.catch((error) => log.error("routine", "a run failed", { routine: id, error }));

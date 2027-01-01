@@ -20,8 +20,8 @@ export type RawParams<M extends RequestMethod> = { readonly [N in ParamName<M>]?
 /** The params as they came, and the readers that check each one (`makeParamHelpers`). */
 export type Fields<M extends RequestMethod> = ReturnType<typeof makeParamHelpers<ParamName<M>>> & { readonly params: RawParams<M> };
 
-/** The settings lack what the connection adds (src/access.ts, src/server.ts). */
-type Answered<M extends RequestMethod> = M extends "settings.get" | "settings.update" ? Omit<RpcResult<M>, "userContext" | "listenAddress"> : RpcResult<M>;
+/** The settings lack what the connection adds (src/access.ts). */
+type Answered<M extends RequestMethod> = M extends "settings.get" | "settings.update" ? Omit<RpcResult<M>, "userContext"> : RpcResult<M>;
 
 export type Answers<A extends MethodArea> = {
   readonly [M in MethodsIn<A>]: (fields: Fields<M>) => Answered<M> | Promise<Answered<M>>;

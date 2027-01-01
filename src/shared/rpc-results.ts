@@ -49,9 +49,8 @@ export interface SessionPr extends PrInfo {
 }
 
 export interface SessionInfo {
-  /** The workspace shown; `primaryCwd`: the session's own. */
+  /** The workspace shown. */
   readonly cwd: string;
-  readonly primaryCwd?: string;
   readonly branch: string | null;
   readonly base?: string;
   readonly worktree: boolean;
@@ -63,20 +62,15 @@ export interface SessionInfo {
   readonly setupLog?: string;
   readonly setupProgress?: SetupProgress;
   readonly runner: SessionRunnerState;
-  readonly hasSetupScript: boolean;
   readonly hasStartScript: boolean;
-  /** The session's own folder holding its worktrees (sessions made before that layout have none). */
-  readonly sessionDir?: string;
   /** First of the session's ports and how many it has. */
   readonly port?: number;
   readonly portSpan?: number;
-  /** PR follow-up wakes the session on new feedback (off until its person turns it on). */
-  readonly prFollow: boolean;
   /** What the work can go on with, the most pressing first, and the one to put forward. */
   readonly steps: readonly SessionStep[];
   readonly next?: SessionStepKind;
   /** All of the task's: the open ones first, the newest first; then the merged, then the closed. */
-  readonly prs?: readonly SessionPr[];
+  readonly prs: readonly SessionPr[];
   /** `pr`: the one of the branch the workspace is on. */
   readonly git?: {
     readonly branch?: string;
@@ -98,7 +92,6 @@ export interface McpLoginView {
   readonly state: "starting" | "waiting" | "done" | "error";
   readonly authUrl?: string;
   readonly message: string;
-  readonly initiatorDeviceId?: string;
   readonly isLocal?: boolean;
 }
 
@@ -217,8 +210,6 @@ export interface SettingsSnapshot {
   readonly settings: AppSettings;
   /** The caller's profile: USER.md. */
   readonly userContext: string;
-  /** The address the server listens on now (`settings.listenOnNetwork` says what it is to be). */
-  readonly listenAddress: string;
   /** Today's. */
   readonly usage: UsageAmount;
   readonly usageHistory: readonly UsageDay[];

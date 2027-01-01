@@ -29,7 +29,7 @@ export function coversSeq(entries: readonly ProjectedEntry[], seq: number): bool
   return first !== undefined && last !== undefined && first.seq <= seq && seq <= last.seq;
 }
 
-/** Strict in-place replacement for `entry_updated`: never appends, bumps `total`, or clears the draft. */
+/** Strict in-place replacement for `entry_updated`: never appends or bumps `total`. */
 export function applyEntryUpdateToView<T extends { readonly mediaRev?: number; readonly entries: readonly ProjectedEntry[] }>(
   view: T,
   entry: ProjectedEntry,
