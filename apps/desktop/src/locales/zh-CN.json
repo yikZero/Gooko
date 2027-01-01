@@ -516,6 +516,7 @@
   "queue.afterCompaction": "整理完记忆后发出",
   "queue.emptyText": "（空消息）",
   "queue.alreadySent": "这条消息已经发出",
+  "composer.givenBack": "这条消息没有发出，还需要的话再发一次",
   "composer.notSent": "消息未能发出，请重试",
   "composer.notSentWhy": "发送失败：{error}",
   "composer.unknown": "连接断了，不确定是否发出，再发一次不会重复",

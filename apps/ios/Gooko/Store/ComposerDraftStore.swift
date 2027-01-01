@@ -191,11 +191,21 @@ public final class ComposerDraftStore {
         scheduleCloudPush(key: key, immediate: true)
     }
 
-    /// Changes one part of a draft on this device: the rest of it stays, and all of it goes to the cloud.
-    private func edit(_ key: String, _ change: (inout StoredDraft) -> Void) {
+    /// The draft is meant as it is, now: that is newer than another device emptying its own meanwhile. On disk when
+    /// it returns, as who had the words lets go of them next.
+    func renew(for key: String) {
+        edit(key) { _ in }
+        dirty = true
+        flush()
+        scheduleCloudPush(key: key, immediate: true)
+    }
+
+    /// Changes one part of a draft on this device: the rest of it stays, and all of it goes to the cloud. It is newer than
+    /// what it changes, also from a device whose clock is ahead; with `arrived` as old, so every other change of that wins.
+    private func edit(_ key: String, arrived: Bool = false, _ change: (inout StoredDraft) -> Void) {
         var entry = textDrafts[key] ?? StoredDraft(text: "", updatedAt: 0)
         change(&entry)
-        entry.updatedAt = nowMs()
+        if !arrived { entry.updatedAt = max(nowMs(), entry.updatedAt + 1) }
         entry.dirtyCloud = true
         textDrafts[key] = entry
     }
@@ -222,16 +232,6 @@ public final class ComposerDraftStore {
         stagedAttachments[key] = list
         syncRefs(key)
         revision &+= 1
-    }
-
-    /// One text under another in the same draft.
-    public static func joined(_ first: String, _ second: String) -> String {
-        let blank = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        if blank(first) { return second }
-        if blank(second) { return first }
-        var head = first[...]
-        while head.last?.isWhitespace == true { head.removeLast() }
-        return "\(head)\n\n\(second)"
     }
 
     /// Those of the message's files that are not in the tray yet, each once.
@@ -360,15 +360,15 @@ public final class ComposerDraftStore {
     }
 
     /// After the tray changed: when the files on the host are not what the draft has, the draft takes them
-    /// (stamped now) and goes to the cloud, so another device sees them.
-    private func syncRefs(_ key: String) {
+    /// and goes to the cloud, so another device sees them.
+    private func syncRefs(_ key: String, arrived: Bool = false) {
         guard Self.isCloudKey(key) else { return }
         let refs = (stagedAttachments[key] ?? []).compactMap { $0.error == nil ? $0.uploadedFile : nil }
         guard (textDrafts[key]?.files ?? []).map({ "\($0.id):\($0.name)" }) != refs.map({ "\($0.id):\($0.name)" })
         else {
             return
         }
-        edit(key) { $0.files = refs.isEmpty ? nil : refs }
+        edit(key, arrived: arrived) { $0.files = refs.isEmpty ? nil : refs }
         previewCache.removeValue(forKey: key)
         enforceLimit()
         schedulePersist()
@@ -414,13 +414,15 @@ public final class ComposerDraftStore {
     }
 
     /// The message leaves the draft, on disk too: ended now, the app sends it again when it opens.
+    /// `arrived`: only news about the draft as it is here, so what another device wrote meanwhile is newer, and stays.
     public func clearSubmitted(
-        for key: String, expectedText: String, submittedAttachmentIds: Set<UUID>, quote: MessageQuote? = nil
+        for key: String, expectedText: String, submittedAttachmentIds: Set<UUID>, quote: MessageQuote? = nil,
+        arrived: Bool = false
     ) {
         var changed = false
         if let current = textDrafts[key], current.text == Self.clamped(expectedText) {
             if Self.isCloudKey(key) {
-                edit(key) {
+                edit(key, arrived: arrived) {
                     $0.text = ""
                     if $0.quote == quote { $0.quote = nil }
                 }
@@ -438,12 +440,8 @@ public final class ComposerDraftStore {
             release(existing.filter { submittedAttachmentIds.contains($0.id) })
             existing.removeAll { submittedAttachmentIds.contains($0.id) }
             if existing.count != before {
-                if existing.isEmpty {
-                    stagedAttachments.removeValue(forKey: key)
-                } else {
-                    stagedAttachments[key] = existing
-                }
-                syncRefs(key)
+                stagedAttachments[key] = existing.isEmpty ? nil : existing
+                syncRefs(key, arrived: arrived)
                 changed = true
             }
         }

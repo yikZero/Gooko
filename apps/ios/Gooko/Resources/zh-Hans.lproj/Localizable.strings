@@ -390,6 +390,7 @@
 "chat.history.offlineResults" = "离线保存的消息";
 
 /* Chat Composer & Queue */
+"composer.givenBack" = "这条消息没有发出，还需要的话再发一次";
 "composer.queuePlaceholder" = "发送到队列…";
 "composer.camera" = "相机";
 "composer.addAttachmentA11y" = "添加附件";

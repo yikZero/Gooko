@@ -1,0 +1,14 @@
+{
+  "waiting": {
+    "get": { "received": true },
+    "ack": { "t": "ack", "key": "KEY", "status": "duplicate" }
+  },
+  "unsent": {
+    "get": { "received": true, "givenBack": "unsent" },
+    "ack": { "t": "ack", "key": "KEY", "status": "duplicate", "givenBack": "unsent" }
+  },
+  "taken": {
+    "get": { "received": true, "givenBack": "taken" },
+    "ack": { "t": "ack", "key": "KEY", "status": "duplicate", "givenBack": "taken" }
+  }
+}
