@@ -14,7 +14,7 @@ extension ChatRowLayoutEngine.Builder {
             let key = "notice:\(rowId)"
             let open = isOpen(key)
             disclosureHeader(
-                key: key, title: closed.title, open: open, mark: closed.failed ? .dot(.tertiaryLabel) : nil)
+                key: key, title: closed.title, open: open, dotColor: closed.failed ? .tertiaryLabel : nil)
             if open { runReports(closed.cards) } else { reportPictures(closed.cards) }
         }
         for card in cards where card.isExpanded {

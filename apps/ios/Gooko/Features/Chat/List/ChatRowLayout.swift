@@ -388,7 +388,7 @@ enum ChatRowLayoutEngine {
         case .trigger(let trigger):
             builder.quietLine(
                 key: "notice:\(row.id)", label: trigger.title, body: trigger.body, copyTitle: trigger.title,
-                mark: trigger.failed ? .dot(.tertiaryLabel) : nil)
+                dotColor: trigger.failed ? .tertiaryLabel : nil)
         case .runResultCards(let cards, let closed, let rest, _):
             builder.runResultCards(rowId: row.id, cards: cards, closed: closed, rest: rest)
         case .compaction(let summary, _):
@@ -396,7 +396,7 @@ enum ChatRowLayoutEngine {
         case .routineResult(let title, let body):
             builder.routineResult(title: title, body: body)
         case .organizing(let label):
-            builder.disclosureHeader(key: "", title: label, open: false, opens: false, mark: .work(isStill: false))
+            builder.disclosureHeader(key: "", title: label, open: false, spin: true, opens: false)
         }
         return ChatRowLayout(
             height: ceil(builder.y), nodes: builder.nodes, regions: builder.regions, taskIds: row.linkedTaskIds,
@@ -644,7 +644,7 @@ enum ChatRowLayoutEngine {
                 let rowHeight = max(button.height, text.size.height)
                 y += endGap(lineHeight: rowHeight)
                 let top = (y + (rowHeight - text.size.height) / 2).onPixel
-                let left = mark(.dot(Palette.dotWait), middle: top + text.firstMiddle(palette.typography.secondary))
+                let left = dot(Palette.dotWait, middle: top + text.firstMiddle(palette.typography.secondary))
                 let textFrame = CGRect(x: left, y: top, width: text.size.width, height: text.size.height)
                 nodes.append(.text(textFrame, text))
                 regions.append(.init(rect: textFrame, title: L10n.t("chat.row.errorDetail"), text: copyableError))
@@ -699,7 +699,7 @@ enum ChatRowLayoutEngine {
             let layout = ChatTextLayout(
                 ChatMarkdown.label(message, font: font, color: quiet ? palette.muted : palette.label),
                 maxWidth: textWidth)
-            let left = mark(.dot(dotColor), middle: y + layout.firstMiddle(font))
+            let left = dot(dotColor, middle: y + layout.firstMiddle(font))
             nodes.append(.text(CGRect(x: left, y: y, width: textWidth, height: layout.size.height), layout))
             y += max(lineHeight, layout.size.height)
         }
@@ -820,11 +820,11 @@ enum ChatRowLayoutEngine {
         /// What happened around the conversation rather than in it: one quiet line on the left, the details under a thin
         /// rule when opened, out of the way of the replies around it (as on desktop).
         mutating func quietLine(
-            key: String, label: String, body: String, copyTitle: String, mark: ChatLineMark? = nil
+            key: String, label: String, body: String, copyTitle: String, dotColor: UIColor? = nil
         ) {
             let open = !body.isEmpty && isOpen(key)
             // The same header as a turn's "用时 8 秒 ›": the words on the left edge, the chevron after them.
-            disclosureHeader(key: key, title: label, open: open, opens: !body.isEmpty, mark: mark)
+            disclosureHeader(key: key, title: label, open: open, opens: !body.isEmpty, dotColor: dotColor)
             guard open else { return }
             // Markdown as the desktop shows it (pictures and videos included), in the line's small gray type.
             let textX = contentLeft + 14

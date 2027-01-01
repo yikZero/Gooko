@@ -100,40 +100,31 @@ extension CGRect {
     }
 }
 
-/// Before the words of a quiet line.
-enum ChatLineMark {
-    case dot(UIColor)
-    /// The turn is at work; `isStill`: it waits for its person.
-    case work(isStill: Bool)
-}
-
 extension CGFloat {
     /// On a pixel of a phone's screen: letters between two are blurred.
     var onPixel: CGFloat { (self * 3).rounded() / 3 }
 }
 
 extension ChatRowLayoutEngine.Builder {
-    /// A mark before words of 15 pt, and where those begin. Its ink stands where the letters of the other lines begin, and as
-    /// far from its own words whatever it is. `middle`: of the capitals of its line.
-    mutating func mark(_ mark: ChatLineMark, middle: CGFloat) -> CGFloat {
-        let font = palette.typography.secondary
-        let scale = palette.typography.scale(\.secondary)
+    /// A dot before words of 15 pt, and where those begin. It stands where the letters of the other lines do, 6 from its own
+    /// words. `middle`: of the capitals of its line.
+    mutating func dot(_ color: UIColor, middle: CGFloat) -> CGFloat {
+        let side = 6 * palette.typography.scale(\.secondary)
         // What a letter leaves free at its left.
-        let x = contentLeft + (font.pointSize / 20).onPixel
-        let side: CGFloat
-        switch mark {
-        case .dot(let color):
-            side = 6 * scale
-            nodes.append(
-                .fill(CGRect(x: x, y: middle - side / 2, width: side, height: side), color: color, radius: side / 2))
-        case .work(let isStill):
-            side = ChatThinkingMarkView.gridSide * scale
-            let box = ChatThinkingMarkView.boxSide * scale
-            nodes.append(
-                .spinner(
-                    CGRect(x: x - (box - side) / 2, y: middle - box / 2, width: box, height: box), isStill: isStill))
-        }
-        return contentLeft + side + 6 * scale
+        let free = (palette.typography.secondary.pointSize / 20).onPixel
+        nodes.append(
+            .fill(
+                CGRect(x: contentLeft + free, y: middle - side / 2, width: side, height: side), color: color,
+                radius: side / 2))
+        return contentLeft + 2 * side
+    }
+
+    /// The dots of work after words of 15 pt that end at `x`, in the place and the room of a chevron.
+    func workMark(isStill: Bool, after x: CGFloat, middle: CGFloat) -> ChatNode {
+        let scale = palette.typography.scale(\.secondary)
+        let side = ChatThinkingMarkView.boxSide * scale
+        return .spinner(
+            CGRect(x: x + 10 * scale - side / 2, y: middle - side / 2, width: side, height: side), isStill: isStill)
     }
 
     /// One line of words with its letters on `baseline`, whatever script they are in.

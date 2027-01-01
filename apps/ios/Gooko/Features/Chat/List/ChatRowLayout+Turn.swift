@@ -69,9 +69,9 @@ extension ChatRowLayoutEngine.Builder {
         let hasHead = (fold == nil || isFolded) && !facts.isEmpty
         if hasHead {
             disclosureHeader(
-                key: key, title: facts, open: isOpened, opens: hides,
-                mark: row.work.map { .work(isStill: $0.isAsking) }
-                    ?? (unanswered && triggers.last?.turnFailed == true ? .dot(.tertiaryLabel) : nil))
+                key: key, title: facts, open: isOpened, spin: row.work != nil, isStill: row.work?.isAsking == true,
+                opens: hides,
+                dotColor: unanswered && triggers.last?.turnFailed == true ? .tertiaryLabel : nil)
         }
         // Closed, their pictures stay: the agent is told that they are seen here.
         if !isOpened { reportPictures(reports) }
@@ -358,22 +358,30 @@ extension ChatRowLayoutEngine.Builder {
         max(24, ceil(palette.typography.secondary.lineHeight) + 4)
     }
 
-    /// One line: a mark, the words, a chevron. The whole row toggles `key`, if there is something it `opens`.
+    /// One line: the words, a dot before them, and after them a chevron or the dots of work. The whole row toggles `key`, if
+    /// there is something it `opens`.
     mutating func disclosureHeader(
-        key: String, title: String, open: Bool, opens: Bool = true, mark: ChatLineMark? = nil
+        key: String, title: String, open: Bool, spin: Bool = false, isStill: Bool = false, opens: Bool = true,
+        dotColor: UIColor? = nil
     ) {
         let height = Self.headerHeight(for: palette)
         let middle = y + height / 2
-        let left = mark.map { self.mark($0, middle: middle) } ?? contentLeft
+        defer { y += height }
+        let left = dotColor.map { dot($0, middle: middle) } ?? contentLeft
         let label = lineNode(
-            x: left, width: contentRight - left - (opens ? chevronSpace(\.secondary) : 0),
+            x: left, width: contentRight - left - (opens || spin ? chevronSpace(\.secondary) : 0),
             baseline: middle + palette.typography.secondary.capHeight / 2, title, .head)
         nodes.append(label)
-        defer { y += height }
-        guard opens, case .text(let frame, _) = label else { return }
-        nodes.append(
-            chevron(
-                open ? .chevronDownMedium : .chevronRightMedium, after: frame.maxX, midY: middle, beside: \.secondary))
+        guard case .text(let frame, _) = label else { return }
+        if spin {
+            nodes.append(workMark(isStill: isStill, after: frame.maxX, middle: middle))
+        } else if opens {
+            nodes.append(
+                chevron(
+                    open ? .chevronDownMedium : .chevronRightMedium, after: frame.maxX, midY: middle,
+                    beside: \.secondary))
+        }
+        guard opens else { return }
         let line = CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height)
         nodes.append(.tap(line.inset(by: Self.headerReach), .toggle(key), drawn: line))
     }

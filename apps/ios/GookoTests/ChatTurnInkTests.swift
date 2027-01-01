@@ -63,35 +63,53 @@ struct ChatTurnInkTests {
     }
 
     @Test(
-        "A mark stands where letters begin and as far from its own words, whatever it is",
+        "How a turn ended begins where the letters of its other lines do",
         arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
-    func marksOnTheEdge(size: UIContentSizeCategory) throws {
+    func dotsOnTheEdge(size: UIContentSizeCategory) throws {
         let steps: [TurnSegment] = [.process(id: "p", steps: [.command("c")])]
         let rows: [ChatRow] = [
-            .turn(steps, live: .at(.thinking(part: nil))), .turn(steps, stop: .aborted()),
+            .turn(steps, stop: .aborted()),
             .turn(steps, stop: .error(errorKind: .overloaded, message: "Busy", raw: "529")),
         ]
-        // From the edge to its ink, and from that to the words in the same line.
-        let marks = rows.compactMap { row -> (CGFloat, CGFloat)? in
+        for row in rows {
             let nodes = row.drawn(size: size).nodes
-            for (at, node) in nodes.enumerated() {
-                let ink: CGRect
-                switch node {
-                case .spinner(let box, _):
-                    let free = (1 - ChatThinkingMarkView.gridSide / ChatThinkingMarkView.boxSide) / 2
-                    ink = box.insetBy(dx: box.width * free, dy: box.height * free)
-                case .fill(let dot, _, let radius, _) where radius > 0: ink = dot
-                default: continue
-                }
-                guard case .text(let words, _)? = nodes.dropFirst(at + 1).first else { return nil }
-                return (ink.minX - ChatMetrics.sideInset, words.minX - ink.maxX)
+            let at = try #require(nodes.firstIndex { if case .fill(_, _, 1..., _) = $0 { true } else { false } })
+            guard case .fill(let dot, _, _, _) = nodes[at], case .text(let words, _) = nodes[at + 1] else {
+                Issue.record("A dot and its words")
+                return
             }
-            return nil
-        }
-        try #require(marks.count == rows.count)
-        for (left, gap) in marks {
+            let left = dot.minX - ChatMetrics.sideInset
             #expect(left > 0 && left < 1.5)
-            #expect(abs(left - marks[0].0) < 0.01 && abs(gap - marks[0].1) < 0.01)
+            #expect(abs(words.minX - ChatMetrics.sideInset - 2 * dot.width) < 0.01)
+        }
+    }
+
+    enum Head: CaseIterable {
+        case counts, hasNoTimeYet, waits, isLong
+    }
+
+    @Test(
+        "The dots of work stand where the chevron will, after words that are whole", arguments: Head.allCases,
+        [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func workInPlaceOfTheChevron(head: Head, size: UIContentSizeCategory) throws {
+        try L10n.withLanguage(.en) {
+            let steps: [TurnSegment] = [.process(id: "p", steps: [.command("c")]), .text(id: "a", markdown: "Done.")]
+            let live: LiveTurn = .at(head == .waits ? .asking(callId: "q") : .thinking(part: nil))
+            let seconds = head == .hasNoTimeYet ? 0 : head == .isLong ? 35_999 : 12
+            let atWork = ChatRow.turn(steps, live: live).drawn(seconds: seconds, size: size).nodes
+            let over = ChatRow.turn(steps, ms: 12_000).drawn(size: size).nodes
+            guard case .text(let words, let text)? = atWork.first, case .spinner(let mark, let isStill) = atWork[1],
+                case .text(let overWords, _)? = over.first, case .symbol(let chevron, _, _, _, _) = over[1]
+            else {
+                Issue.record("Words, and what stands after them")
+                return
+            }
+            #expect(isStill == (head == .waits))
+            #expect(!text.isTruncated, "\(text.attributed.string)")
+            #expect(words.minX == ChatMetrics.sideInset && words.minX == overWords.minX && words.minY == overWords.minY)
+            #expect(abs((mark.midX - words.maxX) - (chevron.midX - overWords.maxX)) < 0.01)
+            #expect(abs(mark.midY - chevron.midY) < 0.01)
+            #expect(mark.maxX <= 393 - ChatMetrics.sideInset + mark.width / 4)
         }
     }
 
