@@ -302,6 +302,33 @@ struct ConversationReducerTests {
         #expect(vm.sending.isEmpty)
     }
 
+    @Test("A turn that goes on after the conversation was opened anew takes no step of the turn before it")
+    @MainActor
+    func turnWokenUnseenKeepsToItself() {
+        func reply(_ seq: Int, _ turn: String) -> ProjectedEntry {
+            .assistant(
+                ProjectedAssistantEntry(seq: seq, id: "a\(seq)", parts: [.text(text: "好", id: "p\(seq)")], turn: turn))
+        }
+        // Organized by itself after its answer, then woken by something nobody is shown.
+        let entries: [ProjectedEntry] = [
+            .user(ProjectedUserEntry(seq: 1, id: "u1", text: "在吗")), reply(2, "u1"),
+            .compaction(ProjectedCompactionEntry(seq: 3, id: "c3", summary: "要点")), .hidden(seq: 4, id: "h4"),
+            reply(5, "h4"),
+        ]
+        func opened(_ entries: [ProjectedEntry]) -> ConversationViewModel {
+            let vm = ConversationViewModel(id: "main")
+            vm.applySnapshot(
+                SnapshotPayload(
+                    conversation: "main", epoch: 1, seq: 5, entries: entries, total: entries.count, state: .idle,
+                    unsent: []))
+            return vm
+        }
+        let vm = opened(entries)
+        vm.tell(reply(6, "h4"))
+        #expect(vm.displayItems.map(\.id) == ["u1", "turn:u1", "turn:h4"])
+        #expect(vm.displayItems == opened(entries + [reply(6, "h4")]).displayItems)
+    }
+
     @Test("Memory being organized is told of the turn, and why it could not be stays until it is read")
     @MainActor
     func tracksCompactionLifecycle() {

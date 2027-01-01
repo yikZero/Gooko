@@ -172,6 +172,40 @@ export const SCENES: readonly Scene[] = [
     },
   },
   {
+    name: "organize-first",
+    about: "its memory is organized before the message that would no longer fit: the turn before is not at work again",
+    goes: [
+      ...["starting", "thinking", "saying", "closing", "-", "starting", "thinking", "saying", "writing", "working", "stopping", "-"],
+      ...["starting", "organizing", "starting", "thinking", "saying", "closing", "-"],
+    ],
+    play: async (it) => {
+      await it.send("m0", { type: "prompt", message: `${FILLER}\n${script([{ say: "Read, all of it, to the end." }])}` });
+      await it.over();
+      const long = script([{ say: "A long one." }, bash("echo big; sleep 20"), { tokens: 260_000 }]);
+      await it.send("m1", { type: "prompt", message: `${FILLER}\n${long}` });
+      await it.until(({ now }) => now.is === "working", "the step");
+      await it.send("s1", { type: "abort" });
+      await it.over();
+      await sleep(1500);
+      await it.ask("m2", [{ say: "On I go, with less to remember." }]);
+      await it.over();
+    },
+  },
+  {
+    name: "woken-unseen",
+    about: "what nobody is shown wakes it once its turn is over: that is a turn of its own, with a clock of its own",
+    extensions: ["wake-ext.ts"],
+    goes: ["starting", "thinking", "saying", "closing", "-", "starting", "-", "starting", "thinking", "saying", "closing", "-"],
+    play: async (it) => {
+      await it.ask("m1", [{ say: "Sign in first, then I go on." }]);
+      await it.over();
+      await sleep(1500);
+      await it.send("w1", { type: "prompt", message: `/e2e-wake ${script([{ say: "You are signed in, so here it is." }])}` });
+      await until(() => it.pi.shape().filter((shape) => shape === "message:assistant").length > 1, "what it says then");
+      await it.over();
+    },
+  },
+  {
     name: "stop",
     about: "a Stop while it thinks",
     goes: ["starting", "thinking", "stopping", "-"],

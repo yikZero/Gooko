@@ -89,27 +89,32 @@ struct ChatTurnInkTests {
     }
 
     @Test(
-        "The dots of work stand where the chevron will, after words that are whole", arguments: Head.allCases,
-        [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
-    func workInPlaceOfTheChevron(head: Head, size: UIContentSizeCategory) throws {
+        "The dots of work stand on the edge, close before words that are whole, and nothing else moves as they go",
+        arguments: Head.allCases, [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func workBeforeItsWords(head: Head, size: UIContentSizeCategory) throws {
         try L10n.withLanguage(.en) {
             let steps: [TurnSegment] = [.process(id: "p", steps: [.command("c")]), .text(id: "a", markdown: "Done.")]
             let live: LiveTurn = .at(head == .waits ? .asking(callId: "q") : .thinking(part: nil))
             let seconds = head == .hasNoTimeYet ? 0 : head == .isLong ? 35_999 : 12
             let atWork = ChatRow.turn(steps, live: live).drawn(seconds: seconds, size: size).nodes
             let over = ChatRow.turn(steps, ms: 12_000).drawn(size: size).nodes
-            guard case .text(let words, let text)? = atWork.first, case .spinner(let mark, let isStill) = atWork[1],
+            guard case .spinner(let mark, let isStill)? = atWork.first, case .text(let words, let text) = atWork[1],
                 case .text(let overWords, _)? = over.first, case .symbol(let chevron, _, _, _, _) = over[1]
             else {
-                Issue.record("Words, and what stands after them")
+                Issue.record("The dots before their words, then words and a chevron")
                 return
             }
             #expect(isStill == (head == .waits))
             #expect(!text.isTruncated, "\(text.attributed.string)")
-            #expect(words.minX == ChatMetrics.sideInset && words.minX == overWords.minX && words.minY == overWords.minY)
-            #expect(abs((mark.midX - words.maxX) - (chevron.midX - overWords.maxX)) < 0.01)
+            // Its dots are in the middle of its box.
+            let scale = mark.width / ChatThinkingMarkView.boxSide
+            let side = ChatThinkingMarkView.gridSide * scale
+            let ink = mark.midX - side / 2 - ChatMetrics.sideInset
+            #expect(ink > 0 && ink < 1.5)
+            #expect(abs(words.minX - ChatMetrics.sideInset - side - 6 * scale) < 0.01)
+            #expect(overWords.minX == ChatMetrics.sideInset && words.minY == overWords.minY)
             #expect(abs(mark.midY - chevron.midY) < 0.01)
-            #expect(mark.maxX <= 393 - ChatMetrics.sideInset + mark.width / 4)
+            #expect(words.maxX <= 393 - ChatMetrics.sideInset)
         }
     }
 

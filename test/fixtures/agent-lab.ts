@@ -14,7 +14,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { AgentEvent, Disposition } from "../../src/agent/channel.ts";
 import { durableTools } from "../../src/agent/durable-tools.ts";
-import { type PromptOptionsIn, Session } from "../../src/agent/session.ts";
+import { Session } from "../../src/agent/session.ts";
+import type { PromptOptionsIn } from "../../src/agent/session-options.ts";
 import type { AgentLive } from "../../src/shared/live-turn.ts";
 import { letGo, scratch } from "../helpers.ts";
 

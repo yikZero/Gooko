@@ -5,7 +5,7 @@ final class ChatThinkingMarkView: UIView {
     private static let delays: [CFTimeInterval] = [0, 0.12, 0.24, 0.12, 0.24, 0.36, 0.24, 0.36, 0.48]
     private static let pixelSize: CGFloat = 2.5
     private static let pixelGap: CGFloat = 1.5
-    private static let gridSide: CGFloat = pixelSize * 3 + pixelGap * 2  // 10.5pt
+    static let gridSide: CGFloat = pixelSize * 3 + pixelGap * 2  // 10.5pt
     /// The side of its box, its dots in the middle, beside words of 15 pt.
     static let boxSide: CGFloat = 16
 

@@ -356,6 +356,8 @@ public enum MessageParser {
             case .hidden, .toolResult:
                 continue
             case .assistant(let a):
+                // What woke it for another turn may be nothing that is shown.
+                if let last = pendingAssistantGroup.last, last.turn != a.turn { flushAssistantGroup() }
                 pendingAssistantGroup.append(a)
             case .compaction(let compaction) where !compaction.asked:
                 compactions.append(compaction)
