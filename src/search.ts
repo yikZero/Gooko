@@ -29,6 +29,7 @@ import { markdownText } from "./shared/markdown-text.ts";
 import { safeSlice } from "./shared/message-format.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
 import { prToneOf } from "./shared/pr-tone.ts";
+import { buildSnippet, foldWidth, inCjkPieces, matchesAllTerms, parseSearchQuery, stripDiacritics } from "./shared/search-match.ts";
 
 export { safeSlice };
 
@@ -73,7 +74,6 @@ export interface SearchBackfillProgress {
   readonly total: number;
 }
 
-const CJK_RUN_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu;
 const MD_LINK_RE = /(?<!!)\[([^[\]\n]{1,180})\]\((https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)\)/gi;
 const BARE_URL_RE = /\bhttps?:\/\/(?:[^\s<>"'`)\]}]|\([^\s<>"'`)\]}]*\))+/gi;
 const TICKET_KEY_RE = /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/g;
@@ -87,35 +87,6 @@ export function escapeLike(raw: string): string {
   return raw.replace(/[\\%_]/g, "\\$&");
 }
 
-/**
- * Replaces CJK runs in-place with space-padded bigrams + trailing unigram so FTS5 `unicode61`:
- * 1) separates adjacent CJK and ASCII/number tokens (e.g. `修复OAuth登录` -> `修复 OAuth 登录`),
- * 2) matches 1-char CJK via prefix `"字"*` without full-table LIKE scans,
- * 3) keeps BM25 document lengths accurate instead of emitting giant unsegmented CJK tokens.
- */
-export function buildSearchTokens(text: string): string {
-  return foldWidth(text).replace(CJK_RUN_RE, (run) => {
-    if (run.length === 1) return ` ${run} `;
-    const parts: string[] = [];
-    for (let i = 0; i < run.length - 1; i += 1) {
-      parts.push(run.slice(i, i + 2));
-    }
-    parts.push(run[run.length - 1]!);
-    return ` ${parts.join(" ")} `;
-  });
-}
-
-/**
- * Full-width letters and digits (`ＡＰＩ ２０２７`) as ASCII, one UTF-16 unit for one so offsets stay put: FTS5
- * `unicode61` does not fold them. Full-width punctuation stays (a search for `，` itself still finds it).
- */
-export function foldWidth(text: string): string {
-  return text.replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
-}
-
-/** The letters and digits of a piece between CJK runs, without the punctuation around them (`：50` -> `50`). */
-const trimPiece = (piece: string) => piece.replace(/^[^\p{L}\p{N}#]+|[^\p{L}\p{N}]+$/gu, "");
-
 function escapeFtsTerm(term: string): string {
   return `"${term.replace(/"/g, '""')}"`;
 }
@@ -125,72 +96,13 @@ export interface ParsedFtsQuery {
   /** The clauses `ftsMatch` requires all of (for a looser search that takes some of them). */
   readonly clauses: readonly string[];
   readonly verifyTerms: readonly string[];
-  readonly hasSingleCjkOnly: boolean;
 }
-
-const MAX_FTS_CLAUSES = 20;
 
 /** Converts user input into a safe, bounded FTS5 MATCH expression plus lowercase verification terms. */
 export function buildFtsQuery(raw: string): ParsedFtsQuery {
-  const trimmed = foldWidth(safeSlice(raw.trim(), 0, 200));
-  if (!trimmed) return { ftsMatch: null, clauses: [], verifyTerms: [], hasSingleCjkOnly: false };
-
-  const rawParts = trimmed.split(/\s+/).filter(Boolean).slice(0, 8);
-  const clauseSet = new Set<string>();
-  const verifyTerms: string[] = [];
-
-  const addClause = (clause: string) => {
-    if (clauseSet.size < MAX_FTS_CLAUSES) clauseSet.add(clause);
-  };
-
-  const addNonCjkSegment = (segment: string) => {
-    const cleaned = segment.replace(/[^\p{L}\p{N}\-_#]+/gu, " ").trim();
-    for (const tok of cleaned.split(/\s+/).filter(Boolean)) {
-      addClause(tok.length >= 2 ? `${escapeFtsTerm(tok)}*` : escapeFtsTerm(tok));
-    }
-  };
-
-  for (const part of rawParts) {
-    // A word with CJK in it is checked piece by piece, the punctuation between them dropped (`修复OAuth登录` ->
-    // 修复, oauth, 登录; `证书，续费` -> 证书, 续费), as the FTS clauses are. Any other word as typed (`c++`, `🎉`, `，`).
-    const pieces: string[] = [];
-    const addPiece = (piece: string) => {
-      if (piece) pieces.push(piece.toLowerCase());
-    };
-
-    // Split mixed CJK and non-CJK segments (e.g. `评分8.8` -> `评分` + `8.8`).
-    let cursor = 0;
-    for (const m of part.matchAll(CJK_RUN_RE)) {
-      const idx = m.index ?? 0;
-      if (idx > cursor) {
-        addNonCjkSegment(part.slice(cursor, idx));
-        addPiece(trimPiece(part.slice(cursor, idx)));
-      }
-      const run = m[0];
-      addPiece(run);
-      if (run.length === 1) {
-        // Prefix query matches both standalone unigrams and any bigram starting with this character.
-        addClause(`${escapeFtsTerm(run)}*`);
-      } else {
-        for (let i = 0; i < run.length - 1; i += 1) {
-          addClause(escapeFtsTerm(run.slice(i, i + 2)));
-        }
-      }
-      cursor = idx + run.length;
-    }
-    if (cursor < part.length) {
-      addNonCjkSegment(part.slice(cursor));
-      if (cursor > 0) addPiece(trimPiece(part.slice(cursor)));
-    }
-    verifyTerms.push(...(cursor > 0 ? pieces : [part.toLowerCase()]));
-  }
-
-  return {
-    ftsMatch: clauseSet.size > 0 ? [...clauseSet].join(" ") : null,
-    clauses: [...clauseSet],
-    verifyTerms,
-    hasSingleCjkOnly: false,
-  };
+  const query = parseSearchQuery(raw);
+  const clauses = query.clauses.map(({ text, prefix }) => `${escapeFtsTerm(text)}${prefix ? "*" : ""}`);
+  return { ftsMatch: clauses.length > 0 ? clauses.join(" ") : null, clauses, verifyTerms: query.terms };
 }
 
 function stripTrailingUrlPunctuation(raw: string): string {
@@ -490,7 +402,7 @@ export function extractSearchArtifacts(
     const raw = textOfContent(e.content).replace(NOTICE_HEADER_RE, "");
     const clean = indexedText(raw, 8_192);
     if (clean) {
-      docs.push({ docKind: "notice", plainText: clean, tokens: buildSearchTokens(clean) });
+      docs.push({ docKind: "notice", plainText: clean, tokens: inCjkPieces(clean) });
       collectEntitiesFromText(safeSlice(raw, 0, 16_384), entityMap);
     }
     return { timestampMs, docs, entities: [...entityMap.values()] };
@@ -510,7 +422,7 @@ export function extractSearchArtifacts(
     });
     const clean = indexedText(body, 16_384);
     if (clean) {
-      docs.push({ docKind: "user", plainText: clean, tokens: buildSearchTokens(clean) });
+      docs.push({ docKind: "user", plainText: clean, tokens: inCjkPieces(clean) });
       collectEntitiesFromText(safeSlice(body, 0, 32_768), entityMap);
     }
     return { timestampMs, docs, entities: [...entityMap.values()] };
@@ -522,7 +434,7 @@ export function extractSearchArtifacts(
     if (typeof content === "string") {
       const clean = indexedText(content, 32_768);
       if (clean) {
-        docs.push({ docKind: "assistant", plainText: clean, tokens: buildSearchTokens(clean) });
+        docs.push({ docKind: "assistant", plainText: clean, tokens: inCjkPieces(clean) });
         collectEntitiesFromText(safeSlice(content, 0, 65_536), entityMap);
       }
       return { timestampMs, docs, entities: [...entityMap.values()] };
@@ -559,13 +471,13 @@ export function extractSearchArtifacts(
         const joined = textParts.join("\n\n");
         const clean = indexedText(joined, 32_768);
         if (clean) {
-          docs.push({ docKind: "assistant", plainText: clean, tokens: buildSearchTokens(clean) });
+          docs.push({ docKind: "assistant", plainText: clean, tokens: inCjkPieces(clean) });
           collectEntitiesFromText(safeSlice(joined, 0, 65_536), entityMap);
         }
       }
       if (toolMetaParts.length > 0) {
         const metaText = safeSlice(toolMetaParts.join("\n"), 0, 2_048);
-        docs.push({ docKind: "tool_meta", plainText: metaText, tokens: buildSearchTokens(metaText) });
+        docs.push({ docKind: "tool_meta", plainText: metaText, tokens: inCjkPieces(metaText) });
       }
       // Marked when only a tool call names it: the search finds it, the conversation never showed it.
       for (const [key, entity] of toolEntities) {
@@ -577,95 +489,6 @@ export function extractSearchArtifacts(
   }
 
   return { timestampMs, docs, entities: [...entityMap.values()] };
-}
-
-/** Builds a ~148-char surrogate-safe centered snippet and exact UTF-16 `[start, end)` highlight spans for all query terms. */
-export function buildSnippet(
-  plainText: string,
-  terms: readonly string[],
-  maxLen = 148,
-): {
-  readonly snippet: string;
-  readonly highlights: readonly (readonly [number, number])[];
-} {
-  // A line break after Chinese punctuation leaves no space: 「好了。下一步」.
-  const flat = plainText
-    .replace(/\s+/g, " ")
-    .replace(/(?<=[。，！？；：、）」』》】]) | (?=[（「『《【])/g, "")
-    .trim();
-  if (!flat) return { snippet: "", highlights: [] };
-  // Terms are found in a width-folded copy (same length, same offsets): `api` in `ＡＰＩ`.
-  const probe = foldWidth(flat);
-  const cleanTerms = [...new Set(terms.map((t) => t.trim()).filter((t) => t.length > 0))].sort((a, b) => b.length - a.length);
-
-  // Use case-insensitive regex directly against `flat` so UTF-16 indices stay exact even when `.toLowerCase()` changes string length (e.g. `İ`).
-  let firstHit = -1;
-  const termRegexes: RegExp[] = [];
-  for (const term of cleanTerms) {
-    try {
-      const re = new RegExp(RegExp.escape(term), "gi");
-      termRegexes.push(re);
-      const m = re.exec(probe);
-      if (m && (firstHit === -1 || m.index < firstHit)) firstHit = m.index;
-    } catch {
-      // skip invalid pattern
-    }
-  }
-
-  let start = 0;
-  let end = Math.min(flat.length, maxLen);
-  if (firstHit > 42 && flat.length > maxLen) {
-    start = Math.max(0, firstHit - 42);
-    end = Math.min(flat.length, start + maxLen);
-    if (end - start < maxLen) start = Math.max(0, end - maxLen);
-  }
-  const core = safeSlice(flat, start, end);
-  const prefix = start > 0 ? "…" : "";
-  const suffix = end < flat.length ? "…" : "";
-  const snippet = `${prefix}${core}${suffix}`;
-
-  const highlights: [number, number][] = [];
-  if (termRegexes.length > 0) {
-    const snippetProbe = foldWidth(snippet);
-    for (const re of termRegexes) {
-      re.lastIndex = 0;
-      let m: RegExpExecArray | null = re.exec(snippetProbe);
-      while (m !== null) {
-        if (m[0].length === 0) break;
-        highlights.push([m.index, m.index + m[0].length]);
-        m = re.exec(snippetProbe);
-      }
-    }
-    highlights.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
-    // Merge overlapping/touching highlight spans so renderers can slice monotonically.
-    const merged: [number, number][] = [];
-    for (const span of highlights) {
-      const prev = merged[merged.length - 1];
-      if (prev && span[0] <= prev[1]) {
-        if (span[1] > prev[1]) prev[1] = span[1];
-      } else {
-        merged.push([span[0], span[1]]);
-      }
-    }
-    return { snippet, highlights: merged };
-  }
-  return { snippet, highlights: [] };
-}
-
-function stripDiacritics(raw: string): string {
-  return raw.normalize("NFD").replace(/\p{Diacritic}/gu, "");
-}
-
-export function matchesAllTerms(haystackLower: string, terms: readonly string[]): boolean {
-  const hay = foldWidth(haystackLower);
-  let folded: string | undefined;
-  for (const term of terms) {
-    if (hay.includes(term)) continue;
-    // Match SQLite FTS5 `remove_diacritics 2` when user searches ASCII (e.g. "cafe" -> "café").
-    if (folded === undefined) folded = stripDiacritics(hay);
-    if (!folded.includes(stripDiacritics(term))) return false;
-  }
-  return true;
 }
 
 const DOC_KIND_WEIGHT: Record<SearchDocKind, number> = {

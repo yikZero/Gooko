@@ -2,8 +2,8 @@ import Foundation
 import SQLite3
 
 extension HistoryCacheStore {
-    /// Local offline search across cached entries when the host Mac is unreachable.
-    /// Uses pre-extracted `search_role`/`search_text` SQL columns (zero JSON BLOB decoding).
+    /// Local offline search across cached entries when the host Mac is unreachable. What it finds and marks is the
+    /// server's rule (`SearchMatch`), applied to the text as it was stored, so a change of it needs no new cache.
     public func searchLocal(
         query rawQuery: String,
         conversationId: String? = nil,
@@ -11,100 +11,72 @@ extension HistoryCacheStore {
         project: String? = nil,
         limit: Int = 25
     ) -> (messages: [SearchMessageHit], totalMessages: Int?) {
-        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty, limit > 0, let db = openIfNeeded() else { return ([], nil) }
-        let terms =
-            query
-            .lowercased()
-            .split(whereSeparator: \.isWhitespace)
-            .map(String.init)
-            .filter { !$0.isEmpty }
-        guard !terms.isEmpty else { return ([], nil) }
+        let query = SearchMatch(rawQuery)
+        guard !query.terms.isEmpty, limit > 0, let db = openIfNeeded() else { return ([], nil) }
 
-        var basePredicates: [String] = []
-        var baseBindings: [String] = []
+        var predicates = ["e.search_role != ''", "e.search_text IS NOT NULL", "e.search_fold IS NOT NULL"]
+        var bindings: [String] = []
         if let conversationId {
-            basePredicates.append("e.conversation_id = ?")
-            baseBindings.append(conversationId)
+            predicates.append("e.conversation_id = ?")
+            bindings.append(conversationId)
         }
         if let project {
             let ids = conversationTitles.compactMap { key, meta in meta.project == project ? key : nil }
             guard !ids.isEmpty, let encoded = try? encoder.encode(ids) else {
                 return ([], conversationId == nil ? nil : 0)
             }
-            basePredicates.append("e.conversation_id IN (SELECT value FROM json_each(?))")
-            baseBindings.append(String(decoding: encoded, as: UTF8.self))
+            predicates.append("e.conversation_id IN (SELECT value FROM json_each(?))")
+            bindings.append(String(decoding: encoded, as: UTF8.self))
         }
-        let orderBy = conversationId == nil ? "c.updated_at DESC, e.seq DESC" : "e.seq DESC"
-
-        // 1. Fast indexed path: Unicode-accurate `instr(search_fold, ?)` avoids SQLite's ASCII-only `LIKE` and touches zero BLOBs.
-        var indexedPreds =
-            ["e.search_role IS NOT NULL", "e.search_role != ''", "e.search_fold IS NOT NULL"] + basePredicates
-        var indexedBindings = baseBindings
-        for term in terms {
-            indexedPreds.append("instr(e.search_fold, ?) > 0")
-            indexedBindings.append(term)
-        }
-        let indexedLimit = conversationId == nil ? limit : 500
-        let indexedSQL = """
-            SELECT e.conversation_id, e.seq, e.entry_id, e.search_role, e.search_text, e.search_ts, c.updated_at
+        let sql = """
+            SELECT e.conversation_id, e.seq, e.entry_id, e.search_role, e.search_text, e.search_ts, e.search_fold
             FROM entries e
             JOIN conversations c ON c.conversation_id = e.conversation_id AND c.epoch = e.epoch
-            WHERE \(indexedPreds.joined(separator: " AND "))
-            ORDER BY \(orderBy)
-            LIMIT \(indexedLimit)
+            WHERE \(predicates.joined(separator: " AND "))
+            ORDER BY \(conversationId == nil ? "c.updated_at DESC, e.seq DESC" : "e.seq DESC")
             """
-        var scoredHits: [(updatedAt: Int64, seq: Int, hit: SearchMessageHit)] = []
-        var seen = Set<String>()
         var stmt: OpaquePointer?
-        if sqlite3_prepare_v2(db, indexedSQL, -1, &stmt, nil) == SQLITE_OK, let stmt {
-            defer { sqlite3_finalize(stmt) }
-            for (index, value) in indexedBindings.enumerated() {
-                bindText(stmt, index: Int32(index + 1), value: value)
-            }
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                if Task.isCancelled { return ([], nil) }
-                guard let cIdPtr = sqlite3_column_text(stmt, 0),
-                    let rolePtr = sqlite3_column_text(stmt, 3),
-                    let textPtr = sqlite3_column_text(stmt, 4)
-                else { continue }
-                let convId = String(cString: cIdPtr)
-                let seq = Int(sqlite3_column_int64(stmt, 1))
-                let role = String(cString: rolePtr)
-                let flat = String(cString: textPtr)
-                let dedupeKey = "\(convId):\(seq)"
-                guard seen.insert(dedupeKey).inserted else { continue }
-                let entryId = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? "\(seq)"
-                let tsMs =
-                    sqlite3_column_type(stmt, 5) == SQLITE_NULL
-                    ? (Date().timeIntervalSince1970 * 1000) : sqlite3_column_double(stmt, 5)
-                let updatedAt = sqlite3_column_int64(stmt, 6)
-                let (snippet, highlights) = Self.buildLocalSnippet(flat: flat, terms: terms)
-                let meta = conversationTitles[convId]
-                scoredHits.append(
-                    (
-                        updatedAt,
-                        seq,
-                        SearchMessageHit(
-                            conversationId: convId,
-                            conversationTitle: meta?.title ?? convId,
-                            conversationKind: meta?.kind ?? ConversationIds.kind(of: convId),
-                            project: meta?.project,
-                            archived: meta?.archived ?? false,
-                            seq: seq,
-                            entryId: entryId,
-                            role: role,
-                            timestampMs: tsMs,
-                            snippet: snippet,
-                            highlights: highlights
-                        )
-                    ))
-            }
-        }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return ([], nil) }
+        defer { sqlite3_finalize(stmt) }
+        for (index, value) in bindings.enumerated() { bindText(stmt, index: Int32(index + 1), value: value) }
 
-        let hits = scoredHits.map(\.hit)
-        let total = conversationId != nil ? hits.count : nil
-        return (Array(hits.prefix(limit)), total)
+        var hits: [SearchMessageHit] = []
+        var total = 0
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if Task.isCancelled { return ([], nil) }
+            guard let foldPtr = sqlite3_column_text(stmt, 6) else { continue }
+            let fold = UnsafeRawBufferPointer(start: foldPtr, count: Int(sqlite3_column_bytes(stmt, 6)))
+            guard query.mayMatch(fold: fold), let textPtr = sqlite3_column_text(stmt, 4) else { continue }
+            let text = String(cString: textPtr)
+            guard query.matches(text) else { continue }
+            total += 1
+            // Only a conversation's own search says how many there are.
+            if hits.count == limit {
+                if conversationId == nil { break }
+                continue
+            }
+            guard let idPtr = sqlite3_column_text(stmt, 0), let rolePtr = sqlite3_column_text(stmt, 3) else { continue }
+            let id = String(cString: idPtr)
+            let seq = Int(sqlite3_column_int64(stmt, 1))
+            let (snippet, highlights) = Self.buildLocalSnippet(flat: text, terms: query.terms)
+            let meta = conversationTitles[id]
+            hits.append(
+                SearchMessageHit(
+                    conversationId: id,
+                    conversationTitle: meta?.title ?? id,
+                    conversationKind: meta?.kind ?? ConversationIds.kind(of: id),
+                    project: meta?.project,
+                    archived: meta?.archived ?? false,
+                    seq: seq,
+                    entryId: sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? "\(seq)",
+                    role: String(cString: rolePtr),
+                    timestampMs: sqlite3_column_type(stmt, 5) == SQLITE_NULL
+                        ? Date().timeIntervalSince1970 * 1000 : sqlite3_column_double(stmt, 5),
+                    snippet: snippet,
+                    highlights: highlights
+                ))
+        }
+        return (hits, conversationId == nil ? nil : total)
     }
 
     static func extractSearchIndex(_ projected: ProjectedEntry) -> (
@@ -163,10 +135,12 @@ extension HistoryCacheStore {
 
     private static func buildLocalSnippet(flat: String, terms: [String], maxChars: Int = 120) -> (String, [[Int]]) {
         let chars = Array(flat)
+        // Terms are found in a width-folded copy (same length, same offsets): `api` in `ＡＰＩ`.
+        let probe = SearchMatch.foldWidth(flat)
         var firstHitOffset: Int?
         for term in terms {
-            if let range = flat.range(of: term, options: .caseInsensitive) {
-                let offset = flat.distance(from: flat.startIndex, to: range.lowerBound)
+            if let range = probe.range(of: term, options: .caseInsensitive) {
+                let offset = probe.distance(from: probe.startIndex, to: range.lowerBound)
                 if firstHitOffset == nil || offset < firstHitOffset! {
                     firstHitOffset = offset
                 }
@@ -186,7 +160,7 @@ extension HistoryCacheStore {
         let snippet = prefix + String(chars[start..<end]) + suffix
 
         // Compute exact UTF-16 highlight offsets directly on `snippet` (never on `.lowercased()`, which can shift UTF-16 length e.g. `İ`).
-        let nsSnippet = snippet as NSString
+        let nsSnippet = SearchMatch.foldWidth(snippet) as NSString
         var rawSpans: [(Int, Int)] = []
         for term in terms where !term.isEmpty {
             var searchStart = 0

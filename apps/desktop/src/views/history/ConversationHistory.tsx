@@ -13,6 +13,7 @@ import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowDown, IconArrowUp, IconCalendar1, IconCrossMedium, IconMagnifyingGlass } from "@/icons/central";
 import type { RecordKind } from "../../../../../src/protocol.ts";
+import { highlightTerms } from "../../../../../src/shared/search-match.ts";
 import type { GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
 import { ImageLightbox } from "../../components/LazyImageLightbox.tsx";
@@ -24,7 +25,7 @@ import { Icon } from "../../icon.tsx";
 import { isPrimaryModifier } from "../../keys.ts";
 import { fullDate, monthName } from "../../time.ts";
 import { galleryEntry } from "../conversation/galleryCatalog.ts";
-import { searchTerms, useSearchHighlights } from "../conversation/useSearchHighlights.ts";
+import { useSearchHighlights } from "../conversation/useSearchHighlights.ts";
 import { FileRow, LinkRow, MediaCell, MessageRow, sourceOf } from "./HistoryRows.tsx";
 import { historyStyles as styles } from "./history.styles.ts";
 import { byDay, byMonth, daySpan, EMPTY_SEARCH, type HistorySearch, isNarrowed } from "./historySearch.ts";
@@ -105,7 +106,7 @@ export function ConversationHistory({
   const media = useMemo(() => found.records.filter((record) => record.kind === "media"), [found.records]);
   const query = search.query.trim();
   // One string: another page with the same words in it does not read the whole chat again.
-  const words = useMemo(() => (found.asked && messages.length > 0 ? searchTerms(found.asked, messages).join("\n") : ""), [found.asked, messages]);
+  const words = useMemo(() => (found.asked && messages.length > 0 ? highlightTerms(found.asked, messages).join("\n") : ""), [found.asked, messages]);
   const terms = useMemo(() => (words ? words.split("\n") : NO_TERMS), [words]);
   useSearchHighlights(chat, terms);
 

@@ -8,9 +8,10 @@ import { basename, relative } from "node:path";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { memoryFiles } from "../assistant.ts";
 import { contain } from "../contain.ts";
-import { buildFtsQuery, buildSearchTokens, buildSnippet, foldWidth, matchesAllTerms } from "../search.ts";
+import { buildFtsQuery } from "../search.ts";
 import { nextFence } from "../shared/markdown-fences.ts";
 import { withoutSourceMarks } from "../shared/memory-notes.ts";
+import { buildSnippet, foldWidth, inCjkPieces, matchesAllTerms } from "../shared/search-match.ts";
 import { findRelatedMemory, type RelatedMemoryHit, type RelatedMemoryOptions } from "./related.ts";
 
 export interface MemoryChunk {
@@ -203,7 +204,7 @@ export class MemoryIndex {
           "INSERT INTO memory_chunks (conversation_id, path, title, heading, history, line_start, line_end, plain_text, tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         );
         for (const c of chunks) {
-          const tokens = buildSearchTokens(`${stem}\n${title}\n${c.heading}\n${withoutSourceMarks(c.text)}`);
+          const tokens = inCjkPieces(`${stem}\n${title}\n${c.heading}\n${withoutSourceMarks(c.text)}`);
           insert.run(conversationId, path, title || stem, c.heading, c.history ? 1 : 0, c.lineStart, c.lineEnd, c.text, tokens);
         }
         this.#stmt("INSERT OR REPLACE INTO memory_files (conversation_id, path, mtime_ms, size) VALUES (?, ?, ?, ?)").run(

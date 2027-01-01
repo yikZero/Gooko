@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildFtsQuery, buildSnippet, extractSearchArtifacts, foldWidth } from "../src/search.ts";
+import { buildFtsQuery, extractSearchArtifacts } from "../src/search.ts";
+import { buildSnippet, foldWidth } from "../src/shared/search-match.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 function makeMessage(id: string, role: "user" | "assistant", text: string, ts = "2026-11-28T08:00:00.000Z") {
