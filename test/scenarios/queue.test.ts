@@ -365,8 +365,16 @@ scenario("queue/after-stop", {}, async (lab) => {
   assert.deepEqual(waiting(lab, id), []);
   await lab.settles(id, () => lab.send(id, { type: "prompt", message: "something new" }));
   assert.deepEqual(said(lab, id), ["begin", "something new"]);
+  const given = unsent(lab, id);
+  assert.deepEqual(given.map(({ text }) => text).sort(), ["mine, later", "mine, now"]);
+  const asked = lab.requests(id).length;
   const again = await lab.send(id, { type: "follow_up", message: "mine, later" }, "later-key");
-  assert.equal(status(again), "failed", "a key sent again after Stop does not bring its message back");
+  // It is with its person already: told "failed", the device would put it into the draft a second time.
+  assert.equal(status(again), "duplicate");
+  await idle(lab, id);
+  assert.deepEqual(said(lab, id), ["begin", "something new"], "a key sent again after Stop does not bring its message back");
+  assert.deepEqual([waiting(lab, id), lab.requests(id).length], [[], asked]);
+  assert.deepEqual(unsent(lab, id), given, "and it is given back once");
 });
 
 scenario("queue/an-assistants-message", {}, async (lab) => {
