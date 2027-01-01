@@ -106,25 +106,29 @@ extension CGFloat {
 }
 
 extension ChatRowLayoutEngine.Builder {
-    /// A dot before words of 15 pt, and where those begin. It stands where the letters of the other lines do, 6 from its own
-    /// words. `middle`: of the capitals of its line.
+    /// Where the ink of a mark before words of 15 pt begins: where the letters of the other lines do, each of which leaves
+    /// a little free at its left.
+    private var markLeft: CGFloat { contentLeft + (palette.typography.secondary.pointSize / 20).onPixel }
+
+    /// A dot before words of 15 pt, and where those begin, 6 after it. `middle`: of the capitals of its line.
     mutating func dot(_ color: UIColor, middle: CGFloat) -> CGFloat {
         let side = 6 * palette.typography.scale(\.secondary)
-        // What a letter leaves free at its left.
-        let free = (palette.typography.secondary.pointSize / 20).onPixel
         nodes.append(
             .fill(
-                CGRect(x: contentLeft + free, y: middle - side / 2, width: side, height: side), color: color,
+                CGRect(x: markLeft, y: middle - side / 2, width: side, height: side), color: color,
                 radius: side / 2))
         return contentLeft + 2 * side
     }
 
-    /// The dots of work after words of 15 pt that end at `x`, in the place and the room of a chevron.
-    func workMark(isStill: Bool, after x: CGFloat, middle: CGFloat) -> ChatNode {
+    /// The dots of work before words of 15 pt, and where those begin, as far from them as from a dot.
+    mutating func workMark(isStill: Bool, middle: CGFloat) -> CGFloat {
         let scale = palette.typography.scale(\.secondary)
-        let side = ChatThinkingMarkView.boxSide * scale
-        return .spinner(
-            CGRect(x: x + 10 * scale - side / 2, y: middle - side / 2, width: side, height: side), isStill: isStill)
+        let (side, box) = (ChatThinkingMarkView.gridSide * scale, ChatThinkingMarkView.boxSide * scale)
+        nodes.append(
+            .spinner(
+                CGRect(x: markLeft - (box - side) / 2, y: middle - box / 2, width: box, height: box),
+                isStill: isStill))
+        return contentLeft + side + 6 * scale
     }
 
     /// One line of words with its letters on `baseline`, whatever script they are in.

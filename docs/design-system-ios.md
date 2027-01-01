@@ -30,9 +30,9 @@ distances grow with the text: between two rows as much as between two paragraphs
 set in 16, the answer 4 further from it than the rows are from each other. A line of steps is as high as a line of what was
 said, though its letters are smaller: between two of them it stands in the middle, to the eye, at every size.
 What is said is 17, all the turn says of itself 15 in one weight, and what a machine said 13 in monospace. All of
-it begins on one edge. Of a turn at work the dots stand after the words of its head, where the chevron is once it is over:
-the words stay where they are. The dot of an end has its ink where letters begin, in the middle of the capitals, and its
-words 6 after it. A time that counts has digits of one width, so what follows moves only when it gains one.
+it begins on one edge. So does the ink of a mark, the dots of work and the dot of an end, in the middle of the capitals,
+and its words come 6 after it: of a turn at work the words of the head are set in by that, and move to the edge as it is
+over and the dots go. A time that counts has digits of one width, so what follows moves only when it gains one.
 
 **The steps of a turn.** The calls between two things said are one line: one call its words, several how many of each
 kind (`ChatStepWords`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was
