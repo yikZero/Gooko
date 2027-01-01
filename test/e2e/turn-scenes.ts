@@ -139,11 +139,11 @@ export const SCENES: readonly Scene[] = [
   },
   {
     name: "retry",
-    about: "the model fails and is asked again",
-    settings: { retry: { enabled: true, maxRetries: 2, baseDelayMs: 400 } },
+    about: "the model fails twice, and is asked again until it answers",
+    settings: { retry: { enabled: true, maxRetries: 2, baseDelayMs: 200 } },
     goes: ["starting", "thinking", "retrying", "thinking", "saying", "closing", "-"],
     play: async (it) => {
-      await it.ask("m1", [{ error: "529 overloaded" }, { think: "Again." }, { say: "Now it works, as it should." }]);
+      await it.ask("m1", [{ error: "529 overloaded" }, { error: "503 still overloaded" }, { think: "Again." }, { say: "Now it works, as it should." }]);
       await it.over();
     },
   },

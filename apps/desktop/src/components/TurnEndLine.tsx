@@ -20,8 +20,8 @@ import { useT } from "../i18n.ts";
 import type { TurnStop } from "../turnAssembly.ts";
 import { modelErrorSettingsSection } from "../views/settings/settingsRules.ts";
 
-/** What to do before trying again; the others have only "Retry". */
-const HINTED = new Set(["quota", "tooLong", "rateLimit", "overloaded", "auth", "network"] as const);
+/** What to do before trying again. Where there is nothing but to try again, "Retry" says it. */
+const HINTED = new Set(["quota", "tooLong", "auth", "network"] as const);
 const isHinted = (key: string): key is typeof HINTED extends Set<infer Key> ? Key : never => (HINTED as ReadonlySet<string>).has(key);
 
 const ERROR_I18N_KEY: Record<ModelErrorKind, "quota" | "tooLong" | "rateLimit" | "overloaded" | "auth" | "timeout" | "network" | "server" | "rejected"> = {

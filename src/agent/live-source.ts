@@ -28,6 +28,8 @@ export class LiveSource {
   said = 0;
   /** Why the conversation is being compacted, while it is: ours, not Durable's (docs/pi-reuse.md). */
   #organizing: string | undefined;
+  /** What failed before the try that goes on. */
+  #retry: AgentLive["retry"];
   #writes: { readonly id: string; readonly begun: number; readonly step: ToolStep | undefined } | undefined;
 
   constructor(core: Core, turn: Turn) {
@@ -93,8 +95,11 @@ export class LiveSource {
     if (at === undefined) return { run: this.#runs, ...organizing };
     const { generation, tools = [] } = this.#live;
     const { maxRetries } = this.#core.settings.getRetrySettings();
-    const retry = generation?.retry;
     const message = generation?.message;
+    const failed = generation?.retry;
+    if (failed) this.#retry = { attempt: generation.attempt, of: maxRetries, until: failed.at, error: failed.error };
+    // Asked again, it is retrying until the model says something: only then it is known that it went through.
+    else if (!generation || generation.attempt === 1 || message?.content.length) this.#retry = undefined;
     const calls = tools
       // A result is told in the order of the calls: until then the call is over, and has none.
       .filter(({ callId, status }) => status !== "done" || this.#core.transcript.withholds(callId))
@@ -112,7 +117,7 @@ export class LiveSource {
       run: this.#runs,
       at,
       ...organizing,
-      ...(retry ? { retry: { attempt: generation.attempt, of: maxRetries, until: retry.at, error: retry.error } } : {}),
+      ...(this.#retry ? { retry: this.#retry } : {}),
       ...(message
         ? {
             answer: {
