@@ -59,17 +59,26 @@ export function LiveThought({
     const onSelect = () => {
       const was = selected;
       selected = box.current !== null && hasSelection(box.current);
-      if (was && !selected && follows.current) onEndRef.current();
+      if (was === selected || !follows.current) return;
+      holdsRef.current(selected);
+      if (was) onEndRef.current();
     };
     document.addEventListener("selectionchange", onSelect);
     return () => document.removeEventListener("selectionchange", onSelect);
   }, []);
-  // Closed while it was read, it has the conversation go on as before.
+  // Who stops to read in it has the conversation stand still around it, and go on as before when they are done or close it.
+  const holdsRef = useRef<(reads: boolean) => void>(() => {});
   useLayoutEffect(() => {
     const scroll = box.current ? chatScrollOf(box.current) : undefined;
-    return () => {
-      if (!follows.current) scroll?.tell({ type: "toggleSettled", dist: scroll.dist });
+    let held = false;
+    const holds = (reads: boolean) => {
+      // Who had scrolled away in the conversation before is left there.
+      if (reads ? !scroll?.following : !held) return;
+      held = reads;
+      scroll?.tell(reads ? { type: "toggled" } : { type: "toggleSettled", dist: scroll.dist });
     };
+    holdsRef.current = holds;
+    return () => holds(false);
   }, []);
   useLayoutEffect(() => {
     reads.current = () => box.current !== null && (!follows.current || hasSelection(box.current));
@@ -80,12 +89,9 @@ export function LiveThought({
   const onScroll = () => {
     const el = box.current!;
     const isFollowing = isAtEnd(el);
-    if (isFollowing !== follows.current) {
-      // Who stops to read in it has the conversation stand still around it.
-      const scroll = chatScrollOf(el);
-      scroll?.tell(isFollowing ? { type: "toggleSettled", dist: scroll.dist } : { type: "toggled" });
-    }
-    const isBack = isFollowing && !follows.current;
+    const isSelected = hasSelection(el);
+    if (isFollowing !== follows.current && !isSelected) holdsRef.current(!isFollowing);
+    const isBack = isFollowing && !follows.current && !isSelected;
     follows.current = isFollowing;
     place();
     if (isBack) onEnd();

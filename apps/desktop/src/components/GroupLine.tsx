@@ -109,7 +109,7 @@ export const GroupLine = memo(function GroupLine({
     } else {
       if (canRead) live.open();
       if (steps.length > 0) setOpen(true);
-      if (lone) setLoneOpen(true);
+      if (isNamed) setLoneOpen(true);
     }
   };
   return (

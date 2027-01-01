@@ -354,6 +354,19 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
       atMost("what is read stays", place, lab.hold);
     },
 
+    /** The line of a step says that the agent thinks: who opens that opens the thought, and not the step before it too. */
+    async openedThoughtAfterAStep() {
+      const { steps, run, at } = await begin();
+      await run(steps.slice(0, at("result:1")));
+      await run(steps.slice(at("result:1"), steps.findIndex(({ tags }, i) => i > at("result:1") && tags.includes("thinking:40")) + 1));
+      await sleep(700);
+      truthy("it says that it thinks", turn().querySelector("[data-live-thought]") === null && line().textContent.length > 0, line().textContent);
+      line().click();
+      await sleep(400);
+      truthy("the thought is open", turn().querySelector("[data-live-thought]") !== null, texts().join(" | "));
+      truthy("the step before it is not", ![...turn().querySelectorAll("pre")].some(shows), "");
+    },
+
     /** The thought opened before anything is stored: it follows the newest words, closes once it is over, and one who
      *  scrolled back in it keeps it, also as the first message is stored. */
     async openedThought() {

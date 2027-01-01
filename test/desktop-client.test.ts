@@ -143,6 +143,11 @@ test("Stop says that it is on its way until the turn has ended, however soon the
   snapshot();
   snapshot(unnamed);
   assert.equal(isStopping(client.view("s1")), false, "the next one goes on");
+  await client.stop("s1");
+  bridge.onStatus("offline");
+  bridge.onStatus("connected");
+  snapshot(saying("On it", "u9"));
+  assert.equal(isStopping(client.view("s1")), false, "another turn by the time it was connected again");
   answer = "failed";
   snapshot(saying("On it", "u3"));
   await client.stop("s1");

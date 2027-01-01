@@ -735,7 +735,7 @@ export function Conversation({
   // The answer gives way to its person's message (src/agent/giving-way.ts). Drawn so from the moment they send it: the
   // thought it breaks off is gone and what comes next is announced below the message, where both will be a moment later.
   const madeWay =
-    (startsTurn || (live !== undefined && !isCompacting && live.now.is !== "retrying" && Object.keys(live.steps).length === 0)) &&
+    (startsTurn || (live !== undefined && !isQueued && !isCompacting && live.now.is !== "retrying" && Object.keys(live.steps).length === 0)) &&
     endsAnswer(pendingSteers ?? []);
   const drawnLive = useMemo(() => {
     if (!madeWay || !live?.answer) return live;
@@ -761,8 +761,8 @@ export function Conversation({
 
   const hasVisibleUserSending = Boolean(!view.anchorHasNewer && sending?.some((item) => !absorbedSendingKeys.has(item.key) && !item.trigger));
   const { triggersByTurnId, liveTriggers, absorbedTriggerIds, absorbedTriggerToTurnId } = useMemo(
-    () => linkSystemTriggers(items, (isLiveAlone || isToBegin) && !hasVisibleUserSending),
-    [items, isLiveAlone, isToBegin, hasVisibleUserSending],
+    () => linkSystemTriggers(items, (isLiveAlone || (isToBegin && !madeWay)) && !hasVisibleUserSending),
+    [items, isLiveAlone, isToBegin, madeWay, hasVisibleUserSending],
   );
 
   const visibleItems = useMemo(
@@ -1100,8 +1100,8 @@ export function Conversation({
     });
   }, [reader, awaySince, scroll]);
 
-  /** A turn with nothing stored yet, `key` its row. */
-  const newTurn = (key: string, turn: LiveTurn, madeWay = false) => {
+  /** A turn with nothing stored yet, `key` its row. `isNext`: what began the one that goes on is not its own. */
+  const newTurn = (key: string, turn: LiveTurn, { madeWay = false, isNext = false } = {}) => {
     const rowId = turn.id === undefined ? undefined : turnRowId(turn.id);
     return (
       <div key={key} data-row-id={rowId} {...stylex.props(styles.messageRow)}>
@@ -1109,11 +1109,11 @@ export function Conversation({
           <AssistantTurnItem
             speaker={speaker}
             entries={EMPTY_ENTRIES}
-            compactions={liveCompactions}
+            compactions={isNext ? undefined : liveCompactions}
             results={results}
             live={turn}
             madeWay={madeWay}
-            triggers={liveTriggers.length > 0 ? liveTriggers : undefined}
+            triggers={liveTriggers.length > 0 && !isNext ? liveTriggers : undefined}
             scroll={scroll}
             isLatest={false}
             client={client}
@@ -1129,7 +1129,7 @@ export function Conversation({
   const rows: ReactNode[] = [];
   if (view.loaded) {
     rows.push(...(renderLiveRow && drawnLive ? historyRows.with(liveRowAt, renderLiveRow(drawnLive, madeWay)) : historyRows));
-    if (isLiveAlone && drawnLive?.id !== undefined) rows.push(newTurn(rowKeys.of(turnRowId(drawnLive.id)), drawnLive, madeWay));
+    if (isLiveAlone && drawnLive?.id !== undefined) rows.push(newTurn(rowKeys.of(turnRowId(drawnLive.id)), drawnLive, { madeWay }));
     if (!view.anchorHasNewer) {
       if (view.unsent.length > 0) {
         rows.push(
@@ -1162,7 +1162,7 @@ export function Conversation({
       if (pendingSteers) rows.push(...pendingSteerBubbles({ client, items: pendingSteers, waitingIds, heldNote, render: waitingMessage }));
       // The thought that gives way goes on below the message as the one about it.
       const goesOnBelow = madeWay && live?.now.is === "thinking" ? { ...TO_BEGIN, now: { is: "thinking", since: live.now.since } as const } : TO_BEGIN;
-      if (isToBegin) rows.push(newTurn(rowKeys.next, live && !madeWay ? live : goesOnBelow));
+      if (isToBegin) rows.push(newTurn(rowKeys.next, live && !madeWay ? live : goesOnBelow, { isNext: madeWay }));
     }
   }
 

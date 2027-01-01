@@ -833,6 +833,8 @@ export class GookoClient {
       this.#earlier.disconnected();
       this.#answers.disconnected();
       this.#commands.disconnected(isUnpaired(status));
+      // What goes on by the next connection may be another turn. Is it this one still, the server says that it stops.
+      for (const [id, { stoppedHere }] of [...this.views]) if (stoppedHere !== undefined) this.#update(id, (view) => ({ ...view, stoppedHere: undefined }));
     }
     this.#cursor.clear();
     if (status === "connected") {
