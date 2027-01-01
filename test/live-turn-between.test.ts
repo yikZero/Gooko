@@ -36,5 +36,9 @@ test("a turn stays at what it was while its agent decides what follows, and then
   assert.deepEqual(told({ at: "answering", answer }, { at: "between" }, { at: "answering" }), ["saying", "saying", "thinking"]);
   const retry = { attempt: 3, of: 3, until: 9, error: "overloaded" };
   assert.deepEqual(told({ at: "answering", retry }, { at: "between" }, { at: "closing" }), ["retrying", "retrying", "closing"]);
+  const organizing = liveTurn({ at: "between" }, { ...at(0, undefined), organizing: "threshold" });
+  assert.equal(organizing.now.is, "organizing");
+  assert.equal(liveTurn({ at: "between" }, at(1, organizing)).now.is, "organizing", "organized after its answer, with nothing to follow");
+  assert.equal(liveTurn({ at: "answering" }, at(1, organizing)).now.is, "thinking");
   assert.deepEqual(told({ at: "between" }), ["thinking"], "nothing is known of before");
 });

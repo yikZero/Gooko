@@ -144,6 +144,9 @@ export class TurnWatch {
 
   /** The longest it took from when something was stored by the agent until it was told (ms): until then the clock could not know of it. */
   #late = 0;
+  /** The part or the step being written that it is at, and all it has been at. */
+  #at: string | undefined;
+  readonly #been = new Set<string>();
 
   /** `fresh`: what an app gets that opens the conversation at this moment. */
   constructor(fresh: () => ServerMessage) {
@@ -162,6 +165,7 @@ export class TurnWatch {
     const shown = now.turns.flatMap((turn) => turn.items.map((item): Shown => ({ ...item, turn: turn.id })));
     this.#stays(shown, now);
     this.#times(now, at);
+    this.#goesOn();
     this.#before = shown;
     return now;
   }
@@ -182,6 +186,16 @@ export class TurnWatch {
     this.#seq = frame.seq;
   }
 
+  /** A part that is thought or said, or a step that is written, is not gone back to once something else was. */
+  #goesOn(): void {
+    const now = this.view.turn?.now;
+    const id = now && ("part" in now ? now.part : now.is === "writing" ? now.callId : undefined);
+    if (id === this.#at) return;
+    if (id !== undefined && this.#been.has(id)) this.#say(`it went back to ${id}`);
+    if (id !== undefined) this.#been.add(id);
+    this.#at = id;
+  }
+
   /** The clock of a turn never goes back, and stands at what the turn is said to have taken. */
   #times({ clock, turn, turns }: Facts, at: number): void {
     const before = this.#clock;
@@ -194,6 +208,7 @@ export class TurnWatch {
     }
     const took = turns.find(({ id }) => id === before.turn)?.ms;
     if (took !== undefined && Math.abs(took - before.ms) > CLOCK_MS + this.#late) this.#say(`it took ${took} ms, and its clock stood at ${before.ms}`);
+    this.#late = 0;
   }
 
   #hasResult(id: string): boolean {

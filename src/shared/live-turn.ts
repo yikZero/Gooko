@@ -141,8 +141,9 @@ const key = (now: NowIs) => {
   return JSON.stringify(rest, Object.keys(rest).sort());
 };
 
-/** What a turn still is at while it is decided what follows: its model is not asked again before that. */
-const LASTS: ReadonlySet<NowIs["is"]> = new Set(["thinking", "saying", "writing", "working", "retrying"]);
+/** What a turn is said to be at until it is decided what follows (`between`), though it is over: its model is not asked
+ *  again before that, so it does not think. */
+const LASTS: ReadonlySet<NowIs["is"]> = new Set(["thinking", "saying", "writing", "working", "retrying", "organizing"]);
 
 /** From the strongest: what a person has to know first. */
 function nowIs(agent: AgentLive | undefined, answer: AgentLive["answer"], calls: readonly AgentCall[], f: ServerFacts): NowIs {
