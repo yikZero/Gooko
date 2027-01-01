@@ -5,7 +5,7 @@ import UIKit
 @testable import Gooko
 
 /// Finishing a task from its chat: the page itself, over a server that answers when the test says.
-@Suite("Finishing a task from its chat", .serialized, .keyboard)
+@Suite("Finishing a task from its chat", .serialized)
 @MainActor
 struct TaskFinishTests {
     @Observable
