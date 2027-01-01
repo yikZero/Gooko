@@ -3,8 +3,7 @@
 ## Scope
 
 Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/entry-projection-batch.ts`,
-`src/entry-projection-fit.ts`,
-`src/conversation-input.ts`, `src/store-commands.ts`, `src/conversation-runtime.ts` (`buildSnapshotMessage`),
+`src/entry-projection-fit.ts`, `src/conversation-input.ts`, `src/store-commands.ts`, `src/conversation-runtime.ts` (`buildSnapshotMessage`),
 `src/conversation-fit.ts` (`projectLiveEvent`, `fitDraft`), what the server works out for the apps
 (`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/turn-tally.ts`,
 `src/shared/draft-parts.ts`, `src/shared/system-trigger.ts`, `src/shared/plain-preview.ts`, `src/shared/media-type.ts`,
@@ -100,6 +99,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   as a user message or as a shown custom message such as a job's, or results of runs handed back), at most `TURN_REACH_MAX` (192)
   entries from their newest one and always one contiguous run of `seq`. `TURN_REACH_MAX` stays within the desktop's
   `WINDOW_OPEN_OVER`. A longer turn is cut where the page is; never leave a hole inside a turn to reach its start.
+  The page around a search result does so at both ends, and never ends between a call and its result.
 - **I11 A request for older history is never dropped.** Both apps keep one request per conversation
   (`apps/desktop/src/clientEarlier.ts`, `apps/ios/Gooko/Store/EarlierHistory.swift`) through the local cache, the
   snapshot it waits for, a reconnect and being followed, and end it only when it is answered, when the loaded history
@@ -132,6 +132,8 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   told: `conversations_changed` brings only the rows that differ, nothing is sent when none does, and the whole list goes
   when a conversation came, went or moved. So an app never drops a row of such a
   message, and never changes one for good by itself: the server would not say it again.
+
+- **I16 The turn that is going on is one value.** `docs/guardrails/live-turn.md`.
 
 ## Before you change it
 

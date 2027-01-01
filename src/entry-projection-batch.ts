@@ -68,9 +68,17 @@ export function projectEntries(
       first.seq,
       projected.find((entry) => entry.kind !== "hidden"),
     ),
+    () => restOfRound(scope, last.seq),
   );
   rememberTally(store, conversationId, { seq: last.seq, entryId: last.entryId, tally });
   return entries;
+}
+
+/** What follows `seq` up to the message that says how its steps ended: the next that makes calls, or is the last of its turn. */
+function restOfRound(scope: ProjectionScope, seq: number): ProjectedEntry[] {
+  const next = projectRows(scope, scope.store.entriesAfter(scope.conversationId, seq, FIRST_LOOKBACK), undefined, false);
+  const end = next.findIndex((entry) => entry.kind === "user" || (entry.kind === "assistant" && (entry.stop !== undefined || entry.expectingTools)));
+  return end < 0 ? next : next.slice(0, end + 1);
 }
 
 interface TallyAt {
@@ -94,6 +102,11 @@ function rememberTally(store: Store, conversationId: string, at: TallyAt): void 
   if (kept.size > MAX_TALLIES && oldest !== undefined) kept.delete(oldest);
 }
 
+/** What the newest turn has come to: the one place that says which turn is the last, when it began and how long it waited. */
+export function newestTally(home: GookoHome, store: Store, conversationId: string): TurnTally {
+  return tallyBefore({ home, store, conversationId }, Number.MAX_SAFE_INTEGER, undefined);
+}
+
 const FIRST_LOOKBACK = 32;
 
 /**
@@ -103,7 +116,8 @@ const FIRST_LOOKBACK = 32;
 function tallyBefore(scope: ProjectionScope, seq: number, next: ProjectedEntry | undefined): TurnTally {
   const { store, conversationId } = scope;
   const newest = tallies.get(store)?.get(conversationId);
-  if (newest?.seq === seq - 1 && store.entryIdAt(conversationId, newest.seq) === newest.entryId) return newest.tally;
+  const last = seq === Number.MAX_SAFE_INTEGER ? store.lastSeq(conversationId) : seq - 1;
+  if (newest?.seq === last && store.entryIdAt(conversationId, newest.seq) === newest.entryId) return newest.tally;
   let turn: ProjectedEntry[] = [];
   let from: number | undefined = seq;
   for (let size = FIRST_LOOKBACK; ; size *= 2) {
@@ -144,6 +158,7 @@ function projectRows(
       rows.map((r) => r.entryId),
     );
   const receipts = isMainId(conversationId);
+  const cwd = store.conversation(conversationId)?.cwd;
   const calls = new Map<string, ToolCallContext>();
   // The assistant messages just before the batch, read once and only when a result at its start needs its call.
   let callsBefore: Map<string, ToolCallContext> | undefined;
@@ -173,6 +188,7 @@ function projectRows(
       resolvePeer,
       fileRefs: refsMap.get(row.entryId),
       longTerm,
+      ...(cwd ? { cwd } : {}),
       ...(previousAt !== undefined ? { previousAt } : {}),
       call: callOf(row),
       receipts,

@@ -1,6 +1,8 @@
 // What Gooko's server and the process of a conversation's agent (src/agent/worker.ts) say to each other: one JSON object
 // a line, commands and answers on the agent's stdin, events and questions on its stdout. The commands an agent runs
 // cannot reach either: they get pipes of their own.
+
+import type { Op } from "@earendil-works/chord/delta";
 import type { ImageContent, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { JsonAgentSessionEvent, SessionEntry } from "@earendil-works/pi-coding-agent";
 
@@ -74,8 +76,11 @@ export interface AgentState {
 
 interface Exchanges {
   get_state: [object, AgentState];
-  /** The entries stored after `since`; all of them without it, or when it is not of this conversation. */
-  get_entries: [{ readonly since?: string }, { readonly entries: SessionEntry[] }];
+  /**
+   * The entries stored after `since`; all of them without it, or when it is not of this conversation. With the newest
+   * entry there is, and how often the agent had told of its turn by then (`TurnState.n`).
+   */
+  get_entries: [{ readonly since?: string }, { readonly entries: SessionEntry[]; readonly upTo: string | undefined; readonly said: number }];
   get_models: [object, { readonly models: readonly Model<string>[] }];
   set_model: [{ readonly provider: string; readonly modelId: string }, unknown];
   set_thinking_level: [{ readonly level: ModelThinkingLevel }, unknown];
@@ -119,7 +124,19 @@ export interface QueueUpdate {
   readonly taken?: string;
 }
 
-export type AgentEvent = Exclude<JsonAgentSessionEvent, { type: "queue_update" }> | QueueUpdate | ExtensionError;
+/** What changed in what the agent says of its turn (`AgentLive`, src/shared/live-turn.ts). */
+export interface TurnState {
+  readonly type: "turn_state";
+  /** Which of the agent's runs it is of (`AgentLive.run`). */
+  readonly run: number;
+  readonly ops: readonly Op[];
+  /** Counted from 1: `get_entries` answers with the last one said before it (`said`). */
+  readonly n: number;
+  /** The newest entry by then. */
+  readonly upTo: string | undefined;
+}
+
+export type AgentEvent = Exclude<JsonAgentSessionEvent, { type: "queue_update" }> | QueueUpdate | ExtensionError | TurnState;
 
 /** Server to agent. */
 export type ToAgent = (AgentCommand & { readonly id: string }) | { readonly type: "host_answer"; readonly id: string; readonly answer?: unknown };

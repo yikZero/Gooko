@@ -98,6 +98,47 @@ test("a history page that cuts into a turn reaches back to where it began", () =
   assert.equal(page[0]?.kind, "user");
 });
 
+/** A message of the model's that calls `calls` tools, and their results. */
+const round = (calls: number, output = "ok"): Raw[] => {
+  const ids = Array.from({ length: calls }, () => `call${++n}`);
+  const content = ids.map((id) => ({ type: "toolCall", id, name: "bash", arguments: { command: "ls" } }));
+  const message = { id: `a${++n}`, type: "message", message: { role: "assistant", content } } as Raw;
+  const result = (id: string) =>
+    ({ id: `r${++n}`, type: "message", message: { role: "toolResult", toolCallId: id, toolName: "bash", content: [{ type: "text", text: output }] } }) as Raw;
+  return [message, ...ids.map(result)];
+};
+const callsWithoutResult = (entries: readonly ProjectedEntry[]) => {
+  const results = new Set(entries.flatMap((entry) => (entry.kind === "tool_result" ? [entry.callId] : [])));
+  return entries.flatMap((entry) => (entry.kind === "assistant" ? entry.parts : [])).filter((part) => part.type === "tool_call" && !results.has(part.callId));
+};
+
+test("the page a search result opens holds the turns at both its ends whole, and says what lies beyond", () => {
+  const { store, host } = setup("aligned-around");
+  store.appendEntries("c1", [user("one"), ...steps(9), user("two"), ...steps(59), user("three"), ...steps(9)]);
+  const around = (seq: number, before: number, after: number) => {
+    const { entries, hasOlder, hasNewer } = host.historyAround("c1", seq, before, after);
+    return [...seqs(entries), hasOlder, hasNewer];
+  };
+  assert.deepEqual(around(40, 5, 5), [11, 70, 60, true, true]);
+  assert.deepEqual(around(5, 2, 2), [1, 10, 10, false, true]);
+  assert.deepEqual(around(75, 1, 1), [71, 80, 10, true, false]);
+});
+
+test("a page that ends inside a long turn ends after the results of its calls, also when it is cut by size", () => {
+  const { store, host } = setup("aligned-around-long");
+  store.appendEntries("c1", [user("task"), ...Array.from({ length: 60 }, () => round(5)).flat()]);
+  for (const after of [0, 1, 2, 3, 4, 5, 6]) {
+    const { entries, hasNewer } = host.historyAround("c1", 152, 3, after);
+    assert.deepEqual([callsWithoutResult(entries), hasNewer], [[], true], `${after} after`);
+  }
+  // Results of 30 KB and a page of 4 MiB: about 140 of the 180 that the turn reaches to.
+  store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "c2", kind: "session", cwd: "/", title: "S" });
+  store.appendEntries("c2", [user("task"), ...Array.from({ length: 30 }, () => round(5, "x".repeat(31_000))).flat(), user("next")]);
+  const { entries, hasNewer } = host.historyAround("c2", 3, 1, 1);
+  assert.ok(entries.length < 181 && hasNewer, `${entries.length} entries`);
+  assert.deepEqual(callsWithoutResult(entries), []);
+});
+
 test("the host and the desktop agree on where a turn begins, and the host never sends more than the desktop opens whole", () => {
   assert.ok(TURN_REACH_MAX <= WINDOW_OPEN_OVER, "a window the host aligned would be cut again by the render window");
   assert.equal(opensTurn({ kind: "user" }), true);

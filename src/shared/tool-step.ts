@@ -418,6 +418,20 @@ export interface ToolStep extends ToolStepLabel {
   readonly activity: RunningToolActivity;
 }
 
+/**
+ * The step of a call the model is still writing, once what it has written names it: what the command is for, the file.
+ * Read from the arguments that are whole, which are all but the last. Never with risks, as those are told from the whole
+ * command; undefined while nothing in it says which step it is.
+ */
+export function stepBeingWritten(name: string, written: unknown): ToolStep | undefined {
+  const known = asRecord(written);
+  const whole = known && Object.fromEntries(Object.entries(known).slice(0, -1));
+  if (!whole || (name.startsWith("machine_") && !("machine" in whole))) return undefined;
+  const { risks: _, ...step } = toolStepOf(name, whole);
+  // A target that is there without any arguments stands for one that is still to come.
+  return step.target && step.target !== toolStepOf(name, {}).target ? step : undefined;
+}
+
 /** The longest target or subject sent: the apps show 60 characters of a target, and a merged row a few of them. */
 const MAX_STEP_TEXT = 240;
 

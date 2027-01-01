@@ -72,6 +72,7 @@ import { runningParts } from "./shared/draft-parts.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
 import { opensTurn } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Kind, Store } from "./store.ts";
+import { TurnTeller } from "./turn-live.ts";
 
 export type { CommandActor, SettledRun } from "./conversation-fit.ts";
 export type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
@@ -86,6 +87,7 @@ export class ConversationHost {
   readonly #home: GookoHome;
   readonly #fileScanner: FileProjectionScanner;
   readonly #store: Store;
+  readonly #turns: TurnTeller;
   readonly #options: HostOptions;
   readonly #runtimes = new Map<string, Runtime>();
   /** Commands recorded during this server run and not yet handed to Pi. */
@@ -107,6 +109,7 @@ export class ConversationHost {
   constructor(home: GookoHome, store: Store, options: HostOptions) {
     this.#home = home;
     this.#store = store;
+    this.#turns = new TurnTeller(home, store, (id) => void this.#queueSync(id));
     this.#fileScanner = new FileProjectionScanner(home, store, store.files.db, {
       onEntryUpdated: (convId, entryId, mediaRev) => this.#broadcastEntryUpdated(convId, entryId, mediaRev),
       onFilesArchived: (convId, entryId) => store.indexEntryFiles(convId, entryId),
@@ -392,34 +395,30 @@ export class ConversationHost {
     return Boolean(this.#store.conversation(id));
   }
 
-  /** Subscribes a hub listener for live/entry/state updates without building an initial snapshot. */
-  watchConversation(id: string, listener: Listener): () => void {
+  /** Hears what comes of a conversation from now on. `turn`: as one value, instead of `live` and `entry` (`SubscribeSpec.turn`). */
+  watchConversation(id: string, listener: Listener, turn?: boolean): () => void {
     const runtime = this.#runtime(id);
-    runtime.listeners.add(listener);
-    return () => {
-      runtime.listeners.delete(listener);
-      if (runtime.retired && !runtime.agent?.running && runtime.listeners.size === 0) this.#runtimes.delete(id);
-    };
+    return rt.watch(runtime, listener, turn, () => {
+      if (runtime.retired && !runtime.agent?.running && !rt.isWatched(runtime)) this.#runtimes.delete(id);
+    });
   }
 
   /** Subscriptions for one conversation: snapshot first, then live and stored events. */
   subscribe(id: string, listener: Listener, since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number }): () => void {
-    const runtime = this.#runtime(id);
     // Build snapshot (flushing any coalesced delta) BEFORE adding the listener so the new subscriber never sees a live delta ahead of its snapshot.
     const snap = this.snapshot(id, since);
-    runtime.listeners.add(listener);
+    const off = this.watchConversation(id, listener);
     listener(snap);
-    return () => {
-      runtime.listeners.delete(listener);
-      if (runtime.retired && !runtime.agent?.running && runtime.listeners.size === 0) this.#runtimes.delete(id);
-    };
+    return off;
   }
-  snapshot(id: string, since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number }): ServerMessage {
+  snapshot(id: string, since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number }, turn?: boolean): ServerMessage {
     this.#liveCoalescer.flush(id);
     const runtime = this.#runtime(id);
-    const draft = composeLiveDraft(runtime.draft, this.#buildDock(id));
+    const dock = this.#buildDock(id);
+    const draft = turn ? { ...rt.emptyDraft(), dock } : composeLiveDraft(runtime.draft, dock);
     const say: rt.SnapshotWords = { entries: (rows) => this.#project(id, rows), info: (row) => this.#toConversationInfo(row) };
-    return rt.buildSnapshotMessage(id, runtime, this.#store, draft, fitUnsent(this.#store.unsentMessages(id)), say, since);
+    const snap = rt.buildSnapshotMessage(id, runtime, this.#store, draft, fitUnsent(this.#store.unsentMessages(id)), say, since);
+    return turn ? rt.turnSnapshot(snap, runtime, dock) : snap;
   }
 
   dismissInterrupted(id: string, keys: readonly string[]): void {
@@ -430,9 +429,7 @@ export class ConversationHost {
   /** What is unsent changed: whoever watches gets the conversation anew. */
   #sendSnapshot(id: string): void {
     const runtime = this.#runtimes.get(id);
-    if (!runtime || runtime.listeners.size === 0) return;
-    const snap = this.snapshot(id);
-    for (const listener of [...runtime.listeners]) listener(snap);
+    if (runtime) rt.tellAnew(runtime, (turn) => this.snapshot(id, undefined, turn));
   }
 
   /** A Stop left messages of the person's unsent. The device that stopped takes them back at once: only what is left after a moment is shown. */
@@ -491,9 +488,13 @@ export class ConversationHost {
   }
 
   #broadcastEntryUpdated(id: string, entryId: string, mediaRev: number): void {
-    const row = this.#runtimes.get(id)?.listeners.size ? this.#store.entryById(id, entryId) : undefined;
-    const entry = row ? fitProjectedEntry(projectEntries(this.#home, this.#store, id, [row])[0]!) : undefined;
-    if (entry) this.#broadcast(id, (epoch, seq) => ({ t: "entry_updated", conversation: id, epoch, seq, mediaRev, entry }));
+    const runtime = this.#runtimes.get(id);
+    const row = runtime && rt.isWatched(runtime) ? this.#store.entryById(id, entryId) : undefined;
+    if (!runtime || !row) return;
+    const entry = fitProjectedEntry(projectEntries(this.#home, this.#store, id, [row])[0]!);
+    const frame = (epoch: number, seq: number) => ({ t: "entry_updated" as const, conversation: id, epoch, seq, mediaRev, entry });
+    this.#broadcast(id, frame);
+    this.#turns.tell(runtime, frame);
   }
 
   /**
@@ -600,8 +601,10 @@ export class ConversationHost {
       // Until every Stop is through: a second one may end before the first.
       const stopping = Promise.allSettled([runtime.stopping, over]).then(() => {
         if (runtime.stopping === stopping) runtime.stopping = undefined;
+        this.#turns.say(runtime);
       });
       runtime.stopping = stopping;
+      this.#turns.say(runtime);
       this.#room.wake(); // what waited here for room was given back by now
       return answerWhenHeld ? Promise.race([over, answered]) : over;
     }
@@ -666,7 +669,7 @@ export class ConversationHost {
     if (active) this.#store.openTurns.close(id, active.id);
     rt.clearRuntimeForExit(runtime);
     if (active) this.#turnChanged(runtime);
-    if (runtime.listeners.size === 0) this.#runtimes.delete(id);
+    if (!rt.isWatched(runtime)) this.#runtimes.delete(id);
     this.#room.leave(id);
     return true;
   }
@@ -806,6 +809,7 @@ export class ConversationHost {
       if (!runState.hasActiveRun(runtime.runs)) {
         const opened = runState.beginStartingRun(runtime.runs, "prompt", this.#store.lastSeq(id), undefined, goesOnSince);
         if (opened) {
+          if (goesOnSince !== undefined) opened.goesOnFrom = restsOn;
           promptRunId = opened.id;
           this.#store.setCommandRunId(key, opened.id);
           this.#turnChanged(runtime);
@@ -922,7 +926,10 @@ export class ConversationHost {
   }
 
   #sayState(runtime: Runtime): void {
-    this.#broadcast(runtime.id, (epoch, seq) => ({ t: "state", conversation: runtime.id, epoch, seq, state: rt.buildConversationState(runtime, this.#store) }));
+    const state = rt.buildConversationState(runtime, this.#store);
+    this.#broadcast(runtime.id, (epoch, seq) => ({ t: "state", conversation: runtime.id, epoch, seq, state }));
+    this.#turns.say(runtime);
+    this.#turns.sayState(runtime, state);
   }
 
   /** A turn is going now, or none is: the lists hear it, and who has the conversation open. */
@@ -954,6 +961,7 @@ export class ConversationHost {
     if (!runtime) return;
     const dock = this.#buildDock(id);
     runtime.sentNext = dock.next?.callId;
+    this.#turns.sayDock(runtime, dock);
     this.#broadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event: { type: "gooko_dock", dock } }));
   }
 
@@ -1071,10 +1079,7 @@ export class ConversationHost {
       this.#liveCoalescer.clear(id);
       // A new epoch starts before the process does: watching clients get a snapshot now, then every event of the new process in order under that epoch.
       runtime.epoch += 1;
-      if (runtime.listeners.size > 0) {
-        const snap = this.snapshot(id);
-        for (const listener of [...runtime.listeners]) listener(snap);
-      }
+      this.#sendSnapshot(id);
       sessionDir = conversationSessionDir(this.#home, id);
       launch = await conversationLaunch(this.#home, row, this.#hooks.launch);
       if (runtime.retired || this.#draining) throw this.#draining ? restartingError() : refusalError(REFUSALS.archiving, "conflict");
@@ -1216,13 +1221,16 @@ export class ConversationHost {
   #onEvent(id: string, event: AgentEvent): void {
     const runtime = this.#runtime(id);
     this.#touch(id);
+    if (this.#turns.hear(runtime, event)) return;
     if (event.type === "extension_error") {
       runtime.sync = runtime.sync
         .then(() => {
           const [row] = this.#store.appendEntries(id, [extensionErrorEntry(event)]);
           if (!row) return;
           const [projected] = this.#project(id, [row], (entries) => entries.map(fitProjectedEntry));
-          if (projected) this.#broadcast(id, (epoch, seq) => ({ t: "entry", conversation: id, epoch, seq, entry: projected }));
+          if (!projected) return;
+          this.#broadcast(id, (epoch, seq) => ({ t: "entry", conversation: id, epoch, seq, entry: projected }));
+          this.#turns.say(runtime, [projected]);
         })
         .catch((error) => log.error("conversation", "showing an extension's error failed", { conversation: id, error }));
       return;
@@ -1238,6 +1246,7 @@ export class ConversationHost {
     let synced = false;
     if (event.type === "agent_start") {
       turnBegan(runtime, this.#store);
+      runtime.organizeFailed = undefined;
       this.#hooks.runningChanged?.(id);
       const conv = this.#store.conversation(id);
       if (this.#store.attention.hasOpen(id) || runtime.sentNext) this.broadcastDock(id);
@@ -1314,10 +1323,12 @@ export class ConversationHost {
       if (runState.isProcessReady(runtime.process)) runtime.process = "compacting";
       runtime.handoff.holdAll();
       runtime.compactionReason = event.reason;
+      runtime.organizeFailed = undefined;
       this.#sayState(runtime);
     } else if (event.type === "compaction_end") {
       if (runtime.process === "compacting") runtime.process = "ready";
       runtime.compactionReason = undefined;
+      if (!event.aborted && event.errorMessage) runtime.organizeFailed = { at: Date.now(), message: event.errorMessage };
       this.#room.wake();
       synced = true;
       // Sync the persisted compaction entry before clearing compacting=false so clients never flash blank.
@@ -1351,13 +1362,14 @@ export class ConversationHost {
     const job = runtime.sync
       .then(async () => {
         if (!agent?.running || runtime.agent !== agent) return null;
-        const { entries } = await agent.call({ type: "get_entries", since: this.#store.lastPiEntryId(id) });
+        const { entries, ...to } = await agent.call({ type: "get_entries", since: this.#store.lastPiEntryId(id) });
         if (runtime.agent !== agent) return null;
         const known = this.#store.knownEntryIds(
           id,
           entries.map((entry) => entry.id),
         );
         const { fresh, inlineFiles } = rt.externalizeFreshEntries(this.#home, entries, known);
+        if (fresh.length > 0) runtime.turnFeed.untold = this.#store.lastSeq(id) + 1;
         const added = this.#store.appendEntries(id, fresh, inlineFiles, runtime.pendingToolDurations);
         rt.trackPersistedToolResults(runtime, added);
         // Effective moment #2: queued inputs that bypassed idle handoff take effect once when their entry lands.
@@ -1374,6 +1386,7 @@ export class ConversationHost {
           }
           this.#broadcast(id, (epoch, seq) => ({ t: "entry", conversation: id, epoch, seq, entry }));
         }
+        this.#turns.stored(runtime, projected, to);
         // The turn that is going on counts from the message that began it.
         if (projected.some(opensTurn)) this.#sayState(runtime);
         if (runtime.agent === agent && runtime.handoff.landed(added.flatMap(({ commandKey }) => commandKey ?? []))) this.broadcastDock(id);
@@ -1387,6 +1400,7 @@ export class ConversationHost {
       })
       .catch((error) => {
         log.error("conversation", "storing its entries failed", { conversation: id, error });
+        if (runtime.agent === agent && this.#turns.failed(runtime)) this.#sendSnapshot(id);
         return null;
       });
     runtime.sync = job.then(() => undefined);

@@ -276,8 +276,9 @@ const call =
 /**
  * The page of these stored entries, after checking that every other way they reach a client says the same: each alone
  * as it is stored (a live turn), and each alone later, with nothing counted yet (`entry_updated`, a page's edge).
+ * `isOld`: as agents no longer store them, so none of them comes live.
  */
-function everyWay(t: { after(fn: () => void): void }, name: string, id: string, entries: readonly { readonly id: string }[]) {
+function everyWay(t: { after(fn: () => void): void }, name: string, id: string, entries: readonly { readonly id: string }[], isOld = false) {
   const later = setup(t, `${name}-later`);
   later.store.appendEntries(id, entries);
   for (const row of later.store.entries(id, 500).reverse()) {
@@ -286,7 +287,7 @@ function everyWay(t: { after(fn: () => void): void }, name: string, id: string, 
     assert.deepEqual(fresh.project(id, [row]).get(row.entryId), later.project(id).get(row.entryId), `${row.entryId} alone`);
   }
   const live = setup(t, `${name}-live`);
-  for (const entry of entries) {
+  for (const entry of isOld ? [] : entries) {
     const added = live.store.appendEntries(id, [entry]);
     assert.deepEqual(live.project(id, added).get(entry.id), later.project(id).get(entry.id), `${entry.id} as it is stored`);
   }
@@ -450,8 +451,8 @@ test("a receipt holds what its turn changed of the same thing before, and nothin
   assert.deepEqual([changes("r1"), changes("r2"), changes("r3")], [["- Spaces"], ["- Spaces", "- Helix"], ["- Zsh"]]);
 });
 
-test("a stop names the calls it broke off: the last one, and one that failed without a word, not one that said why", (t) => {
-  const page = everyWay(t, "tally-stop", TEST_MAIN, [
+test("a stop in an old conversation names the calls it broke off: the last one, and one that failed without a word, not one that said why", (t) => {
+  const stored = [
     user("u1", 0, "Go."),
     call("a0", "earlier")(500),
     result("r0", 600, "earlier", "bash", "", true),
@@ -460,7 +461,12 @@ test("a stop names the calls it broke off: the last one, and one that failed wit
     result("r2", 1200, "loud", "bash", "exit 1", true),
     result("r3", 1300, "last", "bash", "Terminated", true),
     assistant("a2", 1400, [], "aborted"),
-  ]);
+  ];
+  const page = everyWay(t, "tally-stop", TEST_MAIN, stored, true);
+  assert.deepEqual(
+    ["r0", "r1", "r2", "r3"].map((id) => resultOf(page.get(id)).ended),
+    ["failed", "stopped", "failed", "stopped"],
+  );
   assert.deepEqual(assistantOf(page.get("a2")).stop, { kind: "aborted", brokenOff: ["quiet", "last"] });
 });
 

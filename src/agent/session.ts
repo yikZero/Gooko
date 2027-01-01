@@ -27,6 +27,7 @@ import { cutOffResults, endLeftover, goOnNote, isUnfinished, type LeftRun, leftW
 import { gaveWay } from "./giving-way.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
+import { LiveSource } from "./live-source.ts";
 import type { ToolChoice } from "./loadout.ts";
 import { compactionIn, MessageQueue, type Queued, triggerOf, WaitingDoc } from "./message-queue.ts";
 import { ModelChoice } from "./model-choice.ts";
@@ -91,6 +92,7 @@ export class Session {
   /** The process is about to end (`close`). */
   #ends = false;
   isClosing = false;
+  readonly live: LiveSource;
   readonly #queue: MessageQueue;
   readonly #reading: Reading;
   readonly #forNextTurn: CustomMessage[] = [];
@@ -105,6 +107,8 @@ export class Session {
     this.transcript = transcript;
     const core = new Core(root, transcript, options);
     this.#core = core;
+    this.live = new LiveSource(core, this.#turn);
+    this.#turn.onChange = () => this.live.changed();
     this.#queue = new MessageQueue((waiting, taken) => core.emit({ type: "queue_update", waiting, ...(taken ? { taken } : {}) }));
     this.#reading = new Reading(core, this.#queue, {
       stopped: () => this.#stopped,
@@ -114,7 +118,8 @@ export class Session {
     });
     this.#rests = new Rests(harness, core);
     this.#boundaries = new Boundaries(core, { queue: this.#queue, stopped: () => this.#stopped, writeNotes: () => this.#writeNotes() });
-    this.#compactor = new Compactor(core, this.#turn, () => this.#becameIdle(), options.compactAt);
+    const organizes = (reason: string | undefined) => this.live.organizes(reason);
+    this.#compactor = new Compactor(core, this.#turn, () => this.#becameIdle(), options.compactAt, organizes);
     this.#answers = new Answers(core, {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#boundaries.turn,
@@ -178,6 +183,7 @@ export class Session {
       committed: (changes) => opened.isStreaming && opened.#retries.saw(changes),
       onBroken: (error) => !opened.isClosing && options.onBroken(error),
     });
+    await opened.live.follow(harness);
     opened.#queue.restore(await harness.snapshot(WaitingDoc, root.id, ctx));
     const live = await harness.snapshot(LiveDoc, root.id, ctx);
     if (options.goesOn) opened.#turn.left = leftWithScript(live);
@@ -360,7 +366,7 @@ export class Session {
 
   /** The person answered: the turn goes on with that. */
   async #takeUp(taken: () => void): Promise<void> {
-    const run = newRun(true);
+    const run = newRun("answering");
     this.#turn.to({ is: "running", run });
     this.#tools.calls.goOn();
     taken();
@@ -379,7 +385,7 @@ export class Session {
   async #endRest(next?: Run): Promise<boolean> {
     if (!this.restsOn) return true;
     // The call may have to ask the server what to end with, which it does only in a run that is not stopped.
-    const run = newRun(true);
+    const run = newRun("answering");
     this.#turn.to({ is: "unasking", run, after: [] });
     this.#tools.calls.goOn();
     await this.#over(run, await this.#rests.wake(false));
@@ -428,7 +434,7 @@ export class Session {
 
   /** `takesUp`: goes on with that run where its agent left it, instead of saying `trigger` to the model. */
   async #start(trigger: Trigger, onStarted?: () => void, takesUp?: LeftRun): Promise<void> {
-    const run = newRun(false);
+    const run = newRun("preparing");
     if (!this.restsOn) this.#turn.to({ is: "running", run });
     else if (!(await this.#endRest(run))) run.stop.abort();
     this.#retries.reset();
@@ -534,7 +540,7 @@ export class Session {
       for (const draft of after) await tx.appendEntry(this.#core.root.id, draft);
       return admitted;
     });
-    run.busy = true;
+    this.#at(run, "answering");
     if (this.#stopped) await this.#core.root.abort(ctx);
     await this.#answeredAll(run, [id]);
   }
@@ -550,7 +556,7 @@ export class Session {
       // Withdrawn by a Stop before it had its place.
       if (last?.status === "unanswered" && last.entry === undefined) await this.#core.append(inputDraft(asked.input));
     }
-    run.busy = false;
+    this.#at(run, "between");
     return last ?? undefined;
   }
 
@@ -569,7 +575,7 @@ export class Session {
     // The script goes on with the tools it started with.
     await this.#tools.allHere(run.stop.signal);
     this.#turn.left = undefined;
-    run.busy = true;
+    this.#at(run, "answering");
     // Stopped meanwhile: before Durable is at work again, or the script would go on for a moment.
     const stopped = this.#stopped ? this.#core.root.abort(ctx) : undefined;
     this.#harness.resume();
@@ -691,11 +697,18 @@ export class Session {
   /** The last word before the run ends: an extension may still object. */
   async #beforeSettling(): Promise<Start | undefined> {
     if (this.#stopped) return undefined;
+    if (this.#run) this.#at(this.#run, "closing");
     return (await this.#boundaries.beforeSettling(this.#answered)) ? "continue" : this.#reading.take(["steer", "followUp"]);
+  }
+
+  #at(run: Run, at: Run["at"]): void {
+    run.at = at;
+    this.live.changed();
   }
 
   async #settle(run: Run): Promise<void> {
     if (this.#run !== run) return;
+    this.#at(run, "closing");
     const aborted = this.#stopped;
     this.#answers.settled();
     this.#tools.calls.endRun();
@@ -745,7 +758,7 @@ export class Session {
     if (run) {
       run.stop.abort();
       // Tools end by themselves, each with its own word on it (`#turnEnded`).
-      if (run.busy && (!this.#tools.calls.running || this.#tools.calls.onlyWaits)) await this.#core.root.abort(ctx);
+      if (run.at === "answering" && (!this.#tools.calls.running || this.#tools.calls.onlyWaits)) await this.#core.root.abort(ctx);
     } else await this.#endLeft();
     if (!this.#isIdle) await this.#idle.promise;
   }

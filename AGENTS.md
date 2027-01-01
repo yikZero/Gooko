@@ -30,6 +30,7 @@ Before changing one of these, read its page: the invariants no compiler or lint 
 | Changing | Page |
 | --- | --- |
 | `src/protocol.ts`, `src/entry-projection.ts`, a client's history cache or merge | `docs/guardrails/protocol-and-projection.md` |
+| What is told of the turn that is going on: `src/agent/live-source.ts`, `src/turn-live.ts`, `src/shared/live-turn.ts` | `docs/guardrails/live-turn.md` |
 | A request of the apps: `src/shared/methods.ts`, `src/shared/rpc-contracts.ts`, an error they are shown | `docs/api.md` |
 | An agent's tool: `extensions/`, `src/shared/bridge-methods.ts`, a name, field or answer | `docs/tools.md` |
 | `src/files/`, the desktop file proxy or OS bridge, the iOS file cache | `docs/guardrails/files-and-security.md` |

@@ -19,6 +19,7 @@
       "!apps/ios/Gooko/Resources/Icons.xcassets",
       "!docs",
       "!evals/probes",
+      "!test/fixtures/turn-scenes.json",
       "!**/*.md",
       "!**/*.yaml",
       "!**/*.yml"

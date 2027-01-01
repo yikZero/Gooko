@@ -169,7 +169,7 @@ describe("the to-do a reply ends on", () => {
     assert.equal(reply.kind, "assistant");
     if (reply.kind !== "assistant") return;
     assert.equal(reply.todo, "看看 PR");
-    assert.deepEqual(reply.parts, [{ type: "text", text: "Done. Go on?" }]);
+    assert.deepEqual(reply.parts, [{ type: "text", id: "2:0", text: "Done. Go on?" }]);
     assert.equal(reply.expectingTools, undefined);
     assert.equal(projectEntry({ seq: 3, entryId: "r", entry: result() }, { longTerm: false }).kind, "hidden");
     // A message that also called another tool still waits for that one.

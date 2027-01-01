@@ -18,6 +18,8 @@ export const HARNESS: HarnessSettings = {
   compaction: { enabled: false },
   steeringMode: "one-at-a-time",
   afterFailedRun: "keep",
+  // How often what is being written is told (`live-source.ts`). Durable writes it to disk once a second, whatever this is.
+  progress: { partialIntervalMs: 33 },
 };
 
 export interface CoreOptions {

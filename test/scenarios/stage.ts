@@ -11,6 +11,7 @@ import type { ClientContext, Command, ServerMessage } from "../../src/protocol.t
 import { type LabOptions, type PromptLab, promptLab } from "../e2e/prompt-lab.ts";
 import type { WireReply, WireRequest } from "../fixtures/mock-anthropic.ts";
 import { until } from "../helpers.ts";
+import { TurnWatch } from "../turn-reader.ts";
 
 /** Where this copy of Gooko is. */
 export const REPO = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
@@ -41,6 +42,7 @@ export interface ScenarioOptions extends LabOptions {
 export async function openStage(name: string, options: LabOptions = {}) {
   const lab = await promptLab(name, { mcp: false, ...options });
   const frames = new Map<string, ServerMessage[]>();
+  const followed = new Map<string, TurnWatch>();
   const plans = new Map<string, (WireReply | string | undefined)[]>();
   const client: ClientContext = {
     deviceId: "lab-device",
@@ -61,6 +63,11 @@ export async function openStage(name: string, options: LabOptions = {}) {
     const list: ServerMessage[] = [];
     frames.set(conversation, list);
     lab.host.watchConversation(conversation, (frame) => list.push(frame));
+    const fresh = () => lab.host.snapshot(conversation, undefined, true);
+    const turns = new TurnWatch(fresh);
+    turns.take(fresh());
+    lab.host.watchConversation(conversation, (frame) => void turns.take(frame), true);
+    followed.set(conversation, turns);
     return list;
   };
   const seen = (conversation: string, type: string) =>
@@ -90,7 +97,7 @@ export async function openStage(name: string, options: LabOptions = {}) {
     plan: (conversation, replies) => void plans.set(conversation, [...(plans.get(conversation) ?? []), ...replies]),
     requests: (conversation) => lab.api.requests.filter((request) => request.conversation === conversation),
   };
-  return { stage, frames };
+  return { stage, frames, followed };
 }
 
 /** Whether an app was told that a turn is over before it had the answer it streamed as a message: it would blink away. */
@@ -106,11 +113,12 @@ function blinks(frames: readonly ServerMessage[]): boolean {
 
 export function scenario(name: string, options: ScenarioOptions, play: (stage: Stage) => Promise<void>): void {
   test(name, { timeout: options.timeout ?? 120_000 }, async () => {
-    const { stage, frames } = await openStage(name.replaceAll("/", "-"), options);
+    const { stage, frames, followed } = await openStage(name.replaceAll("/", "-"), options);
     try {
       await play(stage);
       await stage.until(() => !stage.store.listConversations().some((row) => stage.host.isRunning(row.id)), "every turn to end", 60_000);
       for (const [id, list] of frames) assert.equal(blinks(list), false, `an answer in ${id} left the screen before it was stored`);
+      for (const [id, turns] of followed) assert.equal(turns.problems.join("\n"), "", `what an app is told of the turns of ${id}`);
     } finally {
       await stage.close();
     }

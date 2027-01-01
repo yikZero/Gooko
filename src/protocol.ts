@@ -1,10 +1,13 @@
 // The client protocol (docs/architecture.md, "Client protocol"): per conversation, a snapshot and then numbered updates. A client that sees a
 // gap in `seq` or a new `epoch` subscribes again and gets a fresh snapshot. Commands carry an idempotency key.
+import type { Op } from "@earendil-works/chord/delta";
 import type { ClientLanguage } from "./client-errors.ts";
 import type { CuaInstallState } from "./shared/cua-driver.ts";
 import type { DraftPart, DraftToolCall } from "./shared/draft-parts.ts";
 import type { WireError } from "./shared/error-codes.ts";
+import type { LiveTurn } from "./shared/live-turn.ts";
 import type { ToolReceipt } from "./shared/receipts.ts";
+import type { StepKind } from "./shared/step-kind.ts";
 import type { SystemTrigger, TriggerLine } from "./shared/system-trigger.ts";
 import type { ToolStep } from "./shared/tool-step.ts";
 
@@ -129,8 +132,9 @@ export interface ProjectedNestedCalls {
 
 /** Structured content parts inside a projected assistant entry. */
 export type AssistantPart =
-  | { readonly type: "thinking"; readonly text: string }
-  | { readonly type: "text"; readonly text: string }
+  /** `id`: the same while it is written (`LiveTurn.answer`) and once it is stored. */
+  | { readonly type: "thinking"; readonly text: string; readonly id?: string }
+  | { readonly type: "text"; readonly text: string; readonly id?: string }
   | {
       readonly type: "tool_call";
       readonly callId: string;
@@ -139,6 +143,12 @@ export type AssistantPart =
       readonly args: unknown;
       /** What the call does, as a step of the process: worked out on the server from its whole arguments. */
       readonly step: ToolStep;
+      /** The thoughts that led to it, by id: those since the step before. */
+      readonly thoughts?: readonly string[];
+      /** What it counts as where several steps are told as one; none for what fits no kind (`src/shared/step-kind.ts`). */
+      readonly kind?: StepKind;
+      /** The file an `edit` or a `read` is of: the same words for the same file, however the call wrote its path. */
+      readonly file?: string;
       /** Pre-validated questions when `name === "ask_user"`, avoiding duplicated client schema parsing. */
       readonly questions?: readonly PendingDecisionQuestion[];
     };
@@ -194,6 +204,23 @@ interface ProjectedEntryBase {
   readonly id: string;
   /** Epoch milliseconds when Pi stored this entry. */
   readonly timestamp?: number;
+  /**
+   * The turn it belongs to: the id of the entry that began it. A window whose first entry says another one's was cut
+   * inside a long turn, and the rest of that comes with the page above.
+   */
+  readonly turn?: string;
+}
+
+/** `failed` by itself, or never came to its end: its person `stopped` it, or its agent died (`cut`). */
+export type ToolEnd = "failed" | "stopped" | "cut";
+
+/**
+ * What of a turn stands for all of it once it is over (`src/shared/turn-tally.ts`): its words from the part `from` on.
+ * `done`: no step came after them, so they are its answer, and not only the last thing it said on its way.
+ */
+export interface TurnReply {
+  readonly from: string;
+  readonly done: boolean;
 }
 
 /**
@@ -221,6 +248,8 @@ export type ProjectedEntry =
        */
       readonly said?: readonly string[];
       readonly answers?: readonly AnswerItem[];
+      /** The `ask_user` call whose card these `answers` are for. */
+      readonly answersTo?: string;
     })
   | (ProjectedEntryBase & {
       readonly kind: "assistant";
@@ -242,6 +271,8 @@ export type ProjectedEntry =
        * what its last message or result says. Absent when it says nothing (under a second, over a day).
        */
       readonly turnMs?: number;
+      /** As of this entry: the turn's last message or result says it for the turn. */
+      readonly reply?: TurnReply;
       readonly stop?: EntryStop;
       /** True when Pi stopped with `stopReason === "toolUse"` (clients compute `cut` when tools remain unanswered after streaming ends). */
       readonly expectingTools?: true;
@@ -253,7 +284,13 @@ export type ProjectedEntry =
       readonly toolName?: string;
       /** True when the tool failed (`isError === true` or JSON body with `ok: false`). */
       readonly isError: boolean;
+      /** As `ended` says for apps that read `live` (gone with protocol 22). */
       readonly aborted?: true;
+      /**
+       * How a call with `isError` ended. The agent says so as it stores the result; for one from before it did, the
+       * server works it out (`brokenOff`, `src/shared/turn-tally.ts`).
+       */
+      readonly ended?: ToolEnd;
       /**
        * How long the call took: the time measured at `tool_execution_end`, otherwise from the message that called it
        * to this result when that says something (`src/shared/step-time.ts`). Clients show it as given.
@@ -261,6 +298,8 @@ export type ProjectedEntry =
       readonly durationMs?: number;
       /** The turn's time so far, as on a message. */
       readonly turnMs?: number;
+      /** As on a message. */
+      readonly reply?: TurnReply;
       /**
        * What the call changed for good (a memory file, a project, a skill…), in a person's own Gooko, joined with what
        * its turn changed of the same thing before (protocol 17): the last one of a `key` stands for the turn's.
@@ -1839,6 +1878,8 @@ export interface ConversationState {
   readonly compacting?: boolean;
   readonly compactionReason?: CompactionReason;
   readonly retry?: RetryStatus;
+  /** The last try to organize its memory failed, and why; gone once another begins or a turn does. */
+  readonly organizeFailed?: { readonly at: number; readonly message: string };
   readonly model?: string;
   readonly thinkingLevel?: string;
 }
@@ -1877,6 +1918,11 @@ export type LiveEvent =
 
 export interface SubscribeSpec {
   readonly conversation: string;
+  /**
+   * What is going on comes as one value (`snapshot.turn`, then `turn` and `dock` frames) instead of as `live` and
+   * `entry`. The two are numbered each by itself. An app that does not say so gets the old one, until protocol 22.
+   */
+  readonly turn?: true;
   readonly since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number };
 }
 
@@ -1924,7 +1970,7 @@ export type ClientMessage =
    * computer (`on`), or no longer does. What follows is src/machines/link.ts.
    */
   | { readonly t: "machine"; readonly token: string; readonly on: boolean }
-  | { readonly t: "subscribe"; readonly conversation: string; readonly since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number } }
+  | ({ readonly t: "subscribe" } & SubscribeSpec)
   | { readonly t: "unsubscribe"; readonly conversation: string }
   | { readonly t: "history"; readonly conversation: string; readonly beforeSeq: number; readonly limit?: number }
   /** `language` on a command or request: the interface language now (the desktop app can switch without reconnecting). */
@@ -2011,6 +2057,10 @@ export type ServerMessage =
   | { readonly t: "pair_share"; readonly offers: readonly { readonly share: string; readonly proof: string }[] }
   | {
       readonly t: "snapshot";
+      /** With `turn` asked for: the turn that is going on (none when none is), what stands over the composer, and the server's clock, which every time in `turn` is by. */
+      readonly turn?: LiveTurn;
+      readonly dock?: Dock;
+      readonly now?: number;
       readonly conversation: string;
       readonly epoch: number;
       readonly seq: number;
@@ -2033,6 +2083,18 @@ export type ServerMessage =
       readonly baseSeq?: number;
     }
   | { readonly t: "entry"; readonly conversation: string; readonly epoch: number; readonly seq: number; readonly entry: ProjectedEntry }
+  /** What changed in `turn` (Chord's delta: `["r", null]` when it is over). `entries`: what the same commit stored. */
+  | {
+      readonly t: "turn";
+      readonly conversation: string;
+      readonly epoch: number;
+      readonly seq: number;
+      readonly now: number;
+      readonly entries?: readonly ProjectedEntry[];
+      readonly ops?: readonly Op[];
+    }
+  /** What stands over the composer, whole, whenever something in it changed. */
+  | { readonly t: "dock"; readonly conversation: string; readonly epoch: number; readonly seq: number; readonly dock: Dock }
   /** In-place replacement of an already-broadcast entry after delayed file archiving completes. */
   | {
       readonly t: "entry_updated";
