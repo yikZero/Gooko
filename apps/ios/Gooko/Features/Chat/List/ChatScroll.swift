@@ -241,14 +241,17 @@ final class ChatScroll {
         }
         let begins = flight == nil && glides && sticks && !UIAccessibility.isReduceMotionEnabled
         if begins { endAnimations() }
+        // Before the insets change: with them UIKit takes a list that is past its new end back to it at once, part of the
+        // way it is to move here.
+        let from = place
         if flight != nil || begins {
-            // It stays where it is on screen, also where UIKit would take it to its new end, and glides on from there.
-            let (shown, place) = (list.contentOffset, place)
+            // It stays where it is on screen and glides on from there.
+            let shown = list.contentOffset
             UIView.performWithoutAnimation {
                 resize()
                 list.contentOffset = shown
             }
-            let next = placed(place)
+            let next = placed(from)
             fly(to: next, from: shown.y, row: rowAhead)
             if flight == nil { list.contentOffset.y = next }
             return
@@ -256,7 +259,7 @@ final class ChatScroll {
         let change = {
             resize()
             guard sticks || !list.isTracking else { return }
-            let y = placed(list.contentOffset.y)
+            let y = placed(from)
             if y != list.contentOffset.y { list.contentOffset.y = y }
         }
         if let slide {
