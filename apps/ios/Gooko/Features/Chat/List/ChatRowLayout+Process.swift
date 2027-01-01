@@ -155,7 +155,7 @@ extension ChatRowLayoutEngine.Builder {
         if !spinning { label = Facts.line([label, stoppedSuffix]) }
         let triggerFailedDot: UIColor? =
             unanswered && !spinning && triggers.last?.turnFailed == true ? .tertiaryLabel : nil
-        // Finished headers always stay icon-less (clean text + subtle chevron, matching Desktop TurnProcess).
+        // Finished headers always stay icon-less (clean text + subtle chevron, matching Desktop TurnWork).
         disclosureHeader(
             key: key,
             title: label,

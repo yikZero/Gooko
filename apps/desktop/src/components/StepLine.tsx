@@ -282,7 +282,8 @@ const styles = stylex.create({
     transitionProperty: "opacity",
     transitionDuration: motion.fast,
   },
-  nested: { paddingLeft: 16 },
+  // Its first line is as far from the one above as any two are.
+  nested: { paddingLeft: 16, paddingTop: 2 },
   thought: { paddingInline: 0, lineHeight: lineHeight.body },
   images: { paddingBlock: 4 },
 });

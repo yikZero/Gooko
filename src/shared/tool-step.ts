@@ -88,7 +88,7 @@ const NAMED_FIELDS = [
 ];
 const OPAQUE_FIELD = /(id|uuid|token|secret|password|authorization|key|cursor)$/i;
 
-/** Extracts a single quiet summary line from tool arguments so TurnProcess rows show what ran instead of empty labels. */
+/** Extracts a single quiet summary line from tool arguments so a step's line shows what ran instead of an empty label. */
 export function summarizeToolCall(name: string, args: unknown): string | undefined {
   const record = asRecord(args);
   if (!record) {

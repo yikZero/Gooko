@@ -177,7 +177,7 @@ the words in the box do from its own edge, and no icon stands before a person's 
 is more than one.
 
 **The room between the parts of a conversation** is their parent's to say, so it adds up once: `rhythm.ts` between
-messages, the `gap` of `msgAssistant` inside a reply. A part (`NotesLine`, `TurnProcess`, `TurnEndLine`, `MessageCopy`,
+messages, the `gap` of `msgAssistant` inside a reply. A part (`NotesLine`, `TurnWork`, `TurnEndLine`, `MessageCopy`,
 `Markdown`) has no margin around itself; where one needs more room, the parent hands it down (`repliesXstyle`). The words
 that open a part ("Worked for 52s ›") are as high as their line, not as a control, with the 24 px to press laid over
 them. They stand together under Conversation on the page of tokens and controls.
@@ -264,7 +264,7 @@ digit as wide as the widest leaves gaps around a 1. Code and paths use `typograp
 - Gooko's own face on first-run setup's welcome screen is the one exception: it blinks and looks toward the pointer
   (`apps/desktop/src/views/onboarding/GookoFace.tsx`).
 - At most one loading indicator in view, and only while something runs. A turn at work shows Gooko's pixel mark
-  (a 3×3 grid breathing corner to corner, `components/TurnProcess.tsx`) beside a plain label; elsewhere, the spinner.
+  (a 3×3 grid breathing corner to corner, `components/TurnWork.tsx`) beside a plain label; elsewhere, the spinner.
 - What opens under a heading or a row, and the chevron that says so, is `Fold` and `FoldChevron` (`components/ui/Fold.tsx`).
 - What moves for as long as something runs moves by `transform` or `opacity`: anything else (`rotate` on an SVG too) restyles
   the page on every frame.
@@ -416,7 +416,7 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 | Surface | Where it sits | What belongs here |
 |---|---|---|
 | `hidden` | Nowhere in the chat stream | Runtime plumbing and housekeeping: device/language context, memory recall, pre-compaction flush, opening greeting trigger, compaction in long-lived assistants, and notes that only the agent needs (its folder, a project note), in a task too |
-| `turn-trigger` | Folded into the following turn’s collapsed `TurnProcess` header (e.g. `Background command “Run tests”   Worked for 9s ›`, a gap between the two: how it went is the reply’s to say, and in the head only when the turn ended without one), or one quiet left-aligned line if no turn followed yet | System wake-ups that start a turn (`jobs`, `pr-follow`): never a right-aligned user bubble, and never raw model-facing prompt boilerplate in the headline. Results of delegated work that came back are one of them: `2 tasks reported back   Worked for 1m 20s ›` counts them and names none, since the reply does; one that failed or was stopped is said there all the same. With no reply the line names the task (`Task “Fix login” reported back`). Both open on each report and the way to its task; closed, the pictures the reports show are one row of small ones under the line |
+| `turn-trigger` | Folded into the following turn’s collapsed `TurnWork` header (e.g. `Background command “Run tests”   Worked for 9s ›`, a gap between the two: how it went is the reply’s to say, and in the head only when the turn ended without one), or one quiet left-aligned line if no turn followed yet | System wake-ups that start a turn (`jobs`, `pr-follow`): never a right-aligned user bubble, and never raw model-facing prompt boilerplate in the headline. Results of delegated work that came back are one of them: `2 tasks reported back   Worked for 1m 20s ›` counts them and names none, since the reply does; one that failed or was stopped is said there all the same. With no reply the line names the task (`Task “Fix login” reported back`). Both open on each report and the way to its task; closed, the pictures the reports show are one row of small ones under the line |
 | `quiet-line` | One muted left-aligned collapsible row (`NotesLine`), details one click away | Explicit `/gooko-dream` feedback, a compaction the person asked for in a session (one that came by itself is a step of its turn), routine findings or wake notes without cards |
 | `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), a delegation result that waits on a decision (`RunResultCards`: it stands open, and no turn takes it in) |
 | `status` | Actionable strip | Extension errors (`gooko-extension-error`) and interrupted-message recovery |
@@ -431,21 +431,39 @@ dark bubble, whole. Their files stand over the brief, open or not.
 outcome. What began the turn and how the work went (`Task reported back   Worked for 52s ›`) stand over every reply
 and open there: one place for it, and nothing moves when a newer turn begins.
 
-**One head for a turn.** Over everything the agent wrote since the person's message stands one line: how long it has been
-at work, then how long it took, or that it waits for an answer. It stays while the answer is written. At work, under it
-stand the latest thing the agent said and the steps since (on the iPhone the one it is on); what it said and did before is
-in the head, a tap away. A new thing said takes the place of the one before once it is whole, and only
-for who follows the latest: nothing folds under a reader who scrolled up. Words without a step have no head. That its
-memory is being organized, or which retry this is, is what the turn is on: it stands in the place of the step. What
-went wrong is said once it gave up. The person writing into the turn ends that part of it: the part above keeps what it
-showed, and one more head begins below their message.
+**How a turn works: three layers.** They are told apart by place, ink and the line they stand on, without a rule at the
+side, a mark or a badge, and look the same at work, over, and on both apps (`components/TurnWork.tsx`, which
+`turnWork.ts` tells what stands where):
 
-**What an agent thought.** It stands with what it led to and is quieter than what is said: muted, its emphasis too, with
-its Markdown drawn. In a step's details it comes first, as it came first; of a long one the first lines, so the command
-stays in sight. A turn that only thought opens on the whole of it. While it is thought, one muted line says what
-about, in the column of the steps under the last of them. The timeline changes its height when a step is added or a person
-opens something, and for nothing else: not for what a command prints, nor for its wait for room on the computer, which is
-said on the step's own line.
+1. **The head**, muted: how long the turn has been at work, then how long it took, or that it waits for an answer. One
+   for everything the agent wrote since the person's message; words without a step have none. It opens the rest.
+2. **What the agent said**, in ink at the edge of the reply: the text of a reply like any other.
+3. **Its steps**, set in by 16 and muted; the one it is on is in ink.
+
+Closed, at work there is the latest thing said and the step it is on; over, the answer. Opened, every thing said has one
+line under it for what was done for it (`Ran 6 commands, read 2 files`), and that line opens on the steps. The iPhone
+counts with the same rules, on the same cases (`test/fixtures/steps-tally.json`), and opens them in a sheet.
+
+- **The line of the step** changes its words in place. It says how long a step has run from ten seconds on, and how many
+  more run beside it. When nothing has come for two seconds it says that the agent thinks; that its memory is being
+  organized, or which retry this is, stands there too. It is never empty: under words being written there is none.
+- **What cannot be taken back** is said on the line it is counted in, in ink (`Ran 3 commands   Pushes code`), so that it
+  shows while the head is closed and while the line is. Not where the line is the command itself, which says it.
+- **The height** changes when something is said or a person opens something, and for nothing else: not for a step that
+  comes or ends, nor for what a command prints. At the bottom the head opens upwards, and the step stays where it is; in
+  a conversation shorter than its window there is no room above, and what was open below moves down.
+- **What a person opened** stays open until they close it, also when the turn goes on, ends, or they come back to it. A
+  step opened while it was the one at work keeps its line.
+- **A new thing said** takes the place of the one before once it is whole, and only for who follows the latest: nothing
+  folds under a reader who scrolled up. The person writing into the turn ends that part of it: the part above keeps what
+  it showed, and one more head begins below their message.
+- **A step that failed** is not marked: the agent deals with it, and its details have the error. One that was
+  interrupted is. What went wrong with the turn is said once it gave up.
+
+**What an agent thought.** It belongs to the step it led to and is quieter than what is said: muted, its emphasis too,
+with its Markdown drawn. In a step's details it comes first, as it came first; of a long one the first lines, so the
+command stays in sight. A turn that only thought opens on the whole of it. While it is thought, the line of the step says
+so and opens on it.
 
 **How long a step took.** It is said in the step's details from a full second on, the same for a call made inside it; under
 a second nothing stands in its place, not even an empty line.
