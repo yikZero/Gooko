@@ -2,9 +2,6 @@
 # Run the iOS unit tests on a simulator of their own ("Gooko Tests", an iPhone 17 Pro), never the one `pnpm ios:sim`
 # installs to: the test build is unsigned, so installing it over the signed app there would leave that app unable to
 # read its pairing from the Keychain. Shut down again afterwards, so `xcrun simctl … booted` keeps meaning that one.
-# Erased before every run, which takes some ten seconds: a simulator keeps the settings a tool changed and the words its
-# keyboard learned, and a test that needs them passes here and fails on CI's, which is new. One named in
-# GOOKO_TEST_SIM_NAME is left as it is.
 # Extra arguments go to xcodebuild:
 #   scripts/ios-test.sh "-only-testing:GookoTests/ChatScrollLabTests"
 set -euo pipefail
@@ -45,7 +42,6 @@ STATE="$(xcrun simctl list devices -j | node -e '
 ' "$UDID")"
 if [ "$STATE" != "Booted" ]; then
   trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true' EXIT
-  [ -n "${GOOKO_TEST_SIM_NAME:-}" ] || xcrun simctl erase "$UDID"
 fi
 
 cd "$IOS_DIR"
