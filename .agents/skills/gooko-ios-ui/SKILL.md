@@ -116,7 +116,7 @@ the rest on an iPhone.
 ## Contrast, Motion, and Copy
 
 - Never put readable `Text(...)` in `.foregroundStyle(.tertiary)` (`scripts/guard.mjs` rejects it; dark-mode OLED
-  contrast fails WCAG). Use `.muted` for timestamps, subtitles, metadata, and empty states (`.secondary` only on glass); reserve `.tertiary` /
+  contrast fails WCAG). Use `.muted` for timestamps, subtitles, metadata, and empty states (`.secondary` only on glass, and not on the queue and the pill of background work); reserve `.tertiary` /
   `.tertiaryLabel` for decorative chevrons, arrows, and input placeholders.
 - Neutral by default: `.primary`, `.muted` and the app's ink accent, for buttons, selections and error lines too. Which
   color is allowed for what is the table in `docs/design-system.md` §3, with the desktop's values in `Palette`
