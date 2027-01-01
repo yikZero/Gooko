@@ -14,6 +14,7 @@ struct WrittenAndSentTests {
         let app: AppState
         let socket: MockWebSocketHandle
         let window: UIWindow
+        let reader: ScreenReader
 
         init(_ page: (AppState) -> some View) async throws {
             let url = "wss://192.168.1.10:4801"
@@ -39,6 +40,7 @@ struct WrittenAndSentTests {
             window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(rootView: page(app))
             window.makeKeyAndVisible()
+            reader = try ScreenReader(window)
         }
 
         /// The requests of `method` so far.
@@ -53,35 +55,9 @@ struct WrittenAndSentTests {
             socket.receive(#"{"t":"response","key":"\#(key)",\#(body)}"#)
         }
 
-        /// The first of what VoiceOver would find.
-        func find(_ matches: (NSObject) -> Bool) -> NSObject? {
-            func look(_ it: NSObject) -> NSObject? {
-                if matches(it) { return it }
-                let children =
-                    ((it as? UIView)?.subviews ?? []) + (it.accessibilityElements ?? []).compactMap { $0 as? NSObject }
-                for child in children { if let found = look(child) { return found } }
-                return nil
-            }
-            return look(window)
-        }
-
-        func says(_ words: String) -> Bool { find { $0.accessibilityLabel?.contains(words) == true } != nil }
-
-        /// Once it can be used.
-        func tap(_ words: String) async {
-            func button() -> NSObject? {
-                find {
-                    $0.accessibilityLabel?.contains(words) == true && $0.accessibilityTraits.contains(.button)
-                        && !$0.accessibilityTraits.contains(.notEnabled)
-                }
-            }
-            await waitUntil { button() != nil }
-            _ = button()?.accessibilityActivate()
-        }
-
         /// Where one writes, once it has the keyboard.
         func field() async throws -> UITextView {
-            func find() -> UITextView? { self.find { ($0 as? UITextView)?.isEditable == true } as? UITextView }
+            func find() -> UITextView? { reader.first { ($0 as? UITextView)?.isEditable == true } as? UITextView }
             await waitUntil { find() != nil }
             let field = try #require(find())
             await waitUntil { field.isFirstResponder || field.becomeFirstResponder() }
@@ -108,26 +84,26 @@ struct WrittenAndSentTests {
         desk.toPark = TaskInfo(
             id: "s-1", userId: "u1", list: "main_u1", title: "Trips", attention: .news, reason: .idle, doneAt: nil,
             createdAt: 0, updatedAt: 0)
-        func note() -> UITextField? { phone.find { $0 is UITextField } as? UITextField }
+        func note() -> UITextField? { phone.reader.first { $0 is UITextField } as? UITextField }
         await waitUntil { note() != nil }
         let field = try #require(note())
         await waitUntil { field.isFirstResponder || field.becomeFirstResponder() }
         field.insertText("After the holidays")
 
-        await phone.tap(L10n.t("tasks.park.tomorrow"))
+        try await phone.reader.press(L10n.t("tasks.park.tomorrow"))
         await waitUntil { phone.asked(.tasksPark).count == 1 }
         #expect((phone.asked(.tasksPark)[0]["params"] as? [String: Any])?["note"] as? String == "After the holidays")
         // Nothing is known yet: it is still there, and takes no other words.
         #expect(desk.toPark != nil)
         await waitUntil { note()?.isEnabled == false }
         try phone.answer(phone.asked(.tasksPark)[0], #""error":{"code":"conflict","message":"It needs you now"}"#)
-        await waitUntil { phone.says("It needs you now") }
+        await waitUntil { phone.reader.says("It needs you now") }
         #expect(desk.toPark != nil)
         #expect(desk.errorText == nil)
         await waitUntil { note()?.isEnabled == true }
         #expect(note()?.text == "After the holidays")
 
-        await phone.tap(L10n.t("tasks.park.nextWeek"))
+        try await phone.reader.press(L10n.t("tasks.park.nextWeek"))
         await waitUntil { phone.asked(.tasksPark).count == 2 }
         #expect((phone.asked(.tasksPark)[1]["params"] as? [String: Any])?["note"] as? String == "After the holidays")
         #expect(desk.toPark != nil)
@@ -144,19 +120,19 @@ struct WrittenAndSentTests {
         let phone = try await Phone { app in NewTaskSheet(appState: app) { id, _ in started.append(id) } }
         let field = try await phone.field()
         field.insertText("Plan the trip")
-        await phone.tap(L10n.t("tasks.startAction"))
+        try await phone.reader.press(L10n.t("tasks.startAction"))
         await waitUntil { phone.asked(.sessionsCreate).count == 1 }
         // The keyboard is away, and a finger does not bring it back.
         await waitUntil { !field.isFirstResponder && !phone.hits(field) }
         try phone.answer(phone.asked(.sessionsCreate)[0], #""error":{"code":"conflict","message":"No room"}"#)
-        await waitUntil { phone.says("No room") }
+        await waitUntil { phone.reader.says("No room") }
         let again = try await phone.field()
         #expect(again.text == "Plan the trip")
         #expect(phone.hits(again))
         again.insertText(" to Rome")
         #expect(phone.app.draftStore.text(for: newTask) == "Plan the trip to Rome")
 
-        await phone.tap(L10n.t("tasks.startAction"))
+        try await phone.reader.press(L10n.t("tasks.startAction"))
         await waitUntil { phone.asked(.sessionsCreate).count == 2 }
         try phone.answer(phone.asked(.sessionsCreate)[1], #""result":{"id":"s-9"}"#)
         await waitUntil { started == ["s-9"] }
@@ -170,14 +146,14 @@ struct WrittenAndSentTests {
         phone.app.pendingNewTask = NewTaskLink(prompt: "First", project: nil)
         let field = try await phone.field()
         await waitUntil { field.text == "First" }
-        await phone.tap(L10n.t("tasks.startAction"))
+        try await phone.reader.press(L10n.t("tasks.startAction"))
         await waitUntil { phone.asked(.sessionsCreate).count == 1 }
         phone.app.pendingNewTask = NewTaskLink(prompt: "Second", project: nil)
         try phone.answer(phone.asked(.sessionsCreate)[0], #""result":{"id":"s-9"}"#)
         await waitUntil { phone.app.pendingNewTask == nil }
         #expect(phone.app.draftStore.text(for: newTask) == "Second")
         // On the page that comes, over the chat of the task that was started, and not on the one that goes away.
-        await waitUntil { phone.find { ($0 as? UITextView)?.text == "Second" && $0 !== field } != nil }
+        await waitUntil { phone.reader.first { ($0 as? UITextView)?.text == "Second" && $0 !== field } != nil }
         #expect((phone.asked(.sessionsCreate)[0]["params"] as? [String: Any])?["message"] as? String == "First")
         await phone.close()
     }
@@ -194,7 +170,7 @@ struct WrittenAndSentTests {
         let chat = phone.app.viewModel(for: "s-1")
         let field = try await phone.field()
         field.insertText("The first")
-        await phone.tap(L10n.t("composer.sendA11y"))
+        try await phone.reader.press(L10n.t("composer.sendA11y"))
         func command() -> [String: Any]? {
             phone.socket.sentTexts.compactMap {
                 try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
