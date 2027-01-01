@@ -469,7 +469,7 @@ public enum ClientMessage: Sendable, Encodable {
     case request(key: String, method: RpcMethod, params: [String: JSONValue])
 
     private enum CodingKeys: String, CodingKey {
-        case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, turn, beforeSeq,
+        case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, beforeSeq,
             limit,
             key, command, method, params, language, timeZone, sid, share, proof
         case protocolVersion = "protocol"
@@ -505,8 +505,6 @@ public enum ClientMessage: Sendable, Encodable {
         case .subscribe(let conversation, let since):
             try c.encode("subscribe", forKey: .t)
             try c.encode(conversation, forKey: .conversation)
-            // What goes on comes as one value, until protocol 22, when there is nothing else.
-            try c.encode(true, forKey: .turn)
             try c.encodeIfPresent(since, forKey: .since)
         case .unsubscribe(let conversation):
             try c.encode("unsubscribe", forKey: .t)

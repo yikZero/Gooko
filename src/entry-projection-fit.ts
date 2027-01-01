@@ -201,7 +201,6 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         callId: entry.callId,
         ...(entry.toolName ? { toolName: entry.toolName } : {}),
         isError: entry.isError,
-        ...(entry.aborted ? { aborted: true } : {}),
         ...(entry.ended ? { ended: entry.ended } : {}),
         ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
         ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),

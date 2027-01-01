@@ -969,11 +969,6 @@ export class Store {
     return windows.turnStartBetween((sql) => this.#stmt(sql), conversationId, fromSeq, toSeq);
   }
 
-  /** When the newest message that begins a turn was stored (ms). */
-  turnOpenedAt(conversationId: string): number | undefined {
-    return windows.turnOpenedAt((sql) => this.#stmt(sql), conversationId);
-  }
-
   /** The newest reply of a conversation, unless its person wrote after it. */
   lastReplySeq(conversationId: string): number | undefined {
     const row = this.#stmt(

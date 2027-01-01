@@ -5,8 +5,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import type { AgentEvent } from "../src/agent/channel.ts";
-import { projectLiveEvent, reduceLiveDraft } from "../src/conversation-fit.ts";
 import { DOCK_NEXT_REACH, dockNextOf } from "../src/dock-next.ts";
 import { projectEntry } from "../src/entry-projection.ts";
 import { projectEntries } from "../src/entry-projection-batch.ts";
@@ -179,15 +177,6 @@ describe("the to-do a reply ends on", () => {
     );
     assert.equal(mixed.kind === "assistant" && mixed.expectingTools, true);
     assert.equal(mixed.kind === "assistant" && mixed.todo, undefined);
-  });
-
-  it("is never streamed as a running tool", () => {
-    const start = { type: "tool_execution_start", toolCallId: "w1", toolName: "wrap_up", args: { todo: "x" } } as AgentEvent;
-    const end = { type: "tool_execution_end", toolCallId: "w1", toolName: "wrap_up", result: {}, isError: false } as AgentEvent;
-    assert.equal(projectLiveEvent(start), undefined);
-    assert.equal(projectLiveEvent(end), undefined);
-    const draft = { parts: [] };
-    assert.equal(reduceLiveDraft(draft, start), draft);
   });
 });
 

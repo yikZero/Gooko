@@ -19,6 +19,7 @@ const { mainOf, personGookoDir, personPiDir } = await import("../src/people.ts")
 const { savePersonSettings } = await import("../src/settings.ts");
 const { Store } = await import("../src/store.ts");
 type ServerMessage = import("../src/protocol.ts").ServerMessage;
+const { endsTurn } = await import("../test/turn-reader.ts");
 const { check, MODEL, summary } = await import("./lib.ts");
 
 const real = gookoHome();
@@ -96,7 +97,7 @@ const say = async (id: string, message: string, timeoutMs = 600_000) => {
   const from = entries(id).length;
   const settled = new Promise<void>((resolve) => {
     const off = host.subscribe(id, (m: ServerMessage) => {
-      if (m.t === "live" && (m.event as { type: string }).type === "agent_settled") {
+      if (endsTurn(m)) {
         off();
         resolve();
       }

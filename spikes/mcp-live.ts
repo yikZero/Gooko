@@ -16,6 +16,7 @@ import { type GookoHome, gookoHome } from "../src/home.ts";
 import { mainOf } from "../src/people.ts";
 import type { ServerMessage } from "../src/protocol.ts";
 import { Store } from "../src/store.ts";
+import { endsTurn } from "../test/turn-reader.ts";
 import { check, summary } from "./lib.ts";
 
 const real = gookoHome();
@@ -58,8 +59,7 @@ const gooko = new Gooko(home, store, host, { autoGreet: false });
 
 let settledCount = 0;
 host.subscribe(MAIN, (message: ServerMessage) => {
-  const type = message.t === "live" ? (message.event as { type: string }).type : undefined;
-  if (type === "agent_settled") settledCount += 1;
+  if (endsTurn(message)) settledCount += 1;
 });
 const until = async (test: () => boolean, timeoutMs: number) => {
   for (const end = Date.now() + timeoutMs; Date.now() < end; ) {
@@ -72,8 +72,8 @@ type Entry = { type: string; customType?: string; message?: { role: string; cont
 const entries = () => store.entries(MAIN, 400).map((row) => row.entry as Entry);
 const toolResults = (name: RegExp) => entries().filter((e) => e.message?.role === "toolResult" && name.test(e.message.toolName ?? ""));
 const signIns = () => {
-  const snapshot = host.snapshot(MAIN) as { draft?: { mcpSignIns?: { server: string }[] } };
-  return snapshot.draft?.mcpSignIns ?? [];
+  const snapshot = host.snapshot(MAIN);
+  return snapshot.t === "snapshot" ? snapshot.dock.notices.flatMap((notice) => (notice.kind === "mcp_signin" ? [notice] : [])) : [];
 };
 
 try {

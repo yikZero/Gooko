@@ -217,7 +217,7 @@ class HistoryPagingHarness {
               ? { seq: row.seq, id: raw.id, kind: "user", text }
               : { seq: row.seq, id: raw.id, kind: "assistant", parts: [{ type: "text", text }] };
           this.seq += 1;
-          this.#send({ t: "entry", conversation: CONV, epoch: this.epoch, seq: this.seq, entry });
+          this.#send({ t: "turn", conversation: CONV, epoch: this.epoch, seq: this.seq, now: 0, entries: [entry] });
         }
         break;
     }

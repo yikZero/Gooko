@@ -25,9 +25,19 @@ let linger = 0;
 let dies = false;
 let compacting = false;
 let compactionTimer;
+// What it says of its turn, and how often it has (`turn_state`).
+let runs = 0;
+let said = 0;
+const say = (live) => write({ type: "turn_state", run: runs, n: ++said, ops: [["r", { run: runs, ...live }]], upTo: entries.at(-1)?.id });
+const startCompaction = () => {
+  compacting = true;
+  say({ organizing: "manual" });
+  write({ type: "compaction_start", reason: "manual" });
+};
 const endCompaction = (aborted) => {
   clearTimeout(compactionTimer);
   compacting = false;
+  say({});
   write({ type: "compaction_end", reason: "manual", aborted, willRetry: false });
 };
 let next = 0;
@@ -68,6 +78,8 @@ const settle = (aborted = false) => {
 };
 const run = (message, role = "user", sentAs) => {
   streaming = true;
+  runs += 1;
+  say({ at: "answering" });
   write({ type: "agent_start" });
   entry(role, message, sentAs);
   if (message.includes("crash")) return setTimeout(() => process.exit(1), 20);
@@ -84,8 +96,7 @@ const run = (message, role = "user", sentAs) => {
   entry("assistant", `echo ${message}`);
   settle();
   if (message.includes("compact")) {
-    compacting = true;
-    write({ type: "compaction_start", reason: "manual" });
+    startCompaction();
     if (!message.includes("forever")) compactionTimer = setTimeout(() => endCompaction(false), 300);
   }
 };
@@ -113,7 +124,7 @@ function handle(command) {
       return setTimeout(() => reply(), Number(process.env.FAKE_AGENT_SET_MODEL_MS ?? 0));
     case "get_entries": {
       const at = command.since ? entries.findIndex((e) => e.id === command.since) : -1;
-      return reply({ entries: entries.slice(at + 1) });
+      return reply({ entries: entries.slice(at + 1), said, upTo: entries.at(-1)?.id });
     }
     case "prompt": {
       if (command.message.startsWith("/")) return reply({ disposition: "handled" });
@@ -151,7 +162,7 @@ function handle(command) {
         const { id } = queue.pop();
         settle();
         write({ type: "queue_update", waiting: waiting(), taken: id });
-        write({ type: "compaction_start", reason: "manual" });
+        startCompaction();
         return setTimeout(() => {
           endCompaction(false);
           run(command.message, "user", id);

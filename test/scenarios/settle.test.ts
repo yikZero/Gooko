@@ -110,7 +110,7 @@ scenario("settle/a-message-during-the-check", ON, async (lab) => {
   ]);
   await lab.send(id, { type: "prompt", message: "write the file and test it" });
   await lab.until(() => checks(lab, id) === 1, "the check to start");
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   assert.equal(taken(await lab.send(id, { type: "follow_up", message: "one more thing" })), "queued");
   // The answer was given: who writes now is answered without waiting for the check, which comes once all of it is done.
   await settled(lab, id, before);
@@ -156,7 +156,7 @@ scenario("settle/a-message-while-its-closing-message-is-read", {}, async (lab) =
   const id = await lab.session();
   const reading = gate();
   await beingRead(lab, id, reading.opened);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   assert.equal(taken(await lab.send(id, { type: "follow_up", message: "one more thing" })), "queued");
   reading.open();
   await settled(lab, id, before);
@@ -251,7 +251,7 @@ scenario("settle/replies-still-offered-after-a-restart", {}, async (lab) => {
   const next = await offered(lab, id);
   await lab.restart(id);
   const snapshot = lab.host.snapshot(id);
-  assert.deepEqual(snapshot.t === "snapshot" && snapshot.draft.dock?.next, next);
+  assert.deepEqual(snapshot.t === "snapshot" && snapshot.dock.next, next);
   await lab.settles(id, async () => {
     const tapped = await lab.send(id, { type: "prompt", message: next.replies[1]!, next: next.callId });
     assert.equal(taken(tapped), "started");
@@ -263,9 +263,9 @@ scenario("settle/a-message-behind-a-wrap-up", {}, async (lab) => {
   const held = gate();
   lab.plan(id, [{ text: ["Go on", "?"], hold: held.opened, calls: [wrap()] }, "Then this."]);
   await lab.send(id, { type: "prompt", message: "do P0" });
-  await lab.until(() => lab.seen(id, "message_update") > 0, "the answer to start");
+  await lab.until(() => lab.seen(id, "said") > 0, "the answer to start");
   await lab.send(id, { type: "follow_up", message: "I wrote already" });
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.equal(dock(lab, id)?.next, undefined);

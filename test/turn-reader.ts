@@ -1,14 +1,17 @@
-// What an app does with the frames of a conversation it follows by its turn (`SubscribeSpec.turn`): keeps the entries by
+// What an app does with the frames of a conversation it has open: keeps the entries by
 // seq, applies the operations, and reads the facts off. No clock, no order of arrival, nothing of what it showed before.
 // test/fixtures/turn-scenes.json holds what comes of this for every frame of every scene, and both apps to it.
 import { applyImmutable } from "@earendil-works/chord/delta";
-import type { ProjectedEntry, ServerMessage, TurnReply } from "../src/protocol.ts";
+import type { Dock, ProjectedEntry, ServerMessage, TurnReply } from "../src/protocol.ts";
 import type { LiveStep, LiveTurn, NowIs, TurnClock } from "../src/shared/live-turn.ts";
 
 export interface TurnView {
   readonly entries: readonly ProjectedEntry[];
   readonly turn?: LiveTurn | undefined;
 }
+
+/** Whether the turn that went on is over with this frame, and all of it stored. */
+export const endsTurn = (frame: ServerMessage): boolean => frame.t === "turn" && frame.ops?.at(-1)?.[0] === "r" && frame.ops.at(-1)?.[1] === null;
 
 export const NOTHING: TurnView = { entries: [], turn: undefined };
 
@@ -24,6 +27,100 @@ export function take(view: TurnView, frame: ServerMessage): TurnView {
     }
     default:
       return view;
+  }
+}
+
+/**
+ * What came by on the screen of an app that has the conversation open. `began` and `ended`: a run, which holds more than
+ * one turn when its person wrote meanwhile. `runs`, `printed`, `over`: a step, `text` its name or its last line.
+ */
+export interface Seen {
+  readonly is: "began" | "ended" | "runs" | "printed" | "over" | "said" | "organizes" | "organized" | "retries";
+  readonly text: string;
+  /** With which frame. */
+  readonly at: number;
+}
+
+export class TurnLog {
+  readonly frames: ServerMessage[] = [];
+  readonly docks: Dock[] = [];
+  readonly seen: Seen[] = [];
+  /** All it was at, one after the other. */
+  readonly nows: NowIs[] = [];
+  view: TurnView = NOTHING;
+  #run: number | undefined;
+  #now: string | undefined;
+  #organizes = false;
+  readonly #parts = new Map<string, string>();
+  readonly #tails = new Map<string, string>();
+  readonly #ran = new Set<string>();
+  readonly #over = new Set<string>();
+
+  take(frame: ServerMessage): void {
+    this.frames.push(frame);
+    if ("dock" in frame && frame.dock) this.docks.push(frame.dock);
+    const before = this.view;
+    this.view = take(before, frame);
+    const { turn, entries } = this.view;
+    for (const { parts } of this.#answers(before)) for (const part of parts) if (part.type !== "tool_call" && part.id) this.#said(part.id, part.text);
+    for (const part of turn?.answer?.parts ?? []) this.#said(part.id, part.text);
+    for (const [callId, step] of Object.entries(turn?.steps ?? {})) {
+      if (step.is !== "waits") this.#once(this.#ran, "runs", callId);
+      if (step.tail !== undefined && this.#tails.get(callId) !== step.tail) this.#say("printed", step.tail);
+      if (step.tail !== undefined) this.#tails.set(callId, step.tail);
+      if (step.is === "over") this.#once(this.#over, "over", callId);
+    }
+    for (const entry of entries) {
+      if (entry.kind !== "tool_result") continue;
+      this.#once(this.#ran, "runs", entry.callId);
+      this.#once(this.#over, "over", entry.callId);
+    }
+    this.#goesOn(turn);
+  }
+
+  of(is: Seen["is"], from = 0): readonly Seen[] {
+    return this.seen.filter((one) => one.is === is && one.at >= from);
+  }
+
+  #say(is: Seen["is"], text = ""): void {
+    this.seen.push({ is, text, at: this.frames.length - 1 });
+  }
+
+  #once(known: Set<string>, is: Seen["is"], id: string): void {
+    if (known.has(id)) return;
+    known.add(id);
+    this.#say(is, id);
+  }
+
+  #answers(before: TurnView) {
+    const known = new Set(before.entries.map(({ seq }) => seq));
+    return this.view.entries.flatMap((entry) => (entry.kind === "assistant" && !known.has(entry.seq) ? [entry] : []));
+  }
+
+  #said(id: string, text: string): void {
+    const known = this.#parts.get(id) ?? "";
+    if (known.startsWith(text)) return;
+    this.#parts.set(id, text);
+    this.#say("said", text.startsWith(known) ? text.slice(known.length) : text);
+  }
+
+  #goesOn(turn: LiveTurn | undefined): void {
+    const { since: _, ...now } = turn?.now ?? { is: "-" };
+    const words = wordsOf(now);
+    if (words !== this.#now) {
+      if (this.#organizes && turn?.now.is !== "organizing") this.#say("organized");
+      this.#organizes = turn?.now.is === "organizing";
+      if (turn) this.nows.push(turn.now);
+      if (turn?.now.is === "organizing") this.#say("organizes", turn.now.reason);
+      if (turn?.now.is === "retrying") this.#say("retries", turn.now.error);
+      this.#now = words;
+    }
+    // Nothing of a run is stored yet: it is the one that begins.
+    const run = turn && (turn.after ?? (turn.id === undefined ? undefined : this.#run));
+    if (run === this.#run) return;
+    if (this.#run !== undefined) this.#say("ended");
+    if (run !== undefined) this.#say("began");
+    this.#run = run;
   }
 }
 

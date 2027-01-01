@@ -13,7 +13,6 @@ import { writeBlobBufferSync } from "../src/files/blobs.ts";
 import { parseByteRange } from "../src/files/http-range.ts";
 import { archiveHostFileSync } from "../src/files/ingest.ts";
 import { MAX_UPLOAD_BYTES, pngHasAlpha } from "../src/files/types.ts";
-import { LiveDeltaCoalescer } from "../src/live-coalesce.ts";
 import { PROTOCOL_VERSION } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
@@ -127,40 +126,6 @@ test("pngHasAlpha walks PNG chunks past large PLTE/iCCP blocks to detect tRNS", 
   const fileOpaque = join(scratch("png-alpha"), "indexed-opaque.png");
   writeFileSync(fileOpaque, Buffer.concat([sig, chunk("IHDR", ihdrIndexed), chunk("PLTE", bigPlte), chunk("IDAT", idat)]));
   assert.equal(pngHasAlpha(fileOpaque), false);
-});
-
-test("LiveDeltaCoalescer merges adjacent deltas and flushes in strict FIFO order before control events", async () => {
-  const emitted: unknown[] = [];
-  const coalescer = new LiveDeltaCoalescer((_id, event) => emitted.push(event), 15);
-  const delta = (type: "text_delta" | "thinking_delta", contentIndex: number, text: string) =>
-    ({
-      type: "message_update",
-      assistantMessageEvent: { type, contentIndex, delta: text },
-    }) as const;
-
-  coalescer.push("c1", delta("text_delta", 0, "Hel"));
-  coalescer.push("c1", delta("text_delta", 0, "lo "));
-  coalescer.push("c1", delta("text_delta", 0, "world"));
-  assert.equal(emitted.length, 0, "buffered within window");
-
-  // Non-delta event must flush buffered text_delta first.
-  coalescer.push("c1", { type: "message_update", assistantMessageEvent: { type: "text_end", contentIndex: 0 } });
-  assert.equal(emitted.length, 2);
-  assert.deepEqual(emitted[0], delta("text_delta", 0, "Hello world"));
-  assert.deepEqual(emitted[1], { type: "message_update", assistantMessageEvent: { type: "text_end", contentIndex: 0 } });
-
-  // Switching contentIndex or type flushes the prior delta immediately.
-  coalescer.push("c1", delta("thinking_delta", 0, "a"));
-  coalescer.push("c1", delta("thinking_delta", 0, "b"));
-  coalescer.push("c1", delta("text_delta", 1, "c"));
-  assert.equal(emitted.length, 3);
-  assert.deepEqual(emitted[2], delta("thinking_delta", 0, "ab"));
-
-  // Timer flushes the trailing delta automatically.
-  await new Promise((r) => setTimeout(r, 40));
-  assert.equal(emitted.length, 4);
-  assert.deepEqual(emitted[3], delta("text_delta", 1, "c"));
-  coalescer.clearAll();
 });
 
 test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejection, and hello piggyback subscribe work end-to-end", async () => {

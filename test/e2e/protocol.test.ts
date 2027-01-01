@@ -1,5 +1,4 @@
 // End-to-end client protocol test over real WSS + real agents with a scripted zero-quota provider.
-// Graduates `spikes/protocol.ts` into CI with full temp GOOKO_HOME isolation, ephemeral port, and zero model API calls.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -16,6 +15,7 @@ import { startServer } from "../../src/server.ts";
 import { Store } from "../../src/store.ts";
 import { ensureTlsIdentity } from "../../src/tls.ts";
 import { until } from "../helpers.ts";
+import { type Seen, TurnLog } from "../turn-reader.ts";
 
 const SCRIPTED_EXT = fileURLToPath(new URL("../fixtures/scripted-provider-ext.ts", import.meta.url));
 
@@ -30,7 +30,7 @@ class E2EClient {
   seq = 0;
   gaps = 0;
   snapshots = 0;
-  live: unknown[] = [];
+  readonly log = new TurnLog();
   acks: Extract<ServerMessage, { t: "ack" }>[] = [];
   #waiters: { test: (m: ServerMessage) => boolean; resolve: (m: ServerMessage) => void }[] = [];
 
@@ -86,15 +86,16 @@ class E2EClient {
       this.epoch = message.epoch;
       this.seq = message.seq;
       this.entries = new Map(message.entries.map((e) => [e.seq, e]));
-    } else if (message.t === "entry" || message.t === "live" || message.t === "state") {
+      this.log.take(message);
+    } else if (message.t === "turn" || message.t === "dock" || message.t === "entry_updated" || message.t === "state") {
       if (message.epoch !== this.epoch || message.seq !== this.seq + 1) {
         this.gaps += 1;
         this.send({ t: "subscribe", conversation: this.#conv });
       } else {
         this.seq = message.seq;
+        this.log.take(message);
       }
-      if (message.t === "entry") this.entries.set(message.entry.seq, message.entry);
-      if (message.t === "live") this.live.push(message.event);
+      if (message.t === "turn") for (const entry of message.entries ?? []) this.entries.set(entry.seq, entry);
     } else if (message.t === "ack") {
       this.acks.push(message);
     }
@@ -107,7 +108,12 @@ class E2EClient {
   }
 }
 
-const settled = (client: E2EClient) => client.next((m) => m.t === "live" && (m.event as { type?: string }).type === "agent_settled");
+/** Once more than by now. */
+const sees = ({ log }: E2EClient, is: Seen["is"]) => {
+  const before = log.of(is).length;
+  return until(() => log.of(is).length > before, `"${is}"`, 30_000);
+};
+const settled = (client: E2EClient) => sees(client, "ended");
 const roles = (client: E2EClient) => [...client.entries.values()].map((e) => e.kind);
 
 test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, abort, kill -9 recovery, and pairing", { timeout: 90_000 }, async () => {
@@ -173,7 +179,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     assert.equal(a.gaps, 0);
     assert.equal(b.gaps, 0);
     assert.deepEqual([...a.entries.keys()], [...b.entries.keys()]);
-    assert.ok(a.live.some((e) => (e as { type?: string }).type === "message_update"));
+    assert.ok(a.log.of("said").length > 0);
 
     // 1b. Two distinct prompts at once + Chinese text integrity.
     const userCount = () => roles(a).filter((r) => r === "user").length;
@@ -193,7 +199,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     // 2. Client B drops mid-run and reconnects: snapshot catches up identically.
     const bravoDone = settled(a);
     a.send({ t: "command", key: "k2", conversation: conv, command: { type: "prompt", message: "rivers summary" } });
-    await a.next((m) => m.t === "live" && (m.event as { type?: string }).type === "message_update");
+    await sees(a, "said");
     b.close();
     await bravoDone;
     await level(a);
@@ -205,12 +211,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     // 3. Abort mid-stream: partial text stays stored with stopReason === "aborted".
     const abortDone = settled(a);
     a.send({ t: "command", key: "k3", conversation: conv, command: { type: "prompt", message: "[HOLD_STREAM] count numbers" } });
-    await a.next(
-      (m) =>
-        m.t === "live" &&
-        (m.event as { type?: string; assistantMessageEvent?: { type?: string } }).type === "message_update" &&
-        (m.event as { assistantMessageEvent?: { type?: string } }).assistantMessageEvent?.type === "text_delta",
-    );
+    await sees(a, "said");
     await new Promise((resolve) => setTimeout(resolve, 150));
     a.send({ t: "command", key: "k4", conversation: conv, command: { type: "abort" } });
     await abortDone;
@@ -226,11 +227,12 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     assert.deepEqual([...b3.entries.keys()], [...a.entries.keys()]);
 
     // 4. kill -9 mid-run and resume: epoch advances and projection equals Pi's session entries.
-    const killedDelta = a.next((m) => m.t === "live" && (m.event as { type?: string }).type === "message_update");
+    const killedDelta = sees(a, "said");
     a.send({ t: "command", key: "k5", conversation: conv, command: { type: "prompt", message: "[SLOW_STREAM] mountains" } });
     await killedDelta;
+    const died = host.pgid(conv);
     host.kill(conv);
-    await a.next((m) => m.t === "state" && !m.state.running);
+    await until(() => host.pgid(conv) !== died, "the death to be noticed");
     const resumedSnap = a.next((m) => m.t === "snapshot");
     const resumedDone = settled(a);
     a.send({ t: "command", key: "k6", conversation: conv, command: { type: "prompt", message: "Reply OMEGA" } });

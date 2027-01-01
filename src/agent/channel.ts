@@ -143,7 +143,11 @@ export interface AgentStart {
   readonly after?: string | undefined;
 }
 
-export type AgentEvent = Exclude<JsonAgentSessionEvent, { type: "queue_update" | "agent_start" }> | AgentStart | QueueUpdate | ExtensionError | TurnState;
+/** What the apps are shown of a turn is in `turn_state`. What is written and printed meanwhile goes to the extensions alone. */
+type Untold = "message_start" | "message_update" | "tool_execution_update" | "auto_retry_start" | "auto_retry_end";
+
+export type AgentEvent =
+  Exclude<JsonAgentSessionEvent, { type: "queue_update" | "agent_start" | Untold }> | AgentStart | QueueUpdate | ExtensionError | TurnState;
 
 /** Server to agent. */
 export type ToAgent = (AgentCommand & { readonly id: string }) | { readonly type: "host_answer"; readonly id: string; readonly answer?: unknown };

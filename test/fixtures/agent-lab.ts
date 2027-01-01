@@ -3,6 +3,7 @@
 // a conversation is test/e2e's and test/scenarios'.
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { applyImmutable } from "@earendil-works/chord/delta";
 import { type AssistantMessage, createAssistantMessageEventStream, type Message, type Model } from "@earendil-works/pi-ai";
 import {
   createAgentSessionServices,
@@ -14,6 +15,7 @@ import {
 import type { AgentEvent, Disposition } from "../../src/agent/channel.ts";
 import { durableTools } from "../../src/agent/durable-tools.ts";
 import { type PromptOptionsIn, Session } from "../../src/agent/session.ts";
+import type { AgentLive } from "../../src/shared/live-turn.ts";
 import { letGo, scratch } from "../helpers.ts";
 
 export interface Reply {
@@ -190,6 +192,8 @@ export async function agentLab(options: {
     requests,
     limits,
     broken,
+    /** What it says of its turn by now. */
+    live: (): AgentLive => events.reduce<AgentLive>((live, event) => (event.type === "turn_state" ? applyImmutable(live, event.ops) : live), {}),
     /** Ends a command that is `WAITS_FOR_GO`. */
     go: () => letGo(cwd),
     /** Sends as the server does; `became`: what the server is told of it. */

@@ -6,9 +6,8 @@ import { type AssistantMessage, createAssistantMessageEventStream, type Model, t
 import { convertToLlm } from "@earendil-works/pi-coding-agent";
 import type { SubmissionRecord } from "@earendil-works/pi-durable";
 import { CacheWarmer } from "./cache-warmer.ts";
-import type { AgentEvent } from "./channel.ts";
 import { type Core, messageOf, type StreamCall } from "./core.ts";
-import { GivingWay, gaveWay } from "./giving-way.ts";
+import { GivingWay } from "./giving-way.ts";
 import { readRetryAfter, requestOptions, sentMessages, withSystemPrompt } from "./requests.ts";
 import { plain } from "./transcript.ts";
 
@@ -75,11 +74,10 @@ export class Answers {
 
   async announce(message: AssistantMessage): Promise<void> {
     await this.#core.tell((runner) => runner.emit({ type: "message_start", message }));
-    this.#core.emit({ type: "message_start", message: { ...message } });
   }
 
   async #answer(model: StreamCall[0], request: NonNullable<StreamCall[2]>, piece: (event: StreamEvent) => void): Promise<AssistantMessage> {
-    const { emit, models, settings, transcript } = this.#core;
+    const { models, settings, transcript } = this.#core;
     const signal = this.#host.signal();
     if (!signal) return failedAnswer(model, "The agent is starting", true);
     this.waitAsked = undefined;
@@ -118,14 +116,11 @@ export class Answers {
           await this.announce(partial);
         } else if (started) {
           await this.#core.tell((runner) => runner.emit({ type: "message_update", message: partial, assistantMessageEvent: event }));
-          emit(updateEvent(event));
         }
       }
       message = cutShort() ?? (await events.result());
       message.thinkingLevel = this.#core.thinkingLevel;
       if (!started) await this.announce(message);
-      // Nothing is stored that would take the place of the thought the apps show: they start anew.
-      else if (gaveWay(message) && message.content.length === 0) emit({ type: "message_start", message: { ...message } });
     } catch (error) {
       message = cutShort() ?? failedAnswer(model, messageOf(error), signal.aborted, asked);
       await this.announce(message);
@@ -178,10 +173,3 @@ export const unansweredBecause = ({ reason, detail }: SubmissionRecord & { reado
   typeof detail === "string" ? detail : `The model was not asked: ${reason}`;
 
 type StreamEvent = Extract<Parameters<ReturnType<typeof createAssistantMessageEventStream>["push"]>[0], { partial: unknown }>;
-
-/** A piece of an answer without the answer so far, which would be sent again with every piece. */
-function updateEvent({ partial, ...event }: StreamEvent): AgentEvent {
-  const call = event.type === "toolcall_start" ? partial.content[event.contentIndex] : undefined;
-  const started = call?.type === "toolCall" ? { id: call.id, toolName: call.name } : {};
-  return { type: "message_update", usage: partial.usage, assistantMessageEvent: { ...event, ...started } } as AgentEvent;
-}

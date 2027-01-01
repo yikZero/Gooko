@@ -14,10 +14,10 @@ import { WakeGate } from "../../src/gooko/wake-gate.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
 import { handleJobDialog } from "../../src/jobs/dialog.ts";
 import { Jobs } from "../../src/jobs/jobs.ts";
-import type { ServerMessage } from "../../src/protocol.ts";
 import { bridgeMethod } from "../../src/shared/bridge-methods.ts";
 import { Store } from "../../src/store.ts";
 import { letGo, tmpRoot, until, WAITS_FOR_GO } from "../helpers.ts";
+import { TurnLog } from "../turn-reader.ts";
 import { idle } from "./harness.ts";
 
 const SCRIPTED_EXT = fileURLToPath(new URL("../fixtures/scripted-provider-ext.ts", import.meta.url));
@@ -62,13 +62,14 @@ async function lab(name: string, env: Record<string, string> = {}) {
   ensurePersonPiDir(home, owner);
   host.create(conv, "session", repo, "E2E Jobs", owner);
 
+  const log = new TurnLog();
+  log.take(host.snapshot(conv));
+  const unwatch = host.watchConversation(conv, (frame) => log.take(frame));
   /** The tools called so far. */
-  const calls: string[] = [];
-  const unwatch = host.watchConversation(conv, (msg: ServerMessage) => {
-    if (msg.t !== "live") return;
-    const event = msg.event as { type?: string; toolName?: string };
-    if (event.type === "tool_execution_start") calls.push(event.toolName ?? "");
-  });
+  const calls = (): string[] => {
+    const parts = log.view.entries.flatMap((entry) => (entry.kind === "assistant" ? entry.parts : []));
+    return log.of("runs").flatMap(({ text }) => parts.flatMap((part) => (part.type === "tool_call" && part.callId === text ? [part.name] : [])));
+  };
   const entries = () => store.entries(conv, 500).map((row) => row.entry as Entry);
   const text = (entry: Entry) => JSON.stringify(entry.message?.content ?? "");
 
@@ -199,7 +200,7 @@ test("real Pi E2E list_jobs with wait_seconds: comes back when the command ends,
     assert.match(text(waited()[0]!), /A background command you started ended.*Short/);
 
     await host.command("two", conv, { type: "prompt", message: `${start(600, "Long")} ${wait}` });
-    await until(() => calls.filter((name) => name === "list_jobs").length === 2, "it to wait");
+    await until(() => calls().filter((name) => name === "list_jobs").length === 2, "it to wait");
     await host.command("three", conv, { type: "prompt", message: "how is it going?" });
     await over();
     assert.match(text(waited()[1]!), /a message for you came in/);
@@ -233,7 +234,7 @@ test("real Pi E2E background command: one that ends as the turn closes or is sto
     const long = JSON.stringify({ command: "sleep 600" });
     await host.command("two", conv, { type: "prompt", message: `${start(1, "Ends before Stop")} [TOOLJSON:bash:${long}]` });
     const ended = () => jobs.list(store.conversation(conv)!).some((job) => job.description === "Ends before Stop" && job.state === "exited");
-    await until(() => ended() && calls.at(-1) === "bash", "its end, with the turn still at work");
+    await until(() => ended() && calls().at(-1) === "bash", "its end, with the turn still at work");
     assert.equal((await host.command("stop", conv, { type: "abort" })).t, "ack");
     await toldOnce("Ends before Stop");
   } finally {

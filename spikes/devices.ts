@@ -10,6 +10,7 @@ import { type GookoHome, gookoHome } from "../src/home.ts";
 import type { ServerMessage } from "../src/protocol.ts";
 import { Store } from "../src/store.ts";
 import { evidenceDir } from "../src/tools.ts";
+import { endsTurn } from "../test/turn-reader.ts";
 import { check, summary } from "./lib.ts";
 
 const real = gookoHome();
@@ -37,7 +38,7 @@ const id = gooko.createSession({
 });
 const done = new Promise<void>((resolve) => {
   host.subscribe(id, (message: ServerMessage) => {
-    if (message.t === "live" && (message.event as { type: string }).type === "agent_settled") resolve();
+    if (endsTurn(message)) resolve();
   });
 });
 await Promise.race([done, new Promise((resolve) => setTimeout(resolve, 15 * 60_000))]);

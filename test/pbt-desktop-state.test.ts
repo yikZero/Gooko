@@ -23,7 +23,7 @@ const emptyView = (): ConversationView => ({
   loaded: true,
   entries: [],
   total: 0,
-  state: { running: true, streaming: true },
+  state: {},
   unsent: [],
   loadingHistory: false,
 });

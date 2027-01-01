@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 import { ConversationHost } from "../../src/conversations.ts";
 import { ensurePersonPiDir } from "../../src/gooko/person.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
-import type { ServerMessage } from "../../src/protocol.ts";
 import { Store } from "../../src/store.ts";
+import { TurnLog } from "../turn-reader.ts";
 import { idle } from "./harness.ts";
 
 const SCRIPTED_EXT = fileURLToPath(new URL("../fixtures/scripted-provider-ext.ts", import.meta.url));
@@ -38,13 +38,9 @@ test("real Pi E2E tool loop: executes real bash tool, projects toolCall + toolRe
   ensurePersonPiDir(home, owner);
   host.create(conv, "session", repo, "E2E Tool", owner);
 
-  const liveEvents: string[] = [];
-  const unwatch = host.watchConversation(conv, (msg: ServerMessage) => {
-    if (msg.t === "live") {
-      const type = String((msg.event as { type?: unknown }).type ?? "");
-      liveEvents.push(type);
-    }
-  });
+  const log = new TurnLog();
+  log.take(host.snapshot(conv));
+  const unwatch = host.watchConversation(conv, (frame) => log.take(frame));
 
   try {
     const ack = await host.command("tool-k1", conv, {
@@ -63,8 +59,11 @@ test("real Pi E2E tool loop: executes real bash tool, projects toolCall + toolRe
     const serialized = JSON.stringify(entries.map((r) => r.entry));
     assert.ok(serialized.includes("GOOKO_REAL_PI_TOOL_OK"), "real bash stdout missing from projected toolResult");
     assert.ok(serialized.includes("tool-done"), "post-tool assistant summary missing");
-    assert.ok(liveEvents.includes("tool_execution_start"), "tool_execution_start live event missing");
-    assert.ok(liveEvents.includes("tool_execution_end"), "tool_execution_end live event missing");
+    assert.ok(
+      log.nows.some(({ is }) => is === "working"),
+      "an app was not told that the tool runs",
+    );
+    assert.equal(log.of("over").length, 1);
 
     const piIds = await host.sessionEntryIds(conv);
     assert.deepEqual(

@@ -77,7 +77,7 @@ const EMPTY: ConversationView = {
   loaded: false,
   entries: [],
   total: 0,
-  state: { running: false, streaming: false },
+  state: {},
   unsent: [],
   loadingHistory: false,
 };
@@ -467,7 +467,7 @@ export class GookoClient {
             fromCache: true,
             entries: [...slice.entries],
             total: Math.max(slice.total, slice.entries[slice.entries.length - 1]?.seq ?? slice.entries.length),
-            state: { running: false, streaming: false },
+            state: {},
             unsent: [],
             loadingHistory: false,
           }));
@@ -494,7 +494,7 @@ export class GookoClient {
         }
       }
     }
-    const message: ClientMessage & { prefetch?: true } = { t: "subscribe", conversation: id, turn: true, ...(since ? { since } : {}) };
+    const message: ClientMessage & { prefetch?: true } = { t: "subscribe", conversation: id, ...(since ? { since } : {}) };
     if (prefetch) message.prefetch = true;
     const failed = () => {
       this.#awaitingSnapshot.delete(id);

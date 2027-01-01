@@ -21,11 +21,12 @@ import { saveMcpServer } from "../../src/mcp/config.ts";
 import { personalMcp, sharedMcp, writeEffectiveMcp } from "../../src/mcp/layers.ts";
 import { mainOf, personGookoDir } from "../../src/people.ts";
 import { saveProject } from "../../src/projects.ts";
-import type { ClientContext, ServerMessage } from "../../src/protocol.ts";
+import type { ClientContext } from "../../src/protocol.ts";
 import { shutDown } from "../../src/shut-down.ts";
 import { type ConversationRow, Store } from "../../src/store.ts";
 import { CONVERSATION_HEADER, MockAnthropic, systemText, type WireRequest } from "../fixtures/mock-anthropic.ts";
 import { git, tmpRoot } from "../helpers.ts";
+import { TurnLog } from "../turn-reader.ts";
 
 export const LAB_MCP = fileURLToPath(new URL("../fixtures/lab-mcp.mjs", import.meta.url));
 
@@ -214,12 +215,13 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
   let key = 0;
   const say = async (conversation: string, message: string, ms = 60_000, from: Partial<ClientContext> = {}) => {
     const before = api.requests.length;
-    let settled = false;
+    const log = new TurnLog();
+    log.take(host.snapshot(conversation));
     const done = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`timed out waiting for ${conversation} to settle after "${message.slice(0, 40)}"`)), ms);
-      const unwatch = host.watchConversation(conversation, (frame: ServerMessage) => {
-        if (settled || frame.t !== "live" || (frame.event as { type?: string }).type !== "agent_settled") return;
-        settled = true;
+      const unwatch = host.watchConversation(conversation, (frame) => {
+        log.take(frame);
+        if (log.of("ended").length === 0) return;
         clearTimeout(timer);
         unwatch();
         resolve();

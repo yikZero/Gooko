@@ -1,6 +1,5 @@
 // The provider fails: which failures are tried again, what the person sees meanwhile, and what is left when it stays down.
 import assert from "node:assert/strict";
-import type { RetryStatus } from "../../src/protocol.ts";
 import type { WireReply } from "../fixtures/mock-anthropic.ts";
 import { idle, release, runs, settled, shown, started, stops, streamed, taken, waiting, waitingCall } from "./control.ts";
 import { type Stage, scenario } from "./stage.ts";
@@ -12,14 +11,11 @@ const TOO_LONG: WireReply = { status: 400, error: { type: "invalid_request_error
 
 /** The retries an app was shown, each once, and whether it was told they are over. */
 function retries(lab: Stage, id: string) {
-  const states = lab.watch(id).flatMap((frame) => (frame.t === "state" ? [frame.state.retry] : []));
-  const seen: Omit<RetryStatus, "at" | "delayMs">[] = [];
-  for (const retry of states) if (retry && !seen.some((one) => one.attempt === retry.attempt)) seen.push(retry);
-  return { seen, over: states.at(-1) === undefined };
+  const seen = lab.log(id).nows.flatMap((now) => (now.is === "retrying" ? [now] : []));
+  return { seen: seen.filter((one, i) => one.attempt !== seen[i - 1]?.attempt), over: lab.now(id)?.is !== "retrying" };
 }
 
-const waitsToRetry = (lab: Stage, id: string) =>
-  lab.until(() => lab.watch(id).findLast((frame) => frame.t === "state")?.state.retry !== undefined, "the wait to show");
+const waitsToRetry = (lab: Stage, id: string) => lab.until(() => lab.now(id)?.is === "retrying", "the wait to show");
 
 for (const [name, failure] of [
   ["overloaded", OVERLOADED],
@@ -34,10 +30,10 @@ for (const [name, failure] of [
     await lab.settles(id, () => lab.send(id, { type: "prompt", message: "try" }));
     const { seen, over } = retries(lab, id);
     assert.deepEqual(
-      seen.map(({ attempt, maxAttempts }) => [attempt, maxAttempts]),
+      seen.map(({ attempt, of }) => [attempt, of]),
       [[1, 3]],
     );
-    assert.ok(seen[0]?.errorMessage, "the person sees why");
+    assert.ok(seen[0]?.error, "the person sees why");
     assert.ok(over);
     assert.equal(lab.requests(id).length, 2);
     await lab.settles(id, () => lab.send(id, { type: "prompt", message: "and on" }));
@@ -74,7 +70,7 @@ scenario("retry/twice-with-a-tool-before", {}, async (lab) => {
   lab.plan(id, [{ calls: [waitingCall("once")] }, OVERLOADED, BROKEN, { text: "Done after all." }]);
   await lab.send(id, { type: "prompt", message: "run it" });
   await started(lab, id, "once");
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   release(lab, id, "once");
   await settled(lab, id, before);
   assert.equal(runs(lab, id, "once"), 1, "the command is not run again");
@@ -126,7 +122,7 @@ scenario("retry/messages-written-during-the-wait", {}, async (lab) => {
   lab.plan(id, [OVERLOADED, { text: "Here it is." }, { text: "And that." }]);
   await lab.send(id, { type: "prompt", message: "try" });
   await waitsToRetry(lab, id);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   assert.equal(taken(await lab.send(id, { type: "follow_up", message: "later" })), "queued");
   assert.equal(taken(await lab.send(id, { type: "steer", message: "now" })), "steered");
   assert.deepEqual(waiting(lab, id), ["steer: now", "follow_up: later"]);

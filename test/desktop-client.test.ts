@@ -3,7 +3,7 @@ import test from "node:test";
 import type { ConversationInfo, SafePairLink } from "../apps/desktop/src/client.ts";
 import { type ClientMessage, type HostInfo, PROTOCOL_VERSION, type ProjectedEntry, type ServerMessage } from "../src/protocol.ts";
 import type { LiveTurn } from "../src/shared/live-turn.ts";
-import { fakeClient } from "./fake-desktop.ts";
+import { fakeClient, NO_DOCK } from "./fake-desktop.ts";
 
 const saying = (text: string, id = "u1"): LiveTurn => ({
   id,
@@ -35,8 +35,9 @@ test("entry_updated replaces in place, tracks mediaRev across reconnects, and cl
     mediaRev: 2,
     entries: [initialEntry],
     total: 1,
-    state: { running: true, streaming: true },
-    draft: { parts: [] },
+    state: {},
+    dock: NO_DOCK,
+    now: 0,
     turn: saying("still streaming"),
     unsent: [],
   });
@@ -121,8 +122,9 @@ test("Stop says that it is on its way until the turn has ended, however soon the
       seq: 0,
       entries: [],
       total: 0,
-      state: { running: turn !== undefined, streaming: false },
-      draft: { parts: [] },
+      state: {},
+      dock: NO_DOCK,
+      now: 0,
       ...(turn ? { turn } : {}),
       unsent: [],
     });
@@ -345,11 +347,11 @@ test("a finished task that is open keeps what it is and stays followed once its 
     if (message.t === "subscribe") subscribes.push(message.conversation);
   });
   const listed = { id: "s1", kind: "session", title: "Fix the export", project: "web", setup: "ready", running: false } as ConversationInfo;
-  const snapshot = { t: "snapshot", conversation: "s1", epoch: 1, seq: 0, total: 0, entries: [], draft: { parts: [] }, unsent: [] } as const;
+  const snapshot = { t: "snapshot", conversation: "s1", epoch: 1, seq: 0, total: 0, entries: [], dock: NO_DOCK, now: 0, unsent: [] } as const;
   bridge.onStatus("connected");
   bridge.onMessage({ t: "conversations", conversations: [listed] });
   const stop = client.subscribe("s1");
-  bridge.onMessage({ ...snapshot, state: { running: false, streaming: false } });
+  bridge.onMessage({ ...snapshot, state: {} });
   bridge.onMessage({ t: "conversations", conversations: [{ ...listed, id: "s2" }] });
   assert.equal(client.view("s1").info?.title, "Fix the export", "the open page forgot its title and project");
   assert.equal(client.view("s1").info?.setup, "archived");
@@ -358,7 +360,7 @@ test("a finished task that is open keeps what it is and stays followed once its 
   bridge.onStatus("connected");
   assert.deepEqual(subscribes, ["s1", "s1"], "nothing written in it after the reconnect would show");
   // Opened from the Done page: only the server's snapshot knows what it is.
-  bridge.onMessage({ ...snapshot, state: { running: false, streaming: false }, info: { ...listed, title: "Renamed", setup: "archived" } });
+  bridge.onMessage({ ...snapshot, state: {}, info: { ...listed, title: "Renamed", setup: "archived" } });
   assert.equal(client.view("s1").info?.title, "Renamed");
   stop();
 });
@@ -444,8 +446,9 @@ function snapshot(entries: readonly ProjectedEntry[], options: { delta?: number;
     seq: 1,
     total: options.total ?? last,
     entries: [...entries],
-    state: { running: true, streaming: false },
-    draft: { parts: [] },
+    state: {},
+    dock: NO_DOCK,
+    now: 0,
     unsent: [],
     ...(options.delta !== undefined ? { delta: true, baseSeq: options.delta } : {}),
   };

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ClientMessage } from "../src/protocol.ts";
 import type { LiveTurn } from "../src/shared/live-turn.ts";
-import { fakeClient } from "./fake-desktop.ts";
+import { fakeClient, NO_DOCK } from "./fake-desktop.ts";
 
 test("what the turn is at comes again with the connection, and goes on from there", async (ctx) => {
   const sent: ClientMessage[] = [];
@@ -17,16 +17,17 @@ test("what the turn is at comes again with the connection, and goes on from ther
     seq: 1,
     entries: [{ seq: 1, id: "prompt", kind: "user", text: "hi" }],
     total: 1,
-    draft: { parts: [] },
+    dock: NO_DOCK,
+    now: 1,
     unsent: [],
-    state: { running: true, streaming: true },
+    state: {},
     turn,
   } as const;
   bridge.onMessage(snapshot);
   bridge.onStatus("offline");
   assert.deepEqual(client.view("main").turn, turn, "what was shown stays while there is no connection");
   bridge.onStatus("connected");
-  assert.deepEqual(sent.at(-1), { t: "subscribe", conversation: "main", turn: true, since: { seq: 1, entryId: "prompt" } });
+  assert.deepEqual(sent.at(-1), { t: "subscribe", conversation: "main", since: { seq: 1, entryId: "prompt" } });
 
   const retrying = { is: "retrying", attempt: 2, of: 3, until: 4000, error: "Service unavailable", since: 2 } as const;
   const warning = { seq: 2, id: "extension", kind: "notice", notice: { kind: "extension_error", body: "Hook failed" } } as const;

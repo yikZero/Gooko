@@ -21,23 +21,16 @@ export function gate(): Gate {
   return { opened, open: () => open() };
 }
 
-type Live = { readonly type: string } & Record<string, unknown>;
-
-/** The live events of a type the watcher got, from frame `from` on. */
-export const lives = (lab: Stage, id: string, type: string, from = 0): Live[] =>
-  lab
-    .watch(id)
-    .slice(from)
-    .flatMap((frame) => (frame.t === "live" && (frame.event as Live).type === type ? [frame.event as Live] : []));
-
 /** What a watching app read as it streamed, from frame `from` on. */
 export const streamed = (lab: Stage, id: string, from = 0): string =>
-  lives(lab, id, "message_update", from)
-    .map((event) => (event.assistantMessageEvent as { delta?: string }).delta ?? "")
+  lab
+    .log(id)
+    .of("said", from)
+    .map(({ text }) => text)
     .join("");
 
 /** The dock an app shows now. */
-export const dock = (lab: Stage, id: string): Dock | undefined => lives(lab, id, "gooko_dock").at(-1)?.dock as Dock | undefined;
+export const dock = (lab: Stage, id: string): Dock | undefined => lab.log(id).docks.at(-1);
 
 /** What waits behind the turn, as mode and text. */
 export const waiting = (lab: Stage, id: string): string[] => (dock(lab, id)?.queue ?? []).map((item) => `${item.mode}: ${item.text}`);
@@ -123,7 +116,7 @@ export const idle = (lab: Stage, id: string) => lab.until(() => !lab.host.isBusy
 
 /** Resolves once `times` turns more than now have settled there and nothing goes on. */
 export const settled = (lab: Stage, id: string, before: number, ms?: number) =>
-  lab.until(() => lab.seen(id, "agent_settled") > before && !lab.host.isBusy(id), `${id} to settle`, ms);
+  lab.until(() => lab.seen(id, "ended") > before && !lab.host.isBusy(id), `${id} to settle`, ms);
 
 /** What the model was sent as the person's side since its last request: the texts and tool results of the newest message. */
 export function lastSaid(lab: Stage, id: string): string {

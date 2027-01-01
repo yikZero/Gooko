@@ -141,7 +141,7 @@ scenario("isolation/one-hangs", {}, async (lab) => {
   );
   lab.plan(stuck, [{ calls: Array.from({ length: 6 }, (_, i) => call("read", { path: `pipe-${i}` })) }]);
   await lab.send(stuck, { type: "prompt", message: "read them" });
-  await lab.until(() => lab.seen(stuck, "tool_execution_start") === 6 || !lab.host.isBusy(stuck), "the reads");
+  await lab.until(() => lab.seen(stuck, "runs") === 6 || !lab.host.isBusy(stuck), "the reads");
   writeFileSync(join(cwd(lab, fine), "a.txt"), "readable");
   lab.plan(fine, [does("read", { path: "a.txt" }), does("write", { path: "b.txt", content: "x" }), does("bash", { command: "cat b.txt" }), says("Fine.")]);
   await ask(lab, fine, "go on");
@@ -165,7 +165,7 @@ scenario("isolation/one-floods", {}, async (lab) => {
   const fine = await lab.session("Fine");
   lab.plan(loud, [does("bash", { command: "timeout 20 yes 'a line that says very little' | head -c 200000000" }), says("Loud.")]);
   await lab.send(loud, { type: "prompt", message: "shout" });
-  await lab.until(() => lab.seen(loud, "tool_execution_start") === 1, "the noise");
+  await lab.until(() => lab.seen(loud, "runs") === 1, "the noise");
   const from = Date.now();
   lab.plan(fine, [does("bash", { command: "echo quiet" }), says("Quiet.")]);
   await ask(lab, fine, "whisper");

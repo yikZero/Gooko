@@ -9,6 +9,7 @@ import { ensurePersonPiDir } from "../src/gooko/person.ts";
 import { type GookoHome, gookoHome, prepareHome } from "../src/home.ts";
 import type { ServerMessage } from "../src/protocol.ts";
 import { Store } from "../src/store.ts";
+import { endsTurn } from "../test/turn-reader.ts";
 import { check, summary } from "./lib.ts";
 
 // People live in a throwaway root (their Pi folder links to Gooko's login); sessions stay in ~/.gooko/sessions.
@@ -30,16 +31,15 @@ for (const id of ids) {
 }
 const [a, b, c] = ids as [string, string, string];
 
-const states = new Map<string, { running: boolean; streaming: boolean }>();
 const settledOnce = new Map<string, () => void>();
 for (const id of ids) {
   host.subscribe(id, (message: ServerMessage) => {
-    if (message.t === "snapshot" || message.t === "state") states.set(id, message.state);
-    if (message.t === "live" && (message.event as { type: string }).type === "agent_settled") settledOnce.get(id)?.();
+    if (endsTurn(message)) settledOnce.get(id)?.();
   });
 }
 const settled = (id: string) => new Promise<void>((resolve) => settledOnce.set(id, resolve));
-const running = () => ids.filter((id) => states.get(id)?.running).length;
+const isUp = (id: string) => host.pgid(id) !== undefined;
+const running = () => ids.filter(isUp).length;
 let key = 0;
 const send = (id: string, message: string) => host.command(`k${key++}`, id, { type: "prompt", message });
 
@@ -59,7 +59,7 @@ const cDone = settled(c);
 const fourth = await send(c, "Reply OK.");
 await cDone;
 check("third conversation started", fourth.t === "ack" && fourth.status === "accepted");
-check("still at most one process, the idle one stopped", running() <= 1 && !states.get(a)?.running, `alive ${running()}, a running ${states.get(a)?.running}`);
+check("still at most one process, the idle one stopped", running() <= 1 && !isUp(a), `alive ${running()}, a running ${isUp(a)}`);
 
 // 3. Idle reclaim: after the idle time every process is stopped; a new message resumes the conversation.
 await new Promise((resolve) => setTimeout(resolve, 10_000));
@@ -67,7 +67,7 @@ check("idle processes reclaimed", running() === 0, `${running()} alive`);
 const bAgain = settled(b);
 const resumed = await send(b, "Without tools: what did I ask you before? One short line.");
 await bAgain;
-check("a reclaimed conversation resumes on the next message", resumed.t === "ack" && resumed.status === "accepted" && states.get(b)?.running === true);
+check("a reclaimed conversation resumes on the next message", resumed.t === "ack" && resumed.status === "accepted" && isUp(b));
 
 // 4. Cap of one process: prompts for a cold conversation and the warm idle one at once never leave two children of
 // one conversation (the warm one has queued work, so it is not reclaimed; the cold one waits for capacity).

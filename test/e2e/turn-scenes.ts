@@ -337,7 +337,7 @@ export async function playScene(scene: Scene, { first }: { readonly first?: (pi:
     writeFileSync(join(folder, "settings.json"), JSON.stringify(scene.settings));
   }
   first?.(pi);
-  const fresh = () => pi.host.snapshot(pi.conv, undefined, true);
+  const fresh = () => pi.host.snapshot(pi.conv);
   const watch = new TurnWatch(fresh);
   const frames: { frame: ServerMessage; facts: Facts }[] = [];
   const hear = (frame: ServerMessage) => {
@@ -345,7 +345,7 @@ export async function playScene(scene: Scene, { first }: { readonly first?: (pi:
     frames.push({ frame: structuredClone(frame), facts });
   };
   hear(fresh());
-  const unwatch = pi.host.watchConversation(pi.conv, hear, true);
+  const unwatch = pi.host.watchConversation(pi.conv, hear);
   // As from an app: an answer gives way only to what its person wrote.
   const client: ClientContext = {
     deviceId: "scene-device",

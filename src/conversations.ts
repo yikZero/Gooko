@@ -1,5 +1,5 @@
 // Runs each conversation's agent (src/agent/) and keeps its projection: the agent's entries copied into the app database
-// by entry id, plus live (unstored) events for clients that are watching (docs/architecture.md, "Client protocol").
+// by entry id, and what the turn that goes on does, for clients that are watching (docs/architecture.md, "Client protocol").
 //
 // Commands go through one dispatch queue per conversation: each waits for the child to be started and reconciled,
 // then goes to the agent and waits for its reply (not for the model run) before the next one. Until the agent has a message,
@@ -17,23 +17,7 @@ import { answerError, clientError, type LocalText, pick } from "./client-errors.
 import { failedAck, REFUSALS, refusalError, restartingError } from "./command-refusals.ts";
 import { contain, containIn } from "./contain.ts";
 import { type AskOutcome, answeredCall, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
-import {
-  type CommandActor,
-  composeLiveDraft,
-  conversationLaunch,
-  dedupeExtensionErrors,
-  extensionErrorEntry,
-  fitUnsent,
-  holdToolTail,
-  interruptUndelivered,
-  isNestedToolEvent,
-  LIVE,
-  projectLiveEvent,
-  reduceLiveDraft,
-  reduceRetryStatus,
-  roomWaitChanged,
-  toolTailDue,
-} from "./conversation-fit.ts";
+import { type CommandActor, conversationLaunch, dedupeExtensionErrors, extensionErrorEntry, fitUnsent, interruptUndelivered } from "./conversation-fit.ts";
 import { Handoff } from "./conversation-handoff.ts";
 import type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
 import type { CommandInputMeta, MessageCommand, PreparedCommand } from "./conversation-input.ts";
@@ -51,7 +35,6 @@ import { FileProjectionScanner } from "./files/projection.ts";
 import { conversationMark, conversationSessionDir, type GookoHome, piEnv } from "./home.ts";
 import { jobsDir } from "./jobs/jobs.ts";
 import { isSubagent } from "./jobs/subagents.ts";
-import { LiveDeltaCoalescer } from "./live-coalesce.ts";
 import { log } from "./log.ts";
 import { userEnv } from "./login-path.ts";
 import { mainOf, personHome } from "./people.ts";
@@ -68,10 +51,8 @@ import type {
   ServerMessage,
 } from "./protocol.ts";
 import { loadPersonSettings } from "./settings.ts";
-import { runningParts } from "./shared/draft-parts.ts";
 import type { RpcResult } from "./shared/rpc-contracts.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
-import { opensTurn } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Kind, Store } from "./store.ts";
 import { type SyncedTo, TurnTeller } from "./turn-live.ts";
 
@@ -99,9 +80,6 @@ export class ConversationHost {
   #asksHeld = false;
   #hooks: HostHooks = {};
   readonly #listWatchers = new Set<(conversations: ConversationInfo[]) => void>();
-  readonly #liveCoalescer = new LiveDeltaCoalescer((id, event) =>
-    this.#emitBroadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event })),
-  );
   #models?: { at: number; list: readonly Model<string>[] };
   /** Counts sign-in changes: a child started before the last one may list models it can no longer (or not yet) use. */
   #signIns = 0;
@@ -398,30 +376,28 @@ export class ConversationHost {
     return Boolean(this.#store.conversation(id));
   }
 
-  /** Hears what comes of a conversation from now on. `turn`: as one value, instead of `live` and `entry` (`SubscribeSpec.turn`). */
-  watchConversation(id: string, listener: Listener, turn?: boolean): () => void {
+  /** Hears what comes of a conversation from now on. */
+  watchConversation(id: string, listener: Listener): () => void {
     const runtime = this.#runtime(id);
-    return rt.watch(runtime, listener, turn, () => {
+    const { listeners } = runtime.turnFeed;
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
       if (runtime.retired && !runtime.agent?.running && !rt.isWatched(runtime)) this.#runtimes.delete(id);
-    });
+    };
   }
 
-  /** Subscriptions for one conversation: snapshot first, then live and stored events. */
+  /** Subscriptions for one conversation: snapshot first, then what comes after it. */
   subscribe(id: string, listener: Listener, since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number }): () => void {
-    // Build snapshot (flushing any coalesced delta) BEFORE adding the listener so the new subscriber never sees a live delta ahead of its snapshot.
     const snap = this.snapshot(id, since);
     const off = this.watchConversation(id, listener);
     listener(snap);
     return off;
   }
-  snapshot(id: string, since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number }, turn?: boolean): ServerMessage {
-    this.#liveCoalescer.flush(id);
+  snapshot(id: string, since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number }): ServerMessage {
     const runtime = this.#runtime(id);
-    const dock = this.#buildDock(id);
-    const draft = turn ? { ...rt.emptyDraft(), dock } : composeLiveDraft(runtime.draft, dock);
     const say: rt.SnapshotWords = { entries: (rows) => this.#project(id, rows), info: (row) => this.#toConversationInfo(row) };
-    const snap = rt.buildSnapshotMessage(id, runtime, this.#store, draft, fitUnsent(this.#store.unsentMessages(id)), say, since);
-    return turn ? rt.turnSnapshot(snap, runtime, dock) : snap;
+    return rt.buildSnapshotMessage(id, runtime, this.#store, this.#buildDock(id), fitUnsent(this.#store.unsentMessages(id)), say, since);
   }
 
   dismissInterrupted(id: string, keys: readonly string[]): void {
@@ -432,7 +408,9 @@ export class ConversationHost {
   /** What is unsent changed: whoever watches gets the conversation anew. */
   #sendSnapshot(id: string): void {
     const runtime = this.#runtimes.get(id);
-    if (runtime) rt.tellAnew(runtime, (turn) => this.snapshot(id, undefined, turn));
+    if (!runtime || !rt.isWatched(runtime)) return;
+    const snapshot = this.snapshot(id);
+    for (const listener of [...runtime.turnFeed.listeners]) listener(snapshot);
   }
 
   /** A Stop left messages of the person's unsent. The device that stopped takes them back at once: only what is left after a moment is shown. */
@@ -495,9 +473,7 @@ export class ConversationHost {
     const row = runtime && rt.isWatched(runtime) ? this.#store.entryById(id, entryId) : undefined;
     if (!runtime || !row) return;
     const entry = fitProjectedEntry(projectEntries(this.#home, this.#store, id, [row])[0]!);
-    const frame = (epoch: number, seq: number) => ({ t: "entry_updated" as const, conversation: id, epoch, seq, mediaRev, entry });
-    this.#broadcast(id, frame);
-    this.#turns.tell(runtime, frame);
+    this.#turns.tell(runtime, (epoch, seq) => ({ t: "entry_updated", conversation: id, epoch, seq, mediaRev, entry }));
   }
 
   /**
@@ -660,7 +636,6 @@ export class ConversationHost {
       while (runtime.borrowed.size > 0) await Promise.allSettled(runtime.borrowed);
     }
     clearTimeout(runtime.idleTimer);
-    this.#liveCoalescer.clear(id);
     await runtime.closing;
     const agent = runtime.agent;
     if (agent?.running) {
@@ -744,7 +719,6 @@ export class ConversationHost {
       }),
     );
     await this.#fileScanner.close(Math.min(2_000, Math.max(200, left())));
-    this.#liveCoalescer.clearAll();
     this.#asks.close();
   }
 
@@ -928,10 +902,8 @@ export class ConversationHost {
   }
 
   #sayState(runtime: Runtime): void {
-    const state = rt.buildConversationState(runtime, this.#store);
-    this.#broadcast(runtime.id, (epoch, seq) => ({ t: "state", conversation: runtime.id, epoch, seq, state }));
     this.#turns.say(runtime);
-    this.#turns.sayState(runtime, state);
+    this.#turns.sayState(runtime, rt.buildConversationState(runtime, this.#store));
   }
 
   /** A turn is going now, or none is: the lists hear it, and who has the conversation open. */
@@ -940,31 +912,17 @@ export class ConversationHost {
     this.#sayState(runtime);
   }
 
-  #broadcast(id: string, build: (epoch: number, seq: number) => ServerMessage): void {
-    this.#liveCoalescer.flush(id);
-    this.#emitBroadcast(id, build);
-  }
-  #emitBroadcast(id: string, build: (epoch: number, seq: number) => ServerMessage): void {
-    const runtime = this.#runtimes.get(id);
-    if (!runtime) return;
-    runtime.seq += 1;
-    if (runtime.listeners.size === 0) return;
-    const message = build(runtime.epoch, runtime.seq);
-    for (const listener of [...runtime.listeners]) listener(message);
-  }
-
   #buildDock(id: string): Dock {
     return rt.buildConversationDock(this.#runtimes.get(id), this.#store, id, this.#hooks.dockNotices?.(id) ?? [], this.#asks.waiting(id));
   }
 
-  /** Broadcasts the unified dock snapshot (`gooko_dock`) to subscribed clients. */
+  /** Tells who has it open what stands over the composer now. */
   broadcastDock(id: string): void {
     const runtime = this.#runtimes.get(id);
     if (!runtime) return;
     const dock = this.#buildDock(id);
     runtime.sentNext = dock.next?.callId;
     this.#turns.sayDock(runtime, dock);
-    this.#broadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event: { type: "gooko_dock", dock } }));
   }
 
   /** Why a conversation takes nothing new: what waits for room gives up. */
@@ -1073,12 +1031,8 @@ export class ConversationHost {
       runtime.process = "starting";
       runtime.stale = false;
       if (!runState.resumingRunOf(runtime.runs)) runState.takeActiveRunForExit(runtime.runs);
-      runtime.retry = undefined;
-      runtime.compactionReason = undefined;
-      runtime.draft = rt.emptyDraft();
       runtime.pendingToolDurations.clear();
       runtime.recentToolResults.clear();
-      this.#liveCoalescer.clear(id);
       // A new epoch starts before the process does: watching clients get a snapshot now, then every event of the new process in order under that epoch.
       runtime.epoch += 1;
       this.#sendSnapshot(id);
@@ -1231,19 +1185,13 @@ export class ConversationHost {
           if (!row) return;
           const [projected] = this.#project(id, [row], (entries) => entries.map(fitProjectedEntry));
           if (!projected) return;
-          this.#broadcast(id, (epoch, seq) => ({ t: "entry", conversation: id, epoch, seq, entry: projected }));
           this.#turns.say(runtime, [projected]);
         })
         .catch((error) => log.error("conversation", "showing an extension's error failed", { conversation: id, error }));
       return;
     }
-    if (event.type === "tool_execution_end" && !isNestedToolEvent(event)) {
+    if (event.type === "tool_execution_end" && event.parentToolCallId === undefined) {
       rt.recordToolDuration(runtime, this.#store, id, event.toolCallId, event.durationMs);
-    }
-    const retry = reduceRetryStatus(runtime.retry, event);
-    if (retry !== runtime.retry) {
-      runtime.retry = retry;
-      if (event.type !== "agent_settled") this.#sayState(runtime);
     }
     let synced = false;
     if (event.type === "agent_start") {
@@ -1274,8 +1222,6 @@ export class ConversationHost {
       else {
         const conv = this.#store.conversation(id);
         const abortedBy = settledRun.abortedBy;
-        // Sync stored entries BEFORE broadcasting streaming=false so clients receive the persisted assistant
-        // message before clearing their streamed draft (preventing a brief blank-tail / user-bubble flash).
         const fromSeqReady = settledRun.fromSeqReady ?? Promise.resolve(settledRun.fromSeq);
         const releaseSettledRun = () => {
           containIn(id, "releasing what it was told", () => this.#hooks.backgroundRelease?.(id, "settled"));
@@ -1292,7 +1238,6 @@ export class ConversationHost {
             const activeRun = runState.activeRunOf(runtime.runs);
             const releasedClaims = rt.releaseClaims(runtime, this.#store, this.#inFlight, activeRun ? this.#store.commandsForRun(activeRun.id) : []);
             const streamingNow = runState.hasStreamingRun(runtime.runs);
-            if (!streamingNow) runtime.draft = rt.emptyDraft();
             settledRun.synced = true;
             const handoffCleared = clearHandoffKeys.length > 0 && runtime.handoff.clearStarted(clearHandoffKeys);
             const dockDue = handoffCleared || releasedClaims > 0 || (!streamingNow && this.#store.attention.hasOpen(id));
@@ -1324,16 +1269,13 @@ export class ConversationHost {
     if (event.type === "compaction_start") {
       if (runState.isProcessReady(runtime.process)) runtime.process = "compacting";
       runtime.handoff.holdAll();
-      runtime.compactionReason = event.reason;
       runtime.organizeFailed = undefined;
       this.#sayState(runtime);
     } else if (event.type === "compaction_end") {
       if (runtime.process === "compacting") runtime.process = "ready";
-      runtime.compactionReason = undefined;
       if (!event.aborted && event.errorMessage) runtime.organizeFailed = { at: Date.now(), message: event.errorMessage };
       this.#room.wake();
       synced = true;
-      // Sync the persisted compaction entry before clearing compacting=false so clients never flash blank.
       void this.#queueSync(id).then(() => this.#sayState(runtime));
     }
     if (event.type === "queue_update") {
@@ -1341,23 +1283,10 @@ export class ConversationHost {
       this.broadcastDock(id);
       return;
     }
-    const next = reduceLiveDraft(runtime.draft, event);
-    if (event.type === "tool_execution_update" && !roomWaitChanged(runtime.draft, next, event.toolCallId)) {
-      if (!toolTailDue(runtime, next)) {
-        if (next !== runtime.draft) holdToolTail(runtime, event, (held) => containIn(id, "showing a tool's output", () => this.#onEvent(id, held)));
-        return;
-      }
-      runtime.heldTail = undefined;
-    }
-    runtime.draft = next;
-    if (LIVE.has(event.type)) {
-      const projected = projectLiveEvent(event);
-      if (projected) this.#liveCoalescer.push(id, projected);
-    }
     if (!synced && STORED.has(event.type)) void this.#queueSync(id);
   }
 
-  /** Copies new session entries into the projection (in order, once each) and broadcasts them. Returns added entry ids. */
+  /** Copies new session entries into the projection (in order, once each) and tells them. Returns added entry ids. */
   #queueSync(id: string): Promise<Set<string> | null> {
     const runtime = this.#runtime(id);
     const agent = runtime.agent;
@@ -1377,18 +1306,7 @@ export class ConversationHost {
         // Stored now, so broadcast whatever happens next (a new Pi syncs from after these and would never send them).
         await this.#fileScanner.prescan(id, added);
         const projected = this.#project(id, added, (entries) => entries.map(fitProjectedEntry));
-        for (let i = 0; i < projected.length; i += 1) {
-          const entry = projected[i]!;
-          const rawRole = (added[i]?.entry as { message?: { role?: string } } | undefined)?.message?.role;
-          // A Pi started meanwhile (or Run N+1 already streaming while Run N settles) has a draft of its own.
-          if (rawRole === "assistant" && runtime.agent === agent && !(runState.hasSettlingRun(runtime.runs) && runState.hasStreamingRun(runtime.runs))) {
-            runtime.draft = { parts: runningParts(runtime.draft.parts) };
-          }
-          this.#broadcast(id, (epoch, seq) => ({ t: "entry", conversation: id, epoch, seq, entry }));
-        }
         this.#turns.stored(runtime, projected, runtime.agent === agent ? to : undefined);
-        // The turn that is going on counts from the message that began it.
-        if (projected.some(opensTurn)) this.#sayState(runtime);
         if (runtime.agent === agent && runtime.handoff.landed(added.flatMap(({ commandKey }) => commandKey ?? []))) this.broadcastDock(id);
         const conversation = added.length && this.#hooks.stored ? this.#store.conversation(id) : undefined;
         if (conversation)

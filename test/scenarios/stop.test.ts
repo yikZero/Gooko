@@ -56,7 +56,7 @@ scenario("stop/before-the-first-word", {}, async (lab) => {
   const id = await lab.session();
   lab.plan(id, [{ hold: new Promise(() => {}) }]);
   await lab.send(id, { type: "prompt", message: "nothing comes" });
-  await lab.until(() => lab.seen(id, "message_start") > 0, "the answer to begin");
+  await lab.until(() => lab.now(id)?.is === "thinking", "the answer to begin");
   await stop(lab, id);
   await next(lab, id);
   assertGoesOn(lab, id, "nothing comes");
@@ -80,7 +80,7 @@ scenario("stop/a-running-command", {}, async (lab) => {
   await lab.send(id, { type: "prompt", message: "run the slow one" });
   const pid = await started(lab, id, "slow");
   const child = await started(lab, id, "child");
-  await lab.until(() => lab.seen(id, "tool_execution_update") > 0, "its first line to show");
+  await lab.until(() => lab.seen(id, "printed") > 0, "its first line to show");
   await stop(lab, id);
   assert.ok(await gone(pid), "the command is gone");
   assert.ok(await gone(child), "and what it had started");
@@ -205,7 +205,7 @@ scenario("stop/while-it-waits-to-retry", {}, async (lab) => {
   const id = await lab.session();
   lab.plan(id, [{ status: 529, error: { type: "overloaded_error", message: "Overloaded" } }]);
   await lab.send(id, { type: "prompt", message: "try" });
-  await lab.until(() => lab.watch(id).some((frame) => frame.t === "state" && frame.state.retry !== undefined), "the wait to show");
+  await lab.until(() => lab.seen(id, "retries") > 0, "the wait to show");
   await stop(lab, id);
   assert.equal(lab.requests(id).length, 1, "it was not tried again");
   await next(lab, id);

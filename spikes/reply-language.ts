@@ -18,6 +18,7 @@ const { mainOf, personGookoDir, personPiDir } = await import("../src/people.ts")
 const { savePersonSettings } = await import("../src/settings.ts");
 const { Store } = await import("../src/store.ts");
 type ServerMessage = import("../src/protocol.ts").ServerMessage;
+const { endsTurn } = await import("../test/turn-reader.ts");
 const { MODEL } = await import("./lib.ts");
 
 const userMd =
@@ -95,8 +96,7 @@ for (let run = 1; run <= conversations; run++) {
   const entries = () => store.entries(main, 2000).map((row) => row.entry as Entry);
   const waiters: (() => void)[] = [];
   host.subscribe(main, (message: ServerMessage) => {
-    if (message.t !== "live") return;
-    if ((message.event as { type: string }).type === "agent_settled") for (const resolve of waiters.splice(0)) resolve();
+    if (endsTurn(message)) for (const resolve of waiters.splice(0)) resolve();
   });
   let n = 0;
   const ask = async (label: string, message: string) => {

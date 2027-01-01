@@ -69,7 +69,7 @@ scenario("model/chosen-while-it-answers", {}, async (lab) => {
   await lab.host.setModel(id, OTHER);
   assert.equal(chosen(lab, id).model, OTHER, "shown at once");
   await lab.send(id, { type: "follow_up", message: "then this" });
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   await turn(lab, id, "and now?");
@@ -82,7 +82,7 @@ scenario("model/chosen-while-a-command-runs", {}, async (lab) => {
   await lab.send(id, { type: "prompt", message: "run the job" });
   await started(lab, id, "job");
   await lab.host.setModel(id, OTHER, "high");
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   release(lab, id, "job");
   await settled(lab, id, before);
   assert.deepEqual(asked(lab, id).slice(1), ["claude-haiku-4-5 16384"], "the turn goes on with it");

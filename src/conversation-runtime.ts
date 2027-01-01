@@ -1,6 +1,6 @@
 // One conversation's state in the host (src/conversations.ts): its Pi child, two-axis lifecycle (`ProcessPhase` + `Run[]`),
 // live projection, queue, and handoff bookkeeping.
-import type { AgentEvent, AgentState, QueueUpdate } from "./agent/channel.ts";
+import type { AgentState, QueueUpdate } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
 import { REFUSALS, refusalError } from "./command-refusals.ts";
 import { containIn } from "./contain.ts";
@@ -21,9 +21,7 @@ import {
   isProcessTransientBusy,
   type ProcessPhase,
   type Run,
-  resumingRunOf,
   startingRunOf,
-  storingRunOf,
 } from "./conversation-runs.ts";
 import { DOCK_NEXT_REACH, dockNextOf } from "./dock-next.ts";
 import { fitProjectedAround } from "./entry-projection-fit.ts";
@@ -31,7 +29,6 @@ import { externalizeEntryImages } from "./files/ingest.ts";
 import type { GookoHome } from "./home.ts";
 import type {
   ClientContext,
-  CompactionReason,
   ConversationInfo,
   ConversationState,
   Dock,
@@ -39,10 +36,8 @@ import type {
   DockNotice,
   FileObject,
   HistoryAroundResponse,
-  LiveDraft,
   ProjectedEntry,
   QueuedMessage,
-  RetryStatus,
   ServerMessage,
 } from "./protocol.ts";
 import type { LiveTurn } from "./shared/live-turn.ts";
@@ -66,11 +61,11 @@ export interface InFlight {
   isOfRun?: true;
 }
 
-/** What the apps that ask for the turn as one value are told (src/turn-live.ts). */
+/** What the apps that have it open are told (src/turn-live.ts). */
 export interface TurnFeed {
-  /** Numbered apart from `Runtime.seq`, by the same epoch. */
+  /** Counts the frames of the epoch. */
   seq: number;
-  readonly listeners: Set<(message: ServerMessage) => void>;
+  readonly listeners: Set<Listener>;
   /** The turn as it was told last. */
   turn?: LiveTurn;
   /** The state as it was told last. */
@@ -89,21 +84,11 @@ export interface Runtime {
   /** Turn lifecycle axis: at most one run in `starting | streaming`, plus zero or more in `settling`. */
   readonly runs: Run[];
   epoch: number;
-  seq: number;
-  compactionReason?: CompactionReason;
   /** The last try to organize its memory failed (`ConversationState.organizeFailed`). */
   organizeFailed?: ConversationState["organizeFailed"];
-  retry?: RetryStatus;
   model?: string;
   thinkingLevel?: string;
-  /** The answer being streamed and the tools running now, so a client that subscribes mid-run sees them. */
-  draft: LiveDraft;
   readonly turnFeed: TurnFeed;
-  tailSentAt?: number;
-  /** A running tool's newer output line held back by the throttle (`holdToolTail`). */
-  tailTimer?: ReturnType<typeof setTimeout>;
-  heldTail?: AgentEvent;
-  readonly listeners: Set<Listener>;
   /** Serializes entry syncs so entries are broadcast in order. */
   sync: Promise<void>;
   /** Serializes command hand-off to Pi. */
@@ -148,16 +133,12 @@ export interface Runtime {
   sentNext?: string;
 }
 
-export const emptyDraft = (): LiveDraft => ({ parts: [] });
-
 export function createRuntime(id: string, retired: boolean): Runtime {
   return {
     id,
     process: "none",
     runs: [],
     epoch: 0,
-    seq: 0,
-    draft: emptyDraft(),
     turnFeed: { seq: 0, listeners: new Set() },
     awaitingRoom: false,
     lastActive: Date.now(),
@@ -167,7 +148,6 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     stopEpoch: 0,
     queuedItems: [],
     handoff: new Handoff(),
-    listeners: new Set(),
     appliedAttentionKeys: new Set(),
     pendingToolDurations: new Map(),
     recentToolResults: new Map(),
@@ -196,17 +176,8 @@ export function isRuntimeBusy(r: Runtime | undefined, allowOnePending = false): 
 export function clearRuntimeForExit(runtime: Runtime, goesOn = false): boolean {
   clearTimeout(runtime.idleTimer);
   runtime.idleTimer = undefined;
-  // A line held for the running tool is of the process that is gone, and at shutdown the store closes next.
-  clearTimeout(runtime.tailTimer);
-  runtime.tailTimer = undefined;
-  runtime.heldTail = undefined;
-  Object.assign(runtime, {
-    process: "none" as ProcessPhase,
-    retry: undefined,
-    compactionReason: undefined,
-    inFlight: undefined,
-  });
-  runtime.draft = emptyDraft();
+  runtime.process = "none";
+  runtime.inFlight = undefined;
   runtime.pendingToolDurations.clear();
   runtime.recentToolResults.clear();
   const started = runtime.handoff.clearStarted();
@@ -216,29 +187,9 @@ export function clearRuntimeForExit(runtime: Runtime, goesOn = false): boolean {
   return hadQueue;
 }
 
-/**
- * When the turn going on began, as every app counts it; undefined when none is (`ConversationState.turnStartedAt`). From
- * the run's opening until the message that began the turn is stored, then from that message: the newest one stored
- * before it is of an earlier turn, hours old after a pause.
- */
-function turnStartedAt(runtime: Runtime, store: Pick<Store, "turnOpenedAt">): number | undefined {
-  const run = activeRunOf(runtime.runs) ?? storingRunOf(runtime.runs);
-  return run && Math.max(run.startedAt, store.turnOpenedAt(runtime.id) ?? 0);
-}
-
-export function buildConversationState(runtime: Runtime, store: Pick<Store, "turnOpenedAt" | "conversation">): ConversationState {
+export function buildConversationState(runtime: Runtime, store: Pick<Store, "conversation">): ConversationState {
   const row = runtime.model && runtime.thinkingLevel ? undefined : store.conversation(runtime.id);
-  const compacting = runtime.process === "compacting";
-  const since = turnStartedAt(runtime, store);
   return {
-    running: Boolean(runtime.agent?.running),
-    // One that waits for its next agent is still the same turn to a reader, and so is one whose answer is still to be
-    // stored: an app drops what was streamed of it once this is false.
-    streaming: hasStreamingRun(runtime.runs) || Boolean(resumingRunOf(runtime.runs) ?? storingRunOf(runtime.runs)),
-    ...(since === undefined ? {} : { turnStartedAt: since }),
-    ...(runtime.awaitingRoom && store.conversation(runtime.id)?.status !== "preparing" ? { queued: true } : {}),
-    ...(compacting ? { compacting: true, ...(runtime.compactionReason ? { compactionReason: runtime.compactionReason } : {}) } : {}),
-    ...(runtime.retry ? { retry: runtime.retry } : {}),
     ...(runtime.organizeFailed ? { organizeFailed: runtime.organizeFailed } : {}),
     model: runtime.model ?? row?.model ?? undefined,
     thinkingLevel: runtime.thinkingLevel ?? row?.thinking ?? undefined,
@@ -294,63 +245,40 @@ export function buildSnapshotMessage(
   id: string,
   runtime: Runtime,
   store: Store,
-  draft: LiveDraft,
+  dock: Dock,
   unsent: readonly QueuedMessage[],
   say: SnapshotWords,
   since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number },
 ): ServerMessage {
-  const total = store.entryCount(id);
+  const { seq, turn, untold = Number.POSITIVE_INFINITY } = runtime.turnFeed;
   const initialMediaRev = store.files.mediaRev(id);
   const row = store.conversation(id);
   const listed = !row || (row.kind !== "run" && row.status !== "archived");
   const info = listed ? {} : { info: say.info(row) };
   const state = buildConversationState(runtime, store);
-  const base = { t: "snapshot" as const, conversation: id, epoch: runtime.epoch, seq: runtime.seq, total, state, draft, unsent, ...info };
+  // Those that are stored and not told yet are left out: they come with what is said of the turn.
+  const told = (entries: readonly ProjectedEntry[]) => {
+    const kept = entries.filter((entry) => entry.seq < untold);
+    return { entries: kept, total: store.entryCount(id) - (entries.length - kept.length) };
+  };
+  const going = { dock, now: Date.now(), ...(turn ? { turn } : {}) };
+  const base = { t: "snapshot" as const, conversation: id, epoch: runtime.epoch, seq, ...going, state, unsent, ...info };
   const mediaRevMatches = (since?.mediaRev ?? 0) === initialMediaRev;
   if (since && mediaRevMatches && Number.isSafeInteger(since.seq) && since.seq > 0 && since.entryId && store.entryIdAt(id, since.seq) === since.entryId) {
     const newer = store.entriesAfter(id, since.seq, 51);
     if (newer.length <= 50) {
       const entries = newer.length === 0 ? [] : say.entries(newer);
       if (entries.length === newer.length) {
-        return { ...base, mediaRev: store.files.mediaRev(id), delta: true, baseSeq: since.seq, entries };
+        return { ...base, mediaRev: store.files.mediaRev(id), delta: true, baseSeq: since.seq, ...told(entries) };
       }
     }
   }
   const entries = say.entries(alignedEntries(store, id, 50));
-  return { ...base, mediaRev: store.files.mediaRev(id), entries };
-}
-
-/** A snapshot for an app that gets the turn as one value: as far as it was told of it, so what comes next goes on from there. */
-export function turnSnapshot(snapshot: ServerMessage, runtime: Runtime, dock: Dock): ServerMessage {
-  if (snapshot.t !== "snapshot") return snapshot;
-  const { seq, turn, untold = Number.POSITIVE_INFINITY } = runtime.turnFeed;
-  const entries = snapshot.entries.filter((entry) => entry.seq < untold);
-  const total = snapshot.total - (snapshot.entries.length - entries.length);
-  return { ...snapshot, seq, entries, total, dock, now: Date.now(), ...(turn ? { turn } : {}) };
+  return { ...base, mediaRev: store.files.mediaRev(id), ...told(entries) };
 }
 
 /** Whether an app has it open. */
-export const isWatched = ({ listeners, turnFeed }: Runtime): boolean => listeners.size + turnFeed.listeners.size > 0;
-
-const listenersOf = (runtime: Runtime, turn = false): Set<Listener> => (turn ? runtime.turnFeed : runtime).listeners;
-
-export function watch(runtime: Runtime, listener: Listener, turn: boolean | undefined, left: () => void): () => void {
-  listenersOf(runtime, turn).add(listener);
-  return () => {
-    listenersOf(runtime, turn).delete(listener);
-    left();
-  };
-}
-
-/** Whoever has it open gets a snapshot, each of the kind it asked for. */
-export function tellAnew(runtime: Runtime, snapshot: (turn: boolean) => ServerMessage): void {
-  for (const turn of [false, true]) {
-    const listeners = [...listenersOf(runtime, turn)];
-    if (listeners.length === 0) continue;
-    const message = snapshot(turn);
-    for (const listener of listeners) listener(message);
-  }
-}
+export const isWatched = ({ turnFeed }: Runtime): boolean => turnFeed.listeners.size > 0;
 
 /**
  * The newest `limit` entries before `beforeSeq`, oldest first, reaching back to where the turn they cut into began

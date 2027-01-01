@@ -663,7 +663,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       droppedLiveWhileHidden = false;
       if (status === "connected") {
         for (const conv of subscribedConversations) {
-          connection?.send({ t: "subscribe", conversation: conv, turn: true });
+          connection?.send({ t: "subscribe", conversation: conv });
         }
       }
     };

@@ -4,7 +4,7 @@
 // - Two-phase `answer` claim across devices & recovery on failure/Stop
 // - Stop (cancels question/update, preserves secret)
 // - Pure `computeConversationStatus` + change-detecting tracker
-// - Unified `gooko_dock` single-event broadcast & visibility while running
+// - One `dock` frame for all of it & visibility while running
 // - Extension tool `terminate: true` gating for `ask_user`, `request_update`, `request_secret`
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
@@ -240,10 +240,7 @@ test("Two-phase answer claim blocks second device, recovers on failure, and comm
 
   const docks: Dock[] = [];
   const unsub = host.subscribe("c1", (msg: ServerMessage) => {
-    if (msg.t === "snapshot" && msg.draft.dock) docks.push(msg.draft.dock);
-    if (msg.t === "live" && (msg.event as { type?: string }).type === "gooko_dock") {
-      docks.push((msg.event as { dock: Dock }).dock);
-    }
+    if (msg.t === "snapshot" || msg.t === "dock") docks.push(msg.dock);
   });
 
   try {

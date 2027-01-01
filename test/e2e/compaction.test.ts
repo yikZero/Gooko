@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import type { ConversationState } from "../../src/protocol.ts";
 import { idle, realPi } from "./harness.ts";
 
 // Pi keeps about 20k tokens of the newest messages: two long turns leave the first to summarize.
@@ -26,9 +25,8 @@ test("real Pi E2E compaction: projected as Pi stores it, and a message sent mean
 
     // The summary request reaches the scripted model with these instructions, which make it stream slowly.
     assert.equal((await host.command("compact", conv, { type: "prompt", message: "/e2e-compact [SLOW_STREAM]" })).t, "ack");
-    const states = () => pi.frames.flatMap((f) => (f.t === "state" ? [f.state as ConversationState] : []));
-    await pi.until(() => states().some((s) => s.compacting), "the compaction to start");
-    assert.equal(states().find((s) => s.compacting)?.compactionReason, "manual");
+    await pi.until(() => pi.seen("organizes") > 0, "the compaction to start");
+    assert.equal(pi.log.of("organizes")[0]?.text, "manual");
 
     assert.deepEqual(await host.command("during", conv, { type: "prompt", message: "你好 during" }, undefined, undefined, true), {
       t: "ack",
@@ -37,10 +35,7 @@ test("real Pi E2E compaction: projected as Pi stores it, and a message sent mean
     });
     assert.equal(store.commandState("during")?.state, "pending", "held while Pi compacts");
 
-    await pi.until(() => pi.live("compaction_end").length > 0, "the compaction to end");
-    const [end] = pi.live<{ aborted: boolean; errorMessage?: string }>("compaction_end");
-    assert.equal(end?.aborted, false);
-    assert.equal(end?.errorMessage, undefined);
+    await pi.until(() => pi.seen("organized") > 0, "the compaction to end");
     // Pi settles once for the compaction itself; the held message's turn is the reply after the compaction entry.
     const replied = () => {
       const shape = pi.shape();
@@ -49,8 +44,9 @@ test("real Pi E2E compaction: projected as Pi stores it, and a message sent mean
     await pi.until(replied, "the held message's reply");
 
     assert.equal(store.commandState("during")?.state, "sent");
-    assert.equal(pi.live("gooko_interrupted").length, 0, "the held message was handed over, not dropped");
-    assert.equal(states().at(-1)?.compacting, undefined);
+    assert.deepEqual(store.unsentMessages(conv), [], "the held message was handed over, not dropped");
+    assert.equal(pi.seen("organizes"), 1);
+    assert.ok(!pi.log.frames.some((frame) => frame.t === "state" && frame.state.organizeFailed), "nothing says that it failed");
 
     const shape = pi.shape();
     const at = shape.indexOf("compaction:");

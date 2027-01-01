@@ -301,7 +301,7 @@ proxied("failure/back-before-the-retry", {}, async (lab) => {
   await lab.settles(id, async () => {
     await lab.send(id, { type: "prompt", message: "while it is away" });
     lab.plan(id, [{ text: "Just in time." }]);
-    await lab.until(() => lab.watch(id).some((frame) => frame.t === "state" && frame.state.retry !== undefined), "the first retry");
+    await lab.until(() => lab.seen(id, "retries") > 0, "the first retry");
     await proxy.resume();
   });
   assert.equal(lastAnswer(lab, id), "assistant: Just in time.");
@@ -330,7 +330,7 @@ proxied("failure/drops-mid-answer", { timeout: 180_000 }, async (lab) => {
   lab.plan(id, [{ text: ["The first half", " and the second"], hold: held.promise }, { text: "Whole this time." }]);
   await lab.settles(id, async () => {
     await lab.send(id, { type: "prompt", message: "a long answer" });
-    await lab.until(() => lab.seen(id, "message_update") > 1, "the first half");
+    await lab.until(() => lab.seen(id, "said") > 0, "the first half");
     proxy.drop();
   });
   held.resolve();
@@ -357,7 +357,7 @@ proxied("changed-while-running", { around: true }, async (lab) => {
   };
   await lab.settles(id, async () => {
     await lab.send(id, { type: "prompt", message: "a turn under way" });
-    await lab.until(() => lab.seen(id, "tool_execution_start") > 0, "the command to run");
+    await lab.until(() => lab.seen(id, "runs") > 0, "the command to run");
     looked("before the change");
     await settings(lab, { httpProxy: second.url });
     // The turn's next request has to open a tunnel again: through the proxy it began with.
@@ -677,7 +677,7 @@ proxied("mcp-over-http", {}, async (lab) => {
     // The model is behind the same proxy: only its own tunnel is let through again.
     await lab.settles(lab.main, async () => {
       await lab.send(lab.main, { type: "prompt", message: "ask while the proxy is away" });
-      await lab.until(() => lab.watch(lab.main).some((frame) => frame.t === "state" && frame.state.retry !== undefined), "the retry");
+      await lab.until(() => lab.seen(lab.main, "retries") > 0, "the retry");
       delete proxy.hosts[MCP];
       proxy.behaviour = "forward";
     });

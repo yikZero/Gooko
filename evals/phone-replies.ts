@@ -19,6 +19,7 @@ import { mainOf } from "../src/people.ts";
 import type { ClientContext, ServerMessage } from "../src/protocol.ts";
 import { shutDown } from "../src/shut-down.ts";
 import { Store } from "../src/store.ts";
+import { endsTurn } from "../test/turn-reader.ts";
 import { DEFAULT_MODEL } from "./arm.ts";
 
 type Device = "ios" | "macos";
@@ -263,7 +264,7 @@ async function play(name: string, run: number): Promise<Scored[]> {
   });
   let settled = 0;
   host.subscribe(main, (message: ServerMessage) => {
-    if (message.t === "live" && (message.event as { type: string }).type === "agent_settled") settled += 1;
+    if (endsTurn(message)) settled += 1;
   });
   const entries = () => store.entries(main, 5000).map((row) => row.entry as Entry);
   const out: Scored[] = [];

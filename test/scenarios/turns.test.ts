@@ -127,10 +127,9 @@ scenario("turns/tool-progress", {}, async (lab) => {
     lab.send(id, { type: "prompt", message: `slowly ${tool("bash", { command: "for i in 1 2 3; do echo step $i; sleep 0.6; done" })}` }),
   );
   const tails = lab
-    .watch(id)
-    .flatMap((frame) =>
-      frame.t === "live" && (frame.event as { type: string }).type === "tool_execution_update" ? [(frame.event as { tail?: string }).tail] : [],
-    );
+    .log(id)
+    .of("printed")
+    .map(({ text }) => text);
   assert.equal(tails.at(-1), "step 3");
   assert.ok(new Set(tails).size >= 2, "lines came while it ran");
 });

@@ -19,9 +19,7 @@ struct ProtocolSamplesTests {
             "../../../test/fixtures/protocol-samples.json")
         let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: file))
         #expect(samples.count >= 20)
-        // An app that follows a conversation by its turn is not sent these (`SubscribeSpec.turn`).
-        let others: Set = ["live", "entry"]
-        for sample in samples where !others.contains(sample.message["t"]?.stringValue ?? "") {
+        for sample in samples {
             let data = try JSONEncoder().encode(sample.message)
             do {
                 let message = try JSONDecoder().decode(ServerMessage.self, from: data)
@@ -94,7 +92,7 @@ struct ProtocolSamplesTests {
         #expect(payload.drafts?["main_u1"]?.quote?.seq == 1)
 
         let decisionSnap = try #require(
-            samples.first { $0.name == "snapshot, idle with pending decision, with its turn" })
+            samples.first { $0.name == "snapshot, idle with pending decision" })
         guard
             case .snapshot(let snap) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(decisionSnap.message))
@@ -113,7 +111,7 @@ struct ProtocolSamplesTests {
         // A finished task whose folder was put away is not in the list: the snapshot says what it is, and it can be
         // written in; a removed assistant can only be read.
         let doneSnap = try #require(
-            samples.first { $0.name == "snapshot, a finished task whose folder was put away, with its turn" })
+            samples.first { $0.name == "snapshot, a finished task whose folder was put away" })
         guard
             case .snapshot(let done) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(doneSnap.message))
@@ -125,7 +123,7 @@ struct ProtocolSamplesTests {
         #expect(done.info?.doneAt != nil)
         #expect(done.info?.isReadOnly == false)
 
-        let updateSnap = try #require(samples.first { $0.name == "snapshot, idle with update decision, with its turn" })
+        let updateSnap = try #require(samples.first { $0.name == "snapshot, idle with update decision" })
         guard
             case .snapshot(let upd) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(updateSnap.message))
@@ -171,7 +169,7 @@ struct ProtocolSamplesTests {
         #expect(docks[1].attention.isEmpty)
 
         // Verify all v12 ProjectedEntry variants, InputDetails, and queue/handoff metadata decode with exact cases.
-        let runningSample = try #require(samples.first { $0.name == "snapshot, running, with its turn" })
+        let runningSample = try #require(samples.first { $0.name == "snapshot, running" })
         guard
             case .snapshot(let running) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(runningSample.message))
@@ -367,7 +365,7 @@ struct ProtocolSamplesTests {
         #expect(try JSONDecoder().decode(ProjectedEntry.self, from: JSONEncoder().encode(entry)) == entry)
 
         // Written, running: what the turn that goes on is at.
-        guard case .snapshot(let snapshot) = try message("snapshot, running, with its turn"),
+        guard case .snapshot(let snapshot) = try message("snapshot, running"),
             case .turn(_, _, _, let goesOn) = try message("turn, its work goes on"),
             case .turn(_, _, _, let over) = try message("turn, over")
         else {
@@ -438,7 +436,7 @@ extension ProtocolSamplesTests {
             try receipt("skill-delete")
                 == ToolReceipt(key: "skill-delete:assistant:review", kind: .skillDelete, target: "review"))
 
-        let sample = try #require(samples.first { $0.name == "snapshot, running, with its turn" })
+        let sample = try #require(samples.first { $0.name == "snapshot, running" })
         guard
             case .snapshot(let snapshot) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(sample.message))
