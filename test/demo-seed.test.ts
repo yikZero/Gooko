@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { startModel } from "../scripts/demo/model.ts";
 import { demoPlaces, seedDemo } from "../scripts/demo/seed.ts";
 import { type DemoLanguage, story } from "../scripts/demo/story.ts";
@@ -15,18 +13,12 @@ import { loadProjects } from "../src/projects.ts";
 import { hasEnded } from "../src/routines/scheduler.ts";
 import { listSkills } from "../src/skills.ts";
 import { Store } from "../src/store.ts";
-
-const temps: string[] = [];
-
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+import { scratch } from "./helpers.ts";
 
 describe("demo seed", () => {
   for (const language of ["en", "zh-CN"] as const satisfies readonly DemoLanguage[]) {
     it(`seeds 0.8.0 usage, multi-assistant schedules, memories, quotes, and skills cleanly (${language})`, async () => {
-      const root = mkdtempSync(join(tmpdir(), `gooko-demo-test-${language}-`));
-      temps.push(root);
+      const root = scratch(`demo-seed-${language}`);
       const told = story(language);
       const { token } = await seedDemo(root, told, language, "http://127.0.0.1:1");
       assert.ok(token.length > 0);

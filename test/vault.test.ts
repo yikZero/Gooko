@@ -104,6 +104,7 @@ test("where the master key comes from: the environment, gooko.env, a 0600 key fi
   assert.equal(fromFile.read(1)?.toString("hex"), hex);
   writeFileSync(join(root, "server", "gooko.env"), "");
   assert.equal(masterKeyStoreFor(root, {}, "darwin").kind, "keychain");
+  assert.throws(() => masterKeyStoreFor(root, {}, "darwin").create(1), /A test may not/, "a test leaves nothing in the login Keychain");
   // Off a Mac: a key file, made on the first save with 0600, refused when others can read it.
   const linux = masterKeyStoreFor(root, {}, "linux");
   assert.equal(linux.kind, "keyfile");
