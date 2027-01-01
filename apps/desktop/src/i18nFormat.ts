@@ -9,7 +9,7 @@ const HAN_LAST = /\p{Script=Han}$/u;
 /**
  * Resolves a message key (switching to `${key}One` when a count parameter is 1) and fills `{name}` placeholders. A Chinese text has
  * a space around a placeholder for Latin words and digits; it goes where the value is Chinese there as well,
- * except before a step's `{target}`: a title or a file set apart from the verb ("在后台运行 出图并上传").
+ * except before a step's `{target}`: a title or a file set apart from the verb ("读取 预算.md").
  */
 export function formatMessage(
   table: Readonly<Record<string, string>>,

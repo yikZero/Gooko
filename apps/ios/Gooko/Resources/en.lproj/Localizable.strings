@@ -689,14 +689,19 @@
 "secrets.inject.action" = "Save & authorize";
 
 /* Tool Steps & Live Status */
-"tool.risk.delete" = "Deletes files";
-"tool.risk.kill" = "Kills processes";
-"tool.risk.push" = "Pushes code";
-"tool.risk.discard" = "Discards changes";
-"tool.risk.github" = "Modifies GitHub";
-"tool.risk.publish" = "Publishes packages";
-"tool.risk.admin" = "Uses admin privileges";
-"tool.risk.system" = "Modifies system";
+"tool.risk.said" = "%@";
+"tool.risk.delete" = "deletes files or branches";
+"tool.risk.kill" = "kills processes";
+"tool.risk.push" = "pushes code";
+"tool.risk.discard" = "discards changes";
+"tool.risk.github" = "makes changes on GitHub";
+"tool.risk.publish" = "publishes npm packages";
+"tool.risk.admin" = "uses admin privileges";
+"tool.risk.system" = "runs system-level operations";
+"tool.risk.deleteRoutine" = "deletes a scheduled task";
+"tool.risk.deleteSkill" = "deletes a skill";
+"tool.risk.deleteReminder" = "asks to delete reminders";
+"tool.risk.deleteEvent" = "asks to delete an event";
 "tool.listSeparator" = ", ";
 "tool.pairSeparator" = ", ";
 "tool.quoteFormat" = "“%@”";
@@ -760,8 +765,8 @@
 "tool.verb.checkRuns.running" = "Checking runs %@";
 "tool.verb.checkRun.done" = "Check run %@";
 "tool.verb.checkRun.running" = "Checking run %@";
-"tool.verb.startJob.done" = "Start background job %@";
-"tool.verb.startJob.running" = "Starting background job %@";
+"tool.verb.startJob.done" = "Start background job: %@";
+"tool.verb.startJob.running" = "Starting background job: %@";
 "tool.verb.checkJobs.done" = "Check background jobs %@";
 "tool.verb.checkJobs.running" = "Checking background jobs %@";
 "tool.verb.waitJobs.done" = "Wait for a background job";

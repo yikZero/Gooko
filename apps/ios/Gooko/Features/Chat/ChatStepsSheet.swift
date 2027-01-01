@@ -45,29 +45,19 @@ private struct ChatStepRow: View {
     let tool: ChatToolRow
 
     var body: some View {
-        let words = Text(tool.words.isEmpty ? tool.name : tool.words)
         HStack(spacing: 12) {
-            Group {
-                if tool.risks.isEmpty {
-                    words.lineLimit(2)
-                } else {
-                    // What it risks is never cut: after the words, or under them where both do not fit on a line.
-                    let risks = Text(tool.risks).fontWeight(.medium)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) {
-                            words
-                            risks
-                        }
-                        .lineLimit(1)
-                        VStack(alignment: .leading, spacing: 0) {
-                            words.lineLimit(1)
-                            risks
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tool.words.isEmpty ? tool.name : tool.words)
+                    .font(GookoFont.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                // Never cut, and nothing of the name is cut for it.
+                if !tool.risks.isEmpty {
+                    Text(tool.risks)
+                        .font(GookoFont.secondary)
+                        .foregroundStyle(.muted)
                 }
             }
-            .font(GookoFont.body)
-            .foregroundStyle(.primary)
             Spacer(minLength: 0)
             if let status = tool.status {
                 Text(status)
@@ -122,23 +112,22 @@ private struct ChatStepDetail: View {
                 .font(GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
-            if !tool.risks.isEmpty || tool.statusLine != nil {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    if !tool.risks.isEmpty { Text(tool.risks).foregroundStyle(.primary) }
-                    if let status = tool.statusLine { Text(status).foregroundStyle(.muted) }
-                }
-                .font(GookoFont.secondaryDigits)
+            if let status = tool.statusLine {
+                Text(status).font(GookoFont.secondaryDigits).foregroundStyle(.muted)
             }
         }
         .padding(.horizontal, PageMetrics.sheetMargin)
         if !tool.images.isEmpty { ChatStepPictures(files: tool.images.map(\.file), appState: appState) }
         if !tool.thought.isEmpty {
-            ChatStepPart(title: ProcessLive.thoughtTitle(tool.detail?.thoughtMs)) { ThoughtText(text: tool.thought) }
+            ChatStepPart(title: ProcessLive.thoughtTitle(tool.detail?.thoughtMs)) {
+                ChatStepThought(text: tool.thought)
+            }
         }
-        if let input = tool.detail?.input, !input.isEmpty {
+        if let detail = tool.detail, !detail.input.isEmpty {
+            let isCommand = detail.given == .command
             ChatStepPart(
-                title: L10n.t(tool.name.lowercased() == "bash" ? "process.command" : "process.input"),
-                code: String(input.prefix(4000)))
+                title: L10n.t(isCommand ? "process.command" : "process.input"),
+                about: detail.label.riskWords, code: String(detail.input.prefix(4000)))
         }
         if let detail = tool.detail, !detail.nestedCalls.isEmpty {
             let count = L10n.plural("process.nestedCalls", count: detail.nestedCalls.count)
@@ -249,16 +238,27 @@ private struct ChatStepPicture: View {
 /// A heading and what it is about.
 private struct ChatStepPart<Content: View>: View {
     let title: String
+    /// Beside the heading, what is to be said of it: what a command deletes, pushes or ends.
+    var about = ""
     /// What the button beside the heading copies; none without it.
     var copies: String?
     var contentMargin = PageMetrics.sheetMargin
     @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                gookoSectionHeader(title)
-                Spacer(minLength: 12)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                // At the sizes for accessibility a column beside the heading is a word wide.
+                let words =
+                    typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                words {
+                    gookoSectionHeader(title).fixedSize(horizontal: !about.isEmpty, vertical: false)
+                    if !about.isEmpty { Text(about).font(GookoFont.meta).foregroundStyle(.muted) }
+                }
+                Spacer(minLength: 0)
                 if let copies { ChatStepCopyButton(text: copies) }
             }
             .padding(.horizontal, PageMetrics.sheetMargin)
@@ -268,8 +268,8 @@ private struct ChatStepPart<Content: View>: View {
 }
 
 extension ChatStepPart where Content == ChatStepCode {
-    init(title: String, code: String, font: Font = GookoFont.secondaryMono) {
-        self.init(title: title, copies: code, contentMargin: PageMetrics.sheetBlockMargin) {
+    init(title: String, about: String = "", code: String, font: Font = GookoFont.secondaryMono) {
+        self.init(title: title, about: about, copies: code, contentMargin: PageMetrics.sheetBlockMargin) {
             ChatStepCode(code: code, font: font)
         }
     }
@@ -316,6 +316,43 @@ private struct ChatStepCopyButton: View {
             try? await Task.sleep(for: .seconds(1.5))
             if !Task.isCancelled { showsCopied = false }
         }
+    }
+}
+
+/// What was thought before a step: of a long one the first lines, so that the command under it stays in sight.
+struct ChatStepThought: View {
+    let text: String
+    @State private var isWhole = false
+    /// Eight lines. One that is higher is cut to five, so that the rest is more than the line that brings it.
+    @ScaledMetric(relativeTo: .subheadline) private var room: CGFloat = 164
+
+    var body: some View {
+        if isWhole {
+            ThoughtText(text: text)
+        } else {
+            AtMost(height: room) {
+                ViewThatFits(in: .vertical) {
+                    ThoughtText(text: text)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ThoughtText(text: text).lineLimit(5)
+                        PillButton(title: L10n.t("common.showAll")) { isWhole = true }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Offers what is in it no more than this height, where a page that scrolls offers any.
+private struct AtMost: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: height))
     }
 }
 

@@ -25,7 +25,7 @@ import { ToolImageStrip } from "../views/conversation/ToolImageStrip.tsx";
 import { anyFailed, triggerWords, turnLines } from "../views/conversation/triggerWords.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { Markdown } from "./Markdown.tsx";
-import { labelText, listedTarget, riskText, type StepNames, stepPlaces, stepText } from "./stepWords.ts";
+import { labelText, listedTarget, notedRiskText, riskText, type StepNames, stepPlaces, stepText } from "./stepWords.ts";
 import { turnProcessStyles as styles } from "./turnProcess.styles.ts";
 
 /** Gooko's working mark: a 3×3 grid that breathes corner to corner. */
@@ -397,7 +397,9 @@ const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { 
     <div {...stylex.props(styles.detail)}>
       {step.thought && <DetailThought thought={step.thought} client={client} persistKey={persist("toolThought")} />}
       <div {...stylex.props(styles.detailTitle, styles.detailTitleBar, step.thought && styles.detailRule)}>
-        <span {...stylex.props(styles.detailTitleText)}>{command ? t("chat.step.command") : <Facts of={[step.name, t("chat.step.input")]} />}</span>
+        <span {...stylex.props(styles.detailTitleText)}>
+          <Facts of={[...(command ? [t("chat.step.command")] : [step.name, t("chat.step.input")]), riskText(t, step.label)]} />
+        </span>
         {command && <CopyButton value={command} label={t("chat.step.copyCommand")} />}
       </div>
       <DetailText text={input} lines={INPUT_LINES} chars={INPUT_CHARS} from="head" persistKey={persist("toolWhole")} />
@@ -557,7 +559,7 @@ const ToolRow = memo(function ToolRow({ step, client, scopeKey }: { step: ToolSt
   return (
     <Row
       text={labelText(t, step.label, step.status === "running", names) || step.name}
-      risks={riskText(t, step.label)}
+      risks={notedRiskText(t, step.label)}
       interrupted={step.status === "error" && step.interrupted}
       running={step.status === "running"}
       waits={step.waitsForRoom}
