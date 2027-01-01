@@ -409,6 +409,53 @@ struct ConversationReducerTests {
         #expect(vm.displayItems == MessageParser.buildDisplayItems(from: entries))
     }
 
+    private func twoSteps() -> [ProjectedEntry] {
+        func step(_ call: String, _ seq: Int) -> ProjectedEntry {
+            let label = ToolStepLabel(verb: .run, target: call)
+            return .assistant(
+                ProjectedAssistantEntry(
+                    seq: seq, id: "a\(seq)",
+                    parts: [.toolCall(callId: call, name: "bash", args: .object([:]), step: label)], turn: "t"))
+        }
+        return [
+            .user(ProjectedUserEntry(seq: 1, id: "t", text: "go")), step("c1", 2),
+            .toolResult(ProjectedToolResultEntry(seq: 3, id: "r3", callId: "c1", output: "ok")), step("c2", 4),
+        ]
+    }
+
+    /// A turn can be longer than all that is loaded: an older page then joins the row of the one that goes on.
+    @Test("A step that runs still runs after an older page of its turn has arrived")
+    @MainActor
+    func olderPageOfTheTurnThatGoesOn() async {
+        let entries = twoSteps()
+        let live = LiveTurn.working("c2")
+        let vm = ConversationViewModel(id: "s1")
+        vm.applySnapshot(
+            SnapshotPayload(
+                conversation: "s1", epoch: 1, seq: 0, entries: [entries[3]], total: entries.count, state: .idle,
+                turn: live.wire, unsent: []))
+        await vm.prependHistoryOffMain(Array(entries[..<3]))
+        #expect(vm.displayItems == MessageParser.buildDisplayItems(from: entries, live: live))
+        #expect(vm.displayItems != MessageParser.buildDisplayItems(from: entries))
+    }
+
+    @Test("A step that runs still runs in the part of the history a search jumped to")
+    @MainActor
+    func jumpIntoTheTurnThatGoesOn() async {
+        let entries = twoSteps()
+        let live = LiveTurn.working("c2")
+        let vm = ConversationViewModel(id: "s1")
+        vm.applySnapshot(
+            SnapshotPayload(
+                conversation: "s1", epoch: 1, seq: 0, entries: [entries[3]], total: entries.count, state: .idle,
+                turn: live.wire, unsent: []))
+        await vm.applyAnchorWindowOffMain(
+            HistoryAroundResponse(
+                conversation: "s1", epoch: 1, entries: entries, total: entries.count, hasOlder: false, hasNewer: false,
+                info: nil))
+        #expect(vm.displayItems == MessageParser.buildDisplayItems(from: entries, live: live))
+    }
+
     /// Every order of four kinds of entry: what is shown must not depend on where a page ended or what came live.
     @Test("Items built from a page, live entries and an older page are those built from all at once")
     @MainActor

@@ -428,8 +428,10 @@ export const Composer = memo(function Composer({
     try {
       await sent;
     } finally {
+      // Also while this is behind Settings (<Activity>), where effects are cleaned up as if it were gone: it comes back as
+      // it was left.
       busyRef.current = false;
-      if (mountedRef.current) setBusy(false);
+      setBusy(false);
     }
   };
 
