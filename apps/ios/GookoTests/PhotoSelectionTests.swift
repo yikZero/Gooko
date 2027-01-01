@@ -209,6 +209,12 @@ struct PhotoSelectionTests {
         #expect(top(at: 0) == -100)
         #expect(top(at: 102) == 0)
         #expect(top(at: 0) == -100)
+
+        // Nothing more fits: a picture that pales below the bar and not behind it would show a seam.
+        cell.show(number: nil, of: 12, canChoose: false)
+        let pictures = cell.contentView.subviews.compactMap { $0 as? UIImageView }
+        #expect(pictures.count == 2)
+        #expect(Set(pictures.map(\.alpha)).count == 1)
     }
 
     @MainActor

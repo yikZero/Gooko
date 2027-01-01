@@ -311,7 +311,7 @@ final class PhotoCell: UICollectionViewCell {
         let change = {
             self.veil.alpha = isChosen ? 1 : 0
             self.badge.alpha = isChosen ? 1 : 0
-            self.image.alpha = isChosen || canChoose ? 1 : 0.4
+            for view in [self.image, self.mirror] { view.alpha = isChosen || canChoose ? 1 : 0.4 }
         }
         guard wasChosen != isChosen, UIView.areAnimationsEnabled, window != nil else { return change() }
         if isChosen, !UIAccessibility.isReduceMotionEnabled {
