@@ -1,4 +1,5 @@
-# The iOS tests, on a Mac. When they run, and why no merge waits for them: .github/actions/mac-plan.
+# The iOS tests, on a Mac. When they run, and why no merge waits for them: .github/actions/mac-plan. A failure on main
+# opens an issue, or comments on the one still open.
 name: iOS
 
 on:
@@ -43,7 +44,10 @@ jobs:
     if: ${{ needs.plan.outputs.ios == 'true' }}
     # The app needs the Swift of Xcode 27 (the macos-26 image stops at Xcode 26.6, whose compiler rejects it).
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 45
+    outputs:
+      # Set only when a Mac ran the job and it failed: a JSON list, empty when no test is to blame (the build, the format).
+      failed_tests: ${{ steps.failed.outputs.tests }}
     env:
       # Xcode's compilation cache (DerivedData/CompilationCache.noindex): keyed on what goes into each compile, not on
       # file dates, so it hits after a fresh checkout. Only CI turns it on.
@@ -87,6 +91,8 @@ jobs:
       # The same script as `pnpm verify:ios`, on a simulator of its own. One test at a time: the runner has three
       # cores, and in parallel the tests that time a reconnect or a race ran tens of seconds late.
       - name: Unit tests
+        # Shorter than the job's: a step out of time fails, a job out of time ends as cancelled, which nobody is told of.
+        timeout-minutes: 40
         env:
           # A simulator the image already has, of a type every Xcode 27 image has: a new one spent four of the job's ten
           # minutes on its first boot. Even this one's first boot waits on "Data Migration" for three to five minutes,
@@ -114,3 +120,55 @@ jobs:
             apps/ios/DerivedData/SourcePackages
             ${{ env.CAS_PATH }}
           key: ${{ runner.os }}-ios-xcode-${{ steps.xcode.outputs.version }}-${{ github.sha }}
+      # Last, so that it speaks for every step.
+      - name: Name the failed tests
+        id: failed
+        if: ${{ failure() }}
+        run: |
+          set -euo pipefail
+          tests="$(xcrun xcresulttool get test-results summary --compact --path "$RUNNER_TEMP/GookoTests.xcresult" \
+            | jq -ce '[.testFailures[].testIdentifierString] | unique')" || tests="[]"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+
+  report:
+    name: Report on main
+    needs: ios
+    # A job no Mac picked up, or that was cancelled, has no failed_tests and is not reported (mac-rerun.yml runs the first
+    # again). The result is asked too: when failed jobs are run again, a job without an output keeps its earlier one.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.ios.result == 'success' || (needs.ios.result == 'failure' && needs.ios.outputs.failed_tests != '')) }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      issues: write # opens the failure issue, or comments on the open one
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          RESULT: ${{ needs.ios.result }}
+          FAILED_TESTS: ${{ needs.ios.outputs.failed_tests }}
+        run: |
+          set -euo pipefail
+          title="iOS tests failed on main"
+          passed="The iOS tests pass on main again"
+          open="$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")"
+          if [ "$RESULT" = "success" ]; then
+            if [ -z "$open" ]; then exit 0; fi
+            # Said once per failure: the issue stays open until someone closes it, and main passes many times a day.
+            last="$(gh issue view "$open" --json body,comments \
+              --jq '[.body, (.comments[] | select(.author.login == "github-actions") | .body)] | last')"
+            if [[ "$last" != "$passed"* ]]; then
+              gh issue comment "$open" --body "$(printf '%s, at %s.\n\n%s\n' "$passed" "$GITHUB_SHA" "$RUN_URL")"
+            fi
+            exit 0
+          fi
+          tests="$(jq -r 'if length == 0 then "No failed test to name: the run says what went wrong." else
+            (.[:20][] | "- `\(.)`"), (if length > 20 then "- and \(length - 20) more" else empty end) end' <<<"$FAILED_TESTS")"
+          body="$(printf 'The iOS tests failed at %s.\n\n%s\n\n%s\n' "$GITHUB_SHA" "$RUN_URL" "$tests")"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
