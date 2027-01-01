@@ -56,11 +56,15 @@ export interface RunningDemo {
   readonly stop: () => Promise<void>;
 }
 
-/** `pnpm demo --dev --hidden` in `language`, once its window is past the welcome page. */
-export async function startDemo(language: DemoLanguage): Promise<RunningDemo> {
-  const demo = spawn(process.execPath, [fileURLToPath(new URL("main.ts", import.meta.url)), "--dev", "--hidden", "--lang", language], {
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+/** `pnpm demo --dev --hidden` in `language`, with these scenes (scenes.ts), once its window is past the welcome page. */
+export async function startDemo(language: DemoLanguage, ...scenes: readonly string[]): Promise<RunningDemo> {
+  const demo = spawn(
+    process.execPath,
+    [fileURLToPath(new URL("main.ts", import.meta.url)), "--dev", "--hidden", "--lang", language, ...scenes.flatMap((name) => ["--scene", name])],
+    {
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   const said: string[] = [];
   const exited = new Promise<void>((resolve) => demo.once("exit", () => resolve()));
   const started = new Promise<{ readonly cdp: number; readonly url: string; readonly log: string }>((resolve, reject) => {

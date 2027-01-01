@@ -283,14 +283,7 @@ export const ConversationHeader = memo(function ConversationHeader({
 
   // Right after the title, which begins where it always does: what changes on the other side does not push it.
   const jobsPill = info && !readOnly && (
-    <HeaderJobsPill
-      key={info.id}
-      client={client}
-      conversationId={info.id}
-      count={info.runningJobs ?? 0}
-      pendingCount={info.pendingJobs ?? 0}
-      turnRuns={running}
-    />
+    <HeaderJobsPill key={info.id} client={client} conversationId={info.id} count={info.runningJobs ?? 0} pendingCount={info.pendingJobs ?? 0} />
   );
 
   const offlineBadge =

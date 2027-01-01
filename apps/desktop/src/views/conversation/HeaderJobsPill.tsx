@@ -1,6 +1,6 @@
 // How many background commands run, beside the conversation's title, over a list of them: what each does, how long it has
-// run, the end of its log, and a button to stop it. It says a number and no name, and stays between two commands of one
-// turn: commands follow one another every few seconds, and the header is to stand still meanwhile.
+// run, the end of its log, and a button to stop it. It says a number and no name, and is there while one runs or its list
+// is open.
 
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +12,7 @@ import { PathText } from "@/components/ui/PathText";
 import { Popover } from "@/components/ui/Popover";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { colors, fontSize, lineHeight, radii, typography } from "@/theme/tokens.stylex";
+import { colors, fontSize, layout, lineHeight, motion, radii, typography } from "@/theme/tokens.stylex";
 import type { BackgroundJobInfo } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
@@ -36,6 +36,21 @@ const styles = stylex.create({
     animationTimingFunction: "ease-in-out",
     animationIterationCount: "infinite",
   },
+  // Out of the page once it has faded, so nothing takes its room and no key reaches it.
+  pill: {
+    display: "flex",
+    flexShrink: 0,
+    opacity: { default: 1, "@starting-style": 0 },
+    transitionProperty: "opacity, display",
+    transitionBehavior: "allow-discrete",
+    transitionDuration: motion.base,
+    transitionTimingFunction: layout.ease,
+  },
+  pillGone: { display: "none", opacity: 0, pointerEvents: "none" },
+  // As wide with other words as with a number: the list under it may stand by its right edge.
+  words: { display: "grid", justifyItems: "start" },
+  layer: { gridArea: "1 / 1" },
+  room: { visibility: "hidden" },
   popup: {
     userSelect: "text",
     width: 348,
@@ -221,37 +236,42 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
   conversationId,
   count,
   pendingCount = 0,
-  turnRuns,
 }: {
   client: GookoClient;
   conversationId: string;
   count: number;
-  /** Ended, and the assistant has not read how: until the turn lets it, or the person answers what it asked. */
+  /** Ended, and the assistant has not read how: said in the list only. */
   pendingCount?: number;
-  /** Whether the assistant is at work: what has ended is often followed by the next. */
-  turnRuns: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [shown, setShown] = useState(false);
-
-  const shows = count > 0 || pendingCount > 0 || (shown && (turnRuns || open));
-  if (shows !== shown) setShown(shows);
-  if (!shows) return null;
-
-  const running = t("chat.runningJobsActive", { count });
+  const running = t("chat.runningJobsActive", { count: Math.max(count, 1) });
+  const ended = t("chat.jobsEnded");
+  const shows = count > 0 || open;
+  // While it fades it goes on saying what it said.
+  const now = count > 0 ? running : ended;
+  const [said, setSaid] = useState<string>();
+  if (shows && said !== now) setSaid(now);
+  if (said === undefined) return null;
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Tooltip content={t("chat.fromJobs")} side="bottom" disabled={open}>
-        <Popover.Trigger render={<HeaderButton pressed={open} />}>
-          <Dot tone="idle" xstyle={count > 0 && styles.liveDot} />
-          <span>{running}</span>
-        </Popover.Trigger>
-      </Tooltip>
+      <span {...stylex.props(styles.pill, !shows && styles.pillGone)}>
+        <Tooltip content={t("chat.backgroundJobs")} side="bottom" disabled={open}>
+          <Popover.Trigger render={<HeaderButton pressed={open} />}>
+            <Dot tone="idle" xstyle={said !== ended && styles.liveDot} />
+            <span {...stylex.props(styles.words)}>
+              <span {...stylex.props(styles.layer)}>{said}</span>
+              <span aria-hidden="true" {...stylex.props(styles.layer, styles.room)}>
+                {running}
+              </span>
+            </span>
+          </Popover.Trigger>
+        </Tooltip>
+      </span>
       <Popover.Panel data-menu="" xstyle={styles.popup}>
         <div {...stylex.props(styles.popupHead)}>
-          <span>{t("chat.fromJobs")}</span>
+          <span>{t("chat.backgroundJobs")}</span>
           <span>
             <Facts of={[count > 0 && running, pendingCount > 0 && t("chat.pendingJobsActive", { count: pendingCount })]} />
           </span>

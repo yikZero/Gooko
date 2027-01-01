@@ -366,6 +366,8 @@
   "chat.ownWords": "你的原话",
   "chat.openAssistant": "前往 {name}",
   "chat.fromJobs": "后台工作",
+  "chat.backgroundJobs": "后台工作",
+  "chat.jobsEnded": "已结束",
   "chat.fromPrFollow": "处理 PR",
   "chat.copyLogPath": "复制日志路径",
   "chat.jobExitCode": "退出码 {code}",
