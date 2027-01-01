@@ -1,11 +1,11 @@
 // How a turn works, in three layers that look the same wherever they stand (docs/design-system.md §10):
 //   1. the head: what state the turn is in and for how long
-//   2. what the agent said: at the edge of the reply, in ink
-//   3. under each thing said, one line for the steps that came of it: set in and muted; the one it is at is in ink
+//   2. what the agent said, in ink
+//   3. under each thing said, one line for the steps that came of it: at the same edge, muted
 // At work it only grows: what shows once stays. Over, it folds into its head, and the answer stands under that. Opened
-// again, it is what it was. What stands where is worked out in turnWork.ts.
+// again, it is what it was, set in behind a line down its side. What stands where is worked out in turnWork.ts.
 import * as stylex from "@stylexjs/stylex";
-import { Fragment, memo, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
 import { Facts } from "@/components/ui/Facts";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
@@ -141,6 +141,10 @@ export function TurnWork({
   const hides = isFolded && (triggers.length > 0 || groups.some((group) => group.key !== kept || stepsOf(group).length > 0));
   const isOpen = isFolded && open && hides;
   const drawn = useDrawn(!isFolded || isOpen);
+  // Closed by hand it keeps its line until it is gone; folding by itself it never had one, and its words do not wrap anew.
+  const wasOpened = useRef(false);
+  wasOpened.current = isFolded && (isOpen || wasOpened.current);
+  const isRailed = wasOpened.current;
 
   const elapsed = live && said.at !== undefined ? ("ms" in live.clock ? live.clock.ms : said.at - live.clock.since) : 0;
   const lasted = useRef(0);
@@ -159,15 +163,20 @@ export function TurnWork({
   const drawsHead = useDrawn(hasHead || live !== undefined);
 
   const of: LineOf = { client, scopeKey };
-  const shownCards = (from: number, to: number) =>
-    cards.filter((card) => card.at >= from && card.at <= to).map((card) => <Fragment key={card.key}>{card.node}</Fragment>);
-
   const rows: ReactNode[] = [];
   let hasAbove = false;
+  const addCards = (from: number, to: number, rails: boolean) => {
+    for (const card of cards.filter(({ at }) => at >= from && at <= to)) {
+      rows.push(
+        <div key={card.key} data-turn-card="" data-turn-railed={rails || undefined} {...stylex.props(styles.card, ...rowStyles(hasAbove, rails))}>
+          {card.node}
+        </div>,
+      );
+      hasAbove = true;
+    }
+  };
   for (const [i, group] of groups.entries()) {
-    const between = shownCards(i === 0 ? 0 : groups[i - 1]!.at + 1, group.at);
-    rows.push(...between);
-    if (between.length > 0) hasAbove = false;
+    addCards(i === 0 ? 0 : groups[i - 1]!.at + 1, group.at, isOpen);
     const isLast = group === last;
     const isKept = group.key === kept;
     const stands = !isFolded || isOpen || isKept;
@@ -175,8 +184,10 @@ export function TurnWork({
     const steps = isFolded ? stepsOf(group) : standingSteps(isLast && isWorking ? withoutOpenThought(group) : group, isLast);
     const hasLine = steps.length > 0 || (isLast && said.line !== undefined);
     const hasSaid = group.words !== undefined || hasLine;
+    const hasWoken = i === 0 && isFolded && triggers.length > 0 && !isKept;
+    const hasRow = hasSaid || hasWoken;
     const line = (
-      <div {...stylex.props(styles.steps, group.words !== undefined && hasLine && styles.stepsUnder)}>
+      <div {...stylex.props(group.words !== undefined && hasLine && styles.stepsUnder)}>
         <GroupLine
           {...of}
           name={group.key}
@@ -196,25 +207,25 @@ export function TurnWork({
         xstyle={isOpen && !isKept && styles.openedByHand}
         data-turn-group=""
       >
-        {isKept && isOpen && <div data-turn-rule="" {...stylex.props(styles.rule)} />}
         {(stands || drawn) && (
           <div
-            {...stylex.props(
-              hasSaid && styles.group,
-              hasLine && !group.words && styles.groupWordless,
-              hasSaid && hasAbove && !(isKept && isFolded) && styles.groupNext,
-            )}
+            data-turn-railed={(hasRow && isRailed && !isKept) || undefined}
+            {...stylex.props(...(hasRow ? rowStyles(hasAbove, isRailed && !isKept) : []), isKept && isOpen && styles.answer)}
           >
-            {i === 0 && isFolded && triggers.length > 0 && !isKept && <Woken {...of} steps={triggers} isAll={all.length === 1} />}
+            {hasWoken && (
+              <div {...stylex.props(styles.woken, hasSaid && styles.wokenOver)}>
+                <Woken {...of} steps={triggers} isAll={all.length === 1} />
+              </div>
+            )}
             {group.words && <Said words={group.words} client={client} streaming={live !== undefined && isLast} isAnswer={isKept || isLast} />}
             {isKept && isFolded ? <Fold open={isOpen}>{drawn && line}</Fold> : line}
           </div>
         )}
       </Fold>,
     );
-    hasAbove ||= hasSaid;
+    hasAbove ||= hasRow && stands;
   }
-  rows.push(...shownCards(last ? last.at + 1 : 0, Number.POSITIVE_INFINITY));
+  addCards(last ? last.at + 1 : 0, Number.POSITIVE_INFINITY, isOpen && kept === undefined);
 
   return (
     <div {...stylex.props(styles.root)} data-active={isWorking || undefined}>
@@ -236,6 +247,14 @@ export function TurnWork({
     </div>
   );
 }
+
+/** Where a row stands: as far from the one above as any other is, and behind the line down the side of an opened turn. */
+const rowStyles = (hasAbove: boolean, rails: boolean) => [
+  styles.row,
+  hasAbove && styles.rowNext,
+  rails && styles.railed,
+  rails && !hasAbove && styles.railedFirst,
+];
 
 /** What the head of a turn that is over says: how long it took, else what it did. */
 function overLabel(ms: number, steps: readonly ProcessStep[], t: ReturnType<typeof useT>, words: ReturnType<typeof useLineWords>): string {
@@ -309,10 +328,10 @@ const CLOSED_AFTER_MS = 600;
 /** What woke the turn, which its head names: what came with it. */
 function Woken({ steps, isAll, ...of }: LineOf & { steps: readonly TriggerStep[]; isAll: boolean }) {
   return (
-    <div {...stylex.props(styles.woken)}>
+    <>
       {/* A run has cards of its own; and with nothing beside it, one more click would be for nothing. */}
       {steps.map((step) => (step.trigger.cards || isAll ? <StepBody key={step.key} {...of} step={step} /> : <StepLine key={step.key} {...of} step={step} />))}
-    </div>
+    </>
   );
 }
 
@@ -341,6 +360,8 @@ const styles = stylex.create({
     // As high as its words, so what is around it decides the room; a press a little beside them counts too, 24 px high.
     position: "relative",
     height: lineHeight.body,
+    // The other lines are 24 high and 8 apart: with the 6 over the first of them, it looks as far from it as they do.
+    marginBottom: 4,
     "::after": { content: '""', position: "absolute", insetInline: 0, insetBlock: -2 },
     paddingBlock: 0,
     paddingLeft: 0,
@@ -363,7 +384,7 @@ const styles = stylex.create({
   headWordsActive: { color: colors.text },
   headChevron: { color: { default: colors.faint, [stylex.when.ancestor(":hover", turnHeadMarker)]: colors.muted } },
   headChevronHidden: { opacity: 0 },
-  // Drawn: nine dots in the box of a letter. With the 6 after it, a step under the words of the head is 20 in.
+  // Drawn: nine dots in the box of a letter.
   mark: {
     display: "grid",
     gridTemplateColumns: "repeat(3, 2.5px)",
@@ -397,15 +418,21 @@ const styles = stylex.create({
     gridTemplateRows: { default: "1fr", "@starting-style": "0fr" },
     opacity: { default: 1, "@starting-style": 0 },
   },
-  group: { paddingTop: 6 },
-  // A line takes as much as words do, which take its place when nothing was done before them.
-  groupWordless: { paddingTop: 4 },
-  // Two things said are 12 apart.
-  groupNext: { paddingTop: 12 },
-  // A step begins where the words of the head do, after its mark.
-  steps: { paddingLeft: 20 },
-  stepsUnder: { paddingTop: 2 },
-  woken: { paddingLeft: 20, paddingBottom: 2 },
-  // Between how it got there and the answer.
-  rule: { height: 1, marginTop: 12, marginBottom: 6, backgroundColor: colors.line },
+  row: { paddingTop: 6 },
+  // Everything in a turn is 8 from what is above it, words and steps alike: what belongs together is told by ink.
+  rowNext: { paddingTop: 8 },
+  stepsUnder: { paddingTop: 8 },
+  // Each row draws its part, the room over it too: down the side it is one line.
+  railed: {
+    position: "relative",
+    paddingLeft: 16,
+    "::before": { content: '""', position: "absolute", insetBlock: 0, left: 0, width: 1, backgroundColor: colors.line },
+  },
+  // The line begins with the first row, not in the room under the head.
+  railedFirst: { paddingTop: 0, marginTop: 6 },
+  // Further from how it got there than that is from itself.
+  answer: { paddingTop: 12 },
+  card: { display: "flex", flexDirection: "column" },
+  woken: { display: "flex", flexDirection: "column", gap: 8 },
+  wokenOver: { paddingBottom: 8 },
 });

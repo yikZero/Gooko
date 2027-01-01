@@ -50,15 +50,12 @@ export function Line({
   risks,
   facts = [],
   time,
-  isNow = false,
   open = false,
   bare = false,
   staysShort = false,
   onToggle,
   children,
 }: LineWords & {
-  /** What the turn is on. */
-  isNow?: boolean;
   open?: boolean;
   /** Only what it opens on: the line over it says what this one would. */
   bare?: boolean;
@@ -69,14 +66,14 @@ export function Line({
   children?: ReactNode;
 }) {
   return (
-    <div {...stylex.props(!bare && styles.box)}>
+    <div>
       {!bare && (
         <button
           type="button"
           data-selectable=""
           data-step-line=""
           data-stays-short={staysShort ? "" : undefined}
-          {...stylex.props(styles.line, !onToggle && styles.lineStill, isNow && styles.lineNow, turnHeadMarker)}
+          {...stylex.props(styles.line, !onToggle && styles.lineStill, turnHeadMarker)}
           aria-expanded={onToggle ? open : undefined}
           // Not `disabled`: what the turn is on may have nothing to open for a while, and keeps the focus meanwhile.
           aria-disabled={onToggle ? undefined : true}
@@ -219,7 +216,6 @@ export const StepLine = memo(function StepLine({ step, bare, ...of }: LineOf & {
 export const stepKeyOf = (scopeKey: string | undefined, step: ProcessStep | undefined) => step && scopedPersistKey(scopeKey, "step", step.key);
 
 const styles = stylex.create({
-  box: { marginBottom: 2 },
   line: {
     // What scrolls clips what is outside of it: the focus ring goes inside.
     outlineOffset: focusRing.inside,
@@ -238,7 +234,6 @@ const styles = stylex.create({
     color: { default: colors.muted, ":hover": colors.ink },
   },
   lineStill: { cursor: "default", color: colors.muted },
-  lineNow: { color: colors.ink },
   words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   // Of a line that is too long the words before it are cut first.
   risks: {

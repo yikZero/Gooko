@@ -92,7 +92,10 @@ export const GroupLine = memo(function GroupLine({
     const el = list.current;
     if (wasBare.current && !isBare && isListed && el) {
       const scroll = chatScrollOf(el);
-      if (scroll && !scroll.following && scroll.shows(el)) scroll.correct(el.querySelector("button")?.offsetHeight ?? 0);
+      if (scroll && !scroll.following && scroll.shows(el)) {
+        const line = el.querySelector("button");
+        if (line) scroll.correct(line.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
+      }
     }
     wasBare.current = isBare;
   }, [isBare, isListed]);
@@ -115,7 +118,6 @@ export const GroupLine = memo(function GroupLine({
   return (
     <Line
       {...(now ? words.ofNow(now, at ?? 0) : steps.length > 0 ? words.ofSteps(steps) : { text: thoughtWords })}
-      isNow={now !== undefined}
       open={isOpen}
       staysShort={steps.length === 0}
       onToggle={isOpen || canRead || steps.some(opensOn) ? toggle : undefined}
@@ -123,15 +125,7 @@ export const GroupLine = memo(function GroupLine({
       <div ref={list} {...stylex.props(!isBare && isListed && styles.list)}>
         {isListed && steps.map((step) => <StepLine key={step.key} {...of} step={step} bare={isNamed} />)}
         {(live.isOpen || (isListed && canRead)) && (
-          <Line
-            key="thought"
-            text={thoughtWords}
-            bare={!isListed}
-            isNow={isThinking}
-            open={live.isOpen}
-            staysShort
-            onToggle={live.isOpen ? live.close : live.open}
-          >
+          <Line key="thought" text={thoughtWords} bare={!isListed} open={live.isOpen} staysShort onToggle={live.isOpen ? live.close : live.open}>
             {live.isOpen && <LiveThought text={live.text} reads={live.reads} onEnd={live.onEnd} client={of.client} />}
           </Line>
         )}
@@ -141,6 +135,6 @@ export const GroupLine = memo(function GroupLine({
 });
 
 const styles = stylex.create({
-  // By its place alone: no line down the side, no mark.
-  list: { paddingLeft: 16, paddingTop: 2 },
+  // Set in, as they are what the line over them counts: closer to it and to each other than it is to what was said.
+  list: { display: "flex", flexDirection: "column", gap: 4, paddingLeft: 16, paddingTop: 4 },
 });

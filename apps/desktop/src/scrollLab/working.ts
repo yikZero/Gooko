@@ -69,6 +69,47 @@ function workingTurn(after: ProjectedEntry, parts = SHORT, answer = ANSWER): Pro
   return asServed(out);
 }
 
+/** The same, with a question that was answered before the second thing is said. */
+function askingTurn(after: ProjectedEntry): ProjectedEntry[] {
+  const turn = workingTurn(after);
+  const next = turn.findIndex((entry) => entry.kind === "assistant" && entry.parts.some((part) => part.type === "text" && part.text === SECOND));
+  const questions = [
+    {
+      id: "ask-0",
+      callId: "ask",
+      index: 0,
+      kind: "decision" as const,
+      header: "Rows",
+      question: "Measure every row?",
+      options: ["Yes", "No"].map((title) => ({ id: title, title })),
+      multiSelect: false,
+    },
+  ];
+  const args = { questions };
+  const asked: ProjectedEntry[] = [
+    {
+      seq: 0,
+      id: "asks",
+      kind: "assistant",
+      parts: [{ type: "tool_call", callId: "ask", name: "ask_user", args, questions, step: toolStepOf("ask_user", args) }],
+    },
+    {
+      seq: 0,
+      id: "asked",
+      kind: "tool_result",
+      callId: "ask",
+      toolName: "ask_user",
+      isError: false,
+      output: "Yes",
+      answers: [{ header: "Rows", question: "Measure every row?", answer: "Yes" }],
+    },
+  ];
+  const first = turn[0]!;
+  return asServed(
+    [...turn.slice(0, next), ...asked, ...turn.slice(next)].map((entry, i) => ({ ...entry, seq: first.seq + i, timestamp: (first.timestamp ?? 0) + i * 1500 })),
+  );
+}
+
 export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown>> => {
   const { readerScroll, sleep, frame, box, truthy, atMost } = lab;
   const turn = () => [...box().querySelectorAll<HTMLElement>("article[data-ui-message]")].at(-1)!;
@@ -217,7 +258,7 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
       atMost("at the bottom", lab.dist(), 2);
       truthy("the rest is in the head", lines().length === 0 && after < before / 4 && /\d/.test(head().textContent), `${before} -> ${after}`);
 
-      // Opened again it is what it was, with a rule before the answer, and the head stays where it was pressed.
+      // Opened again it is what it was, and the head stays where it was pressed.
       const closed = top(head());
       head().click();
       await sleep(700);
@@ -228,7 +269,6 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
         "",
       );
       truthy("with a line under each", lines().length === LONG.length, `${lines().length}`);
-      truthy("a rule before the answer", turn().querySelectorAll("[data-turn-rule]").length === 1, "");
       await lab.snap("work-opened-again");
     },
 
@@ -255,6 +295,45 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
       atMost("down again, it folds and the answer stays", Math.abs(top(answer) - there), lab.hold);
       truthy("it folded", lines().length === 0, `${lines().length}`);
       lab.note({ readMovedBy: drift, answerMovedBy: Math.abs(top(answer) - there) });
+    },
+
+    /**
+     * Words, steps and the card that was answered between them stand at one edge and as far from each other. Opened after
+     * it is over, they stand behind one line from the first of them to the last, which no card breaks; the answer does not.
+     */
+    async openedIsBehindOneLine() {
+      const { steps, run } = await begin(askingTurn);
+      const left = (el: Element | undefined) => el?.getBoundingClientRect().left ?? Number.NaN;
+      const words = () => [FIRST, SECOND].map(said);
+      const edges = () => [...words(), ...lines()].map(left);
+      const spread = (values: readonly number[]) => max(values.map((value) => Math.abs(value - values[0]!)));
+      const rooms = (rows: readonly (Element | undefined)[]) =>
+        rows.slice(1).map((row, i) => top(row) - (rows[i]?.getBoundingClientRect().bottom ?? Number.NaN));
+      const card = () => turn().querySelector("[data-turn-card] > *") ?? undefined;
+      const rows = () => [words()[0], lines()[0], card(), words()[1], lines()[1]];
+      const railed = () => [...turn().querySelectorAll("[data-turn-railed]")].filter((row) => shows(row) && row.getBoundingClientRect().height > 0);
+
+      await run(steps.slice(0, -2));
+      await sleep(400);
+      atMost("one edge at work", spread([...edges(), left(head())]), 0);
+      atMost("the same room between all at work", max(rooms(rows()).map((room) => Math.abs(room - 8))), 0);
+      truthy("no line down the side at work", railed().length === 0, `${railed().length}`);
+      await run(steps.slice(-2));
+      await sleep(900);
+      head().click();
+      await sleep(900);
+      await lab.snap("work-behind-a-line");
+      atMost("one edge behind the line", spread(edges()), 0);
+      atMost("the same room between all", max(rooms(rows()).map((room) => Math.abs(room - 8))), 0);
+      atMost("the answer and the line are at the edge of the head", spread([left(head()), left(said(ANSWER)), ...railed().map(left)]), 0);
+      truthy("the card is behind it too", railed().length === 3, `${railed().length}`);
+      atMost("no break in it", max(rooms(railed()).map(Math.abs)), 0.1);
+      atMost("it begins with the first words", Math.abs(top(railed()[0]) - top(words()[0])), 0);
+      truthy("it ends before the answer", railed().at(-1)!.getBoundingClientRect().bottom < top(said(ANSWER)), "");
+      lines()[0]!.click();
+      await sleep(400);
+      const steps3 = lines().slice(0, 4);
+      atMost("steps are closer to each other and to their line", max(rooms(steps3).map((room) => Math.abs(room - 4))), 0);
     },
 
     /** Left while it was kept open, and opened again: folded, as any turn that is over. */

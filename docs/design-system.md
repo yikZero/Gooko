@@ -431,24 +431,31 @@ dark bubble, whole. Their files stand over the brief, open or not.
 outcome. What began the turn and how the work went (`Task reported back   Worked for 52s ›`) stand over every reply
 and open there: one place for it, and nothing moves when a newer turn begins.
 
-**How a turn works: three layers.** They are told apart by place and ink, without a rule at the side, a mark or a badge,
-and look the same at work, over, and on both apps (`components/TurnWork.tsx`, which `turnWork.ts` tells what stands where):
+**How a turn works: three layers.** They stand at one edge and are told apart by ink, without a mark or a badge, the same
+on both apps (`components/TurnWork.tsx`, which `turnWork.ts` tells what stands where):
 
 1. **The head**, muted: how long the turn has been at work, then how long it took, or that it waits for an answer. One
    for everything the agent wrote since the person's message; words alone have none once they are all there is.
-2. **What the agent said**, in ink at the edge of the reply: the text of a reply like any other.
-3. **Its steps**, one line under each thing said, muted, and set in to where the words of the head begin; the one the
-   turn is on is in ink. The line opens on the steps: in place here, in a sheet on the iPhone.
+2. **What the agent said**, in ink: the text of a reply like any other.
+3. **Its steps**, one line under each thing said, muted, also the one the turn is on: at the same edge, in ink it would
+   read as one more thing said. The line opens on the steps: in place here, in a sheet on the iPhone.
+
+**Everything is as far from what is above it**, words, steps and answered cards alike: 8 between rows 24 high, and 10
+under the head, which is 20 high, so that they look the same. The steps a line opens on are set in 16 and 4 apart, also
+from that line: they are what it counts. 8 follow the last of them.
 
 **At work a turn only grows.** Every thing said stays and shows as it is written, also what turns out to be the answer:
 nobody guesses which it is. Nothing that shows is taken away or put in the place of something else.
 
 **Over, it folds into its head**, and the answer stands under that. It is the one moment something gets shorter by itself.
-Opened again it is what it was, with a rule before the answer. Who follows the bottom keeps the answer where it is; who
-scrolled up to read keeps all of it until they are at the bottom again or leave (`useFolded.ts`). In a conversation shorter
-than its window there is nothing above to take the room, and the answer moves up. A turn that was stopped or failed stays
-as it is, with the reason under it, until its person goes on. One that gave way to their message ends there: what comes
-next has a head of its own below the message, and both fold when the run is over.
+Opened again it is what it was, set in 16 behind one line (`colors.line`) down the edge of the head and the answer: from
+the first row to the last, past a card that was answered on the way, and the answer stands 12 under it, outside. At work
+there is no line: which of its words are the answer is not known yet, and they would have to leap out of it at the end.
+For the same reason a turn that was stopped or failed has none until it folds. Who follows the bottom keeps the answer
+where it is; who scrolled up to read keeps all of it until they are at the bottom again or leave (`useFolded.ts`). In a
+conversation shorter than its window there is nothing above to take the room, and the answer moves up. A turn that was
+stopped or failed stays as it is, with the reason under it, until its person goes on. One that gave way to their message
+ends there: what comes next has a head of its own below the message, and both fold when the run is over.
 
 - **The line of the step** changes its words in place. Finished steps are counted, two kinds at most, what was changed
   first (`Edited 4 files, ran 2 commands`): what else there was is in what it opens on. Both apps word it alike
