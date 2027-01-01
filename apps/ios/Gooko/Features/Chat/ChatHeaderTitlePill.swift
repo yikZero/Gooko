@@ -165,23 +165,25 @@ struct ChatBackButton: View {
 
 /// As wide as what is in it, but never wider than `width`, whoever asks: the bar goes on using an answer it got for more
 /// room than there is now, so the title cannot leave its limit to the bar.
+///
+/// What is in it is told of that limit alone, never of the size the bar hands back: offered exactly the width it had asked
+/// for, a title was short of it by the last digit of a sum, and took its small form in a pill made for the large one.
 private struct AtMost: Layout {
     let width: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let fit = subviews.first?.sizeThatFits(within(proposal)) ?? .zero
+        let fit = subviews.first?.sizeThatFits(room(proposal)) ?? .zero
         // The number of a pull request does not shrink: what is too wide is cut by the pill.
         return CGSize(width: min(fit.width, width), height: fit.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(
-            at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
-            proposal: within(ProposedViewSize(bounds.size)))
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: room(proposal))
     }
 
-    private func within(_ proposal: ProposedViewSize) -> ProposedViewSize {
-        ProposedViewSize(width: min(proposal.width ?? .infinity, width), height: proposal.height)
+    /// Until the bar was measured there is no limit but what it offers.
+    private func room(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: width.isFinite ? width : proposal.width, height: proposal.height)
     }
 }
 
