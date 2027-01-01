@@ -123,9 +123,20 @@ const RISK_KEY: Record<ShellRisk, PlainMessageKey> = {
   system: "chat.step.risk.system",
 };
 
-/** A step's line. What it risks is said beside it (`riskText`). */
+/** A step's line. What it risks is said beside it (`notedRiskText`). */
 export const labelText = (t: T, label: ToolStepLabel, running = false, names: StepNames = {}): string =>
   stepText(t, label.verb, stepTarget(t, label, names), running, stepPlaces(t, [label]));
 
-/** What a described command also does (deleting, pushing…), which its description must not hide; "" for none. */
-export const riskText = (t: T, label: ToolStepLabel): string => (label.risks ?? []).map((risk) => t(RISK_KEY[risk])).join(t("common.listJoin"));
+/** What a described command also does (deleting, pushing…), which its description must not hide; "" for none. It is a
+ * statement about the command, whether it is over or not: as verbs alone they read as something to click. */
+export function riskText(t: T, label: ToolStepLabel): string {
+  // One that only a newer server knows is not said.
+  const risks = (label.risks ?? []).flatMap((risk) => (RISK_KEY[risk] ? [t(RISK_KEY[risk])] : []));
+  if (risks.length === 0) return "";
+  const said = t("chat.step.risk.said", { risks: risks.join(t("common.listJoin")) });
+  return said[0]!.toUpperCase() + said.slice(1);
+}
+
+/** What of it stands on the step's own line: what cannot be taken back, or reaches others. That a command ends a process
+ * is only in its details: nearly always it is one that the same work started. */
+export const notedRiskText = (t: T, label: ToolStepLabel): string => riskText(t, { ...label, risks: label.risks?.filter((risk) => risk !== "kill") });

@@ -484,6 +484,25 @@
     "risks": ["push"]
   },
   {
+    "name": "bash",
+    "args": {
+      "description": "看服务还在不在",
+      "command": "launchctl print gui/501/com.example.app | head -3; kill -0 $PID"
+    },
+    "verb": "say",
+    "target": "看服务还在不在"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "重启服务",
+      "command": "launchctl kickstart -k gui/501/com.example.app; kill -9 $PID"
+    },
+    "verb": "say",
+    "target": "重启服务",
+    "risks": ["system", "kill"]
+  },
+  {
     "name": "read",
     "args": {
       "path": "src/a.ts",

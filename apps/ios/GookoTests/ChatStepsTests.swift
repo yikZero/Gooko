@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 @testable import Gooko
@@ -149,12 +150,13 @@ struct ChatStepsTests {
     func endOfARow(size: UIContentSizeCategory) async throws {
         /// Its name is in its own words, whatever language the simulator has.
         func step(
-            _ id: String, _ name: String, ms: Int? = nil, running: Bool = false, interrupted: Bool = false
+            _ id: String, _ name: String, ms: Int? = nil, risks: [ToolStepLabel.Risk] = [], running: Bool = false,
+            interrupted: Bool = false
         ) -> ProcessStep {
             .tool(
                 id: id, name: "bash", summary: name, isError: false, output: nil, isRunning: running,
                 detail: ToolStepDetail(
-                    label: ToolStepLabel(verb: .say, target: name), input: "pnpm test", durationMs: ms,
+                    label: ToolStepLabel(verb: .say, target: name, risks: risks), input: "pnpm test", durationMs: ms,
                     interrupted: interrupted))
         }
         let long = "Run the new test without the fix, then once more with it and with the others"
@@ -162,7 +164,7 @@ struct ChatStepsTests {
             turn(
                 [
                     step("a", "Run tests", ms: 2400), step("b", long, ms: 45200), step("c", long, interrupted: true),
-                    step("d", long, running: true), step("e", "Run tests", running: true),
+                    step("d", long, risks: [.push], running: true), step("e", "Run tests", running: true),
                 ], streaming: true))
         let screen = try RowsOnScreen(
             ChatStepsSheet(model: model, appState: AppState(historyCache: HistoryCacheStore(databaseURL: nil))),
@@ -173,7 +175,26 @@ struct ChatStepsTests {
         for row in rows { #expect(abs(row.value.midY - row.chevron.midY) <= 1) }
         // The long names did take a second line; beside a name of one, the time is still on its baseline.
         for row in rows[1...3] { #expect(row.height > rows[0].height + 10) }
+        // What a command pushes takes a line of its own, and none of the two from the name.
+        #expect(rows[3].height > rows[2].height + 10)
         #expect(abs(rows[0].value.maxY - rows[0].name.maxY) <= 0.5)
+    }
+
+    @Test(
+        "A long thought leaves room for the command under it, and a short one is whole",
+        arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge])
+    func thoughtBeforeACommand(size: UIContentSizeCategory) {
+        func height(_ text: String) -> CGFloat {
+            let page = UIHostingController(rootView: ChatStepThought(text: text))
+            page.traitOverrides.preferredContentSizeCategory = size
+            return page.sizeThatFits(in: CGSize(width: 337, height: CGFloat.infinity)).height
+        }
+        // With an empty line between two of them.
+        let thoughts = { (count: Int) in Array(repeating: "Look first.", count: count).joined(separator: "\n\n") }
+        let twoLines = height(thoughts(2)) - height(thoughts(1))
+        #expect(abs(height(thoughts(4)) - height(thoughts(1)) - 3 * twoLines) <= 1)
+        #expect(height(thoughts(20)) < 4.5 * twoLines)
+        #expect(height(thoughts(20)) == height(thoughts(40)))
     }
 
     private func thought(_ model: ChatStepsModel) -> String? {

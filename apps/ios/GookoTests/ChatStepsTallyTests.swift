@@ -175,11 +175,14 @@ struct ChatStepsTallyTests {
             .command("再推一次", risks: [.push, .publish]),
         ]
         L10n.withLanguage(.zhHans) {
-            #expect(line(calls) == "改了 1 个文件，运行 3 条命令 推送代码、发布包")
-            #expect(line([.command("看日志"), .call(.deleteRoutine, "早报")]) == "运行 1 条命令，其他 1 步 删除定时任务")
+            #expect(line(calls) == "改了 1 个文件，运行 3 条命令 含推送代码、发布 npm 包")
+            #expect(line([.command("看日志"), .call(.deleteRoutine, "早报")]) == "运行 1 条命令，其他 1 步 含删除定时任务")
+            // That a process was ended is in the details of its step.
+            #expect(line([.command("看日志"), .command("重跑", risks: [.kill])]) == "运行 2 条命令")
+            #expect(line([.command("重跑", risks: [.kill, .push])]) == "重跑 含推送代码")
         }
         L10n.withLanguage(.en) {
-            #expect(line(calls) == "Edited 1 file, ran 3 commands Pushes code, Publishes packages")
+            #expect(line(calls) == "Edited 1 file, ran 3 commands Pushes code, publishes npm packages")
         }
     }
 
@@ -187,7 +190,7 @@ struct ChatStepsTallyTests {
     func noKind() {
         L10n.withLanguage(.zhHans) {
             #expect(line([.call(.listTasks), .call(.closeTask)]) == "查看任务 等 2 步")
-            #expect(line([.call(.listTasks), .call(.deleteSkill, "旧的")]) == "查看任务 等 2 步 删除技能")
+            #expect(line([.call(.listTasks), .call(.deleteSkill, "旧的")]) == "查看任务 等 2 步 含删除技能")
             #expect(line([.call(.deleteSkill, "旧的"), .call(.deleteSkill, "更旧的")]) == "删除技能 旧的 等 2 步")
         }
     }
@@ -200,9 +203,9 @@ struct ChatStepsTallyTests {
         ]
         for language in [ResolvedLanguage.zhHans, .en] {
             L10n.withLanguage(language) {
-                let deleted = [ToolStepLabel.Verb.deleteSkill, .deleteRoutine].map {
-                    ToolStepLabel.text(verb: $0, target: "")
-                }
+                // The first by its own words, or with the others where there is no room for those.
+                let skill = [ToolStepLabel.text(verb: .deleteSkill, target: ""), L10n.t("tool.risk.deleteSkill")]
+                let routine = L10n.t("tool.risk.deleteRoutine")
                 for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                     for width in Self.widths {
                         let words = texts(drawn(calls, width: width, size: size)).dropFirst()
@@ -210,7 +213,8 @@ struct ChatStepsTallyTests {
                         for pair in zip(words, words.dropFirst()) { #expect(pair.0.frame.maxX <= pair.1.frame.minX) }
                         #expect((words.last?.frame.maxX ?? .infinity) <= width - ChatMetrics.sideInset - 12)
                         let all = words.map(\.text).joined(separator: " ")
-                        #expect(deleted.allSatisfy(all.contains), "\(all)")
+                        #expect(skill.contains { all.localizedCaseInsensitiveContains($0) }, "\(all)")
+                        #expect(all.localizedCaseInsensitiveContains(routine), "\(all)")
                     }
                 }
             }
@@ -222,9 +226,9 @@ struct ChatStepsTallyTests {
         L10n.withLanguage(.zhHans) {
             #expect(
                 line([.command("看日志"), .command("推分支", risks: [.push], interrupted: true)])
-                    == "运行 2 条命令 推送代码 已中断")
+                    == "运行 2 条命令 含推送代码 已中断")
             #expect(line([.edit("/a/x.ts"), .edit("/a/y.ts", interrupted: true)]) == "改了 1 个文件，其他 1 步 已中断")
-            #expect(line([.command("推分支", risks: [.push])]) == "推分支 推送代码")
+            #expect(line([.command("推分支", risks: [.push])]) == "推分支 含推送代码")
         }
     }
 
@@ -256,7 +260,7 @@ struct ChatStepsTallyTests {
 
     @Test("One step keeps in its room with all it risks, and those stand alone where its words would be cut to nothing")
     func oneRiskyStep() {
-        let risks: [ToolStepLabel.Risk] = [.delete, .kill, .push]
+        let risks: [ToolStepLabel.Risk] = [.delete, .github, .push]
         for language in [ResolvedLanguage.zhHans, .en] {
             L10n.withLanguage(language) {
                 for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
@@ -264,7 +268,9 @@ struct ChatStepsTallyTests {
                         for isRunning in [false, true] {
                             let step = Call.command("清理旧的瓦片再推一次", risks: risks, running: isRunning)
                             let words = texts(drawn([step], width: width, size: size)).dropFirst()
-                            #expect(words.contains { $0.text.hasPrefix(risks[0].words) }, "\(width) \(size.rawValue)")
+                            #expect(
+                                words.contains { $0.text.hasPrefix(ToolStepLabel.said([risks[0].words])) },
+                                "\(width) \(size.rawValue)")
                             #expect(words.allSatisfy { $0.frame.width > 10 })
                             for pair in zip(words, words.dropFirst()) {
                                 #expect(pair.0.frame.maxX <= pair.1.frame.minX)
@@ -275,7 +281,7 @@ struct ChatStepsTallyTests {
                 }
                 // Of several, those of the first by its words too.
                 let listed = Call(verb: .listTasks, risks: [.push])
-                #expect(line([listed, listed]).contains(ToolStepLabel.Risk.push.words))
+                #expect(line([listed, listed]).contains(ToolStepLabel.said([ToolStepLabel.Risk.push.words])))
             }
         }
     }
@@ -294,7 +300,9 @@ struct ChatStepsTallyTests {
                         let layout = drawn(calls, width: width, size: size)
                         let words = texts(layout).dropFirst()
                         let all = words.map(\.text).joined(separator: " ")
-                        #expect(all.contains(ToolStepLabel.Risk.push.words), "\(width) \(size.rawValue)")
+                        #expect(
+                            all.contains(ToolStepLabel.said([ToolStepLabel.Risk.push.words])),
+                            "\(width) \(size.rawValue)")
                         #expect(all.contains(L10n.t("process.stepInterrupted")), "\(width) \(size.rawValue) \(all)")
                         // Six steps, however many of them have words of their own.
                         let numbers = all.split { !$0.isNumber }.compactMap { Int($0) }
@@ -311,7 +319,7 @@ struct ChatStepsTallyTests {
             }
         }
         L10n.withLanguage(.zhHans) {
-            #expect(line(calls, width: 393) == "改了 2 个文件，其他 4 步 推送代码 已中断")
+            #expect(line(calls, width: 393) == "改了 2 个文件，其他 4 步 含推送代码 已中断")
         }
     }
 

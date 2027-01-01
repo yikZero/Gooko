@@ -28,11 +28,15 @@ A long press on the assistants' icon has them in a menu, to go from one to anoth
 kind (`ChatStepsTally`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was
 looked at, at most three kinds; the rest are "2 other steps". It says only what is certain: files are counted by their
 path, a file changed three times once, and one whose change failed not at all. After them stands what deletes, pushes or
-publishes, in the words it has on a line of its own, and that a call was broken off. In a narrow room the last kind joins
+publishes, in the words it has on a line of its own, and that a call was broken off. Those words are a statement about the
+command ("含推送代码", "Pushes code"), never a verb alone in a heavier weight, which reads as a button: in the list they are
+gray under the name, which keeps its two lines, and in the details they stand beside the heading over the command. That a
+command ends a process is said only there: nearly always it is one the same work started. In a narrow room the last kind joins
 the others first, and what is risky stays longest; no number is cut. Calls without a kind (tasks, reminders) are the first
 by its words, and how many they are. A tap opens a sheet: one call its details (the thought before it, what it was given,
 what came back), several their list, and each call its details from there. How long a call took is said from a full second
-on; under one nothing stands in its place. Nothing opens in the chat itself, so a command never pushes what is being read. A
+on; under one nothing stands in its place. In the details a long thought is cut to its first lines, so that the command
+after it is in sight. Nothing opens in the chat itself, so a command never pushes what is being read. A
 thought has no line; it is in the details of the call beside it. At work there is one line under the latest thing
 said (under the head before that), the step it is on, and it is as high whatever it says: the list does not move while it
 changes. The rest is in the head, one for the whole turn ([`design-system.md`](design-system.md) §10). While it thinks, a tap on that line opens
@@ -72,8 +76,8 @@ and 15 for the line under a name (`UIButton.Configuration`, `UIListContentConfig
 and 13 for headings and hints, and 15 where a row has a second line.
 
 **The end of a row.** A value or a state at the end of a row is in the middle of its height, in line with the arrow after it,
-however many lines the name takes. Only where a line about the name stands under it does a time or a state stay on the
-name's own line.
+however many lines the name takes, and in a list of steps also where a line stands under the name. Elsewhere a time or a
+state stays on the name's own line when a line about it stands under that.
 
 17 is the default of iOS, and the sizes are HIG's (Typography). `largeTitle` and `title2` elsewhere are for pairing
 only. Nothing is smaller than 12.
