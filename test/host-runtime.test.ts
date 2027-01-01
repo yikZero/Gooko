@@ -112,7 +112,8 @@ test("a message that came as a run ended shows, and the conversation goes on, un
       const snapshot = host.snapshot("c1");
       if (snapshot.t !== "snapshot") return false;
       if (snapshot.entries.some((entry) => entry.kind === "user" && entry.text === "as it ends")) return true;
-      seen.push({ shown: queueFrames(frames).at(-1)?.length ?? 0, runs: host.isRunning("c1") });
+      const compacts = frames.some((f) => f.t === "live" && f.event.type === "compaction_start");
+      if (compacts) seen.push({ shown: queueFrames(frames).at(-1)?.length ?? 0, runs: host.isRunning("c1") });
       return false;
     }, "it to be stored");
     assert.ok(seen.length > 5, "there is a compaction in between");

@@ -560,11 +560,16 @@ export function resolveStartedPromptRun(
 export function adoptQueueUpdate(runtime: Runtime, store: Store, { waiting, taken }: Omit<QueueUpdate, "type">, onRunningChanged?: () => void): void {
   const { inFlight } = runtime;
   const read = runtime.queuedItems.find((item) => item.id === taken);
-  // Taken between two runs it begins the next one, which may have a compaction to wait for before its `agent_start`.
-  const next = read && !hasActiveRun(runtime.runs) ? beginStartingRun(runtime.runs, "prompt", store.lastSeq(runtime.id)) : undefined;
-  if (read && next) store.setCommandRunId(read.commandKey, next.id);
-  if (read) runtime.handoff.took(read);
-  if (next) onRunningChanged?.();
+  if (read) {
+    // It is of the run that goes on. Between two it begins the next, which may have a compaction to wait for before its
+    // `agent_start`; a prompt on its way that counted on beginning that one will wait for it.
+    if (inFlight?.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) inFlight.runId = undefined;
+    const isNext = !hasActiveRun(runtime.runs);
+    const run = activeRunOf(runtime.runs) ?? beginStartingRun(runtime.runs, "prompt", store.lastSeq(runtime.id));
+    store.setCommandRunId(read.commandKey, run?.id ?? null);
+    runtime.handoff.took(read);
+    if (isNext) onRunningChanged?.();
+  }
   runtime.queuedItems = arrangeAs(waiting, [...runtime.queuedItems, ...(inFlight ? [inFlight.item] : [])]);
   if (!inFlight || inFlight.taken || !runtime.queuedItems.some((item) => item.id === inFlight.item.id)) return;
   if (inFlight.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) onRunningChanged?.();

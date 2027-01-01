@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Handoff } from "../src/conversation-handoff.ts";
 import { prepareCommandInput } from "../src/conversation-input.ts";
+import { beginStartingRun } from "../src/conversation-runs.ts";
 import { adoptQueueUpdate, createRuntime, publicQueue } from "../src/conversation-runtime.ts";
 import type { Command, InputIntent, ServerMessage } from "../src/protocol.ts";
 import type { Store } from "../src/store.ts";
@@ -77,7 +78,8 @@ test("one the agent takes from its queue to be read stays in the queue, once, un
   assert.deepEqual(handoff.taken, []);
 });
 
-test("one the agent takes between two runs shows until it is stored: its run may have a compaction to wait for", () => {
+/** A conversation between two runs in which these wait, and which run each was last said to be of. */
+function betweenRuns(...waiting: string[]) {
   const runtime = createRuntime("c", false);
   const runOf: Record<string, string | null> = {};
   const store: Partial<Store> = {
@@ -86,18 +88,40 @@ test("one the agent takes between two runs shows until it is stored: its run may
       runOf[key] = run;
     },
   };
-  const item = Handoff.track("k1", prompt("one more"), prepareCommandInput(fakeHome, "k1", "c", prompt("one more"), { kind: "owner" }));
-  runtime.queuedItems = [item];
-  adoptQueueUpdate(runtime, store as Store, { waiting: [], taken: "k1" });
-  const shown = () => publicQueue(runtime).map(({ id }) => id);
-  assert.deepEqual(shown(), ["k1"]);
-  assert.deepEqual(
-    runtime.runs.map(({ id, phase }) => [id, phase]),
-    [[runOf.k1, "starting"]],
-    "it is the next run's, which the conversation is in already",
-  );
-  runtime.handoff.landed(["k1"]);
+  const item = (key: string) => Handoff.track(key, prompt(key), prepareCommandInput(fakeHome, key, "c", prompt(key), { kind: "owner" }));
+  runtime.queuedItems = waiting.map(item);
+  return {
+    runtime,
+    runOf,
+    item,
+    takes: (taken: string, ...left: string[]) =>
+      adoptQueueUpdate(runtime, store as Store, { taken, waiting: left.map((id) => ({ id, mode: "steer" as const })) }),
+    waits: (...ids: string[]) => adoptQueueUpdate(runtime, store as Store, { waiting: ids.map((id) => ({ id, mode: "steer" as const })) }),
+    shown: () => publicQueue(runtime).map(({ id }) => id),
+    runs: () => runtime.runs.map(({ id, phase }) => [id, phase]),
+  };
+}
+
+test("one the agent takes between two runs begins the next, and shows until it is stored; what is taken after it is of that run too", () => {
+  const { runtime, runOf, takes, shown, runs } = betweenRuns("k1", "k2");
+  takes("k1", "k2");
+  assert.deepEqual(shown(), ["k1", "k2"]);
+  assert.deepEqual(runs(), [[runOf.k1, "starting"]], "it may have a compaction to wait for");
+  takes("k2");
+  assert.equal(runOf.k2, runOf.k1);
+  runtime.handoff.landed(["k1", "k2"]);
   assert.deepEqual(shown(), []);
+});
+
+test("a prompt on its way that counted on beginning the next run waits for the one the agent took before it", () => {
+  const { runtime, runOf, item, takes, waits, runs } = betweenRuns("k1");
+  const own = beginStartingRun(runtime.runs, "prompt", 7)!;
+  runtime.inFlight = { item: item("k2"), runId: own.id, taken: false };
+  takes("k1");
+  waits("k2");
+  assert.notEqual(runOf.k1, own.id);
+  assert.deepEqual(runs(), [[runOf.k1, "starting"]]);
+  assert.equal(runOf.k2, runOf.k1);
 });
 
 test("a settle clears only those started before it, not one a new run started meanwhile", () => {
