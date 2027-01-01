@@ -45,7 +45,6 @@ import type {
   RetryStatus,
   ServerMessage,
 } from "./protocol.ts";
-import { plainPreview } from "./shared/plain-preview.ts";
 import { rowMark } from "./shared/task-view.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
 import { TURN_REACH_MAX } from "./shared/turn-start.ts";
@@ -248,8 +247,7 @@ export function buildConversationInfo(row: ConversationRow, runtime: Runtime | u
     model: row.model ?? runtime?.model,
     unread: row.unread,
     updatedAt: row.lastActivityAt ?? row.createdAt,
-    // Cleaned again: a line stored before previews left out code still has it.
-    preview: row.lastPreview === null ? undefined : plainPreview(row.lastPreview),
+    preview: row.lastPreview ?? undefined,
     ...(row.firstMessage !== null ? { unsentMessage: row.firstMessage, unsentFiles: row.firstFiles } : {}),
     ...(runtime?.lastClient ? { lastClientDeviceId: runtime.lastClient.deviceId } : {}),
     ...shown,

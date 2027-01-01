@@ -19,8 +19,11 @@ public enum MarkdownPlainText {
     private static let lineBreakOrTag = regex(
         #"<br\s*/?>|</?(?:details|summary|sup|sub|kbd|mark|span|div|p|strong|em|b|i|code|pre|del|ins)\b[^<>]*>"#,
         [.caseInsensitive])
-    private static let image = regex(#"!\[([^\[\]]*)\]\((?:[^()\s]|\([^()\s]*\))*\)"#)
-    private static let link = regex(#"\[([^\[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)"#)
+    /// Where a link or picture goes: an address, or one in `<…>` for a path with spaces, and a title in quotes after it.
+    private static let linkTarget =
+        #"(?:<([^<>\n]*)>|((?:[^()\s]|\([^()\s]*\))*))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?"#
+    private static let image = regex(#"!\[([^\[\]]*)\]\("# + linkTarget + #"\)"#)
+    private static let link = regex(#"\[([^\[\]]*)\]\("# + linkTarget + #"\)"#)
     /// In `<…>`, or bare up to a mark that closes emphasis around it.
     private static let address = regex(
         #"<(https?://[^\s<>]+)>|https?://[^\s<>*~|]*[^\s<>*~|_]"#, [.caseInsensitive])
@@ -93,7 +96,8 @@ public enum MarkdownPlainText {
         text = replacing(image, in: text) { match, ns in ns.substring(with: match.range(at: 1)) }
         text = replacing(link, in: text) { match, ns in
             let label = ns.substring(with: match.range(at: 1))
-            return label.allSatisfy(\.isWhitespace) ? ns.substring(with: match.range(at: 2)) : label
+            let address = match.range(at: match.range(at: 2).location == NSNotFound ? 3 : 2)
+            return label.allSatisfy(\.isWhitespace) ? ns.substring(with: address) : label
         }
         text = replacing(address, in: text) { match, ns in
             hold(ns.substring(with: match.range(at: match.range(at: 1).location == NSNotFound ? 0 : 1)))

@@ -36,13 +36,11 @@ test("plainPreview leaves a table out, unless there is nothing else", () => {
   assert.equal(plainPreview(`${table}\n推荐自己托管。\n\na | b 是或`), "按人数算。 推荐自己托管。 a | b 是或");
   assert.equal(plainPreview(`先看 a | b。\n${table.slice(table.indexOf("|"))}\n${table.slice(table.indexOf("|"))}\n\n好了。`), "先看 a | b。 好了。");
   assert.equal(plainPreview(`\`\`\`md\n${table.slice(table.indexOf("|"))}\n\`\`\``), "方案 | 离线 自己托管 | 支持");
-  // Stored on one line: no word around the table is lost with it.
-  assert.equal(plainPreview(`${table} 推荐自己托管。`.replace(/\s+/g, " ")), "按人数算。 | 方案 | 离线 自己托管 | 支持 | 推荐自己托管。");
   assert.equal(plainPreview(table.slice(table.indexOf("|"))), "方案 | 离线 自己托管 | 支持");
   assert.equal(plainPreview("用 `ls | wc -l` 数一下"), "用 ls | wc -l 数一下");
 });
 
-test("plainPreview cleans up partial markdown links truncated by older stored previews", () => {
+test("plainPreview cleans up partial markdown links truncated by what was kept of a long text", () => {
   assert.equal(plainPreview("PR [#12345](https://github.com/org/repo/pull/12345"), "PR #12345");
   assert.equal(plainPreview("附图 ![桌面原图](https://example.com/very-long-url"), "附图 桌面原图");
   assert.equal(plainPreview("见 [Tree](https://en.wikipedia.org/wiki/Tree_(data_structure)) 和 `__init__`"), "见 Tree 和 __init__");
