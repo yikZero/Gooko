@@ -1259,6 +1259,23 @@ struct ChatScrollLabTests {
         #expect(abs(lab.dist - above) <= ChatLab.pixel, "as far above the end as before (\(lab.dist))")
     }
 
+    // The keyboard goes as the finger lets go, and the bar of a command is back at that moment.
+    @Test("Pulled past the first message, the page is not cut off on its way back by a bar that comes or goes")
+    func barWhilePulledPastTheTop() async throws {
+        let lab = try ChatLab("bar-past-top", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        await lab.scroll(by: -lab.cv.contentSize.height)
+        let pulled = -lab.cv.contentInset.top - 40
+        for bars in [42.0, 0] {
+            lab.cv.contentOffset.y = pulled
+            let room = lab.cv.contentInset.bottom
+            lab.setBar(bars)
+            #expect(lab.cv.contentInset.bottom != room, "the bar takes its room")
+            #expect(abs(lab.cv.contentOffset.y - pulled) <= ChatLab.pixel, "bar \(bars): at \(lab.cv.contentOffset.y)")
+        }
+    }
+
     @Test(
         "A message's menu opened with the keyboard up: the page stays as the keyboard goes away for it and comes back")
     func menuWithKeyboardUp() async throws {

@@ -65,6 +65,8 @@ final class ChatScroll {
         var lastFrame: CFTimeInterval
         /// The row it goes to; nil when it goes to the bottom.
         var row: String?
+        /// Only a bar over the composer came or went: no message is on its way with it.
+        var isBar = false
         /// Runs once the picture is there, or was stopped on its way.
         var ended: (() -> Void)?
         let stopFrames: () -> Void
@@ -237,9 +239,16 @@ final class ChatScroll {
             if sticks { return maxY }
             let top = list.contentInset.top - old.top
             let bottom = list.contentInset.bottom - old.bottom - bars
-            return min(max(from - (abs(top) > 1 ? top : 0) + (abs(bottom) > 1 ? bottom : 0), minY), maxY)
+            // Pulled past its top it is on its way back by itself.
+            let highest = min(minY, from)
+            return min(max(from - (abs(top) > 1 ? top : 0) + (abs(bottom) > 1 ? bottom : 0), highest), maxY)
         }
-        let begins = flight == nil && glides && sticks && !UIAccessibility.isReduceMotionEnabled
+        // The composer goes with the keyboard, and the messages with the composer. A bar that comes or goes meanwhile moves
+        // them by its height on top of that: UIKit adds its animations up. By a glide of their own they would fall behind.
+        let bar = glides && sticks && flight == nil && !UIAccessibility.isReduceMotionEnabled
+        let joins = bar && (pace?.remaining() ?? 0) > 0.002
+        let begins = bar && !joins
+        if slide != nil, flight?.isBar == true { stop() }
         if begins { endAnimations() }
         // Before the insets change: with them UIKit takes a list that is past its new end back to it at once, part of the
         // way it is to move here.
@@ -252,7 +261,9 @@ final class ChatScroll {
                 list.contentOffset = shown
             }
             let next = placed(from)
+            let isBar = begins || flight?.isBar == true
             fly(to: next, from: shown.y, row: rowAhead)
+            flight?.isBar = isBar
             if flight == nil { list.contentOffset.y = next }
             return
         }
@@ -264,6 +275,8 @@ final class ChatScroll {
         }
         if let slide {
             UIView.animate(withDuration: slide.duration, delay: 0, options: slide.options, animations: change)
+        } else if joins {
+            UIView.animate(springDuration: ChatGlideSpring.duration, options: .allowUserInteraction, animations: change)
         } else {
             change()
         }
@@ -285,6 +298,7 @@ final class ChatScroll {
             flight?.place = place
             flight?.left = left
             flight?.row = row
+            flight?.isBar = false
             return
         }
         guard abs(left) > 0.5 || isFar else { return }

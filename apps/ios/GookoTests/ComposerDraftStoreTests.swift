@@ -133,7 +133,8 @@ struct ComposerDraftStoreTests {
     enum Typing: CaseIterable { case composing, sameMoment }
 
     /// The host has let go of the message by then: written over here, it is nowhere.
-    @Test("What is typed goes on beside a message taken back, and not over it", arguments: Typing.allCases)
+    @Test(
+        "What is typed goes on beside a message taken back, and not over it", .keyboard, arguments: Typing.allCases)
     func typedWhileTakenBack(_ typing: Typing) async throws {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -164,7 +165,9 @@ struct ComposerDraftStoreTests {
         #expect(input.text == store.text(for: "s-1"))
     }
 
-    @Test("What is typed as another device changes the draft stays, on screen and in the draft; sent there, it goes")
+    @Test(
+        "What is typed as another device changes the draft stays, on screen and in the draft; sent there, it goes",
+        .keyboard)
     func typedWhileWrittenElsewhere() async throws {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
