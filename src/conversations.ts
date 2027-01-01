@@ -856,7 +856,7 @@ export class ConversationHost {
       } else {
         cancelPromptRun();
         const currentId = disposition === "queued" ? (sentDuringRunId ?? runState.activeRunOf(runtime.runs)?.id) : undefined;
-        this.#store.setCommandRunId(key, currentId ?? null);
+        if (disposition !== "queued" || !inFlight.isOfRun) this.#store.setCommandRunId(key, currentId ?? null);
       }
       if (disposition === undefined) {
         return failCancelled();

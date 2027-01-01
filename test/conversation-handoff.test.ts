@@ -79,12 +79,23 @@ test("one the agent takes from its queue to be read stays in the queue, once, un
 
 test("one the agent takes between two runs shows until it is stored: its run may have a compaction to wait for", () => {
   const runtime = createRuntime("c", false);
-  const store: Partial<Store> = {};
+  const runOf: Record<string, string | null> = {};
+  const store: Partial<Store> = {
+    lastSeq: () => 7,
+    setCommandRunId: (key, run) => {
+      runOf[key] = run;
+    },
+  };
   const item = Handoff.track("k1", prompt("one more"), prepareCommandInput(fakeHome, "k1", "c", prompt("one more"), { kind: "owner" }));
   runtime.queuedItems = [item];
   adoptQueueUpdate(runtime, store as Store, { waiting: [], taken: "k1" });
   const shown = () => publicQueue(runtime).map(({ id }) => id);
   assert.deepEqual(shown(), ["k1"]);
+  assert.deepEqual(
+    runtime.runs.map(({ id, phase }) => [id, phase]),
+    [[runOf.k1, "starting"]],
+    "it is the next run's, which the conversation is in already",
+  );
   runtime.handoff.landed(["k1"]);
   assert.deepEqual(shown(), []);
 });

@@ -101,6 +101,33 @@ test("Stop answers with the person's own messages that were still waiting, so th
   }
 });
 
+test("a message that came as a run ended shows, and the conversation goes on, until the next run has stored it", async () => {
+  const { host, store, frames } = fakeHost("host-between-runs");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" });
+    await until(() => host.isRunning("c1"), "the run to start");
+    await host.command("k2", "c1", { type: "follow_up", message: "as it ends" }, device);
+    const seen: { shown: number; runs: boolean }[] = [];
+    await until(() => {
+      const snapshot = host.snapshot("c1");
+      if (snapshot.t !== "snapshot") return false;
+      if (snapshot.entries.some((entry) => entry.kind === "user" && entry.text === "as it ends")) return true;
+      seen.push({ shown: queueFrames(frames).at(-1)?.length ?? 0, runs: host.isRunning("c1") });
+      return false;
+    }, "it to be stored");
+    assert.ok(seen.length > 5, "there is a compaction in between");
+    assert.deepEqual(
+      seen.filter(({ shown, runs }) => shown !== 1 || !runs),
+      [],
+    );
+    await until(() => !host.isRunning("c1"), "the run to end");
+    assert.deepEqual(queueFrames(frames).at(-1), []);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 test("a turn slow to stop does not keep the person's messages: they come back at once, and stay with the host until a device has them", async () => {
   const { host, store, frames } = fakeHost("host-stop-slow", { stopTimeoutMs: 5000 });
   const unsent = () => {

@@ -62,6 +62,8 @@ export interface InFlight {
   readonly sentDuringRunId?: string | undefined;
   /** The agent has it, waiting or begun with. */
   taken: boolean;
+  /** The agent's queue said which run it is for, maybe one after that it was sent in: its answer comes later and changes nothing. */
+  isOfRun?: true;
 }
 
 /** What the apps that ask for the turn as one value are told (src/turn-live.ts). */
@@ -558,14 +560,18 @@ export function resolveStartedPromptRun(
 export function adoptQueueUpdate(runtime: Runtime, store: Store, { waiting, taken }: Omit<QueueUpdate, "type">, onRunningChanged?: () => void): void {
   const { inFlight } = runtime;
   const read = runtime.queuedItems.find((item) => item.id === taken);
-  // Also between two runs: the one that begins with it may have a compaction to wait for.
+  // Taken between two runs it begins the next one, which may have a compaction to wait for before its `agent_start`.
+  const next = read && !hasActiveRun(runtime.runs) ? beginStartingRun(runtime.runs, "prompt", store.lastSeq(runtime.id)) : undefined;
+  if (read && next) store.setCommandRunId(read.commandKey, next.id);
   if (read) runtime.handoff.took(read);
+  if (next) onRunningChanged?.();
   runtime.queuedItems = arrangeAs(waiting, [...runtime.queuedItems, ...(inFlight ? [inFlight.item] : [])]);
   if (!inFlight || inFlight.taken || !runtime.queuedItems.some((item) => item.id === inFlight.item.id)) return;
   if (inFlight.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) onRunningChanged?.();
   store.setCommandRunId(inFlight.item.commandKey, activeRunOf(runtime.runs)?.id ?? null);
   inFlight.runId = undefined;
   inFlight.taken = true;
+  inFlight.isOfRun = true;
 }
 
 /** Cancels a `background` starting run, or hands it over to an in-flight user prompt that does not yet own a run. */
