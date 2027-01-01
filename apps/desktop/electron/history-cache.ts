@@ -475,37 +475,40 @@ export class HistoryCache {
     const parsed = parseSearchQuery(query);
     const matches = searchMatcher(parsed);
 
-    const within = options.conversationIds ? "e.conversation_id IN (SELECT value FROM json_each(?)) AND " : "";
-    const rows = this.#stmt(
-      this.#open(),
-      `SELECT e.conversation_id, e.seq, e.search_role, e.search_text, e.search_ts, e.entry_id
-       FROM entries e
-       JOIN conversations c ON c.conversation_id = e.conversation_id AND c.epoch = e.epoch
-       WHERE ${within}e.search_role != ''
-       ORDER BY c.updated_at DESC, e.seq DESC`,
-    ).iterate(...(options.conversationIds ? [JSON.stringify(options.conversationIds)] : []));
+    const db = this.#open();
+    const within = options.conversationIds ? " WHERE conversation_id IN (SELECT value FROM json_each(?))" : "";
+    // One conversation after the other, each in the order it is kept in: sorting the texts of all of them costs more
+    // than reading them, and a search ends at the newest it was asked for.
+    const conversations = this.#stmt(db, `SELECT conversation_id, epoch FROM conversations${within} ORDER BY updated_at DESC`).all(
+      ...(options.conversationIds ? [JSON.stringify(options.conversationIds)] : []),
+    );
+    const entries = this.#stmt(
+      db,
+      `SELECT seq, search_role, search_text, search_ts, entry_id FROM entries
+       WHERE conversation_id = ? AND epoch = ? AND search_role != '' ORDER BY seq DESC`,
+    );
 
     const messages: LocalCacheSearchResult["messages"][number][] = [];
     let total = 0;
-    for (const row of rows) {
-      const text = String(row.search_text);
-      if (!matches(text)) continue;
-      total += 1;
-      // Only a conversation's own search says how many there are.
-      if (messages.length === limit) {
-        if (options.conversationIds) continue;
-        break;
+    search: for (const { conversation_id, epoch } of conversations) {
+      for (const row of entries.iterate(conversation_id!, epoch!)) {
+        const text = String(row.search_text);
+        if (!matches(text)) continue;
+        total += 1;
+        if (messages.length === limit) continue;
+        const ts = Number(row.search_ts);
+        messages.push({
+          conversationId: String(conversation_id),
+          seq: Number(row.seq),
+          entryId: String(row.entry_id || row.seq),
+          // Written by `save` from `extractSearchIndexFields`, and the query leaves out rows without a role.
+          role: row.search_role as SearchRole,
+          timestampMs: ts > 0 ? ts : Date.now(),
+          ...buildSnippet(text, parsed.terms),
+        });
+        // Only a conversation's own search says how many there are.
+        if (messages.length === limit && !options.conversationIds) break search;
       }
-      const ts = Number(row.search_ts);
-      messages.push({
-        conversationId: String(row.conversation_id),
-        seq: Number(row.seq),
-        entryId: String(row.entry_id || row.seq),
-        // Written by `save` from `extractSearchIndexFields`, and the query leaves out rows without a role.
-        role: row.search_role as SearchRole,
-        timestampMs: ts > 0 ? ts : Date.now(),
-        ...buildSnippet(text, parsed.terms),
-      });
     }
 
     return {

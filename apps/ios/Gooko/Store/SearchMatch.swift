@@ -72,11 +72,12 @@ struct SearchMatch {
             let rest = text.substring(from: cursor)
             addWords(rest)
             if cursor > 0 { pieces.append(trimmed(rest)) }
-            terms += (cursor > 0 ? pieces.filter { !$0.isEmpty } : [part]).map { $0.lowercased() }
+            terms += (cursor > 0 ? pieces.filter { !$0.isEmpty } : [part]).map(Self.lowercased)
         }
         self.clauses = clauses
         self.terms = terms
-        tests = clauses.map { clause in
+        // A rare character has two UTF-16 units (`𠮷`), and the index a piece from the middle of it: in a text it is nowhere.
+        tests = clauses.filter { !$0.text.unicodeScalars.contains("\u{FFFD}") }.map { clause in
             let text = Self.indexed(clause.text)
             let literal = NSRegularExpression.escapedPattern(for: text)
             let isCJK = Self.cjkRun.firstMatch(in: text, options: .anchored, range: text.utf16Range) != nil
@@ -92,7 +93,7 @@ struct SearchMatch {
         }
         let hay = Self.indexed(text)
         guard tests.allSatisfy({ $0.pattern.firstMatch(in: hay, range: hay.utf16Range) != nil }) else { return false }
-        let lower = Self.foldWidth(text.lowercased())
+        let lower = Self.foldWidth(Self.lowercased(text))
         var plain: String?
         return terms.allSatisfy { term in
             if lower.range(of: term, options: .literal) != nil { return true }
@@ -116,15 +117,21 @@ struct SearchMatch {
         }
     }
 
-    /// A full-width or an accented letter, by its first bytes: U+00C0–U+033F, U+1Exx, U+212x and U+FF0x–U+FF7x.
+    /// A full-width or an accented letter, by its first bytes: U+00C0–U+033F, U+1Exx, U+212x and U+FF0x–U+FF7x. And a sigma.
     private static func hasOtherForms(_ utf8: UnsafeRawBufferPointer) -> Bool {
         for at in utf8.indices.dropLast() {
             switch (utf8[at], utf8[at + 1]) {
-            case (0xC3...0xCC, _), (0xE1, 0xB8...0xBB), (0xE2, 0x84), (0xEF, 0xBC...0xBD): return true
+            case (0xC3...0xCC, _), (0xCF, 0x82...0x83), (0xE1, 0xB8...0xBB), (0xE2, 0x84), (0xEF, 0xBC...0xBD):
+                return true
             default: continue
             }
         }
         return false
+    }
+
+    /// As `toLowerCase` has it, which ends a word with `ς`; `String.lowercased()` always writes `σ`.
+    private static func lowercased(_ text: String) -> String {
+        text.lowercased(with: Locale(identifier: "und"))
     }
 
     /// Full-width letters and digits as ASCII, one UTF-16 unit for one so offsets stay put.
@@ -140,7 +147,7 @@ struct SearchMatch {
 
     /// As the index reads a text: case, width and the accents of Latin letters make no difference.
     private static func indexed(_ text: String) -> String {
-        mapScalars(foldWidth(text.lowercased())) { scalar in
+        mapScalars(foldWidth(lowercased(text))) { scalar in
             switch scalar.value {
             case 0xC0...0x24F, 0x1E00...0x1EFF, 0x212A...0x212B, 0x300...0x331:
                 String(

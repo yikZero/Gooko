@@ -272,7 +272,11 @@ export function DropdownMenu({
       open={option.open}
       disabled={disabled}
       highlightItemOnHover={tallHeader == null}
-      onOpenChange={option.onOpenChange}
+      onOpenChange={(open, details) => {
+        // Opened again while it was still fading.
+        if (open && search?.value) search.onChange("");
+        option.onOpenChange(open, details);
+      }}
       onOpenChangeComplete={(open) => !open && search?.onChange("")}
     >
       <Menu.Trigger render={(props, state) => trigger({ open: state.open, triggerProps: props as ComponentPropsWithRef<"button"> }) as ReactElement} />

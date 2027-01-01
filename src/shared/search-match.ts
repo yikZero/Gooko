@@ -23,6 +23,9 @@ export function stripDiacritics(raw: string): string {
   return raw.normalize("NFD").replace(/\p{Diacritic}/gu, "");
 }
 
+/** What `indexed` changes beside the case. */
+const OTHER_FORMS = new RegExp(`[０-９Ａ-Ｚａ-ｚ]|${ACCENTED.source}`);
+
 /** As the index reads a text: case, width and the accents of Latin letters make no difference. */
 const indexed = (text: string) => foldWidth(text.toLowerCase()).replace(ACCENTED, (c) => c.normalize("NFD").replace(/\p{Mn}/gu, ""));
 
@@ -104,15 +107,25 @@ export function matchesAllTerms(haystackLower: string, terms: readonly string[])
 /** Whether a text is one the server's index would find, for a search without that index. */
 export function searchMatcher({ clauses, terms }: SearchQuery): (text: string) => boolean {
   if (clauses.length === 0) return (text) => terms.length > 0 && terms.every((term) => text.includes(term));
-  const tests = clauses.map(({ text, prefix }) => {
+  // A rare character has two UTF-16 units (`𠮷`), and the index a piece from the middle of it: in a text it is nowhere.
+  const whole = clauses.filter(({ text }) => text.isWellFormed());
+  const tests = whole.map(({ text, prefix }) => {
     const word = indexed(text);
-    if (new RegExp(`^[${CJK}]`, "u").test(word)) return (hay: string) => hay.includes(word);
-    const whole = new RegExp(`(?<!${WORD})${RegExp.escape(word)}${prefix ? "" : `(?!${WORD})`}`, "v");
-    return (hay: string) => hay.includes(word) && whole.test(hay);
+    const cjk = new RegExp(`^[${CJK}]`, "u").test(word);
+    return { word, cjk, alone: cjk ? undefined : new RegExp(`(?<!${WORD})${RegExp.escape(word)}${prefix ? "" : `(?!${WORD})`}`, "v") };
   });
   return (text) => {
+    const lower = text.toLowerCase();
+    // Almost every text is told by this, without reading it as the index does: a word is there as it is, or in another form.
+    let others: boolean | undefined;
+    for (const { word, cjk } of tests) {
+      if (lower.includes(word)) continue;
+      if (cjk) return false;
+      others ??= OTHER_FORMS.test(lower);
+      if (!others) return false;
+    }
     const hay = indexed(text);
-    return tests.every((test) => test(hay)) && matchesAllTerms(text.toLowerCase(), terms);
+    return tests.every(({ word, alone }) => hay.includes(word) && (!alone || alone.test(hay))) && matchesAllTerms(lower, terms);
   };
 }
 

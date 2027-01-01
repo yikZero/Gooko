@@ -14,10 +14,10 @@ extension HistoryCacheStore {
         let query = SearchMatch(rawQuery)
         guard !query.terms.isEmpty, limit > 0, let db = openIfNeeded() else { return ([], nil) }
 
-        var predicates = ["e.search_role != ''", "e.search_text IS NOT NULL", "e.search_fold IS NOT NULL"]
+        var predicates: [String] = []
         var bindings: [String] = []
         if let conversationId {
-            predicates.append("e.conversation_id = ?")
+            predicates.append("conversation_id = ?")
             bindings.append(conversationId)
         }
         if let project {
@@ -25,56 +25,69 @@ extension HistoryCacheStore {
             guard !ids.isEmpty, let encoded = try? encoder.encode(ids) else {
                 return ([], conversationId == nil ? nil : 0)
             }
-            predicates.append("e.conversation_id IN (SELECT value FROM json_each(?))")
+            predicates.append("conversation_id IN (SELECT value FROM json_each(?))")
             bindings.append(String(decoding: encoded, as: UTF8.self))
         }
+        // One conversation after the other, each in the order it is kept in: sorting the texts of all of them would hold
+        // the whole cache in memory, and a search ends at the newest it was asked for.
+        var conversations: [(id: String, epoch: Int64)] = []
+        var list: OpaquePointer?
+        let filter = predicates.isEmpty ? "" : " WHERE \(predicates.joined(separator: " AND "))"
+        let listSQL = "SELECT conversation_id, epoch FROM conversations\(filter) ORDER BY updated_at DESC"
+        guard sqlite3_prepare_v2(db, listSQL, -1, &list, nil) == SQLITE_OK, let list else { return ([], nil) }
+        defer { sqlite3_finalize(list) }
+        for (index, value) in bindings.enumerated() { bindText(list, index: Int32(index + 1), value: value) }
+        while sqlite3_step(list) == SQLITE_ROW {
+            guard let id = sqlite3_column_text(list, 0) else { continue }
+            conversations.append((String(cString: id), sqlite3_column_int64(list, 1)))
+        }
+
         let sql = """
-            SELECT e.conversation_id, e.seq, e.entry_id, e.search_role, e.search_text, e.search_ts, e.search_fold
-            FROM entries e
-            JOIN conversations c ON c.conversation_id = e.conversation_id AND c.epoch = e.epoch
-            WHERE \(predicates.joined(separator: " AND "))
-            ORDER BY \(conversationId == nil ? "c.updated_at DESC, e.seq DESC" : "e.seq DESC")
+            SELECT seq, entry_id, search_role, search_text, search_ts, search_fold FROM entries
+            WHERE conversation_id = ? AND epoch = ? AND search_role != '' AND search_text IS NOT NULL
+                AND search_fold IS NOT NULL
+            ORDER BY seq DESC
             """
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return ([], nil) }
         defer { sqlite3_finalize(stmt) }
-        for (index, value) in bindings.enumerated() { bindText(stmt, index: Int32(index + 1), value: value) }
 
         var hits: [SearchMessageHit] = []
         var total = 0
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            if Task.isCancelled { return ([], nil) }
-            guard let foldPtr = sqlite3_column_text(stmt, 6) else { continue }
-            let fold = UnsafeRawBufferPointer(start: foldPtr, count: Int(sqlite3_column_bytes(stmt, 6)))
-            guard query.mayMatch(fold: fold), let textPtr = sqlite3_column_text(stmt, 4) else { continue }
-            let text = String(cString: textPtr)
-            guard query.matches(text) else { continue }
-            total += 1
-            // Only a conversation's own search says how many there are.
-            if hits.count == limit {
-                if conversationId == nil { break }
-                continue
+        search: for (id, epoch) in conversations {
+            sqlite3_reset(stmt)
+            bindText(stmt, index: 1, value: id)
+            sqlite3_bind_int64(stmt, 2, epoch)
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                if Task.isCancelled { return ([], nil) }
+                guard let foldPtr = sqlite3_column_text(stmt, 5) else { continue }
+                let fold = UnsafeRawBufferPointer(start: foldPtr, count: Int(sqlite3_column_bytes(stmt, 5)))
+                guard query.mayMatch(fold: fold), let textPtr = sqlite3_column_text(stmt, 3) else { continue }
+                let text = String(cString: textPtr)
+                guard query.matches(text) else { continue }
+                total += 1
+                guard hits.count < limit, let rolePtr = sqlite3_column_text(stmt, 2) else { continue }
+                let seq = Int(sqlite3_column_int64(stmt, 0))
+                let (snippet, highlights) = Self.buildLocalSnippet(flat: text, terms: query.terms)
+                let meta = conversationTitles[id]
+                hits.append(
+                    SearchMessageHit(
+                        conversationId: id,
+                        conversationTitle: meta?.title ?? id,
+                        conversationKind: meta?.kind ?? ConversationIds.kind(of: id),
+                        project: meta?.project,
+                        archived: meta?.archived ?? false,
+                        seq: seq,
+                        entryId: sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? "\(seq)",
+                        role: String(cString: rolePtr),
+                        timestampMs: sqlite3_column_type(stmt, 4) == SQLITE_NULL
+                            ? Date().timeIntervalSince1970 * 1000 : sqlite3_column_double(stmt, 4),
+                        snippet: snippet,
+                        highlights: highlights
+                    ))
+                // Only a conversation's own search says how many there are.
+                if hits.count == limit, conversationId == nil { break search }
             }
-            guard let idPtr = sqlite3_column_text(stmt, 0), let rolePtr = sqlite3_column_text(stmt, 3) else { continue }
-            let id = String(cString: idPtr)
-            let seq = Int(sqlite3_column_int64(stmt, 1))
-            let (snippet, highlights) = Self.buildLocalSnippet(flat: text, terms: query.terms)
-            let meta = conversationTitles[id]
-            hits.append(
-                SearchMessageHit(
-                    conversationId: id,
-                    conversationTitle: meta?.title ?? id,
-                    conversationKind: meta?.kind ?? ConversationIds.kind(of: id),
-                    project: meta?.project,
-                    archived: meta?.archived ?? false,
-                    seq: seq,
-                    entryId: sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? "\(seq)",
-                    role: String(cString: rolePtr),
-                    timestampMs: sqlite3_column_type(stmt, 5) == SQLITE_NULL
-                        ? Date().timeIntervalSince1970 * 1000 : sqlite3_column_double(stmt, 5),
-                    snippet: snippet,
-                    highlights: highlights
-                ))
         }
         return (hits, conversationId == nil ? nil : total)
     }
