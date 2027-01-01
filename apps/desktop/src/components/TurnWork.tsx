@@ -17,7 +17,6 @@ import type { ProcessStep, TurnSegment } from "../turnAssembly.ts";
 import { formatTurnDuration } from "../turnFolding.ts";
 import {
   answeredGroups,
-  isRunning,
   isTool,
   lineIds,
   nowAt,
@@ -118,7 +117,7 @@ export function TurnWork({
   answer,
   active,
   streaming = false,
-  writes = false,
+  writesStep = false,
   activeLabel,
   note,
   startedAt,
@@ -143,8 +142,8 @@ export function TurnWork({
   active: boolean;
   /** Its last words may be still being written. */
   streaming?: boolean;
-  /** They are, right now. */
-  writes?: boolean;
+  /** They are whole and the message goes on: a step is being written. Once it is stored without one, all is said. */
+  writesStep?: boolean;
   /** What the head says in place of how long it has been at work: that it waits on its person. */
   activeLabel?: string;
   /** What is said in place of the step: which retry it is. */
@@ -177,7 +176,7 @@ export function TurnWork({
 
   const waits = activeLabel !== undefined;
   const lastAt = groups.length - 1;
-  const quietSince = useQuietSince(active && !waits && !writes && !groups[lastAt]?.steps.some(isRunning), groups[lastAt]);
+  const quietSince = useQuietSince(active && !waits && writesStep, groups[lastAt]);
   const at = nowAt(groups[lastAt], active && !waits ? now : undefined, quietSince);
   const elapsed = active && startedAt !== undefined && !waits ? now - startedAt : 0;
   // In its first second the head itself says that it thinks.
@@ -373,10 +372,9 @@ function useNow(counts: boolean): number {
   return now;
 }
 
-/** Since when the turn `mayBeQuiet` has: while it does, it began with what it has done by now. */
-function useQuietSince(mayBeQuiet: boolean, group: WorkGroup | undefined): number | undefined {
-  // Of a group without words or steps the head tells all there is.
-  const doing = mayBeQuiet && group ? `${group.key}:${group.steps.length}` : undefined;
+/** Since when it `isQuiet`, after what it has said and done by now. */
+function useQuietSince(isQuiet: boolean, group: WorkGroup | undefined): number | undefined {
+  const doing = isQuiet && group ? `${group.key}:${group.steps.length}` : undefined;
   const [quiet, setQuiet] = useState<{ readonly doing: string; readonly since: number }>();
   useEffect(() => setQuiet(doing === undefined ? undefined : { doing, since: Date.now() }), [doing]);
   return quiet?.doing === doing ? quiet?.since : undefined;

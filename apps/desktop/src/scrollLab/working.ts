@@ -263,6 +263,17 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
           .map((each) => each.textContent)
           .join(" | "),
       );
+      // All is said, and the turn takes a while to end.
+      await run(steps.slice(answered + 1, -1), look);
+      await sleep(3400);
+      look();
+      truthy(
+        "nor under the answer when it is whole",
+        lines().length === 0 && said(ANSWER) !== undefined,
+        lines()
+          .map((each) => each.textContent)
+          .join(" | "),
+      );
       truthy("no line was empty", empty.length === 0, empty.join(", "));
       atMost("the turn ends with its last line", max(rooms), 4);
     },

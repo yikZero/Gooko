@@ -446,7 +446,7 @@ counts with the same rules, on the same cases (`test/fixtures/steps-tally.json`)
 
 - **The line of the step** changes its words in place. It says how long a step has run from ten seconds on, and how many
   more run beside it. When nothing has come for two seconds it says that the agent thinks; that its memory is being
-  organized, or which retry this is, stands there too. It is never empty: under words being written there is none.
+  organized, or which retry this is, stands there too. It is never empty: there is none under words being written, nor under the answer.
 - **What cannot be taken back** is said on the line it is counted in, in ink (`Ran 3 commands   Pushes code`), so that it
   shows while the head is closed and while the line is. Not where the line is the command itself, which says it.
 - **The height** changes when something is said or a person opens something, and for nothing else: not for a step that
