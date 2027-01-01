@@ -603,9 +603,10 @@ export class ConversationHost {
     }
     runtime.pending += 1;
     const epoch = runtime.stopEpoch;
-    const midTurn = fromPerson && prepared!.intent === "chat" ? loadPersonSettings(this.#home, row.userId).midTurn : "follow_up";
-    const tracked = Handoff.track(key, command, prepared!, fromPerson, midTurn);
-    runtime.handoff.add(tracked, runState.hasActiveRun(runtime.runs));
+    const isNext = fromPerson && this.#turns.isAnswered(runtime); // for its person the turn is over: this one begins the next
+    const waits = isNext ? "steer" : fromPerson && prepared!.intent === "chat" ? loadPersonSettings(this.#home, row.userId).midTurn : "follow_up";
+    const tracked = Handoff.track(key, command, prepared!, fromPerson, waits);
+    runtime.handoff.add(tracked, runState.hasActiveRun(runtime.runs) && !isNext);
     this.broadcastDock(id);
     if (runtime.awaitingRoom) this.#room.wake(); // with a person's message it may go first
     const result = runtime.dispatch

@@ -293,6 +293,21 @@ test("a message that comes while the extensions hear of the end of a run is answ
   assert.equal(lab.session.pendingCount, 0);
 });
 
+test("a message sent at any moment while a run ends is answered", async () => {
+  // One that came after it was last asked what waits, and before the run was over, stayed in the queue for good.
+  for (let steps = 0; steps < 120; steps += 3) {
+    const ending = Promise.withResolvers<void>();
+    const lab = await agentLab({ replies: [{ text: "one" }, { text: "two" }], extension: (pi) => pi.on("agent_before_settle", () => ending.resolve()) });
+    const { over } = lab.send("first");
+    await ending.promise;
+    for (let step = 0; step < steps; step += 1) await undefined;
+    const late = lab.send("second");
+    await Promise.all([over, late.over]);
+    await until(() => lab.said().length === 4, `the answer to one sent ${steps} steps into the end`);
+    assert.equal(lab.session.pendingCount, 0);
+  }
+});
+
 test("a store that cannot be written any more is reported, not talked past", async (t) => {
   const lab = await agentLab({ replies: [] });
   await lab.send("first").over;

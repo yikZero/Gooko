@@ -129,6 +129,11 @@ export class TurnTeller {
     this.tell(runtime, (epoch, seq) => ({ t: "turn", conversation: runtime.id, epoch, seq, now: Date.now(), ...said }));
   }
 
+  /** For its person the turn is over, though its run may go on. */
+  isAnswered({ turnFeed }: rt.Runtime): boolean {
+    return isAnswered(turnFeed.turn);
+  }
+
   /** Resolves once a turn whose answer is given has ended, or goes on after all; undefined when there is none. */
   answeredEnds({ turnFeed }: rt.Runtime): Promise<void> | undefined {
     if (!isAnswered(turnFeed.turn)) return undefined;

@@ -84,8 +84,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I13 A message sent mid-turn changes nothing above it.** It is drawn at the tail as the message it will be, and as it
   is stored no frame is without it and nothing moves. When the answer gives way to it (I4 of `waiting-messages.md`),
   the line of what comes next stands below it from the first frame. The part of the turn above it stays open until the
-  run is over (iOS: while the conversation is on screen, `SteeredTurns`). A turn folds only under who follows the bottom
-  (`useFolded.ts`); while something opens the browser may hold no row, which could be one below it (`anchored`).
+  run is over (`LiveTurn.after`). A turn folds only under who follows the bottom (`useFolded.ts`, `TurnFolds`: what was
+  worked out and is not shown yet does not count); while something opens the browser may hold no row, which could be one below it (`anchored`).
 - **I14 The list is where it belongs; only its picture glides.** One object moves the list (`ChatScroll` on both; guard
   refuses any other write). Going somewhere puts the list there at once; the messages are drawn as far off as they were,
   and that distance goes to nothing. So nothing has to ask whether the list is on its way. Desktop plays it in the

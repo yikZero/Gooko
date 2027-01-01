@@ -18,6 +18,8 @@ export const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${na
 export const idle = (host: ConversationHost, conversation: string) => until(() => !host.isBusy(conversation), `${conversation} to be idle`);
 
 export interface RealPi {
+  /** `GOOKO_HOME`. */
+  readonly root: string;
   readonly host: ConversationHost;
   readonly store: Store;
   readonly conv: string;
@@ -85,6 +87,7 @@ export async function realPi(name: string, extensions: readonly string[] = [], s
       return `${entry.type}:${entry.message?.role ?? ""}`;
     });
   return {
+    root,
     host,
     store,
     conv,

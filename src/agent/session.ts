@@ -728,7 +728,8 @@ export class Session {
       after = this.#turn.ended();
     }
     for (const send of after) await send();
-    const left = this.#goesOn ? await this.#reading.peek(["steer", "followUp"]) : undefined;
+    // Also what came since it was last asked what waits; a Stop leaves it where it is.
+    const left = !aborted || this.#goesOn ? await this.#reading.peek(["steer", "followUp"]) : undefined;
     // A run begun during a compaction in between takes what waits.
     if (!left || this.#run || this.#turn.isEnding) return this.#becameIdle();
     await this.#startQueued(left);
