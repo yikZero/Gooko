@@ -64,6 +64,7 @@ final class AttachModel {
 struct AttachSheet: View {
     @State private var model: AttachModel
     @State private var access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    @State private var confirmationHeight: CGFloat = 0
     @Environment(\.dismiss) private var dismiss
 
     init(staged: [StagedAttachment], limit: Int, onAdd: @escaping (Attached) -> Void) {
@@ -74,8 +75,7 @@ struct AttachSheet: View {
         NavigationStack {
             photos
                 .ignoresSafeArea()
-                // Part of the safe area, so the last row can be scrolled out from under it.
-                .safeAreaInset(edge: .bottom, spacing: 0) { confirmation }
+                .overlay(alignment: .bottom) { confirmation.onHeight { confirmationHeight = $0 } }
                 .sheetGround()
                 .navigationBarTitleDisplayMode(.inline)
                 .sheetClose { dismiss() }
@@ -109,7 +109,7 @@ struct AttachSheet: View {
     private var photos: some View {
         switch PhotoSource(access) {
         case .asking: Color.clear
-        case .app: PhotoGrid(selection: $model.selection)
+        case .app: PhotoGrid(selection: $model.selection, bottomRoom: confirmationHeight)
         case .system: SystemPhotoGrid(selection: $model.selection)
         }
     }

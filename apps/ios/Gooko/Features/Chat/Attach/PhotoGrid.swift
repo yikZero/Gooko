@@ -6,6 +6,8 @@ import UIKit
 /// of pictures however far one scrolls, and pulls the sheet up before it scrolls itself.
 struct PhotoGrid: UIViewRepresentable {
     @Binding var selection: PhotoSelection
+    /// What stands over the pictures at the bottom: the last row can be scrolled out from under it.
+    let bottomRoom: CGFloat
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -25,6 +27,7 @@ struct PhotoGrid: UIViewRepresentable {
 
     func updateUIView(_ view: UICollectionView, context: Context) {
         context.coordinator.parent = self
+        view.contentInset.bottom = bottomRoom
         context.coordinator.showSelection()
     }
 
