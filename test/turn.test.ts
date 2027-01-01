@@ -19,10 +19,10 @@ function run(code: string, script: string, cwd?: string) {
   return { child: child as ChildProcess, said, ended: new Promise<number | null>((resolve) => child.on("exit", resolve)) };
 }
 
-/** A task that runs `script` in turn. */
-const task = (lock: string, script: string, cwd?: string) =>
+/** A task that runs `script` in turn, once it has done what `before` says. */
+const task = (lock: string, script: string, cwd?: string, before = "") =>
   run(
-    `import(${JSON.stringify(TURN)}).then(async (m) => { process.exitCode = await m.inTurn(["/bin/sh", "-c", ${JSON.stringify(script)}], ${JSON.stringify(lock)}); });`,
+    `${before}import(${JSON.stringify(TURN)}).then(async (m) => { process.exitCode = await m.inTurn(["/bin/sh", "-c", ${JSON.stringify(script)}], ${JSON.stringify(lock)}); });`,
     script,
     cwd,
   );
@@ -74,6 +74,37 @@ test("a task told to stop gives up its turn only once its command has ended", { 
   await until(() => readFileSync(log, "utf8") === "start\n");
   const second = task(lock, `echo next >> ${log}`);
   first.child.kill("SIGTERM");
+  await Promise.all([first.ended, second.ended]);
+  assert.equal(readFileSync(log, "utf8"), "start\nend\nnext\n");
+});
+
+test("a task told to stop just as its command starts gives up its turn only once that has ended", { skip: !onMac }, async () => {
+  const dir = scratch("turn");
+  const [lock, log] = [join(dir, "turn.lock"), join(dir, "log")];
+  writeFileSync(log, "");
+  // The command runs, and the task only goes on once it was told to stop: what a busy Mac makes of no time at all.
+  const slowStart = `{
+    const childProcess = require("node:child_process");
+    const { spawn } = childProcess;
+    childProcess.spawn = (...args) => {
+      const child = spawn(...args);
+      const { existsSync } = require("node:fs");
+      for (let i = 0; i < 2000 && !existsSync(${JSON.stringify(join(dir, "go"))}); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      return child;
+    };
+    require("node:module").syncBuiltinESMExports();
+  }`;
+  // It ends by itself, should nobody tell it to.
+  const first = task(
+    lock,
+    `trap 'sleep 0.5; echo end >> ${log}; exit 0' TERM; echo start >> ${log}; for i in $(seq 80); do sleep 0.1; done`,
+    undefined,
+    slowStart,
+  );
+  await until(() => readFileSync(log, "utf8") === "start\n");
+  const second = task(lock, `echo next >> ${log}`);
+  first.child.kill("SIGTERM");
+  letGo(dir);
   await Promise.all([first.ended, second.ended]);
   assert.equal(readFileSync(log, "utf8"), "start\nend\nnext\n");
 });
