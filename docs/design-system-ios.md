@@ -181,6 +181,11 @@ page:
 - The ground is `PageMetrics.sheetGround`, never the glass a half-high sheet has by itself: what is behind it shows through
   and grays its blocks. A `GookoForm` has it, another page takes `sheetGround()`.
 - What is written in stands on gray (`sheetField`), alone or in a form: rows without cards or lines would not show where.
+- A sheet of pictures to choose from (`AttachSheet`) is pictures from edge to edge, three in a row and 2 apart, without a
+  title: they say what it is. Pulling them up makes it the whole library, not a second sheet. The other places something can
+  come from are icons at the end of the bar, there before and after a choice; the button that adds it stands over the
+  pictures, so nothing moves when it comes. What opens over the sheet and is left with nothing goes back to it, with the
+  choice as it was.
 - What is under way turns in the button that asked for it (`busy`).
 - Whatever draws its own button dims while a finger is on it: `.pressable`, or `.pressableFading` if it also fades while it
   cannot be used. Glass that is `.interactive()` answers the finger itself, and a `Menu` does too. In a chat what shows

@@ -54,10 +54,8 @@ public struct ChatComposerBar: View {
     /// Sends mid-turn what `queuesMidTurn` would not do.
     let onSendOther: () -> Void
     let onAbort: () -> Void
-    let onPickPhotos: (PhotoSelection) -> Void
-    let onPickFiles: ([URL]) -> Void
+    let onAttach: (Attached) -> Void
     let onPasteImages: ([Data]) -> Void
-    let onCapturePhoto: (UIImage) -> Void
     let onRetryAttachment: (UUID) -> Void
     let onRemoveAttachment: (UUID) -> Void
     let onPreviewImages: ([ChatGalleryItem], Int) -> Void
@@ -68,12 +66,7 @@ public struct ChatComposerBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var imageSources = ImageViewerSources()
     @State private var showAttachSheet = false
-    @State private var pendingAction: AttachAction?
     @Binding var attachNotice: String?
-    @State private var showCamera = false
-    @State private var showFileImporter = false
-    /// The full library, opened once the attach sheet has closed, with what that sheet had chosen.
-    @State private var library: LibraryRequest?
 
     init(
         placeholder: String,
@@ -96,10 +89,8 @@ public struct ChatComposerBar: View {
         onSendOther: @escaping () -> Void = {},
         onAbort: @escaping () -> Void,
         attachNotice: Binding<String?>,
-        onPickPhotos: @escaping (PhotoSelection) -> Void,
-        onPickFiles: @escaping ([URL]) -> Void = { _ in },
+        onAttach: @escaping (Attached) -> Void,
         onPasteImages: @escaping ([Data]) -> Void = { _ in },
-        onCapturePhoto: @escaping (UIImage) -> Void = { _ in },
         onRetryAttachment: @escaping (UUID) -> Void = { _ in },
         onRemoveAttachment: @escaping (UUID) -> Void,
         onPreviewImages: @escaping ([ChatGalleryItem], Int) -> Void = { _, _ in },
@@ -127,10 +118,8 @@ public struct ChatComposerBar: View {
         self.onSendOther = onSendOther
         self.onAbort = onAbort
         self._attachNotice = attachNotice
-        self.onPickPhotos = onPickPhotos
-        self.onPickFiles = onPickFiles
+        self.onAttach = onAttach
         self.onPasteImages = onPasteImages
-        self.onCapturePhoto = onCapturePhoto
         self.onRetryAttachment = onRetryAttachment
         self.onRemoveAttachment = onRemoveAttachment
         self.onPreviewImages = onPreviewImages
@@ -233,36 +222,16 @@ public struct ChatComposerBar: View {
         .animation(.snappy(duration: 0.2), value: isStopping)
         .animation(.snappy(duration: 0.2), value: isBusy)
         .animation(.snappy(duration: 0.2), value: dictation.phase)
-        .fullScreenCover(isPresented: $showCamera) {
-            // Downsample and JPEG-encode once off the main actor instead of double-encoding a full-res shot.
-            CameraPicker { image in
-                onCapturePhoto(image)
-            }
-            .ignoresSafeArea()
-        }
-        .sheet(isPresented: $showAttachSheet, onDismiss: finishSelection) {
-            AttachSheet(staged: stagedAttachments, limit: maxAttachments, action: $pendingAction)
-        }
-        .sheet(item: $library) { request in
-            LibraryPicker(selection: request.selection) { selection in
-                library = nil
-                onPickPhotos(selection)
+        .sheet(isPresented: $showAttachSheet) {
+            AttachSheet(staged: stagedAttachments, limit: maxAttachments) { attached in
+                onAttach(attached)
+                showAttachSheet = false
             }
         }
         .task(id: attachNotice) {
             guard attachNotice != nil else { return }
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { attachNotice = nil }
-        }
-        .fileImporter(
-            isPresented: $showFileImporter,
-            allowedContentTypes: [.item],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls): if !urls.isEmpty { onPickFiles(urls) }
-            case .failure(let error): attachNotice = error.textUnlessCancelled
-            }
         }
     }
 
@@ -278,19 +247,6 @@ public struct ChatComposerBar: View {
         guard let message = failed.first?.error else { return nil }
         let text = failed.count > 1 ? L10n.t("composer.someFailed", failed.count) : message
         return failed.contains(where: \.canRetry) ? "\(text) · \(L10n.t("composer.tapToRetry"))" : text
-    }
-
-    private func finishSelection() {
-        if let selection = pendingAction?.committedSelection {
-            onPickPhotos(selection)
-        } else if case .camera = pendingAction {
-            showCamera = true
-        } else if case .files = pendingAction {
-            showFileImporter = true
-        } else if case .library(let selection) = pendingAction {
-            library = LibraryRequest(selection: selection)
-        }
-        pendingAction = nil
     }
 
     private var attachMenu: some View {
@@ -643,10 +599,4 @@ public struct ChatComposerBar: View {
         }
         .frame(height: Self.thumbSize)
     }
-}
-
-/// The library asked for from the attach sheet: a new one each time, so the picker starts from what that sheet had chosen.
-private struct LibraryRequest: Identifiable {
-    let id = UUID()
-    let selection: PhotoSelection
 }

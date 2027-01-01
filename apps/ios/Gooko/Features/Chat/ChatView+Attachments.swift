@@ -6,7 +6,14 @@ import UniformTypeIdentifiers
 /// What the person adds to the composer: each is in the tray at once (a placeholder while a picture is read), then
 /// uploaded; one that cannot be read stays as a failed chip, and what goes past the limit is said, not dropped quietly.
 extension ChatView {
-    func handlePickedPhotos(_ selection: PhotoSelection) {
+    /// What the attach sheet hands over: its photos first, then what closed it.
+    func handleAttached(_ attached: Attached) {
+        handlePickedPhotos(attached.photos)
+        if !attached.files.isEmpty { Task { await handlePickedFiles(attached.files) } }
+        if let shot = attached.shot { Task { await handleCapturedPhoto(shot) } }
+    }
+
+    private func handlePickedPhotos(_ selection: PhotoSelection) {
         let store = appState.draftStore
         for id in selection.removedIds { store.removeAttachment(id: id, for: conversationId) }
         let current = store.attachments(for: conversationId)
@@ -22,7 +29,7 @@ extension ChatView {
             guard room > 0 else { continue }
             room -= 1
             let placeholder = StagedAttachment(
-                name: L10n.t(isVideo ? "attach.video" : "attach.photo"),
+                name: L10n.t(isVideo ? "attach.video" : "attach.photo"), previewImage: entry.preview,
                 isVideo: isVideo, isPicture: true, assetId: entry.assetId)
             items.append(placeholder)
             additions.append((placeholder.id, entry.source))
@@ -49,7 +56,7 @@ extension ChatView {
             if asset.mediaType == .video {
                 return finishVideo(id, await VideoAttachment.prepare(asset, maxBytes: maxBytes))
             }
-            data = await RecentPhotos.imageData(asset)
+            data = await PhotoLibrary.imageData(asset)
         case .picker(let item):
             if VideoAttachment.isVideo(item) {
                 return finishVideo(id, await VideoAttachment.prepare(item, maxBytes: maxBytes))
@@ -70,7 +77,7 @@ extension ChatView {
         }
     }
 
-    func handleCapturedPhoto(_ image: UIImage) async {
+    private func handleCapturedPhoto(_ image: UIImage) async {
         guard roomFor(1) > 0 else { return }
         let id = stagePlaceholder(StagedAttachment(name: L10n.t("attach.photo"), isPicture: true))
         guard let prepared = await FileCache.preparePhotoForUpload(image: image, index: 0) else {

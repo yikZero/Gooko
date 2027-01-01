@@ -420,12 +420,7 @@
 "dictation.heard" = "Heard as";
 "dictation.meant" = "Replace with";
 "attach.photo" = "Photo";
-"attach.media" = "Photos & videos";
-"attach.library" = "View library";
-"attach.manage" = "Manage";
-"attach.recentHere" = "Pick recent photos right here";
-"attach.allowAccess" = "Allow photo access";
-"attach.accessOff" = "Photo access is off";
+"attach.empty" = "No photos or videos";
 "attach.openSettings" = "Open system settings";
 "attach.video" = "Video";
 "attach.addPhotos.one" = "Add %lld photo";
