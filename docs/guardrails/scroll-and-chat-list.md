@@ -171,7 +171,7 @@ Read this before changing how a conversation scrolls or lays out its rows:
   `test/turnMemo.test.ts`.
 - `pnpm verify:ios`: `apps/ios/GookoTests/ChatScrollLabTests.swift` (what opens in place:
   `ChatScrollLabTests+Opening.swift`), and beside it `ChatReaderTests.swift`, `ChatListTests.swift`,
-  `ChatRowChangeTests.swift` and `ChatTextSelectionTests.swift`.
+  `ChatRowChangeTests.swift`, `ChatTextSelectionTests.swift` and `ChatScrollLabTests+AnyReader.swift` (the rules, random acts).
 
   The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far
   (`ChatTextRenderer.isRendering`), and its frames wait for none: a "never blank" check then says whether a text was
