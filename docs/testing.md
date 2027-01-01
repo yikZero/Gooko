@@ -4,9 +4,14 @@
 
 - While working: the one test file, `node --test test/<name>.test.ts`.
 - Before finishing: `pnpm verify:changed`, once. It picks from the table below; nothing else has to be remembered.
-- On a Mac, the unit tests, `test:e2e`, `test:scenarios`, `test:tear`, `test:scroll`, `test:pages`, the iOS tests and
-  the build of `pnpm ios:sim` run one at a time across all checkouts and tasks (`scripts/turn.mjs`): the others
-  wait, so give a run in the background a long time limit. One test file by hand (`node --test test/<name>.test.ts`) does not wait.
+- On a Mac, the unit tests, `test:e2e`, `test:scenarios`, `test:tear`, the iOS tests and the build of `pnpm ios:sim` run
+  one at a time across all checkouts and tasks, first come first served (`scripts/turn.mjs`). The others wait and say for
+  whom, so give a run in the background a long time limit. `test:scroll` and `test:pages` hardly use the processor and
+  do not wait, nor does one test file by hand (`node --test test/<name>.test.ts`).
+- Several rounds of a heavy command take a turn each (`node scripts/turn.mjs <command>` inside the loop, not around it),
+  so that the others get theirs in between.
+- The first start of a new or erased simulator is heavy work: it can take every core, also for a while after the command
+  that started it has ended. Do not erase one without a need, and when there is one, do it inside the turn.
 - `pnpm check`, `pnpm test`, `pnpm verify` and `pnpm verify:changed` say one line for a check that passes, and of one that
   fails what failed and the file with all of its output (`scripts/checks.mjs`). So there is no need to cut their output;
   `--verbose` prints everything, as GitHub Actions does.
@@ -80,6 +85,9 @@ with a longer sleep or another try. To make it show itself, run the file several
   (`test/helpers.ts`).
 - **"It took less than a second."** Assert what would be different, such as the list being the very one read before. Where
   only time tells, keep the limit far from both: what is stopped would have gone on for a minute.
+- **Something the simulator of one Mac has and a new one has not.** SwiftUI tells of its buttons and words only while
+  accessibility is on, which a tool that drives apps leaves on for good: look for them through `ScreenReader`
+  (`GookoTests/ScreenReader.swift`), which turns it on, never through `accessibilityElements`.
 - **A port picked or closed before it is used.** Listen on port 0 and ask what it became (`RunningServer.port`).
 - **Something another test, or another conversation, can take or change**: a process found by its command line, "the next
   request". Give it an owner: `sleepFor` (`test/scenarios/work.ts`), `inflateNext(conversation, tokens)`.
