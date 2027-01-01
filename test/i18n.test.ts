@@ -117,9 +117,9 @@ test("pnpm i18n check holds the iOS copy rules the iOS tests hold (no middle dot
 });
 
 test("formatMessage selects *One keys for singular counts and keeps base keys for 0 or plural", () => {
-  assert.equal(formatMessage(en, en, "chat.processTools", { count: 1 }), "Used 1 tool");
-  assert.equal(formatMessage(en, en, "chat.processTools", { count: 0 }), "Used 0 tools");
-  assert.equal(formatMessage(en, en, "chat.processTools", { count: 3 }), "Used 3 tools");
+  assert.equal(formatMessage(en, en, "chat.step.did.edit", { count: 1 }), "edited 1 file");
+  assert.equal(formatMessage(en, en, "chat.step.did.edit", { count: 0 }), "edited 0 files");
+  assert.equal(formatMessage(en, en, "chat.step.did.edit", { count: 3 }), "edited 3 files");
   assert.equal(formatMessage(en, en, "chat.step.calls", { count: 1 }), "Called 1 tool");
   assert.equal(formatMessage(en, en, "chat.step.calls", { count: 2 }), "Called 2 tools");
   assert.equal(formatMessage(en, en, "members.meta", { count: 1, seen: "5m ago" }), "1 device, last active 5m ago");
@@ -131,8 +131,8 @@ test("formatMessage selects *One keys for singular counts and keeps base keys fo
 });
 
 test("a translation without a key shows English; without a *One key, its own plural form", () => {
-  const partial = { "chat.processTools": "{count} outils" };
-  assert.equal(formatMessage(partial, en, "chat.processTools", { count: 1 }), "1 outils");
+  const partial = { "chat.step.did.edit": "{count} fichiers" };
+  assert.equal(formatMessage(partial, en, "chat.step.did.edit", { count: 1 }), "1 fichiers");
   assert.equal(formatMessage(partial, en, "chat.step.calls", { count: 1 }), "Called 1 tool");
   assert.equal(formatMessage({}, en, "no.such.key"), "no.such.key");
 });

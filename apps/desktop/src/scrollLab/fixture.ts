@@ -1,6 +1,7 @@
 // A made-up conversation for the scroll lab (scripts/scroll-lab.mjs): turns of an agent at work (thoughts, tool calls
 // and their output, a Markdown answer with a list, a code block and a table, some of it in Chinese), built the same way every run.
 import type { ProjectedEntry } from "../../../../src/protocol.ts";
+import { stepCounted } from "../../../../src/shared/step-kind.ts";
 import { toolStepOf } from "../../../../src/shared/tool-step.ts";
 import { tallyEntries } from "../../../../src/shared/turn-tally.ts";
 
@@ -48,6 +49,20 @@ function answer(i: number, long: boolean): string {
   return parts.join("\n\n");
 }
 
+/** Entries as the server sends them: what they say named, and each with what its turn has come to. */
+export function asServed(entries: readonly ProjectedEntry[]): ProjectedEntry[] {
+  const place = { cwd: "/Users/me/Code/app" };
+  return tallyEntries(
+    entries.map((entry) => {
+      if (entry.kind !== "assistant") return entry;
+      const parts = entry.parts.map((part, i) =>
+        part.type === "tool_call" ? { ...part, ...stepCounted(part.step, part.args, place) } : { ...part, id: `${entry.id}:${i}` },
+      );
+      return { ...entry, parts };
+    }),
+  ).entries;
+}
+
 class Builder {
   seq = 1;
   t = Date.UTC(2026, 0, 5, 9, 0, 0);
@@ -91,9 +106,9 @@ class Builder {
       ],
     });
   }
-  /** What was built since the last take, each entry with its turn's time as the server sends it. */
+  /** What was built since the last take. */
   take(): ProjectedEntry[] {
-    return tallyEntries(this.out.splice(0)).entries;
+    return asServed(this.out.splice(0));
   }
 }
 

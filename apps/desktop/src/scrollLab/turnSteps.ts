@@ -1,55 +1,83 @@
 // A turn, as the scroll lab replays it.
-import type { DraftToolCall, ProjectedEntry } from "../../../../src/protocol.ts";
+import type { ProjectedEntry } from "../../../../src/protocol.ts";
+import type { LivePart, LiveStep, LiveTurn, NowIs } from "../../../../src/shared/live-turn.ts";
 import type { ConversationView } from "../clientTypes.ts";
 
-export const WORKING = { running: true, streaming: true, turnStartedAt: Date.now() };
+/** A turn at work, as the server tells of it. Without an id its message is not stored yet. */
+export const liveTurn = (now: NowIs, more: Partial<LiveTurn> = {}): LiveTurn => ({
+  clock: { since: Date.now() },
+  now: { ...now, since: Date.now() },
+  steps: {},
+  ...more,
+});
 
 export interface Step {
   readonly tags: readonly string[];
   readonly f: (v: ConversationView) => ConversationView;
 }
+/** The view with more stored, and the turn as it is from then on. */
+export const stores =
+  (entries: readonly ProjectedEntry[], turn: LiveTurn | undefined) =>
+  (v: ConversationView): ConversationView => ({
+    ...v,
+    entries: [...v.entries, ...entries],
+    total: v.total + entries.length,
+    turn,
+  });
+
 /**
  * A turn as the host streams it: the owner's message lands, each reply streams in and is stored, its tools run until
  * their results are stored, and the run ends (`settle`). Tags name the moments scenarios act at.
  */
-export function turnSteps(turn: ProjectedEntry[]): Step[] {
+export function turnSteps(turn: readonly ProjectedEntry[]): Step[] {
   const steps: Step[] = [];
   const [user, ...rest] = turn;
-  steps.push({
-    tags: ["user"],
-    f: (v) => ({ ...v, entries: [...v.entries, user!], total: v.total + 1, state: WORKING, draft: { parts: [] } }),
-  });
+  const clock = { since: Date.now() };
+  let calls: Record<string, LiveStep> = {};
+  let now: LiveTurn["now"] = { is: "starting", since: Date.now() };
+  /** From one thing to another it has a new time; further letters or calls of the same are still the same. */
+  const live = (is: NowIs, answer?: LiveTurn["answer"]): LiveTurn => {
+    const isSame = now.is === is.is && JSON.stringify({ ...now, since: 0, calls: 0 }) === JSON.stringify({ ...is, since: 0, calls: 0 });
+    now = { ...is, since: isSame ? now.since : Date.now() };
+    return { id: user!.id, clock, now, ...(answer ? { answer } : {}), steps: calls };
+  };
+  const working = (): NowIs => (Object.keys(calls).length > 0 ? { is: "working", calls: Object.keys(calls) } : { is: "thinking" });
+  const lazily = (tags: readonly string[], f: Step["f"]) => steps.push({ tags, f });
+
+  lazily(["user"], (v) => stores([user!], live({ is: "thinking" }))(v));
   const results = rest.filter((e) => e.kind === "tool_result").length;
   let resultsSeen = 0;
-  let tools: DraftToolCall[] = [];
   for (const e of rest) {
     if (e.kind === "assistant") {
-      const texts = e.parts.filter((p) => p.type === "text" || p.type === "thinking") as { type: "text" | "thinking"; text: string }[];
-      texts.forEach((p, pi) => {
+      const parts: LivePart[] = e.parts.flatMap((p, i) => (p.type === "tool_call" ? [] : [{ type: p.type, id: p.id ?? `${e.id}:${i}`, text: p.text }]));
+      parts.forEach((part, at) => {
         for (const frac of [0.15, 0.4, 0.7, 1]) {
-          const blocks = texts
-            .slice(0, pi + 1)
-            .map((q, qi) => ({ type: q.type, text: qi < pi ? q.text : q.text.slice(0, Math.ceil(q.text.length * frac)), done: qi < pi }));
-          const t = tools;
-          const tag = p.type === "text" ? `answer:${Math.round(frac * 100)}` : `thinking:${Math.round(frac * 100)}`;
-          steps.push({ tags: [tag], f: (v) => ({ ...v, draft: { parts: [...t, ...blocks] } }) });
+          const written = [...parts.slice(0, at), { ...part, text: part.text.slice(0, Math.ceil(part.text.length * frac)) }];
+          const is: NowIs = part.type === "text" ? { is: "saying", part: part.id } : { is: "thinking", part: part.id };
+          const tag = `${part.type === "text" ? "answer" : "thinking"}:${Math.round(frac * 100)}`;
+          lazily([tag], (v) => ({ ...v, turn: live(is, { at: e.seq, parts: written }) }));
         }
       });
-      for (const p of e.parts)
-        if (p.type === "tool_call")
-          tools = [...tools, { type: "tool_call", callId: p.callId, name: p.name, args: p.args, step: p.step, startedAt: Date.now() }];
-      const t = tools;
-      steps.push({ tags: ["stored"], f: (v) => ({ ...v, entries: [...v.entries, e], total: v.total + 1, draft: { parts: t } }) });
+      const made = e.parts.flatMap((p) => (p.type === "tool_call" ? [p] : []));
+      for (const p of made) {
+        lazily(["writing"], (v) => ({ ...v, turn: live({ is: "writing", callId: p.callId, name: p.name, step: p.step }, { at: e.seq, parts }) }));
+      }
+      lazily(["stored"], (v) => {
+        calls = { ...calls, ...Object.fromEntries(made.map((p) => [p.callId, { is: "runs" as const, startedAt: Date.now() }])) };
+        return stores([e], live(made.length > 0 ? working() : { is: "closing" }))(v);
+      });
     } else if (e.kind === "tool_result") {
-      tools = tools.filter((tool) => tool.callId !== e.callId);
-      const t = tools;
       resultsSeen += 1;
       const tags = [`result:${resultsSeen}`, ...(resultsSeen === results ? ["last-result"] : [])];
-      steps.push({ tags, f: (v) => ({ ...v, entries: [...v.entries, e], total: v.total + 1, draft: { parts: t } }) });
+      lazily(tags, (v) => {
+        const { [e.callId]: _, ...others } = calls;
+        calls = others;
+        return stores([e], live(working()))(v);
+      });
     } else {
-      steps.push({ tags: [e.kind], f: (v) => ({ ...v, entries: [...v.entries, e], total: v.total + 1 }) });
+      lazily([e.kind], (v) => stores([e], v.turn)(v));
     }
   }
-  steps.push({ tags: ["settle"], f: (v) => ({ ...v, state: { running: false, streaming: false }, draft: { parts: [] } }) });
+  lazily(["settle"], (v) => ({ ...v, turn: undefined }));
   return steps;
 }

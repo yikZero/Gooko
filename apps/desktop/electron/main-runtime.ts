@@ -29,7 +29,7 @@ import {
   startNetworkWatcher,
 } from "./history-mirror.ts";
 import { createUpdateNet } from "./http-download.ts";
-import { createMessageBatcher } from "./ipc-batch.ts";
+import { createMessageBatcher, isLive } from "./ipc-batch.ts";
 import type { IpcEventMap } from "./ipc-contract.ts";
 import { handleIpc, type IpcSenderEvent, requireEveryChannel, sendIpcEvent } from "./ipc-main.ts";
 import { createKeptLists, type Lists, listMessages, NO_LISTS, withListMessage } from "./kept-lists.ts";
@@ -406,7 +406,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         if (selfInfo) selfInfo = { ...selfInfo, midTurn: message.mode };
       } else if (message.t === "presence") {
         onlineDevices = Array.isArray(message.onlineDevices) ? message.onlineDevices : [];
-      } else if (message.t === "snapshot" || message.t === "entry" || message.t === "entry_updated" || message.t === "history") {
+      } else if (message.t === "snapshot" || message.t === "turn" || message.t === "entry_updated" || message.t === "history") {
         mirror(message);
       }
       const next = withListMessage(lists, message);
@@ -420,8 +420,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         notifications.show(message.notification, lists);
         return;
       }
-      // Skip forwarding high-frequency streaming `live` frames when the window is closed, hidden, or minimized.
-      if (message.t === "live" && !isWindowRenderActive()) {
+      // What a turn is at is not forwarded while the window is closed, hidden, or minimized.
+      if (isLive(message) && !isWindowRenderActive()) {
         droppedLiveWhileHidden = true;
         return;
       }
@@ -663,7 +663,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       droppedLiveWhileHidden = false;
       if (status === "connected") {
         for (const conv of subscribedConversations) {
-          connection?.send({ t: "subscribe", conversation: conv });
+          connection?.send({ t: "subscribe", conversation: conv, turn: true });
         }
       }
     };

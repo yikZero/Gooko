@@ -1,10 +1,12 @@
 // Every way a turn goes that an app has to draw, played on a real server and a real agent with a model that does as it
 // is told (test/fixtures/scripted-turn-ext.ts), and followed as an app does (test/turn-reader.ts).
+import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { gaveWay } from "../../src/agent/giving-way.ts";
 import { askUserDialog } from "../../src/conversation-asks.ts";
-import type { Command, ServerMessage } from "../../src/protocol.ts";
+import type { ClientContext, Command, ServerMessage } from "../../src/protocol.ts";
 import type { LiveTurn } from "../../src/shared/live-turn.ts";
 import { type ScriptPart, script } from "../fixtures/scripted-turn-ext.ts";
 import { until } from "../helpers.ts";
@@ -139,11 +141,11 @@ export const SCENES: readonly Scene[] = [
   },
   {
     name: "retry",
-    about: "the model fails and is asked again",
-    settings: { retry: { enabled: true, maxRetries: 2, baseDelayMs: 1000 } },
+    about: "the model fails twice, and is asked again until it answers",
+    settings: { retry: { enabled: true, maxRetries: 2, baseDelayMs: 500 } },
     goes: ["starting", "thinking", "retrying", "thinking", "saying", "closing", "-"],
     play: async (it) => {
-      await it.ask("m1", [{ error: "529 overloaded" }, { think: "Again." }, { say: "Now it works, as it should." }]);
+      await it.ask("m1", [{ error: "529 overloaded" }, { error: "503 still overloaded" }, { think: "Again." }, { say: "Now it works, as it should." }]);
       await it.over();
     },
   },
@@ -209,12 +211,16 @@ export const SCENES: readonly Scene[] = [
     about: "its person writes while it answers: it stops at the end of the sentence",
     goes: ["starting", "thinking", "saying", "thinking", "saying", "closing", "-"],
     play: async (it) => {
-      const long = "This is the first sentence. This is the second one. And a third that nobody reads to the end.";
+      // Too long to end by itself before it is told of the message.
+      const long = ["This is the first sentence.", ...Array.from({ length: 40 }, (_, i) => `And number ${i + 2}, that nobody waits for.`)].join(" ");
       await it.ask("m1", [{ think: "I explain at length." }, { say: long }]);
       await it.until(({ now }) => now.is === "saying", "words");
       await sleep(120);
       await it.send("m2", { type: "steer", message: script([{ say: "Short, as you want it to be." }]) });
       await it.over();
+      const stored = it.pi.store.entries(it.pi.conv, 500).map(({ entry }) => entry as { message?: { role?: string; diagnostics?: unknown } });
+      const answer = stored.find(({ message }) => message?.role === "assistant")?.message;
+      assert.ok(answer && gaveWay(answer), "it gave way");
     },
   },
   {
@@ -340,7 +346,19 @@ export async function playScene(scene: Scene, { first }: { readonly first?: (pi:
   };
   hear(fresh());
   const unwatch = pi.host.watchConversation(pi.conv, hear, true);
-  const send = (key: string, command: Command) => pi.host.command(key, pi.conv, command);
+  // As from an app: an answer gives way only to what its person wrote.
+  const client: ClientContext = {
+    deviceId: "scene-device",
+    userId: pi.store.accounts.owner().id,
+    role: "owner",
+    deviceName: "Scene Mac",
+    isLocal: true,
+    platform: "macos",
+    remoteAddress: "127.0.0.1",
+    connectedAt: 0,
+    lastActiveAt: 0,
+  };
+  const send = (key: string, command: Command) => pi.host.command(key, pi.conv, command, client);
   const turn = () => watch.view.turn;
   const player: Player = {
     pi,

@@ -83,9 +83,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
   are. Going to the bottom ends the selection, or the reply coming in would not be followed.
 - **I13 A message sent mid-turn changes nothing above it.** It is drawn at the tail as the message it will be, and as it
   is stored no frame is without it and nothing moves. When the answer gives way to it (I4 of `waiting-messages.md`),
-  the line of what comes next stands below it from the first frame. The part of the turn above it stays open while the
-  conversation is on screen, also once the turn is over (`staysOpen` in `Conversation.tsx`, `SteeredTurns` on iOS); opened
-  anew, it is folded as any other, the last thing it said under its bar (`sendWhileThinking` in the scroll lab).
+  the line of what comes next stands below it from the first frame. The part of the turn above it stays open until the
+  run is over (iOS: while the conversation is on screen, `SteeredTurns`). A turn folds only under who follows the bottom
+  (`useFolded.ts`); while something opens the browser may hold no row, which could be one below it (`anchored`).
 - **I14 The list is where it belongs; only its picture glides.** One object moves the list (`ChatScroll` on both; guard
   refuses any other write). Going somewhere puts the list there at once; the messages are drawn as far off as they were,
   and that distance goes to nothing. So nothing has to ask whether the list is on its way. Desktop plays it in the
@@ -138,8 +138,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **Chromium does not anchor at `scrollTop` 0.** An older page prepended while the reader is at the very top moves
   everything down unless `AnchorKeeper` restores the place.
 - **A key that counts from the start of a turn.** An older page can begin the turn earlier: its segments would all get
-  new keys, and what is on screen would be built again and lose what was opened. They count from the entry the turn goes
-  by (`countFromNext` in `turnAssembly.ts`).
+  new keys, and what is on screen would be built again and lose what was opened. They go by the server's ids of what was
+  said and of the calls.
 - **Unpinning on any `scroll` event.** A handler that looks only at `dist >= 80` and skips `isReaderScroll()` takes
   the reader off the bottom whenever a picture decodes or a code block grows during streaming.
 - **`setContentOffset` on iOS stops a fling.** Use it only where stopping the motion is intended (the bottom anchor,

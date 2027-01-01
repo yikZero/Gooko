@@ -1,5 +1,5 @@
-// Several finished steps as one line: the desktop app's side of test/fixtures/steps-tally.json, which the iPhone counts
-// too (apps/ios/GookoTests/ChatStepsTallyTests.swift). One number on the phone and another here would make both doubtful.
+// Several steps as one line: the cases of test/fixtures/steps-line.json, which every app has to word alike. One number on
+// the phone and another here would make both doubtful. What a step counts as comes from the server.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -10,28 +10,40 @@ import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zh from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { tallyWords } from "../apps/desktop/src/stepsTally.ts";
 import type { ToolStep } from "../apps/desktop/src/turnWork.ts";
+import { type StepKind, type StepPlace, stepCounted } from "../src/shared/step-kind.ts";
 
 interface Case {
   readonly about: string;
-  readonly calls: readonly { readonly step: ToolStep["label"]; readonly args: unknown; readonly failed?: boolean }[];
+  readonly calls: readonly {
+    readonly step: ToolStep["label"];
+    readonly args: unknown;
+    readonly failed?: boolean;
+    /** What the server says it counts as, and the file. */
+    readonly kind?: StepKind;
+    readonly file?: string;
+  }[];
   readonly zh: string;
   /** Not where a step's own words stand there: the iPhone has those in the present in English. */
   readonly en?: string;
   readonly risks?: { readonly zh: string; readonly en: string };
 }
-const { cases }: { cases: Case[] } = JSON.parse(readFileSync(new URL("fixtures/steps-tally.json", import.meta.url), "utf8"));
+const { place, cases }: { place: StepPlace; cases: Case[] } = JSON.parse(readFileSync(new URL("fixtures/steps-line.json", import.meta.url), "utf8"));
 
-describe("several finished steps as one line", () => {
+describe("several steps as one line", () => {
   for (const { about, calls, risks, ...said } of cases) {
     it(about, () => {
+      for (const { step, args, kind, file } of calls)
+        assert.deepEqual(stepCounted(step, args, place), { ...(kind ? { kind } : {}), ...(file ? { file } : {}) });
       const steps = calls.map(
-        ({ step, args, failed }, i): ToolStep => ({
+        ({ step, args, failed, kind, file }, i): ToolStep => ({
           kind: "tool",
           key: `c${i}`,
           id: `c${i}`,
           name: "tool",
           args,
           label: step,
+          ...(kind ? { counts: kind } : {}),
+          ...(file ? { file } : {}),
           status: failed ? "error" : "success",
         }),
       );

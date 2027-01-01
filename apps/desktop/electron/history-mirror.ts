@@ -221,7 +221,7 @@ export interface HistoryMirrorContext {
   readonly pendingHistoryEpochs: Map<string, number>;
 }
 
-/** Mirrors server history frames (`welcome`/`snapshot`/`entry`/`entry_updated`/`history`) into SQLite when protocol matches. */
+/** Mirrors server history frames (`welcome`/`snapshot`/`turn`/`entry_updated`/`history`) into SQLite when protocol matches. */
 export function mirrorHistoryMessage(
   message: ServerMessage,
   { protocolVersion, hostInfo, getHistoryCache, historyWrites, conversationEpochs, pendingHistoryEpochs }: HistoryMirrorContext,
@@ -246,9 +246,10 @@ export function mirrorHistoryMessage(
     if (Array.isArray(message.entries) && message.entries.length > 0) {
       historyWrites.enqueue(() => getHistoryCache().save(message.conversation, message.epoch, message.entries, message.total, mediaRev, { isDelta }));
     }
-  } else if (message.t === "entry") {
-    conversationEpochs.set(message.conversation, message.epoch);
-    if (protoOk) historyWrites.enqueue(() => getHistoryCache().save(message.conversation, message.epoch, [message.entry]));
+  } else if (message.t === "turn") {
+    const { conversation, epoch, entries } = message;
+    conversationEpochs.set(conversation, epoch);
+    if (protoOk && entries?.length) historyWrites.enqueue(() => getHistoryCache().save(conversation, epoch, entries));
   } else if (message.t === "entry_updated") {
     if (protoOk && message.entry && typeof message.epoch === "number") {
       const mediaRev = typeof message.mediaRev === "number" ? message.mediaRev : undefined;

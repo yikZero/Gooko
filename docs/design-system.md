@@ -431,39 +431,52 @@ dark bubble, whole. Their files stand over the brief, open or not.
 outcome. What began the turn and how the work went (`Task reported back   Worked for 52s ›`) stand over every reply
 and open there: one place for it, and nothing moves when a newer turn begins.
 
-**How a turn works: three layers.** They are told apart by place, ink and the line they stand on, without a rule at the
-side, a mark or a badge, and look the same at work, over, and on both apps (`components/TurnWork.tsx`, which
-`turnWork.ts` tells what stands where):
+**How a turn works: three layers.** They stand at one edge and are told apart by ink, without a mark or a badge, the same
+on both apps (`components/TurnWork.tsx`, which `turnWork.ts` tells what stands where):
 
 1. **The head**, muted: how long the turn has been at work, then how long it took, or that it waits for an answer. One
-   for everything the agent wrote since the person's message; words without a step have none. It opens the rest.
-2. **What the agent said**, in ink at the edge of the reply: the text of a reply like any other.
-3. **Its steps**, set in by 16 and muted; the one it is on is in ink.
+   for everything the agent wrote since the person's message; words alone have none once they are all there is.
+2. **What the agent said**, in ink: the text of a reply like any other.
+3. **Its steps**, one line under each thing said, muted, also the one the turn is on: at the same edge, in ink it would
+   read as one more thing said. The line opens on the steps: in place here, in a sheet on the iPhone.
 
-Closed, at work there is the latest thing said and the step it is on; over, the answer. Opened, every thing said has one
-line under it for what was done for it (`Ran 6 commands, read 2 files`), and that line opens on the steps. The iPhone
-counts with the same rules, on the same cases (`test/fixtures/steps-tally.json`), and opens them in a sheet.
+**Everything is as far from what is above it**, words, steps and answered cards alike: 8 between rows 24 high, and 10
+under the head, which is 20 high, so that they look the same. The steps a line opens on are set in 16 and 4 apart, also
+from that line: they are what it counts. 8 follow the last of them.
 
-- **The line of the step** changes its words in place. It says how long a step has run from ten seconds on, and how many
-  more run beside it. When nothing has come for two seconds it says that the agent thinks; that its memory is being
-  organized, or which retry this is, stands there too. It is never empty: there is none under words being written, nor under the answer.
-- **What cannot be taken back** is said on the line it is counted in, in ink (`Ran 3 commands   Pushes code`), so that it
-  shows while the head is closed and while the line is. Not where the line is the command itself, which says it.
-- **The height** changes when something is said or a person opens something, and for nothing else: not for a step that
-  comes or ends, nor for what a command prints. At the bottom the head opens upwards, and the step stays where it is; in
-  a conversation shorter than its window there is no room above, and what was open below moves down.
-- **What a person opened** stays open until they close it, also when the turn goes on, ends, or they come back to it. A
-  step opened while it was the one at work keeps its line.
-- **A new thing said** takes the place of the one before once it is whole, and only for who follows the latest: nothing
-  folds under a reader who scrolled up. The person writing into the turn ends that part of it: the part above keeps what
-  it showed, and one more head begins below their message.
-- **A step that failed** is not marked: the agent deals with it, and its details have the error. One that was
-  interrupted is. What went wrong with the turn is said once it gave up.
+**At work a turn only grows.** Every thing said stays and shows as it is written, also what turns out to be the answer:
+nobody guesses which it is. Nothing that shows is taken away or put in the place of something else.
+
+**Over, it folds into its head**, and the answer stands under that. It is the one moment something gets shorter by itself.
+Opened again it is what it was, set in 16 behind one line (`colors.line`) down the edge of the head and the answer: from
+the first row to the last, past a card that was answered on the way, and the answer stands 12 under it, outside. At work
+there is no line: which of its words are the answer is not known yet, and they would have to leap out of it at the end.
+For the same reason a turn that was stopped or failed has none until it folds. Who follows the bottom keeps the answer
+where it is; who scrolled up to read keeps all of it until they are at the bottom again or leave (`useFolded.ts`). In a
+conversation shorter than its window there is nothing above to take the room, and the answer moves up. A turn that was
+stopped or failed stays as it is, with the reason under it, until its person goes on. One that gave way to their message
+ends there: what comes next has a head of its own below the message, and both fold when the run is over.
+
+- **The line of the step** changes its words in place. Finished steps are counted, two kinds at most, what was changed
+  first (`Edited 4 files, ran 2 commands`): what else there was is in what it opens on. Both apps word it alike
+  (`test/fixtures/steps-line.json`). At work it says the step: by its name from the moment that is written, for how long
+  from ten seconds on, and how many more run beside it; then that the agent thinks, its memory is organized, or which
+  retry this is. Which of them it is, the server says (`docs/guardrails/live-turn.md`). Less than half a second of another
+  shows as the step before. It is never empty: there is none under words being written, nor under the answer.
+- **What cannot be taken back** is said on the line it is counted in, in ink (`Ran 3 commands   Pushes code`). Not where
+  the line is the command itself, which says it.
+- **The height** changes when something is said or a person opens something, and as the turn folds: not for a step that
+  comes or ends, nor for what a command prints.
+- **What a person opened** stays open until they close it, also when the turn goes on, ends, or they come back to it. Only
+  a thought opened while it is thought closes as it is over, unless they stopped to read in it.
+- **A step that failed** is not marked: the agent deals with it, and its details have the error. That one was interrupted
+  is in its details too. What went wrong with the turn is said once it gave up: the reason, what its person can do about
+  it if there is anything, and "Retry".
 
 **What an agent thought.** It belongs to the step it led to and is quieter than what is said: muted, its emphasis too,
 with its Markdown drawn. In a step's details it comes first, as it came first; of a long one the first lines, so the
 command stays in sight. A turn that only thought opens on the whole of it. While it is thought, the line of the step says
-so and opens on it.
+so and opens on it, in a box that keeps its height and follows the last words.
 
 **How long a step took.** It is said in the step's details from a full second on, the same for a call made inside it; under
 a second nothing stands in its place, not even an empty line.

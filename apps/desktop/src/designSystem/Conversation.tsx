@@ -112,7 +112,7 @@ function sample(words: Words): ConversationView {
     entries: tallyEntries(entries).entries,
     total: entries.length,
     state: { running: true, streaming: false },
-    draft: { parts: [], dock: { queue: [], handoff: [], notes: [], attention: [], notices: [], next: { callId: "sample", replies: words.replies } } },
+    dock: { queue: [], handoff: [], notes: [], attention: [], notices: [], next: { callId: "sample", replies: words.replies } },
     unsent: [],
     loadingHistory: false,
   };
@@ -129,7 +129,7 @@ function thinkingSample(words: Words): ConversationView {
   const result = (callId: string) => ({ kind: "tool_result" as const, callId, toolName: "bash", isError: false, output: "ok" });
   return {
     ...view,
-    entries: [
+    entries: tallyEntries([
       ...view.entries,
       { ...at(1), kind: "user", text: words.replies[0] },
       { ...at(2), kind: "assistant", parts: [call("thinking-a")] },
@@ -137,12 +137,22 @@ function thinkingSample(words: Words): ConversationView {
       {
         ...at(4),
         kind: "assistant",
-        parts: [{ type: "thinking", text: words.thought }, { type: "text", text: words.working }, call("thinking-b")],
+        parts: [
+          { type: "thinking", id: "first", text: words.thought },
+          { type: "text", text: words.working },
+          { ...call("thinking-b"), thoughts: ["first"] },
+        ],
       },
       { ...at(5), ...result("thinking-b") },
-    ],
-    state: { running: true, streaming: true, turnStartedAt: Date.now() - 12_000 },
-    draft: { parts: [{ type: "thinking", text: words.thinking }], dock: { queue: [], handoff: [], notes: [], attention: [], notices: [] } },
+    ]).entries,
+    turn: {
+      id: "thinking-1",
+      clock: { since: Date.now() - 12_000 },
+      now: { is: "thinking", since: Date.now() - 2_000, part: "thought" },
+      answer: { at: seq + 6, parts: [{ type: "thinking", id: "thought", text: words.thinking }] },
+      steps: {},
+    },
+    dock: { queue: [], handoff: [], notes: [], attention: [], notices: [] },
   };
 }
 

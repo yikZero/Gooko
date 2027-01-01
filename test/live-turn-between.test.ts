@@ -8,6 +8,7 @@ const at = (now: number, before: LiveTurn | undefined): ServerFacts => ({
   now,
   before,
   id: "u1",
+  after: undefined,
   since: 0,
   tookMs: undefined,
   queued: false,

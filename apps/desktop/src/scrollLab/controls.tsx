@@ -49,11 +49,14 @@ export const controlScenarios = ({ root, client, sleep, truthy, atMost }: Lab): 
 
   /** Many steps show in a window that scrolls: closing it, the page never grows to the height of them all. */
   async manyStepsClose() {
-    const segments = Array.from({ length: 40 }, (_, i) => ({ kind: "text" as const, key: `n${i}`, text: `Step ${i}` }));
+    const segments = Array.from({ length: 40 }, (_, i) => [
+      { kind: "text" as const, key: `n${i}`, text: `Step ${i}` },
+      { kind: "process" as const, key: `p${i}`, steps: [{ kind: "thinking" as const, key: `t${i}`, text: "Why" }] },
+    ]).flat();
     flushSync(() => root.render(<OverTurn client={client} segments={segments} />));
     await sleep(100);
     const head = document.querySelector<HTMLElement>("button[aria-expanded]")!;
-    const height = () => head.parentElement!.getBoundingClientRect().height;
+    const height = () => document.querySelector("[data-over-turn]")!.getBoundingClientRect().height;
     head.click();
     await sleep(400);
     const open = height();

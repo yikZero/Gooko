@@ -39,7 +39,8 @@ export function chatScrollOf(el: Element): ChatScroll | undefined {
 }
 
 export class ChatScroll {
-  place: ReaderPlace;
+  #place: ReaderPlace;
+  readonly #listeners = new Set<() => void>();
   #box: HTMLElement | null = null;
   #flight: Flight | undefined;
   /** When the bottom was asked for; undefined once the reader or the page went on to something else. */
@@ -54,8 +55,24 @@ export class ChatScroll {
   #seen = 0;
 
   constructor(place: ReaderPlace) {
-    this.place = place;
+    this.#place = place;
   }
+
+  get place(): ReaderPlace {
+    return this.#place;
+  }
+
+  set place(place: ReaderPlace) {
+    if (place === this.#place) return;
+    this.#place = place;
+    for (const listener of [...this.#listeners]) listener();
+  }
+
+  /** Told when the reader is at another place. */
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
 
   get following(): boolean {
     return this.place === "following";
@@ -77,6 +94,21 @@ export class ChatScroll {
   get dist(): number {
     const box = this.#box;
     return box ? box.scrollHeight - box.scrollTop - box.clientHeight : 0;
+  }
+
+  /** Whether some of it is in view. */
+  shows(el: HTMLElement): boolean {
+    const box = this.#box?.getBoundingClientRect();
+    const { top, bottom } = el.getBoundingClientRect();
+    return box !== undefined && bottom > box.top && top < box.bottom;
+  }
+
+  /**
+   * Whether the browser may hold a row as what is above it grows. Not while something opens: the row it holds may be one
+   * from before, below what was clicked (the answer, once its turn folded), and the click would move from the pointer.
+   */
+  set anchored(may: boolean) {
+    if (this.#box) this.#box.style.overflowAnchor = may ? "" : "none";
   }
 
   tell(event: ReaderEvent): void {

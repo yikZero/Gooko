@@ -230,6 +230,7 @@ export class TurnTeller {
       now,
       before,
       id: tally?.turn,
+      after: isStored ? run.fromSeq : undefined,
       since: began === undefined || rests ? undefined : began + (tally?.waitedMs ?? 0),
       tookMs: tally && tookMs(tally),
       queued: runtime.awaitingRoom && store.conversation(runtime.id)?.status !== "preparing",

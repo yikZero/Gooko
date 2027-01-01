@@ -80,7 +80,8 @@ export class GivingWay {
 }
 
 /** Whether an assistant's message, as it is stored, is an answer that gave way: its turn went on. */
-export const gaveWay = ({ diagnostics }: Pick<AssistantMessage, "diagnostics">): boolean => diagnostics?.some(({ type }) => type === GAVE_WAY) ?? false;
+export const gaveWay = ({ diagnostics }: { readonly diagnostics?: unknown }): boolean =>
+  Array.isArray(diagnostics) && diagnostics.some((diagnostic) => diagnostic?.type === GAVE_WAY);
 
 /** The same message as it is sent back: some providers take a thought back only with the whole answer it led to. */
 export function withoutThoughts(message: Message): Message {

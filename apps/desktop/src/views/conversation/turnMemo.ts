@@ -134,29 +134,32 @@ export function computeReservedImageBox(naturalWidth?: number, naturalHeight?: n
   };
 }
 
-const MAX_TURN_ID_MEMORY = 40;
-const turnIdMemory = new Map<string, ReadonlySet<string>>();
-
 /**
- * The ids a conversation's assistant turns went by when it was last shown. A turn is named by its first entry, but an
- * older page can add entries before it; the turn keeps its name, and the conversation remembers it for the next visit
- * (what was opened in each turn is kept by it).
+ * What the row of each turn goes by on screen: its turn, which it has before any of it is stored. Only the row that stands
+ * for a turn before its message is stored has none yet: the turn that then begins takes that row over, as one element.
  */
-export function rememberedTurnIds(id: string): ReadonlySet<string> {
-  return turnIdMemory.get(id) ?? new Set();
-}
+export class RowKeys {
+  readonly #rows = new Map<string, string>();
+  #count = 0;
+  #last: string | undefined;
+  #isWaiting = false;
 
-export function rememberTurnIds(id: string, ids: ReadonlySet<string>): void {
-  if (!id) return;
-  turnIdMemory.delete(id);
-  turnIdMemory.set(id, ids);
-  if (turnIdMemory.size > MAX_TURN_ID_MEMORY) {
-    const oldest = turnIdMemory.keys().next().value;
-    if (oldest !== undefined) turnIdMemory.delete(oldest);
+  /** `turn`: the one that goes on. `waits`: a row stands for one that is still to begin. */
+  take(turn: string | undefined, waits: boolean): void {
+    if (turn !== undefined && turn !== this.#last) {
+      if (this.#isWaiting) this.#rows.set(turn, this.next);
+      if (this.#isWaiting) this.#count++;
+      this.#last = turn;
+    }
+    this.#isWaiting = waits;
   }
-}
 
-/** Forgets remembered turn ids (on unpair and in unit tests). */
-export function clearTurnIdMemory(): void {
-  turnIdMemory.clear();
+  of(turn: string): string {
+    return this.#rows.get(turn) ?? turn;
+  }
+
+  /** Of the row whose turn is still to begin. */
+  get next(): string {
+    return `new-${this.#count}`;
+  }
 }

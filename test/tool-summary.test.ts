@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { classifyToolCategory, groupStepRuns, visibleSteps } from "../apps/desktop/src/toolSummary.ts";
+import { classifyToolCategory } from "../apps/desktop/src/toolSummary.ts";
 import { classifyRunningToolActivity, describeToolStep, runsBuildOrTests, summarizeToolCall, toolStepOf } from "../src/shared/tool-step.ts";
 
 describe("classifyToolCategory", () => {
@@ -161,31 +161,5 @@ describe("describeToolStep", () => {
     const said = toolStepOf("bash", { description: `${"x".repeat(94)}😀 push the branch`, command: "git push" });
     assert.equal(said.target, `${"x".repeat(94)}…`);
     assert.deepEqual(said.risks, ["push"]);
-  });
-});
-
-describe("groupStepRuns", () => {
-  it("merges adjacent steps of one group and keeps the rest apart", () => {
-    const runs = groupStepRuns(["read", "read", undefined, "read", "search", "search", undefined, undefined] as const, (g) => g);
-    assert.deepEqual(
-      runs.map((r) => [r.group, r.items.length]),
-      [
-        ["read", 2],
-        [undefined, 1],
-        ["read", 1],
-        ["search", 2],
-        [undefined, 1],
-        [undefined, 1],
-      ],
-    );
-  });
-});
-
-describe("visibleSteps", () => {
-  it("drops minor steps unless nothing follows them", () => {
-    assert.deepEqual(
-      visibleSteps(["find", "run", "find"], (step) => step === "find"),
-      ["run", "find"],
-    );
   });
 });

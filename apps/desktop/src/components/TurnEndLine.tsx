@@ -17,11 +17,11 @@ import { turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import type { ModelErrorKind } from "../../../../src/protocol.ts";
 import { useT } from "../i18n.ts";
-import type { TurnStop } from "../turnFolding.ts";
+import type { TurnStop } from "../turnAssembly.ts";
 import { modelErrorSettingsSection } from "../views/settings/settingsRules.ts";
 
-/** What to do before trying again; the others have only "Retry". */
-const HINTED = new Set(["quota", "tooLong", "rateLimit", "overloaded", "auth", "network"] as const);
+/** What to do before trying again. Where there is nothing but to try again, "Retry" says it. */
+const HINTED = new Set(["quota", "tooLong", "auth", "network"] as const);
 const isHinted = (key: string): key is typeof HINTED extends Set<infer Key> ? Key : never => (HINTED as ReadonlySet<string>).has(key);
 
 const ERROR_I18N_KEY: Record<ModelErrorKind, "quota" | "tooLong" | "rateLimit" | "overloaded" | "auth" | "timeout" | "network" | "server" | "rejected"> = {
@@ -142,7 +142,7 @@ export function TurnEndLine({
     </>
   );
   return (
-    <div>
+    <div {...stylex.props(styles.root)}>
       {details ? (
         <button
           type="button"
@@ -178,6 +178,8 @@ export function TurnEndLine({
 }
 
 const styles = stylex.create({
+  // With the gap of the reply, 10 over a line 20 high: as far from the turn as its rows look from each other.
+  root: { marginTop: 4 },
   line: {
     display: "flex",
     alignItems: "baseline",

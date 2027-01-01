@@ -4,8 +4,8 @@ import { colors, focusRing, fontSize, lineHeight, radii, typography } from "@/th
 
 export const stepDetailStyles = stylex.create({
   detail: {
+    // Its frame is flush with the name of the step.
     marginBlock: 4,
-    marginInline: 6,
     borderWidth: 1,
     borderStyle: "solid",
     borderColor: colors.line,

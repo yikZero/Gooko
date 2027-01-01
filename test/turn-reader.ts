@@ -7,7 +7,7 @@ import type { LiveStep, LiveTurn, NowIs, TurnClock } from "../src/shared/live-tu
 
 export interface TurnView {
   readonly entries: readonly ProjectedEntry[];
-  readonly turn: LiveTurn | undefined;
+  readonly turn?: LiveTurn | undefined;
 }
 
 export const NOTHING: TurnView = { entries: [], turn: undefined };

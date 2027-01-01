@@ -18,7 +18,7 @@ import {
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/Resizable";
 import { toast } from "@/components/ui/Toaster";
 import { isLongTermId, isMainId } from "../../../../src/shared/conversation-ids.ts";
-import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, type PrInfo, useClient } from "../client.ts";
+import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, isAtWork, type PrInfo, useClient } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { StepNamesContext } from "../components/StepLine.tsx";
@@ -106,7 +106,7 @@ export function ConversationPage({
   const stepNames = useMemo(() => stepNamesOf(conversations, assistants, projects), [conversations, assistants, projects]);
   // Subscribe only to coarse view fields so 60fps token deltas never re-render header, split layout, or SessionDetails.
   const subscribeView = useCallback((listener: () => void) => client.onViewChange(id, listener), [client, id]);
-  const turnGoing = useSyncExternalStore(subscribeView, () => client.view(id).state.turnStartedAt !== undefined);
+  const turnGoing = useSyncExternalStore(subscribeView, () => isAtWork(client.view(id)));
   const unlistedInfo = useSyncExternalStore(subscribeView, () => client.view(id).info);
 
   const effectiveInfo = info ?? unlistedInfo;

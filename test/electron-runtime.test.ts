@@ -97,10 +97,10 @@ test("restoring the window after reconnect only resubscribes conversations on th
     connection.emit("status", "connecting");
     connection.emit("status", "connected");
     assert.equal(send(event, { t: "subscribe", conversation: "current" }), true);
-    connection.emit("message", { t: "live", conversation: "current" });
+    connection.emit("message", { t: "turn", conversation: "current" });
     sent.length = 0;
     win.emit("restore");
-    assert.deepEqual(sent, [{ t: "subscribe", conversation: "current" }]);
+    assert.deepEqual(sent, [{ t: "subscribe", conversation: "current", turn: true }]);
   } finally {
     win.emit("closed");
   }
@@ -566,7 +566,7 @@ test("resolveWindowBounds clamps minimums, preserves visible multi-monitor posit
   });
 });
 
-test("createMessageBatcher batches consecutive live frames, flushes before non-live messages in FIFO order, and clears on reset", async () => {
+test("createMessageBatcher batches what a turn is at, flushes before what is stored of it in FIFO order, and clears on reset", async () => {
   const sent: Array<{ kind: "single"; msg: unknown } | { kind: "batch"; msgs: unknown[] }> = [];
   const batcher = createMessageBatcher({
     intervalMs: 12,
@@ -575,50 +575,50 @@ test("createMessageBatcher batches consecutive live frames, flushes before non-l
     sendBatch: (msgs: unknown[]) => sent.push({ kind: "batch", msgs }),
   });
 
-  // Multiple live frames followed by an entry flush the live batch first to preserve strict seq order.
-  batcher.push({ t: "live", seq: 1 });
-  batcher.push({ t: "live", seq: 2 });
-  batcher.push({ t: "entry", seq: 3 });
+  // Followed by one with entries, the batch goes first: strict seq order.
+  batcher.push({ t: "turn", seq: 1 });
+  batcher.push({ t: "turn", seq: 2 });
+  batcher.push({ t: "turn", seq: 3, entries: [] });
   assert.deepEqual(sent, [
     {
       kind: "batch",
       msgs: [
-        { t: "live", seq: 1 },
-        { t: "live", seq: 2 },
+        { t: "turn", seq: 1 },
+        { t: "turn", seq: 2 },
       ],
     },
-    { kind: "single", msg: { t: "entry", seq: 3 } },
+    { kind: "single", msg: { t: "turn", seq: 3, entries: [] } },
   ]);
 
-  // Single live frame flushes as single after intervalMs (no unnecessary array wrapper).
+  // A single frame flushes as single after intervalMs (no unnecessary array wrapper).
   sent.length = 0;
-  batcher.push({ t: "live", seq: 4 });
+  batcher.push({ t: "turn", seq: 4 });
   assert.equal(sent.length, 0);
   await new Promise((r) => setTimeout(r, 30));
-  assert.deepEqual(sent, [{ kind: "single", msg: { t: "live", seq: 4 } }]);
+  assert.deepEqual(sent, [{ kind: "single", msg: { t: "turn", seq: 4 } }]);
 
   // Reaching maxBatch flushes immediately without waiting for the timer.
   sent.length = 0;
-  batcher.push({ t: "live", seq: 5 });
-  batcher.push({ t: "live", seq: 6 });
-  batcher.push({ t: "live", seq: 7 });
-  batcher.push({ t: "live", seq: 8 });
+  batcher.push({ t: "turn", seq: 5 });
+  batcher.push({ t: "turn", seq: 6 });
+  batcher.push({ t: "turn", seq: 7 });
+  batcher.push({ t: "turn", seq: 8 });
   assert.deepEqual(sent, [
     {
       kind: "batch",
       msgs: [
-        { t: "live", seq: 5 },
-        { t: "live", seq: 6 },
-        { t: "live", seq: 7 },
-        { t: "live", seq: 8 },
+        { t: "turn", seq: 5 },
+        { t: "turn", seq: 6 },
+        { t: "turn", seq: 7 },
+        { t: "turn", seq: 8 },
       ],
     },
   ]);
 
   // clear() drops queued frames and cancels pending timers.
   sent.length = 0;
-  batcher.push({ t: "live", seq: 9 });
-  batcher.push({ t: "live", seq: 10 });
+  batcher.push({ t: "turn", seq: 9 });
+  batcher.push({ t: "turn", seq: 10 });
   batcher.clear();
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(sent.length, 0);

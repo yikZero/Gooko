@@ -1,5 +1,5 @@
-// Coalesces high-frequency streaming `live` WebSocket frames into one IPC call per animation frame (~16ms),
-// while preserving strict FIFO ordering before any control/state/entry message so per-conversation `seq` never gaps.
+// Coalesces the WebSocket frames of a turn that is being written into one IPC call per animation frame (~16ms), while
+// preserving strict FIFO ordering before any other message so per-conversation `seq` never gaps.
 
 export interface MessageBatcherOptions<M> {
   readonly sendSingle: (message: M) => void;
@@ -15,7 +15,9 @@ export interface MessageBatcher<M> {
   pendingCount(): number;
 }
 
-const isLive = (message: unknown): boolean => typeof message === "object" && message !== null && "t" in message && message.t === "live";
+/** A turn goes on, and nothing of it was stored. */
+export const isLive = (message: unknown): boolean =>
+  typeof message === "object" && message !== null && "t" in message && message.t === "turn" && !("entries" in message);
 
 export function createMessageBatcher<M>({ sendSingle, sendBatch, intervalMs = 16, maxBatch = 64 }: MessageBatcherOptions<M>): MessageBatcher<M> {
   let queue: M[] = [];

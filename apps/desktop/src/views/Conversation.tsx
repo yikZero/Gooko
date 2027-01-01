@@ -24,10 +24,11 @@ import { toast } from "@/components/ui/Toaster";
 import { IconBubble2 } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { DockNext, ProjectedEntry, RetryStatus } from "../../../../src/protocol.ts";
+import type { DockNext, ProjectedEntry } from "../../../../src/protocol.ts";
 import { isLongTermId } from "../../../../src/shared/conversation-ids.ts";
 import { humanizeGookoUris } from "../../../../src/shared/gooko-uri.ts";
-import type { ConversationView, GookoClient, QueuedMessage } from "../client.ts";
+import type { LiveTurn } from "../../../../src/shared/live-turn.ts";
+import { type ConversationView, type GookoClient, isAtWork, isOrganizing, type QueuedMessage } from "../client.ts";
 import { ImageGalleryProvider } from "../components/imageGallery.tsx";
 import { TurnEndLine } from "../components/TurnEndLine.tsx";
 import { type TurnCard, TurnWork } from "../components/TurnWork.tsx";
@@ -38,18 +39,8 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
 import { isShownInTurn, shownReceipts } from "../receipts.ts";
-import {
-  assembleTurnBase,
-  mergeTurnDraft,
-  type ProcessStep,
-  type RunningTools,
-  runningToolsOf,
-  type TurnCompaction,
-  type TurnSegment,
-  turnStopNote,
-  visibleTurnSegments,
-} from "../turnAssembly.ts";
-import { foldedWhileLive, foldTurnSegments, type TurnStop } from "../turnFolding.ts";
+import { assembleTurnBase, type TurnCompaction, type TurnSegment, type TurnStop, visibleTurnSegments, withWritten } from "../turnAssembly.ts";
+import { foldedTurn, turnsGoingOn, workGroups } from "../turnWork.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
 import { CompactionItem } from "./conversation/CompactionItem.tsx";
 import { ConversationScrollChrome, type ScrollChromeHandle } from "./conversation/ConversationScrollChrome.tsx";
@@ -85,8 +76,9 @@ import {
 import { endsAnswer, type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
 import { StandaloneTriggerLine } from "./conversation/systemTriggers.tsx";
 import { linkSystemTriggers, type ProjectedTriggerEntry, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
-import { createTurnStabilizerCache, pruneTurnStabilizerCache, rememberedTurnIds, rememberTurnIds, stabilizeTurnSlice } from "./conversation/turnMemo.ts";
+import { createTurnStabilizerCache, pruneTurnStabilizerCache, RowKeys, stabilizeTurnSlice } from "./conversation/turnMemo.ts";
 import { MessageTimestamp, type QueuedActions, UserItem } from "./conversation/UserItem.tsx";
+import { useFolded } from "./conversation/useFolded.ts";
 import { useReaderScroll } from "./conversation/useReaderScroll.ts";
 import { useRevealSteps } from "./conversation/useRevealSteps.ts";
 import type { SettingsSection } from "./Sidebar.tsx";
@@ -96,11 +88,11 @@ type ProjectedToolResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_r
 type ProjectedUserEntry = Extract<ProjectedEntry, { readonly kind: "user" }>;
 type ProjectedNoticeEntry = Extract<ProjectedEntry, { readonly kind: "notice" }>;
 
+/** Not the id of its turn itself: that is the message's that began it, which has a row too. */
+const turnRowId = (turn: string) => `turn:${turn}`;
 const EMPTY_ENTRIES: readonly ProjectedAssistantEntry[] = [];
-const isAside = (step: ProcessStep) => step.kind === "organized";
-const ALWAYS = () => true;
-
-type DraftParts = ConversationView["draft"]["parts"];
+/** A turn from here that the server does not have yet. */
+const TO_BEGIN: LiveTurn = { clock: { ms: 0 }, now: { is: "starting", since: 0 }, steps: {} };
 
 type DisplayItem =
   | { kind: "notice"; id: string; entry: ProjectedNoticeEntry }
@@ -115,13 +107,10 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   compactions,
   earlierMs = 0,
   results,
-  draftParts,
-  streaming,
+  live,
   madeWay = false,
   goesOn = false,
-  mayFold = ALWAYS,
-  retry,
-  organizing,
+  scroll,
   isLatest,
   atWindowEdge = false,
   pendingAskCallId,
@@ -129,7 +118,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   answeredItems,
   absorbedAnswerItems,
   triggers,
-  liveStartedAt,
   next,
   onQuickReply,
   onRetry,
@@ -149,18 +137,13 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   /** What the turns joined to it took (`joinWordlessTurns`). */
   earlierMs?: number;
   results: ReadonlyMap<string, ProjectedToolResultEntry>;
-  /** What is streaming now (`LiveDraft.parts`). */
-  draftParts?: DraftParts;
-  streaming: boolean;
+  /** The turn as the server has it, while it goes on. */
+  live?: LiveTurn;
   /** Its person wrote something, and it is only ending its sentence: what it does next is drawn below their message. */
   madeWay?: boolean;
-  /** Its person wrote something, and the turn goes on below that. */
+  /** Its person wrote something, and the run goes on below that: it folds with the rest of it. */
   goesOn?: boolean;
-  /** Whether what was said before may fold now: not under a reader who scrolled up to it. */
-  mayFold?: () => boolean;
-  retry?: RetryStatus;
-  /** Its memory is being organized. */
-  organizing?: { readonly overflow: boolean };
+  scroll: ChatScroll;
   isLatest: boolean;
   /** The last turn of a history window with newer entries not loaded. */
   atWindowEdge?: boolean;
@@ -170,8 +153,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   answeredItems?: readonly AnsweredItem[];
   absorbedAnswerItems?: readonly AnsweredItem[];
   triggers?: readonly TriggerTimelineItem[];
-  /** When the live turn began (`ConversationState.turnStartedAt`): its head and a thought with nothing to quote yet count from it. */
-  liveStartedAt?: number;
   /** The quick replies offered under the latest turn (`Dock.next`). */
   next?: DockNext;
   onQuickReply?: (label: string, callId: string) => Promise<boolean>;
@@ -186,50 +167,31 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
 }) {
   const t = useT();
 
-  // The running tools stay one object while only text streams, so the stored part below is not redone for each delta.
-  const toolsRef = useRef<RunningTools | undefined>(undefined);
-  const runningTools = useMemo(() => {
-    toolsRef.current = runningToolsOf(draftParts, toolsRef.current);
-    return toolsRef.current;
-  }, [draftParts]);
-  // Completed segments and tool-image candidates, independently of 60fps draft deltas (turnAssembly.ts).
-  const base = useMemo(
-    () => assembleTurnBase({ turnId: itemId, entries, results, runningTools, streaming, triggers, compactions }),
-    [itemId, entries, results, runningTools, streaming, triggers, compactions],
-  );
+  // The stored part, apart from the letters that come (turnAssembly.ts).
+  const steps = live?.steps;
+  const base = useMemo(() => assembleTurnBase({ entries, results, steps, triggers, compactions }), [entries, results, steps, triggers, compactions]);
   // The server sends receipts only in a person's own Gooko.
   const receipts = useMemo(
     () => shownReceipts(base.receipts.filter(isShownInTurn), (projectId) => client.projects.find((p) => p.id === projectId)?.title ?? projectId),
     [base.receipts, client],
   );
 
-  const { segments, assistantText } = useMemo(
-    () => mergeTurnDraft(base, { streaming, draftParts, startedAt: liveStartedAt, organizing }),
-    [base, streaming, draftParts, liveStartedAt, organizing],
-  );
+  const parts = live?.answer?.parts;
+  const segments = useMemo(() => withWritten(base, parts), [base, parts]);
 
-  const { askedBatches, todo } = base;
-  const stopNote = turnStopNote(base, atWindowEdge);
-
-  const { turnFiles } = base;
+  const { askedBatches, todo, turnFiles } = base;
+  // At the end of a history window the next entries (a tool's result) are not loaded: nothing was broken off there.
+  const stopNote = live || (atWindowEdge && base.stopNote?.kind === "cut") ? undefined : base.stopNote;
   // A tool's picture is hidden when the answer's Markdown already embeds it.
   const filteredSegments = useMemo<readonly TurnSegment[]>(() => visibleTurnSegments(base, segments), [base, segments]);
 
-  // What was on screen as its person wrote stays as they had it: it folds when the conversation is opened again.
-  const [settled, setSettled] = useState({ streaming, staysOpen: false });
-  if (settled.streaming !== streaming) setSettled({ streaming, staysOpen: !streaming && goesOn });
-  const open = streaming || settled.staysOpen;
-  const folded = useMemo(() => foldTurnSegments(filteredSegments, stopNote !== undefined, isAside), [filteredSegments, stopNote]);
-  // At work, what was said before the latest folds into the head, and stays there. It waits for a reader who scrolled up.
-  const writes = Boolean(streaming && draftParts?.some((part) => part.type === "text" && part.text.trim()));
-  const lastPart = draftParts?.at(-1);
-  const writesStep = streaming && lastPart?.type === "text" && lastPart.done === true;
-  const due = useMemo(() => foldedWhileLive(filteredSegments, writes), [filteredSegments, writes]);
-  const [underHead, setUnderHead] = useState(due);
-  useLayoutEffect(() => {
-    if (open && (due.size !== underHead.size || [...due].some((key) => !underHead.has(key))) && mayFold()) setUnderHead(due);
-  }, [open, due, underHead, mayFold]);
-  const turnDurationMs = (streaming && !madeWay) || base.turnMs === undefined ? undefined : base.turnMs + earlierMs;
+  // The answer is given, and what goes on is Gooko's own: for its person the turn is over.
+  const isAnswered = live?.now.is === "closing" && base.reply?.done === true;
+  const isOver = !live || isAnswered;
+  // Where the latest one broke off is what its person goes on from: it folds once they do.
+  const isFolded = useFolded(isOver && !goesOn && !(stopNote && isLatest), scroll);
+  const turnFold = useMemo(() => foldedTurn(workGroups(filteredSegments), base.reply, stopNote !== undefined), [filteredSegments, base.reply, stopNote]);
+  const turnDurationMs = base.turnMs === undefined ? undefined : base.turnMs + earlierMs;
 
   // Whether the head is open persists in ConversationExpandProvider across remounts (the conversation
   // left and opened again) and resyncs cleanly if `itemId` or conversation changes.
@@ -266,16 +228,9 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       })),
     [answeredInTurn],
   );
-  const working = streaming && !madeWay;
+  const isWorking = !isOver && !madeWay;
   /** The turn waits on that card, rather than going on with what does not depend on it. */
   const heldByAsk = pendingAskCallId !== undefined && !askedMeanwhile?.has(pendingAskCallId);
-  const waitingForAnswer = streaming && heldByAsk;
-  /** At work, and the latest turn where it broke off: its last words and step stay in the open. */
-  const atWork = useMemo(() => (open || (stopNote !== undefined && isLatest) ? { underHead } : undefined), [open, stopNote, isLatest, underHead]);
-  const hasSteps = filteredSegments.some((seg) => seg.kind === "process");
-  /** Words alone need no head: they show by themselves that it works. */
-  const hasHead = (open ? hasSteps : folded.folded) || (working && (segments.length === 0 || waitingForAnswer || answeredInTurn.length > 0));
-  const note = retry && working ? t("chat.retrying", { attempt: retry.attempt, maxAttempts: retry.maxAttempts }) : undefined;
   // Once the user answers via the structured card and that message was absorbed into this turn,
   // render the merged inline decision receipt inside this turn instead of a separate user bubble + standalone asked pill.
   const hasStructuredAnswer = Boolean(answeredItems && answeredItems.length > 0);
@@ -292,12 +247,15 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const showAnswersAfter = Boolean(answersAfter?.length) && receiptQuestions.length > 0 && !heldByAsk;
   const isPendingAsk = (callId: string) => callId === pendingAskCallId || Boolean(askedMeanwhile?.has(callId));
   const visibleAskedBatches = askedBatches.filter((batch) => isPendingAsk(batch.callId) || !hasStructuredAnswer);
-  const copySource = folded.folded ? (folded.finalText?.text ?? "") : assistantText;
-  const showCopy = !streaming && Boolean(copySource.trim());
+  const copySource = filteredSegments
+    .flatMap((seg) => (seg.kind === "text" && (!turnFold.hasWork || seg.key === turnFold.kept) ? [seg.text] : []))
+    .join("\n\n");
+  const showCopy = !live && Boolean(copySource.trim());
   const answerSeq = showCopy ? quotedSeq({ entries }) : undefined;
-  const turnTimestamp = streaming ? undefined : base.repliedAt;
+  const turnTimestamp = live ? undefined : base.repliedAt;
   if (
-    !hasHead &&
+    !live &&
+    !turnFold.hasWork &&
     !filteredSegments.some((seg) => seg.kind === "text") &&
     receipts.length === 0 &&
     visibleAskedBatches.length === 0 &&
@@ -320,19 +278,13 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       <TurnWork
         segments={filteredSegments}
         cards={turnCards}
-        hasHead={hasHead}
-        atWork={atWork}
-        answer={folded.finalText?.key}
-        active={working}
-        streaming={streaming}
-        writesStep={writesStep}
-        activeLabel={waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
-        note={note}
-        startedAt={working && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
-        durationMs={turnDurationMs}
+        live={live}
+        isWorking={isWorking}
+        folded={isFolded ? turnFold : undefined}
+        durationMs={isWorking ? undefined : turnDurationMs}
         // The latest one says it in the line under it (TurnEndLine).
-        broken={stopNote && !streaming && !isLatest ? stoppedWords(stopNote, t) : undefined}
-        unanswered={!streaming && (!folded.answered || stopNote !== undefined)}
+        broken={stopNote && !isLatest ? stoppedWords(stopNote, t) : undefined}
+        unanswered={isOver && (!turnFold.answered || stopNote !== undefined)}
         open={readOpen("__turn") ?? false}
         onOpenChange={setTurnOpen}
         client={client}
@@ -379,7 +331,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           ))}
         </div>
       )}
-      {!streaming && (
+      {!live && (
         <TurnEndLine
           stop={stopNote}
           todo={todo}
@@ -388,12 +340,12 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           repliesXstyle={styles.msgReplies}
           onReply={next && onQuickReply ? (label) => onQuickReply(label, next.callId) : undefined}
           onRetry={onRetry}
-          hasProcess={folded.folded}
+          hasProcess={turnFold.hasWork}
           onOpenSettings={client.selfInfo?.user.role !== "member" ? onOpenSettings : undefined}
         />
       )}
       {(showCopy || (turnTimestamp !== undefined && !showAnswersAfter && !answeredLast)) && (
-        <div {...stylex.props(isLatest ? styles.msgAssistantFooterLatest : styles.msgAssistantFooterEarlier)}>
+        <div {...stylex.props(styles.msgAssistantFooter, isLatest && styles.msgAssistantFooterLatest)}>
           {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly={isLatest} />}
         </div>
@@ -515,6 +467,7 @@ export function Conversation({
   const prevId = useRef(id);
   const turnCacheIdRef = useRef(id);
   const placesRef = useRef<TurnPlaces>(new Map());
+  const rowKeysRef = useRef(new RowKeys());
   const turnCacheRef = useRef(createTurnStabilizerCache<ProjectedAssistantEntry, ProjectedToolResultEntry>());
   const [highlightItemId, setHighlightItemId] = useState<string | undefined>(undefined);
   const handledJumpRef = useRef<string>("");
@@ -558,15 +511,16 @@ export function Conversation({
   }, [windowed, view.entries, from, client, id]);
   const pendingJumpKey = jumpSeq && jumpSeq > 0 ? `${id}:${jumpSeq}:${jumpNonce ?? 0}` : undefined;
   const isJumpPending = Boolean(pendingJumpKey && handledJumpRef.current !== pendingJumpKey);
-  const draftToolsCount = view.draft.parts.reduce((n, part) => n + (part.type === "tool_call" ? 1 : 0), 0);
   const unsentCount = view.unsent.length;
-  const lastCompactionErrorIdRef = useRef(view.compactionError?.id ?? 0);
+  const { organizeFailed } = view.state;
+  const knownFailure = useRef<{ readonly of: string; readonly at: number | undefined }>(undefined);
   useEffect(() => {
-    const err = view.compactionError;
-    if (!err || err.id <= lastCompactionErrorIdRef.current) return;
-    lastCompactionErrorIdRef.current = err.id;
-    toast.error(t("chat.organizeMemoryFailed", { error: err.message }));
-  }, [view.compactionError, t]);
+    if (!view.loaded) return;
+    const known = knownFailure.current;
+    knownFailure.current = { of: id, at: organizeFailed?.at };
+    // One from before it was opened is no news.
+    if (known?.of === id && organizeFailed && organizeFailed.at !== known.at) toast.error(t("chat.organizeMemoryFailed", { error: organizeFailed.message }));
+  }, [id, view.loaded, organizeFailed, t]);
   useEffect(
     () => () => {
       if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
@@ -600,13 +554,15 @@ export function Conversation({
       if (!el || !scroll.following || !(e.target instanceof Element)) return;
       const toggle = e.target.closest("[aria-expanded]:not([aria-haspopup])");
       if (!toggle || !el.contains(toggle)) return;
-      // At work a turn opens over what shows, which stays at the bottom where it is (components/TurnWork.tsx).
-      if (toggle.hasAttribute("data-opens-up")) return;
+      // What is thought right now is read from its end, as the conversation is.
+      if (toggle.hasAttribute("data-stays-short")) return;
       scroll.tell({ type: "toggled" });
+      scroll.anchored = false;
       const seq = ++toggleSeqRef.current;
       const scope = toggle.closest(`[${ROW_ID_ATTR}]`) ?? contentRef.current ?? el;
       const settle = () => {
         if (seq !== toggleSeqRef.current) return;
+        scroll.anchored = true;
         const { dist } = scroll;
         scroll.tell({ type: "toggleSettled", dist });
         chromeRef.current?.setScrollState(awaySince(dist), el.scrollTop < 48);
@@ -639,7 +595,7 @@ export function Conversation({
       leavingFor.current = undefined;
       scroll.openAtBottom();
     } else scroll.follow();
-  }, [draftToolsCount, unsentCount, view.state.turnStartedAt, view.state.compacting, view.loaded, view.anchorHasNewer, lastSeq]);
+  }, [unsentCount, view.turn?.id, view.turn === undefined, view.loaded, view.anchorHasNewer, lastSeq]);
 
   // Show older history before the reader reaches the top: within 1.5 viewports of it, again after each step until
   // they are not (skip while an anchor jump is still pending so prepending doesn't interrupt jump scrolling).
@@ -694,6 +650,7 @@ export function Conversation({
     const out: DisplayItem[] = [];
     // One that came by itself is a step of the turn it came in: the one before it, or before its first reply the next.
     let early: TurnCompaction[] = [];
+    const named = new Set<string>();
     for (const entry of entries) {
       switch (entry.kind) {
         case "hidden":
@@ -725,7 +682,11 @@ export function Conversation({
           if (prev && prev.kind === "assistant") {
             prev.entries.push(entry);
           } else {
-            out.push({ kind: "assistant", id: entry.id, entries: [entry], ...(early.length > 0 ? { compactions: early } : {}) });
+            // By its turn, which it has before any of it is stored, and which an older page does not change.
+            const { turn } = entry;
+            const isFirst = turn !== undefined && !named.has(turn);
+            if (isFirst) named.add(turn);
+            out.push({ kind: "assistant", id: isFirst ? turnRowId(turn) : entry.id, entries: [entry], ...(early.length > 0 ? { compactions: early } : {}) });
             early = [];
           }
           break;
@@ -742,12 +703,7 @@ export function Conversation({
       turnCacheIdRef.current = id;
       cache.turns.clear();
       placesRef.current.clear();
-    }
-    const previousTurnIds = rememberedTurnIds(id);
-    for (const item of shown) {
-      if (item.kind !== "assistant" || previousTurnIds.has(item.id)) continue;
-      const kept = item.entries.find((entry) => previousTurnIds.has(entry.id));
-      if (kept) item.id = kept.id;
+      rowKeysRef.current = new RowKeys();
     }
     const filtered: DisplayItem[] = joinWordlessTurns(shown, results, placesRef.current);
     const perTurnResults = new Map<string, ReadonlyMap<string, ProjectedToolResultEntry>>();
@@ -761,51 +717,42 @@ export function Conversation({
       perTurnResults.set(item.id, stable.results);
     }
     pruneTurnStabilizerCache(cache, liveAssistantIds);
-    rememberTurnIds(id, liveAssistantIds);
     return { items: filtered, turnResults: perTurnResults, liveCompactions: early };
   }, [id, entries, results]);
 
   const hasMessages = items.length > 0;
-  // Never staple today's live streaming draft onto an old historical anchor window.
-  // Its line in the conversation is stored a moment before the state says that it is over: never both.
-  const isCompacting = !view.anchorHasNewer && Boolean(view.state.compacting) && entries.findLast((entry) => entry.kind !== "hidden")?.kind !== "compaction";
-  const heldNote = isCompacting ? t("queue.afterCompaction") : view.state.queued ? t("tasks.state.queued") : undefined;
-  const retry = view.anchorHasNewer ? undefined : view.state.retry;
-  const liveStartedAt = view.state.turnStartedAt;
-  const turnGoing = liveStartedAt !== undefined;
-  const hasLiveDraft =
-    !view.anchorHasNewer && (turnGoing || view.draft.parts.some((part) => part.type !== "tool_call" && part.text.trim() !== "") || Boolean(retry));
-  const attachLiveToLastTurn = hasLiveDraft && !sending?.length && items.at(-1)?.kind === "assistant";
+  /** The turn that goes on, unless an older part of the conversation is shown. */
+  const live = !view.anchorHasNewer && isAtWork(view) ? view.turn : undefined;
+  const isCompacting = !view.anchorHasNewer && isOrganizing(view);
+  const isQueued = live?.now.is === "starting" && live.now.queued === true;
+  const heldNote = isCompacting ? t("queue.afterCompaction") : isQueued ? t("tasks.state.queued") : undefined;
+  const liveId = live?.id;
+  const isLiveItem = (item: DisplayItem) => item.kind === "assistant" && liveId !== undefined && item.entries.at(-1)!.turn === liveId;
+  const hasLiveRow = items.some(isLiveItem);
   // A message drawn at the tail starts a turn (one sent while a turn runs queues instead): its live line shows with it,
   // so the run starting a moment later changes nothing on screen. One that waits for room says that instead.
-  const startsTurn = !view.anchorHasNewer && !hasLiveDraft && !isCompacting && !view.state.queued && Boolean(sending?.some((item) => !item.trigger));
+  const startsTurn = !view.anchorHasNewer && !live && !isCompacting && Boolean(sending?.some((item) => !item.trigger));
   // The answer gives way to its person's message (src/agent/giving-way.ts). Drawn so from the moment they send it: the
   // thought it breaks off is gone and what comes next is announced below the message, where both will be a moment later.
   const madeWay =
-    (turnGoing || startsTurn) &&
-    !view.anchorHasNewer &&
-    !isCompacting &&
-    !retry &&
-    !view.draft.parts.some((part) => part.type === "tool_call") &&
+    (startsTurn || (live !== undefined && !isQueued && !isCompacting && live.now.is !== "retrying" && Object.keys(live.steps).length === 0)) &&
     endsAnswer(pendingSteers ?? []);
-  // What is announced below their message becomes the live line once the message is stored: one element all the while.
-  const [way, setWay] = useState({ made: madeWay, count: 0 });
-  if (way.made !== madeWay) setWay({ made: madeWay, count: madeWay ? way.count : way.count + 1 });
-  const liveParts = useMemo(() => {
-    const { parts } = view.draft;
+  const drawnLive = useMemo(() => {
+    if (!madeWay || !live?.answer) return live;
     // Up to its last words: the thought before them stays.
-    return madeWay ? parts.slice(0, parts.findLastIndex((part) => part.type === "text" && part.text.trim() !== "") + 1) : parts;
-  }, [madeWay, view.draft]);
+    const { at, parts } = live.answer;
+    return { ...live, answer: { at, parts: parts.slice(0, parts.findLastIndex(({ type }) => type === "text") + 1) } };
+  }, [madeWay, live]);
+  /** It has nothing stored yet, and a row all the same. */
+  const isLiveAlone = live?.id !== undefined && !hasLiveRow && !isQueued && !(madeWay && !drawnLive?.answer?.parts.length);
+  /** So has one that is still to begin. */
+  const isToBegin = startsTurn || madeWay || (live !== undefined && live.id === undefined && !isQueued);
+  const rowKeys = rowKeysRef.current;
+  rowKeys.take(live?.id === undefined ? undefined : turnRowId(live.id), isToBegin);
   // One that came by itself shows only while something waits on it: a running turn, or a message sent meanwhile.
-  const waiting = turnGoing || Boolean(view.draft.dock?.queue.length || view.draft.dock?.handoff.length || sending?.length || pendingSteers?.length);
+  const waiting = Boolean(view.dock?.queue.length || view.dock?.handoff.length || sending?.length || pendingSteers?.length);
   // In a turn that goes on it is a step of that.
-  const showCompacting = isCompacting && !hasLiveDraft && compactingShows(view.state, longTerm, waiting);
-  const overflow = view.state.compactionReason === "overflow";
-  const organizing = useMemo(() => (isCompacting && hasLiveDraft ? { overflow } : undefined), [isCompacting, hasLiveDraft, overflow]);
-  const showStandaloneLiveTurn = ((hasLiveDraft && !attachLiveToLastTurn) || startsTurn) && !(madeWay && liveParts.length === 0);
-  /** The messages sent for a turn while it ran, by their command: a queued one that begins the next turn is not among them. */
-  const [steered, setSteered] = useState<ReadonlySet<string>>(new Set());
-  if (pendingSteers?.some((item) => !steered.has(item.id))) setSteered(new Set([...steered, ...pendingSteers.map((item) => item.id)]));
+  const showCompacting = isCompacting && !live && compactingShows(view, longTerm, waiting);
 
   const { answersByTurnId, absorbedAnswersByTurnId, askedQuestionsByUserId, absorbedAnswerIds, absorbedToTurnId, absorbedSendingKeys } = useMemo(
     () => linkTurnDecisions(items, results, sending, Boolean(view.anchorHasNewer), isCompacting),
@@ -814,8 +761,8 @@ export function Conversation({
 
   const hasVisibleUserSending = Boolean(!view.anchorHasNewer && sending?.some((item) => !absorbedSendingKeys.has(item.key) && !item.trigger));
   const { triggersByTurnId, liveTriggers, absorbedTriggerIds, absorbedTriggerToTurnId } = useMemo(
-    () => linkSystemTriggers(items, showStandaloneLiveTurn && !hasVisibleUserSending),
-    [items, showStandaloneLiveTurn, hasVisibleUserSending],
+    () => linkSystemTriggers(items, (isLiveAlone || (isToBegin && !madeWay)) && !hasVisibleUserSending),
+    [items, isLiveAlone, isToBegin, madeWay, hasVisibleUserSending],
   );
 
   const visibleItems = useMemo(
@@ -857,18 +804,21 @@ export function Conversation({
   const tailGap = rhythmChain(lastRhythm);
   /** A message the model has not read (sent a moment ago, or a steer waiting its turn): drawn as it will be. */
   const waitingMessage = (itemId: string, entry: ProjectedUserEntry, { note, queued }: { note?: string; queued?: QueuedMessage } = {}) => (
-    <EntryBoundary key={itemId} fallback={renderFailedFallback} gap={tailGap("user")}>
-      <UserItem entry={entry} client={client} itemId={itemId} pendingNote={note} queued={queued} queuedActions={queuedActions} />
-    </EntryBoundary>
+    <div key={itemId} {...stylex.props(styles.messageRow)}>
+      <EntryBoundary fallback={renderFailedFallback} gap={tailGap("user")}>
+        <UserItem entry={entry} client={client} itemId={itemId} pendingNote={note} queued={queued} queuedActions={queuedActions} />
+      </EntryBoundary>
+    </div>
   );
 
   // A message drawn below the turns (sent from here, or one the host holds) is newer than any of them.
   const hasSendingBelow = Boolean(sending?.some((item) => !absorbedSendingKeys.has(item.key)));
+  const isGoing = live !== undefined;
   const latestAssistantId = useMemo(() => {
     // A history window with newer entries beyond it has no "latest" turn to say how to go on. Nor does a turn with a
     // message already sent after it: its to-do, quick replies and resting footer go as the message is drawn, not when
     // the run starts a moment later, which would pull the message up under the reader.
-    if (hasLiveDraft || view.anchorHasNewer || hasSendingBelow) return undefined;
+    if (isGoing || view.anchorHasNewer || hasSendingBelow) return undefined;
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i]!;
       if (item.kind === "notice" || item.kind === "compaction") continue;
@@ -876,7 +826,7 @@ export function Conversation({
       return item.id;
     }
     return undefined;
-  }, [items, hasLiveDraft, view.anchorHasNewer, hasSendingBelow]);
+  }, [items, isGoing, view.anchorHasNewer, hasSendingBelow]);
 
   const pendingAskTurnId = useMemo(() => {
     if (!pendingAskCallId) return undefined;
@@ -891,19 +841,26 @@ export function Conversation({
   }, [items, pendingAskCallId]);
 
   // Kept while the ids stay the same: every dock event brings a new dock, and the rows below are built again with the set.
-  const askedKey = (view.draft.dock?.attention ?? [])
+  const askedKey = (view.dock?.attention ?? [])
     .flatMap((item) => (item.kind === "question" && item.payload.keepsWorking && !item.submitting ? [item.id] : []))
     .join("\n");
   const askedMeanwhile = useMemo<ReadonlySet<string>>(() => new Set(askedKey ? askedKey.split("\n") : []), [askedKey]);
 
-  const mayFold = useCallback(() => scroll.following, [scroll]);
+  const liveRowAt = hasLiveRow ? visibleItems.findLastIndex(isLiveItem) : -1;
+  const runAfter = live?.after;
+  const goingOn = useMemo(
+    () =>
+      turnsGoingOn(
+        visibleItems.flatMap((item) => (item.kind === "assistant" ? [{ id: item.id, last: item.entries.at(-1)! }] : [])),
+        { id: liveId, after: runAfter },
+      ),
+    [runAfter, liveId, visibleItems],
+  );
 
   // Built per history change, not per streamed frame: the settled rows are the same elements across live tokens, so
   // React skips them and only the live turn renders again.
-  const { historyRows, liveTurnId, renderLiveRow } = useMemo(() => {
-    const lastTurn = visibleItems.findLastIndex(({ kind }) => kind === "assistant");
-    const wroteBelow = turnGoing && visibleItems.slice(lastTurn + 1).some((item) => item.kind === "user" && steered.has(item.entry.key ?? ""));
-    const renderItem = (item: DisplayItem, idx: number, live?: DraftParts, liveStartedAt?: number, madeWay = false) => {
+  const { historyRows, renderLiveRow } = useMemo(() => {
+    const renderItem = (item: DisplayItem, idx: number, live?: LiveTurn, madeWay = false) => {
       if (item.kind === "compaction") {
         return (
           <EntryBoundary key={item.id} fallback={renderFailedFallback} gap={gaps[idx]}>
@@ -954,23 +911,19 @@ export function Conversation({
       const asksHere =
         askedMeanwhile.size > 0 && item.entries.some((entry) => entry.parts.some((part) => part.type === "tool_call" && askedMeanwhile.has(part.callId)));
       return (
-        <EntryBoundary key={item.id} fallback={renderFailedFallback} gap={gaps[idx]}>
+        <EntryBoundary fallback={renderFailedFallback} gap={gaps[idx]}>
           <AssistantTurnItem
             speaker={speaker}
             entries={item.entries}
             compactions={item.compactions}
             earlierMs={item.earlierMs}
             results={turnResults.get(item.id) ?? results}
-            draftParts={live}
-            liveStartedAt={live ? liveStartedAt : undefined}
-            streaming={Boolean(live)}
+            live={live}
             madeWay={madeWay}
-            goesOn={wroteBelow && idx === lastTurn}
-            mayFold={mayFold}
-            retry={live ? retry : undefined}
-            organizing={live ? organizing : undefined}
+            goesOn={live === undefined && goingOn.has(item.id)}
+            scroll={scroll}
             isLatest={item.id === latestAssistantId}
-            next={item.id === latestAssistantId ? view.draft.dock?.next : undefined}
+            next={item.id === latestAssistantId ? view.dock?.next : undefined}
             onQuickReply={onQuickReply}
             onRetry={onRetry}
             atWindowEdge={view.anchorHasNewer && item === items.at(-1)}
@@ -989,31 +942,25 @@ export function Conversation({
         </EntryBoundary>
       );
     };
-    // One element per row, keyed by its item: the live turn keeps its row (and what it mounted) when it settles.
-    const row = (item: DisplayItem, idx: number, ...live: [parts?: DraftParts, startedAt?: number, madeWay?: boolean]) => (
-      <div key={item.id} data-row-id={item.id} {...stylex.props(styles.messageRow)}>
-        {renderItem(item, idx, ...live)}
+    // One element per row, keyed by its turn: the live turn keeps its row (and what it mounted) when it settles.
+    const row = (item: DisplayItem, idx: number, live?: LiveTurn, madeWay?: boolean) => (
+      <div key={rowKeys.of(item.id)} data-row-id={item.id} {...stylex.props(styles.messageRow)}>
+        {renderItem(item, idx, live, madeWay)}
       </div>
     );
-    const liveItem = attachLiveToLastTurn ? visibleItems.at(-1) : undefined;
-    const historyItems = liveItem ? visibleItems.slice(0, -1) : visibleItems;
+    const liveItem = visibleItems[liveRowAt];
     return {
-      historyRows: historyItems.map((item, idx) => row(item, idx)),
-      liveTurnId: liveItem?.id,
-      renderLiveRow: liveItem
-        ? (...live: [parts: DraftParts, startedAt: number | undefined, madeWay: boolean]) => row(liveItem, visibleItems.length - 1, ...live)
-        : undefined,
+      historyRows: visibleItems.map((item, idx) => (idx === liveRowAt ? undefined : row(item, idx))),
+      renderLiveRow: liveItem ? (live: LiveTurn, madeWay: boolean) => row(liveItem, liveRowAt, live, madeWay) : undefined,
     };
   }, [
     visibleItems,
     items,
     gaps,
-    attachLiveToLastTurn,
-    turnGoing,
-    steered,
-    retry,
-    organizing,
-    mayFold,
+    rowKeys,
+    liveRowAt,
+    goingOn,
+    scroll,
     highlightItemId,
     jumpSeq,
     askedQuestionsByUserId,
@@ -1027,7 +974,7 @@ export function Conversation({
     pendingAskCallId,
     askedMeanwhile,
     view.anchorHasNewer,
-    view.draft.dock?.next,
+    view.dock?.next,
     onQuickReply,
     onRetry,
     client,
@@ -1153,6 +1100,72 @@ export function Conversation({
     });
   }, [reader, awaySince, scroll]);
 
+  /** A turn with nothing stored yet, `key` its row. `isNext`: what began the one that goes on is not its own. */
+  const newTurn = (key: string, turn: LiveTurn, { madeWay = false, isNext = false } = {}) => {
+    const rowId = turn.id === undefined ? undefined : turnRowId(turn.id);
+    return (
+      <div key={key} data-row-id={rowId} {...stylex.props(styles.messageRow)}>
+        <EntryBoundary fallback={renderFailedFallback} gap={tailGap("assistant")}>
+          <AssistantTurnItem
+            speaker={speaker}
+            entries={EMPTY_ENTRIES}
+            compactions={isNext ? undefined : liveCompactions}
+            results={results}
+            live={turn}
+            madeWay={madeWay}
+            triggers={liveTriggers.length > 0 && !isNext ? liveTriggers : undefined}
+            scroll={scroll}
+            isLatest={false}
+            client={client}
+            onOpenSettings={onOpenSettings}
+            itemId={rowId}
+          />
+        </EntryBoundary>
+      </div>
+    );
+  };
+  // All in one list and in the order of the page (`tailGap` counts from one to the next): what moves in it stays the same
+  // element.
+  const rows: ReactNode[] = [];
+  if (view.loaded) {
+    rows.push(...(renderLiveRow && drawnLive ? historyRows.with(liveRowAt, renderLiveRow(drawnLive, madeWay)) : historyRows));
+    if (isLiveAlone && drawnLive?.id !== undefined) rows.push(newTurn(rowKeys.of(turnRowId(drawnLive.id)), drawnLive, { madeWay }));
+    if (!view.anchorHasNewer) {
+      if (view.unsent.length > 0) {
+        rows.push(
+          <UnsentStatus
+            key="unsent"
+            messages={view.unsent}
+            gap={tailGap("line")}
+            onRestore={onRestoreUnsent}
+            onDismiss={() =>
+              client.dismissUnsent(
+                id,
+                view.unsent.map((message) => message.id),
+              )
+            }
+          />,
+        );
+      }
+      for (const item of sending ?? []) {
+        if (absorbedSendingKeys.has(item.key)) continue;
+        rows.push(
+          item.trigger ? (
+            <EntryBoundary key={`sending-${item.key}`} fallback={renderFailedFallback} gap={tailGap("line")}>
+              <StandaloneTriggerLine trigger={item.trigger} details={item.details} client={client} itemId={`sending-${item.key}`} />
+            </EntryBoundary>
+          ) : (
+            waitingMessage(`sending-${item.key}`, sendingEntry(item), { note: heldNote })
+          ),
+        );
+      }
+      if (pendingSteers) rows.push(...pendingSteerBubbles({ client, items: pendingSteers, waitingIds, heldNote, render: waitingMessage }));
+      // The thought that gives way goes on below the message as the one about it.
+      const goesOnBelow = madeWay && live?.now.is === "thinking" ? { ...TO_BEGIN, now: { is: "thinking", since: live.now.since } as const } : TO_BEGIN;
+      if (isToBegin) rows.push(newTurn(rowKeys.next, live && !madeWay ? live : goesOnBelow, { isNext: madeWay }));
+    }
+  }
+
   return (
     <div {...stylex.props(styles.chatStage)}>
       <div {...stylex.props(styles.messages)} ref={setBoxRef} onScroll={handleScroll} onClickCapture={handleToggleClick} data-chat-scroll="">
@@ -1182,77 +1195,29 @@ export function Conversation({
             <div ref={contentRef} {...stylex.props(styles.messagesContent)}>
               <ConversationExpandProvider key={id} conversationId={id}>
                 <ImageGalleryProvider key={id} client={client} catalog={galleryCatalog}>
-                  {!hasMessages && !sending?.length && !hasLiveDraft && !isCompacting && view.unsent.length === 0 && empty && (
+                  {!hasMessages && !sending?.length && !live && !isCompacting && view.unsent.length === 0 && empty && (
                     <div {...stylex.props(styles.chatEmptyState)}>
                       {typeof empty === "string" ? <EmptyState bare tall icon={IconBubble2} title={empty} /> : empty}
                     </div>
                   )}
                   {/* Before the rows: leaving, it reads them while they are still in the document. */}
                   <RememberScrollPosition conversationId={id} scrollEl={scrollEl} scroll={scroll} placed={placed} seen={seenSeq} />
-                  {(historyRows.length > 0 || renderLiveRow) && (
-                    <div {...stylex.props(styles.messageList)}>
-                      {renderLiveRow ? [...historyRows, renderLiveRow(liveParts, liveStartedAt, madeWay)] : historyRows}
-                    </div>
-                  )}
+                  {rows.length > 0 && <div {...stylex.props(styles.messageList)}>{rows}</div>}
                   {/* After the rows, so they have committed when it puts the reader's place back. */}
-                  <AnchorKeeper liveTurnId={liveTurnId} firstSeq={shownFirstSeq} firstRowId={visibleItems[0]?.id} box={box} scroll={scroll} />
-                  {!view.anchorHasNewer && view.unsent.length > 0 && (
-                    <UnsentStatus
-                      messages={view.unsent}
-                      gap={tailGap("line")}
-                      onRestore={onRestoreUnsent}
-                      onDismiss={() =>
-                        client.dismissUnsent(
-                          id,
-                          view.unsent.map((message) => message.id),
-                        )
-                      }
-                    />
+                  <AnchorKeeper
+                    liveTurnId={live?.id === undefined ? undefined : (visibleItems[liveRowAt]?.id ?? turnRowId(live.id))}
+                    firstSeq={shownFirstSeq}
+                    firstRowId={visibleItems[0]?.id}
+                    box={box}
+                    scroll={scroll}
+                  />
+                  {showCompacting && (
+                    <CompactionStatus gap={tailGap("line")} overflow={view.turn?.now.is === "organizing" && view.turn.now.reason === "overflow"} />
                   )}
-                  {!view.anchorHasNewer &&
-                    sending
-                      ?.filter((item) => !absorbedSendingKeys.has(item.key))
-                      .map((item) =>
-                        item.trigger ? (
-                          <EntryBoundary key={`sending-${item.key}`} fallback={renderFailedFallback} gap={tailGap("line")}>
-                            <StandaloneTriggerLine trigger={item.trigger} details={item.details} client={client} itemId={`sending-${item.key}`} />
-                          </EntryBoundary>
-                        ) : (
-                          waitingMessage(`sending-${item.key}`, sendingEntry(item), { note: heldNote })
-                        ),
-                      )}
-                  {showStandaloneLiveTurn && (
-                    <EntryBoundary key={`live-${way.count}`} fallback={renderFailedFallback} gap={tailGap("assistant")}>
-                      <AssistantTurnItem
-                        speaker={speaker}
-                        entries={EMPTY_ENTRIES}
-                        compactions={liveCompactions}
-                        results={results}
-                        draftParts={liveParts}
-                        triggers={liveTriggers.length > 0 ? liveTriggers : undefined}
-                        liveStartedAt={liveStartedAt}
-                        streaming
-                        madeWay={madeWay}
-                        mayFold={mayFold}
-                        retry={retry}
-                        organizing={organizing}
-                        isLatest={false}
-                        client={client}
-                        onOpenSettings={onOpenSettings}
-                      />
-                    </EntryBoundary>
-                  )}
-                  {showCompacting && <CompactionStatus gap={tailGap("line")} overflow={overflow} />}
-                  {!view.anchorHasNewer && pendingSteers && pendingSteerBubbles({ client, items: pendingSteers, waitingIds, heldNote, render: waitingMessage })}
-                  {madeWay && (
-                    <EntryBoundary key={`live-${way.count + 1}`} fallback={renderFailedFallback} gap={tailGap("assistant")}>
-                      <AssistantTurnItem speaker={speaker} entries={EMPTY_ENTRIES} results={results} streaming isLatest={false} client={client} />
-                    </EntryBoundary>
-                  )}
-                  {!view.anchorHasNewer && view.draft.dock && view.draft.dock.notes.length > 0 && (
+                  {!view.anchorHasNewer && view.dock && view.dock.notes.length > 0 && (
                     <>
                       <Gap px={tailGap("line")} />
-                      <PendingNotes client={client} conversationId={id} notes={view.draft.dock.notes} onSelectConversation={onSelectConversation} />
+                      <PendingNotes client={client} conversationId={id} notes={view.dock.notes} onSelectConversation={onSelectConversation} />
                     </>
                   )}
                 </ImageGalleryProvider>
@@ -1265,7 +1230,7 @@ export function Conversation({
         chromeRef={chromeRef}
         loadingHistory={view.loadingHistory}
         anchorHasNewer={view.anchorHasNewer}
-        streaming={turnGoing}
+        streaming={isAtWork(view)}
         lastSeq={lastSeq}
         onScrollToBottom={scrollToBottom}
       />

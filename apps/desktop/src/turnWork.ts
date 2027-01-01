@@ -1,170 +1,174 @@
-// What a turn did, as an outline: each thing the agent said, with the steps that came of it. Pure, so Node tests can
-// run every case; components/TurnWork.tsx draws it.
-import { safeSlice } from "../../../src/shared/message-format.ts";
-import { groupStepRuns, visibleSteps } from "./toolSummary.ts";
+// What a turn did, as it is drawn: each thing the agent said, with one line under it for the steps that came of it. Pure,
+// so Node tests can run every case; components/TurnWork.tsx draws it.
+import type { TurnReply } from "../../../src/protocol.ts";
+import type { LiveTurn } from "../../../src/shared/live-turn.ts";
+import type { ToolStep as StepLabel } from "../../../src/shared/tool-step.ts";
 import type { ProcessStep, TurnSegment } from "./turnAssembly.ts";
-import { foldThoughts } from "./turnFolding.ts";
 
 export type ToolStep = Extract<ProcessStep, { kind: "tool" }>;
-type Thought = Extract<ProcessStep, { kind: "thinking" }>;
 export type Words = Extract<TurnSegment, { kind: "text" }>;
 
 /** One thing said and the steps that came after it. Steps before anything was said have a group without words. */
 export interface WorkGroup {
-  /** The key of its first segment. */
+  /** What it goes by, from its first letter or step on. */
   readonly key: string;
   /** How many segments come before it. */
   readonly at: number;
   readonly words?: Words;
-  /** The segments its steps are from. */
-  readonly stepKeys: readonly string[];
   readonly steps: readonly ProcessStep[];
 }
 
 export const isTool = (step: ProcessStep | undefined): step is ToolStep => step?.kind === "tool";
-export const isRunning = (step: ProcessStep): boolean => (isTool(step) ? step.status === "running" : step.kind === "organized" && step.running !== undefined);
-
-type Draft = { -readonly [K in keyof WorkGroup]: WorkGroup[K] };
-
-/** A thought goes to the step it led to, also across words said in between: that step's details open with it. */
-function carryThoughts(groups: readonly Draft[]): void {
-  for (const [i, from] of groups.entries()) {
-    const to = groups[i + 1];
-    const thought = from.steps.at(-1);
-    const first = to?.steps[0];
-    if (!to || thought?.kind !== "thinking" || thought.streaming || !isTool(first)) continue;
-    const own = first.thought;
-    const duration = (thought.duration ?? 0) + (own?.duration ?? 0);
-    const text = [thought.text.trim(), own?.text].filter(Boolean).join("\n\n");
-    from.steps = from.steps.slice(0, -1);
-    to.steps = [{ ...first, thought: { text, ...(duration > 0 ? { duration } : {}) } }, ...to.steps.slice(1)];
-  }
-}
 
 /** Preparation that worked (a tool looked up) is no step to tell of once something follows it. */
 const isPreparation = (step: ProcessStep) => isTool(step) && step.status === "success" && !step.thought && !step.images && step.label.minor === true;
 
-/** The turn's segments as its outline. `cards`: before which segments an answered card stands; what follows one is a group of its own. */
+/** The turn's segments by what was said. `cards`: before which segments an answered card stands; what follows one is a group of its own. */
 export function workGroups(segments: readonly TurnSegment[], cards: readonly number[] = []): readonly WorkGroup[] {
-  const groups: Draft[] = [];
+  const groups: WorkGroup[] = [];
   for (const [at, seg] of segments.entries()) {
     const last = groups.at(-1);
-    if (seg.kind === "text") groups.push({ key: seg.key, at, words: seg, stepKeys: [], steps: [] });
-    else if (!last || cards.includes(at)) groups.push({ key: seg.key, at, stepKeys: [seg.key], steps: seg.steps });
-    else {
-      last.stepKeys = [...last.stepKeys, seg.key];
-      last.steps = [...last.steps, ...seg.steps];
-    }
+    if (seg.kind === "text") groups.push({ key: seg.key, at, words: seg, steps: [] });
+    // By where it stands: a thought that comes first goes to the step it leads to.
+    else if (!last || cards.includes(at)) groups.push({ key: `after:${last?.key ?? ""}`, at, steps: seg.steps });
+    else groups[groups.length - 1] = { ...last, steps: [...last.steps, ...seg.steps] };
   }
-  for (const group of groups) group.steps = foldThoughts(group.steps) as ProcessStep[];
-  carryThoughts(groups);
-  for (const group of groups) {
-    group.steps = group === groups.at(-1) ? visibleSteps(group.steps, isPreparation) : group.steps.filter((step) => !isPreparation(step));
-  }
-  // Nothing is left of one that was only the thought before the first words.
-  return groups.filter((group) => group.words || group.steps.length > 0 || group === groups.at(-1));
-}
-
-/**
- * Over, a turn has its answer under the head and all it did in it. What was done after the answer without being work of
- * the turn's (its memory was organized) goes before the answer then: nothing stands under the last words.
- */
-export function answeredGroups(groups: readonly WorkGroup[], answerKey: string): readonly WorkGroup[] {
-  return groups.flatMap((group): readonly WorkGroup[] =>
-    group.key !== answerKey || group.steps.length === 0
-      ? [group]
-      : [
-          { key: `${group.key}-after`, at: group.at, stepKeys: group.stepKeys, steps: group.steps },
-          { ...group, stepKeys: [], steps: [] },
-        ],
-  );
-}
-
-/** What of a group stands there while the head is closed: its words, and the line of the step it is on or ended with. */
-export interface Standing {
-  readonly words: boolean;
-  readonly line: boolean;
-}
-
-/**
- * At work (or where it broke off) the latest thing said and the step it is on stand under the head; the rest is in it.
- * `underHead` is what went there by now (`foldedWhileLive`): a reader who scrolled up keeps what they read, and with it
- * the step under it.
- */
-export function standingAtWork(groups: readonly WorkGroup[], underHead: ReadonlySet<string>): readonly Standing[] {
   return groups.map((group, i) => {
-    const next = groups[i + 1];
-    return {
-      words: group.words !== undefined && !underHead.has(group.words.key),
-      line: !next || (next.words !== undefined && group.stepKeys.some((key) => !underHead.has(key))),
-    };
+    const isEnd = i === groups.length - 1;
+    const steps = group.steps.filter((step, at) => !isPreparation(step) || (isEnd && at === group.steps.length - 1));
+    return steps.length === group.steps.length ? group : { ...group, steps };
   });
 }
 
-/** Steps as the outline lists them: finished calls in a row are one line, what has its `own` line stands alone. */
-export type WorkItem =
-  { readonly kind: "run"; readonly key: string; readonly steps: readonly ToolStep[] } | { readonly kind: "step"; readonly step: ProcessStep };
+/** What was done for what was said: without what woke the turn, which its head says. */
+export const stepsOf = ({ steps }: WorkGroup): readonly ProcessStep[] =>
+  steps.some((step) => step.kind === "trigger") ? steps.filter((step) => step.kind !== "trigger") : steps;
 
-export function workItems(steps: readonly ProcessStep[], own: (step: ProcessStep) => boolean = () => false): readonly WorkItem[] {
-  const items: WorkItem[] = [];
-  for (const step of steps) {
-    const last = items.at(-1);
-    if (!isTool(step) || isRunning(step) || own(step)) items.push({ kind: "step", step });
-    else if (last?.kind === "run") items[items.length - 1] = { ...last, steps: [...last.steps, step] };
-    else items.push({ kind: "run", key: step.key, steps: [step] });
-  }
-  return items;
+const NONE: readonly ProcessStep[] = [];
+
+/**
+ * What of it stands while all of the turn does. A thought that no step has come of says nothing by itself, and would go
+ * once one does; the last one is what the turn is at, or where it ended.
+ */
+export function standingSteps(group: WorkGroup, isLast: boolean): readonly ProcessStep[] {
+  const steps = stepsOf(group);
+  return isLast || steps.some((step) => step.kind !== "thinking") ? steps : NONE;
 }
 
-/** The lines a run opens on: the same kind of step several times in a row is one. */
-export const runRows = (steps: readonly ToolStep[]): readonly (readonly ToolStep[])[] =>
-  groupStepRuns(steps, (step) => (step.status === "success" ? step.label.group : undefined)).map(({ items }) => items);
+/** Without the thoughts at its end: a step may still come of them, and until then the line of what the turn is at has them. */
+export function withoutOpenThought(group: WorkGroup): WorkGroup {
+  const end = group.steps.findLastIndex((step) => step.kind !== "thinking") + 1;
+  return end === group.steps.length ? group : { ...group, steps: group.steps.slice(0, end) };
+}
 
-/** Nothing running for longer than this, and the line says that it thinks; for less the step before stays, if any. */
-const THINKS_AFTER_MS = 2000;
+/** Whether two values of a step or of words say the same: the turn is put together anew with each entry and each letter. */
+function isSame(a: unknown, b: unknown, deep = 3): boolean {
+  if (Object.is(a, b)) return true;
+  if (deep === 0 || typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => key in b && isSame(Reflect.get(a, key), Reflect.get(b, key), deep - 1));
+}
 
-export interface NowAt {
-  /** The step the line says. None while it thinks. */
-  readonly step?: ProcessStep;
-  /** What else runs at the same time. */
-  readonly others: readonly ToolStep[];
-  /** It thinks, and has for a while. `text`: what it has thought so far. */
-  readonly thinks?: { readonly since: number; readonly text: string };
+/** `groups`, with the very objects of `before` for what has not changed, so that only what has is drawn again. */
+export function asBefore(before: readonly WorkGroup[], groups: readonly WorkGroup[]): readonly WorkGroup[] {
+  const known = new Map(before.map((group) => [group.key, group]));
+  return groups.map((group) => {
+    const was = known.get(group.key);
+    if (!was) return group;
+    const words = isSame(was.words, group.words) ? was.words : group.words;
+    const steps = group.steps.map((step, i) => (isSame(was.steps[i], step) ? was.steps[i]! : step));
+    const isAll = steps.length === was.steps.length && steps.every((step, i) => step === was.steps[i]);
+    return isAll && words === was.words && group.at === was.at ? was : { ...group, steps: isAll ? was.steps : steps, ...(words ? { words } : {}) };
+  });
+}
+
+export interface FoldedTurn {
+  /** It did something that goes into its head. Words alone have none. */
+  readonly hasWork: boolean;
+  /** The group whose words stand under the head: the answer, else the last thing it said. */
+  readonly kept?: string;
+  /** They are its answer. */
+  readonly answered: boolean;
 }
 
 /**
- * What a group is on: the step that runs, else the last one, or that it thinks about the next. `now`: of a turn at work.
- * `quietSince`: since when nothing has come of it that says by itself when it began, neither words nor a step (it writes
- * a long command).
+ * What stands of a turn that is over while its head is closed. Which words are its answer, the server says (`TurnReply`).
+ *
+ * A turn can be over without one: it gave way to its person's next message, or ended on a card for them. The last thing
+ * it said then stays out, as nothing else tells what it was doing. Not of one that was `stopped`: that is said on the head.
  */
-export function nowAt(group: WorkGroup | undefined, now?: number, quietSince?: number): NowAt {
-  // What woke the turn is in its head.
-  const steps = (group?.steps ?? []).filter((step) => step.kind !== "trigger");
-  const last = steps.at(-1);
-  const thought: Thought | undefined = last?.kind === "thinking" ? last : undefined;
-  const done = steps.filter((step) => step.kind !== "thinking");
-  const running = done.filter(isRunning);
-  const step = running.at(-1) ?? done.at(-1);
-  const others = running.filter((other): other is ToolStep => other !== step && isTool(other));
-  if (now === undefined || running.length > 0) return { step, others };
-  const began = thought ? thought.startedAt : isTool(last) && last.startedAt !== undefined ? last.startedAt + (last.duration ?? 0) : undefined;
-  const since = began ?? quietSince;
-  // What it thinks is told at once where no step stands.
-  if (since === undefined || ((step || began === undefined) && now - since < THINKS_AFTER_MS)) return { step, others };
-  return { others, thinks: { since, text: thought?.text.trim() ?? "" } };
+export function foldedTurn(groups: readonly WorkGroup[], reply: TurnReply | undefined, stopped: boolean): FoldedTurn {
+  // That its memory was organized is no work of the turn's.
+  const hasWork = groups.some((group) => group.steps.some((step) => step.kind !== "organized"));
+  const answered = reply?.done === true;
+  const kept = reply && (answered || !stopped) ? groups.find((group) => group.key === reply.from)?.key : undefined;
+  return { hasWork, ...(kept === undefined ? {} : { kept }), answered: answered && kept !== undefined };
 }
 
-/** What a thought goes by while it is open: its words. Its key is another once it is stored, and it is the step's it led to then. */
-const thoughtId = (text: string): string => `thought:${safeSlice(text.trim(), 0, 80)}`;
+/**
+ * The turns before the one at work that are of the same run, back to the last that has its answer: their person wrote
+ * while it was at work, and all of it stays to be seen until the run is over. `last`: the newest message of each.
+ */
+export function turnsGoingOn(
+  turns: readonly { readonly id: string; readonly last: { readonly seq: number; readonly turn?: string; readonly reply?: TurnReply } }[],
+  live: { readonly id?: string; readonly after?: number },
+): ReadonlySet<string> {
+  const before = turns.filter(({ last }) => live.id === undefined || last.turn !== live.id);
+  const from = before.findLastIndex(({ last }) => live.after === undefined || last.seq <= live.after || last.reply?.done);
+  return new Set(before.slice(from + 1).map(({ id }) => id));
+}
 
-/** What a step's line goes by when a person opened it where it stood; the first is its own. */
-export const lineIds = (step: ProcessStep): readonly string[] =>
-  step.kind === "thinking" ? [thoughtId(step.text)] : isTool(step) && step.thought ? [step.key, thoughtId(step.thought.text)] : [step.key];
+/** What came after the answer without being work of the turn's goes before it: nothing stands under the last words. */
+export function answerLast(groups: readonly WorkGroup[], answer: string): readonly WorkGroup[] {
+  const last = groups.at(-1);
+  if (last?.key !== answer || last.steps.length === 0) return groups;
+  return [...groups.slice(0, -1), { key: `after:${last.key}`, at: last.at, steps: last.steps }, { ...last, steps: [] }];
+}
 
-/** Where a thought that was open while it was thought is found again: the line of the latest step that has it. */
-export function thoughtLine(groups: readonly WorkGroup[], text: string): string | undefined {
-  const thoughtOf = (step: ProcessStep) => (step.kind === "thinking" ? step.text : isTool(step) ? step.thought?.text : undefined);
-  const wanted = text.trim();
-  const step = wanted ? groups.flatMap((group) => group.steps).findLast((each) => thoughtOf(each)?.includes(wanted)) : undefined;
-  return step && lineIds(step).at(-1);
+/** Doing something else for less than this, the line still says the step before: most of it is over sooner. */
+const SAYS_AFTER_MS = 500;
+
+/** What the line of the last group says while the turn goes on. */
+export type NowLine =
+  /** `others`: how many more run at the same time. */
+  | { readonly is: "step"; readonly step: ToolStep; readonly others: number }
+  /** A step that is being written. Which one is not known from its first letter on. */
+  | { readonly is: "writing"; readonly step?: StepLabel }
+  /** `part`: the thought, when it lets one be read. */
+  | { readonly is: "thinking"; readonly part?: string }
+  | { readonly is: "organizing"; readonly overflow: boolean }
+  | { readonly is: "retrying"; readonly attempt: number; readonly of: number };
+
+/**
+ * What the turn is at, in the one line there is for it. None where the head says it (it waits for its person), or the
+ * words themselves. `changesIn`: after how long it is another, with nothing new from the server.
+ */
+export function nowLine({ now, steps }: LiveTurn, group: WorkGroup | undefined, at: number): { readonly line?: NowLine; readonly changesIn?: number } {
+  const tools = (group?.steps ?? []).filter(isTool);
+  const before = tools.at(-1);
+  const waits = SAYS_AFTER_MS - (at - now.since);
+  const soon = (line: NowLine) => (before && waits > 0 ? { line: { is: "step" as const, step: before, others: 0 }, changesIn: waits } : { line });
+  switch (now.is) {
+    case "thinking":
+      return soon({ is: "thinking", ...(now.part === undefined ? {} : { part: now.part }) });
+    case "writing":
+      return now.step ? { line: { is: "writing", step: now.step } } : soon({ is: "writing" });
+    case "working": {
+      // Calls of one message may have to wait for each other.
+      const runs = now.calls.filter((id) => steps[id]?.is === "runs");
+      const calls = runs.length > 0 ? runs : now.calls.slice(0, 1);
+      const step = tools.findLast(({ id }) => calls.includes(id));
+      return step ? { line: { is: "step", step, others: calls.length - 1 } } : {};
+    }
+    case "organizing":
+      return { line: { is: "organizing", overflow: now.reason === "overflow" } };
+    case "retrying":
+      return { line: { is: "retrying", attempt: now.attempt, of: now.of } };
+    case "starting":
+    case "saying":
+    case "asking":
+    case "stopping":
+    case "closing":
+      return {};
+  }
 }

@@ -1,112 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  foldedWhileLive,
-  foldThoughts,
-  foldTurnSegments,
   formatSeconds,
   formatStepDuration,
   formatTurnDuration,
   mightNeedUserMessageCollapse,
   previewText,
-  type RawTurnSegment,
-  resolveTurnStop,
   shouldCollapseUserMessageHeight,
   USER_MESSAGE_COLLAPSE_THRESHOLD,
   USER_MESSAGE_COLLAPSED_HEIGHT,
 } from "../apps/desktop/src/turnFolding.ts";
 
 describe("turn folding and duration helpers", () => {
-  it("while a turn runs, folds all but the latest thing said and the steps since", () => {
-    const turn = [
-      { kind: "process", key: "p0" },
-      { kind: "text", key: "x1" },
-      { kind: "process", key: "p2" },
-      { kind: "text", key: "x3" },
-      { kind: "process", key: "p4" },
-      { kind: "text", key: "x5" },
-    ] as const;
-    const under = (count: number, writes = true) => [...foldedWhileLive(turn.slice(0, count), writes)];
-    assert.deepEqual(under(0), []);
-    assert.deepEqual(under(1), [], "nothing said yet: the steps stand under the head");
-    assert.deepEqual(under(2), ["p0"]);
-    assert.deepEqual(under(3), ["p0"]);
-    // The next thing said is still being written: the one before it stays until it is whole.
-    assert.deepEqual(under(4), ["p0", "p2"]);
-    // With no step after it, as before a question to its person.
-    assert.deepEqual(under(4, false), ["p0", "x1", "p2"]);
-    assert.deepEqual(under(5), ["p0", "x1", "p2"]);
-    assert.deepEqual(under(6), ["p0", "x1", "p2", "p4"]);
-    assert.deepEqual([...foldedWhileLive([{ kind: "text", key: "x0" }], true)], []);
-  });
-
-  it("folds nothing when a turn has no steps", () => {
-    const pureText: RawTurnSegment<string, undefined>[] = [{ kind: "text", key: "x0", text: "Hello!" }];
-    assert.equal(foldTurnSegments(pureText).folded, false);
-  });
-
-  it("folds all but the final answer of a turn that said and did several things", () => {
-    const segs: RawTurnSegment<string, undefined>[] = [
-      { kind: "process", key: "p0", steps: ["th0", "tool0"] },
-      { kind: "text", key: "x0", text: "Now updating the PR description:" },
-      { kind: "process", key: "p1", steps: ["tool1"] },
-      { kind: "text", key: "x1", text: "All checks pass and the PR is ready." },
-    ];
-    const res = foldTurnSegments(segs);
-    assert.equal(res.folded, true);
-    assert.equal(res.finalText?.text, "All checks pass and the PR is ready.");
-    assert.equal(res.answered, true);
-  });
-
-  it("folds aborted multi-round turns that end on a process segment cleanly without trailing prose", () => {
-    const segs: RawTurnSegment<string, undefined>[] = [
-      { kind: "process", key: "p0", steps: ["tool0"] },
-      { kind: "text", key: "x0", text: "Waiting for CI..." },
-      { kind: "process", key: "p1", steps: ["tool1-fail"] },
-    ];
-    const res = foldTurnSegments(segs, true);
-    assert.equal(res.folded, true);
-    assert.equal(res.finalText, undefined);
-  });
-
-  it("keeps the last words out when a turn gave way to a message or ended on a card, so it is not a bare bar", () => {
-    const segs: RawTurnSegment<string, undefined>[] = [
-      { kind: "process", key: "p0", steps: ["read"] },
-      { kind: "text", key: "x0", text: "The report is here." },
-      { kind: "process", key: "p1", steps: ["bash"] },
-      { kind: "text", key: "x1", text: "Setting up the browser." },
-      { kind: "process", key: "p2", steps: ["start_job"] },
-    ];
-    const res = foldTurnSegments(segs);
-    assert.equal(res.finalText?.text, "Setting up the browser.");
-    assert.equal(res.answered, false);
-  });
-
-  it("keeps the answer the answer when the conversation was organized into memory after it, and heads no turn for that alone", () => {
-    const isAside = (step: string) => step === "organized";
-    const segs: RawTurnSegment<string, undefined>[] = [
-      { kind: "process", key: "p0", steps: ["bash"] },
-      { kind: "text", key: "x1", text: "All green." },
-      { kind: "process", key: "p2", steps: ["organized"] },
-    ];
-    const res = foldTurnSegments(segs, false, isAside);
-    assert.deepEqual([res.finalText?.text, res.answered], ["All green.", true]);
-    // Stopped or not: the answer was there before.
-    assert.equal(foldTurnSegments(segs, true, isAside).finalText?.text, "All green.");
-    assert.equal(foldTurnSegments(segs.slice(1), false, isAside).folded, false);
-  });
-
-  it("ignores trailing whitespace-only text segments when determining finalText", () => {
-    const segs: RawTurnSegment<string, undefined>[] = [
-      { kind: "process", key: "p0", steps: ["tool0"] },
-      { kind: "text", key: "x0", text: "Real answer" },
-      { kind: "text", key: "x1", text: "   \n  " },
-    ];
-    const res = foldTurnSegments(segs);
-    assert.equal(res.folded, true);
-    assert.equal(res.finalText?.text, "Real answer");
-  });
-
   it("words a turn's duration cleanly across Chinese and English", () => {
     assert.equal(formatTurnDuration(348_000, "zh-CN"), "5 分 48 秒");
     assert.equal(formatTurnDuration(348_000, "en"), "5m 48s");
@@ -148,34 +53,6 @@ describe("turn folding and duration helpers", () => {
     assert.equal(shouldCollapseUserMessageHeight(Number.NaN), false);
   });
 
-  it("hands thoughts to the step they led to, joins back-to-back ones, and leaves ones before words, the end or still live", () => {
-    type Step =
-      { kind: "thinking"; key: string; text: string; duration?: number; streaming?: boolean } | { kind: "tool"; key: string } | { kind: "words"; key: string };
-    const steps: Step[] = [
-      { kind: "thinking", key: "a", text: "look first", duration: 2_000 },
-      { kind: "thinking", key: "b", text: "then grep", duration: 3_000 },
-      { kind: "tool", key: "t1" },
-      { kind: "thinking", key: "c", text: "hard part", duration: 60_000 },
-      { kind: "tool", key: "t2" },
-      { kind: "thinking", key: "d", text: "summing up", duration: 1_000 },
-      { kind: "words", key: "n" },
-      { kind: "thinking", key: "e", text: "now", streaming: true },
-      { kind: "tool", key: "t3" },
-    ];
-    const out = foldThoughts(steps);
-    assert.deepEqual(
-      out.map((s) => [s.kind, s.key, "thought" in s ? s.thought : undefined]),
-      [
-        ["tool", "t1", { text: "look first\n\nthen grep", duration: 5_000 }],
-        ["tool", "t2", { text: "hard part", duration: 60_000 }],
-        ["thinking", "d", undefined],
-        ["words", "n", undefined],
-        ["thinking", "e", undefined],
-        ["tool", "t3", undefined],
-      ],
-    );
-  });
-
   it("previews a long tool text by its first or last lines and a character cap", () => {
     const lines = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
     assert.deepEqual(previewText(`${lines}\n\n`, 4, 1000, "head"), { text: "line 1\nline 2\nline 3\nline 4", hiddenLines: 26, cut: true });
@@ -193,18 +70,5 @@ describe("turn folding and duration helpers", () => {
     assert.equal(previewText(wide, 10, 25, "tail").hiddenLines, 9);
     assert.equal(previewText("ab😀cd", 4, 3, "head").text, "ab…");
     assert.equal(previewText("ab😀cd", 4, 3, "tail").text, "…cd");
-  });
-
-  it("tells how a turn ended: stopped, failed, or cut off with tools that never answered", () => {
-    assert.deepEqual(resolveTurnStop({ kind: "aborted" }, undefined, false), { kind: "aborted" });
-    assert.deepEqual(resolveTurnStop({ kind: "length" }, undefined, false), { kind: "length" });
-    assert.deepEqual(resolveTurnStop({ kind: "error", message: "rate limited", raw: "429 rate limited" }, undefined, false), {
-      kind: "error",
-      message: "rate limited",
-      raw: "429 rate limited",
-    });
-    assert.deepEqual(resolveTurnStop(undefined, true, true), { kind: "cut" });
-    assert.equal(resolveTurnStop(undefined, true, false), undefined);
-    assert.equal(resolveTurnStop(undefined, undefined, true), undefined);
   });
 });

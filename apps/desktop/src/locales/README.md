@@ -6,7 +6,7 @@ metadata (`rules`, `doNotTranslate`, `areas`, `terms` with `avoid` negative cons
 Full copywriting, tone, punctuation, and terminology rules live in `docs/i18n.md`.
 
 `{name}` marks a parameter and stays as it is. A key ending in `One` is the singular of the key without it, used
-when a count is 1 (`chat.processTools` / `chat.processToolsOne`). Complete languages (`zh-CN`) keep every key from
+when a count is 1 (`chat.step.calls` / `chat.step.callsOne`). Complete languages (`zh-CN`) keep every key from
 `en.json`; optional partial translations for languages without singular forms may omit `*One` keys (`i18nFormat.ts`
 falls back to their base key).
 

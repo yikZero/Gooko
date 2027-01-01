@@ -20,8 +20,9 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { assembleTurnBase, mergeTurnDraft, runningToolsOf, type TurnSegment, turnStopNote, visibleTurnSegments } from "../apps/desktop/src/turnAssembly.ts";
+import { assembleTurnBase, type TurnSegment, visibleTurnSegments, withWritten } from "../apps/desktop/src/turnAssembly.ts";
 import type { AnswerItem, AssistantPart, DraftToolCall, FileObject, LiveDraft, PendingDecisionQuestion, ProjectedEntry } from "../src/protocol.ts";
+import type { LivePart, LiveTurn } from "../src/shared/live-turn.ts";
 import { receiptOf, type ToolReceipt } from "../src/shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "../src/shared/step-time.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
@@ -864,15 +865,48 @@ const written: readonly WrittenCase[] = [
 ];
 const cases = written.map(counted);
 
+const assistantsOf = (entries: readonly TurnEntry[]) => entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
+const compactionsOf = (entries: readonly TurnEntry[]) => entries.filter((entry): entry is CompactionEntry => entry.kind === "compaction");
+const resultsOf = (entries: readonly TurnEntry[]) =>
+  new Map(entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
+
+/**
+ * What goes on, as `LiveTurn` has it. A case tells it in the words of the draft the iOS app still reads, which also holds
+ * calls of messages that are not stored yet: a call runs once its message is, which comes with it.
+ */
+function served({ entries, streaming, draft }: TurnCase["input"]): {
+  readonly entries: readonly TurnEntry[];
+  readonly parts: readonly LivePart[];
+  readonly steps?: LiveTurn["steps"];
+} {
+  const parts = draft?.parts ?? [];
+  const known = new Set(assistantsOf(entries).flatMap((entry) => entry.parts.flatMap((part) => (part.type === "tool_call" ? [part.callId] : []))));
+  const lastCall = parts.findLastIndex((part) => part.type === "tool_call");
+  const made = parts.slice(0, lastCall + 1).filter((part) => part.type !== "tool_call" || !known.has(part.callId));
+  const all = made.length > 0 ? [...entries, { seq: entries.at(-1)!.seq + 1, id: "made", kind: "assistant" as const, parts: made }] : entries;
+  const results = resultsOf(all);
+  const open = assistantsOf(all).flatMap((entry) =>
+    entry.parts.flatMap((part) => (part.type === "tool_call" && !results.has(part.callId) ? [part.callId] : [])),
+  );
+  return {
+    entries: all,
+    parts: parts
+      .slice(lastCall + 1)
+      .flatMap((part, i) => (part.type === "tool_call" || !part.text.trim() ? [] : [{ type: part.type, id: `now:${i}`, text: part.text }])),
+    ...(streaming ? { steps: Object.fromEntries(open.map((id) => [id, { is: "runs" as const }])) } : {}),
+  };
+}
+
 /** The desktop app's turn for a case, in the fixture's words. */
 function desktopTurn(input: TurnCase["input"]): Turn {
-  const entries = input.entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
-  const results = new Map(input.entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
-  const runningTools = runningToolsOf(input.draft?.parts);
-  const compactions = input.entries.filter((entry): entry is CompactionEntry => entry.kind === "compaction");
-  const base = assembleTurnBase({ entries, compactions, results, runningTools, streaming: input.streaming });
-  const merged = mergeTurnDraft(base, { streaming: input.streaming, draftParts: input.draft?.parts });
-  const shown = visibleTurnSegments(base, merged.segments);
+  const { entries, parts, steps } = served(input);
+  const base = assembleTurnBase({
+    entries: assistantsOf(entries),
+    compactions: compactionsOf(entries),
+    results: resultsOf(entries),
+    ...(steps ? { steps } : {}),
+  });
+  const shown = visibleTurnSegments(base, withWritten(base, parts));
   const segments = shown.flatMap((segment: TurnSegment): Turn["segments"] => {
     if (segment.kind === "text") return [{ kind: "text", text: segment.text }];
     const steps = segment.steps.flatMap((step): TurnStep[] => {
@@ -895,7 +929,7 @@ function desktopTurn(input: TurnCase["input"]): Turn {
   const images = shown.flatMap((segment) =>
     segment.kind === "process" ? segment.steps.flatMap((step) => (step.kind === "tool" ? (step.images ?? []).map((image) => image.file.id) : [])) : [],
   );
-  const stop = turnStopNote(base, false)?.kind;
+  const stop = base.stopNote?.kind;
   const asks = base.askedBatches.map((batch) => batch.callId);
   const answers = base.answeredInTurn.flatMap((card) => card.answers);
   const durationMs = input.streaming ? undefined : base.turnMs;
@@ -929,37 +963,34 @@ test("the desktop app puts every case's turn together as the fixture says", () =
 
 test("a tool's picture is with the call that made it, the same while the turn runs and once it settled", () => {
   const { input } = cases.find((c) => c.turn.images?.includes(shotB.id))!;
-  const made = (streaming: boolean) => {
-    const entries = input.entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
-    const results = new Map(input.entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
-    const base = assembleTurnBase({ entries, results, streaming });
-    return visibleTurnSegments(base, mergeTurnDraft(base, { streaming }).segments).flatMap((segment) =>
+  const made = (steps?: LiveTurn["steps"]) => {
+    const base = assembleTurnBase({ entries: assistantsOf(input.entries), results: resultsOf(input.entries), ...(steps ? { steps } : {}) });
+    return visibleTurnSegments(base, withWritten(base)).flatMap((segment) =>
       segment.kind === "process"
         ? segment.steps.flatMap((step) => (step.kind === "tool" ? [[step.id, (step.images ?? []).map((image) => image.file.id)] as const] : []))
         : [],
     );
   };
   // c1 made both, c2 the second one again; the answer embeds the first.
-  assert.deepEqual(made(false), [
+  assert.deepEqual(made(), [
     ["c1", [shotB.id]],
     ["c2", []],
   ]);
-  assert.deepEqual(made(true), made(false));
+  assert.deepEqual(made({}), made());
 });
 
 test("an older page that begins the turn earlier leaves every segment on screen its key", () => {
   let cuts = 0;
   for (const { name, input } of cases) {
-    const entries = input.entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
-    const results = new Map(input.entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
-    const compactions = (after: number) => input.entries.filter((entry): entry is CompactionEntry => entry.kind === "compaction" && entry.seq > after);
-    const keys = (from: number, turnId: string) => {
-      const base = assembleTurnBase({ turnId, entries: entries.slice(from), compactions: compactions(entries[from]!.seq), results, streaming: false });
-      return mergeTurnDraft(base, { streaming: false }).segments.map((segment) => segment.key);
+    const entries = assistantsOf(input.entries);
+    const results = resultsOf(input.entries);
+    const keys = (from: number) => {
+      const compactions = compactionsOf(input.entries).filter((entry) => entry.seq > entries[from]!.seq);
+      return assembleTurnBase({ entries: entries.slice(from), compactions, results }).segments.map((segment) => segment.key);
     };
     for (let from = 1; from < entries.length; from++) {
-      const shown = keys(from, entries[from]!.id);
-      const whole = keys(0, entries[from]!.id);
+      const shown = keys(from);
+      const whole = keys(0);
       if (shown.length < whole.length) cuts += 1;
       // The first one may have been a step and be a text now, with what came before it.
       assert.deepEqual(whole.slice(whole.length - shown.length).slice(1), shown.slice(1), `${name}, from its entry ${from}`);
@@ -1015,17 +1046,27 @@ test("a card answered in the turn stands between what came before it and what th
     ].filter((entry): entry is AssistantEntry => entry.kind === "assistant");
     const reply = result(T + 61_000, "ask-3", { toolName: "ask_user", answers: [{ question: "Deploy to staging now?", answer: "Deploy" }] });
     const results = new Map(reply.kind === "tool_result" ? [[reply.callId, reply] as const] : []);
-    return assembleTurnBase({ entries, results, streaming: true });
+    return assembleTurnBase({ entries, results, steps: {} });
   };
   const words = (segments: readonly TurnSegment[]) => segments.map((segment) => segment.kind === "text" && segment.text);
 
   // Both stored, or the reply still streaming: the texts are two pieces, with the card before the second.
   const stored = answered(["On it."]);
-  assert.deepEqual(words(mergeTurnDraft(stored, { streaming: false }).segments), ["Two ways to go.", "On it."]);
+  assert.deepEqual(words(stored.segments), ["Two ways to go.", "On it."]);
   const live = answered([]);
-  assert.deepEqual(words(mergeTurnDraft(live, { streaming: true, draftParts: [{ type: "text", text: "On" }] }).segments), ["Two ways to go.", "On"]);
+  assert.deepEqual(words(withWritten(live, [{ type: "text", id: "now:0", text: "On" }])), ["Two ways to go.", "On"]);
   assert.deepEqual(
     [stored, live].map((base) => base.answeredInTurn.map((card) => card.at)),
     [[1], [1]],
   );
+});
+
+test("what is being written comes after what is stored without touching it: only the last piece is drawn again with each letter", () => {
+  const entries = [assistant(T, [text("On it."), call("c1")], { expectingTools: true })].filter((entry) => entry.kind === "assistant");
+  const base = assembleTurnBase({ entries, results: new Map(), steps: { c1: { is: "runs" } } });
+  const [words, steps] = base.segments;
+  const now = withWritten(base, [{ type: "thinking", id: "now:0", text: "Hm" }]);
+  assert.equal(now[0], words);
+  assert.deepEqual(now[1]?.kind === "process" && now[1].steps.map((step) => step.key), ["c1", "now:0"]);
+  assert.deepEqual([base.segments.length, base.segments[1] === steps, steps?.kind === "process" && steps.steps.length], [2, true, 1]);
 });

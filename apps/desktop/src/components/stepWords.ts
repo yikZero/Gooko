@@ -76,13 +76,13 @@ const LISTS: ReadonlySet<StepVerb> = new Set(["read", "list", "search", "script"
  * A step's own target. Reads, listings, searches and scripts list what they acted on joined by "、" (the server's
  * label, src/shared/tool-step.ts): said with the reader's joiner. Names and commands stay as written.
  */
-export function listedTarget(t: T, label: ToolStepLabel): string {
+function listedTarget(t: T, label: ToolStepLabel): string {
   const raw = label.target ?? "";
   return !label.ref && !label.quote && LISTS.has(label.verb) ? raw.replaceAll("、", t("common.listJoin")) : raw;
 }
 
 /** Where steps were done, each place once, said with the reader's joiner; "" when one of them does not say. */
-export const stepPlaces = (t: T, labels: readonly ToolStepLabel[]): string =>
+const stepPlaces = (t: T, labels: readonly ToolStepLabel[]): string =>
   labels.every((label) => label.where) ? [...new Set(labels.flatMap((label) => label.where!.split("、")))].join(t("common.listJoin")) : "";
 
 /** Names the client knows for the ids a tool was given, by kind. */
