@@ -67,7 +67,7 @@ struct ReplySender: Sendable {
                         _ = await connection.send(message)
                     }
                 }
-            case .message(.ack(let answered, let status, let reason, _))
+            case .message(.ack(let answered, let status, let reason, _, _))
             where answered == key && status != "restarting":
                 return ["accepted", "duplicate"].contains(status) ? .sent(badge: badge) : .notSent(reason: reason)
             case .statusChanged(let status) where status.isTerminalError:

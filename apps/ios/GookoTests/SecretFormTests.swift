@@ -5,7 +5,7 @@ import UIKit
 @testable import Gooko
 
 @MainActor
-@Suite("Adding a secret")
+@Suite("Adding a secret", .keyboard)
 struct SecretFormTests {
     @Test("Save can be pressed with empty fields: each says so, the first has the focus, and filled in it is quiet")
     func saveSaysWhatIsMissing() async throws {

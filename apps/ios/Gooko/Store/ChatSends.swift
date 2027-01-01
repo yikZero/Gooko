@@ -21,6 +21,8 @@ struct ChatSends {
     static let toldLater = [\ChatSends.message, \ChatSends.quickPrompt, \ChatSends.goOn]
     /// `error` says that a message may have arrived.
     var saysInDoubt: Bool { error == L10n.t("error.unconfirmed") }
+    /// `error` says that a message was taken out again: nothing went wrong.
+    var saysGivenBack: Bool { error == L10n.t("composer.givenBack") }
 
     /// What to say of one sent under `key` that did not go for `reason`: an earlier attempt may have arrived, also when
     /// this one had no connection.

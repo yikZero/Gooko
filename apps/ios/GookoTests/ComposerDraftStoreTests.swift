@@ -133,7 +133,8 @@ struct ComposerDraftStoreTests {
     enum Typing: CaseIterable { case composing, sameMoment }
 
     /// The host has let go of the message by then: written over here, it is nowhere.
-    @Test("What is typed goes on beside a message taken back, and not over it", arguments: Typing.allCases)
+    @Test(
+        "What is typed goes on beside a message taken back, and not over it", .keyboard, arguments: Typing.allCases)
     func typedWhileTakenBack(_ typing: Typing) async throws {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -164,7 +165,9 @@ struct ComposerDraftStoreTests {
         #expect(input.text == store.text(for: "s-1"))
     }
 
-    @Test("What is typed as another device changes the draft stays, on screen and in the draft; sent there, it goes")
+    @Test(
+        "What is typed as another device changes the draft stays, on screen and in the draft; sent there, it goes",
+        .keyboard)
     func typedWhileWrittenElsewhere() async throws {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -183,12 +186,12 @@ struct ComposerDraftStoreTests {
         #expect(input.text == "typed here")
 
         // Sent there before these words arrived, and then with them.
-        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs)
+        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs + 10)
         await waitUntil { composer.staged.isEmpty && store.text(for: "s-1") == "typed here" }
         #expect(input.text == "typed here")
         store.cloudPusher = { _, _ in true }
         await store.flushCloud()
-        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs)
+        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs + 20)
         await waitUntil { input.text.isEmpty }
         #expect(!store.hasDraft(for: "s-1"))
     }

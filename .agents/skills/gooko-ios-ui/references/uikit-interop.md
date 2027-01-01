@@ -21,8 +21,9 @@ Read this only when touching `UIViewRepresentable`, `ChatHistoryController`, `Ch
   - `proposedWidth <= 0` → return `CGSize(width: 0, height: minHeight)` (never a hardcoded 240pt minimum that overflows
     narrow screens beside sibling buttons).
   - `!proposedWidth.isFinite` → return `CGSize(width: CGFloat.greatestFiniteMagnitude, height: minHeight)`.
-- **Never resign the first responder inside `updateUIView`**: the composer then drops behind the keyboard at once instead
-  of going down with it. In a `Task` after the update (`PasteableComposerTextView`); no test sees this one.
+- **Never change the first responder inside `updateUIView`**: the keyboard has the page laid out again at once, and in the
+  middle of an update that puts the composer where it will be, without the way there ("Cycle detected" in the log). In a
+  `Task` after the update (`PasteableComposerTextView`).
 - **Observe Dynamic Type live in UIKit**: register `registerForTraitChanges([UITraitPreferredContentSizeCategory.self])`
   on custom `UIView` / `UITextView` subclasses so font metrics and `textContainerInset` update without needing a SwiftUI
   re-render.

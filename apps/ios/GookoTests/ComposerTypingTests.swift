@@ -5,7 +5,7 @@ import UIKit
 
 /// The pages people type a draft in, with a real keyboard's calls.
 @MainActor
-@Suite("Typing a draft", .serialized)
+@Suite("Typing a draft", .serialized, .keyboard)
 struct ComposerTypingTests {
     enum Place: CaseIterable {
         case chat, newTask

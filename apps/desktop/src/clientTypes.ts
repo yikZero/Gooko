@@ -191,8 +191,10 @@ export interface ConnectionInfo {
 }
 
 export type CommandResult =
-  /** `dropped`: a Stop's answer, the person's own messages that were still waiting and went with it. */
-  { status: "accepted" | "duplicate"; error?: string; dropped?: readonly QueuedMessage[] } | { status: "failed" | "unknown"; error: string; unsent?: true };
+  /** `dropped`: a Stop's answer, the person's own messages that were still waiting and went with it. `givenBack`: the
+   * message of a repeated key is with its person again, not in the conversation (see `ack` in src/protocol.ts). */
+  | { status: "accepted" | "duplicate"; error?: string; givenBack?: "unsent" | "taken"; dropped?: readonly QueuedMessage[] }
+  | { status: "failed" | "unknown"; error: string; unsent?: true };
 
 export interface DesktopDeltaInfo {
   readonly manifestPath: string;

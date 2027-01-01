@@ -65,6 +65,19 @@ iOS), or what happens to a message sent while a turn runs: `src/agent/message-qu
   server is asked again under the same key, in the order of sending. It takes a key once (`previousCommandAck`). That the
   key is in the conversation is an answer too. A restart of the server is the same wait. Never put the words back first
   to take them out again later: what was typed since is beside them by then.
+  - Only a message that is in the conversation, or still waits to be handled, takes words out of a person's hands. The
+    draft is one for all their devices, so one that was given back (`interrupted`, `dismissed`: a Stop, a dead agent,
+    taken back on another device) clears no draft anywhere: those words may be the only ones left. The server tells the
+    two apart (`duplicate` with `givenBack`, in the answer to a repeated key and in `conversations.commands.get`), and
+    no app guesses it from a text or from what is `unsent`. In doubt, twice is better than gone.
+  - What was given back is with who took it, or `unsent` (I1). So a device that still has it on its way lets go of it:
+    put back from there too it would be in the draft twice. In the draft in doubt, it stays, and the app says that it
+    was not sent, which is no error. Sent again by its person (`again`, kept with it) it comes back, as sending it took
+    the words out of the draft, whoever had put them there.
+  - `givenBack` says whether a device took it already (`taken`) or none did (`unsent`). In the second case, and when it
+    never arrived, the draft of the device that asks has the only words there are: it stamps the draft now (`renew`), as
+    another device may have emptied its own since these were put back, and only then dismisses what the draft holds all
+    of (I1).
   - What a person said goes again by itself (`prompt`, `steer`, `follow_up`, `answer`). A Stop (`abort`) does not: by
     then it can end another turn. Requests do not either, and none of them is a message.
   - For five minutes after it was sent: longer than a restart takes, and still what the person is waiting for. An older
@@ -77,7 +90,8 @@ iOS), or what happens to a message sent while a turn runs: `src/agent/message-qu
     It had not arrived: that is said instead, and the words stay. It had: the notice goes, and the words with it, on
     every device, as long as the draft is exactly what was put back (text, files and quote, by the signature a retry
     is known by). Changed, or back together with others, it is the person's and stays. The key says that it arrived;
-    the signature only whether someone has touched it since.
+    the signature only whether someone has touched it since. That it arrived is news about the draft as it is on that
+    device: the emptied draft keeps its stamp, so whatever another device wrote meanwhile is newer and stays.
   - A key that was asked about again was told `duplicate`: if its hand-off then fails, the message is `unsent` (I1), as
     no answer will say so (`toldAccepted`).
 
@@ -90,7 +104,8 @@ iOS), or what happens to a message sent while a turn runs: `src/agent/message-qu
 
 - `pnpm verify`: `test/agent-session.test.ts`, `test/queue.test.ts`, `test/conversation-handoff.test.ts`,
   `test/bash-to-background.test.ts`; I8: `test/commands.test.ts`, `test/message-sends.test.ts`,
-  `test/host-runtime.test.ts`, and `LostAnswerTests` of the iOS app
+  `test/host-runtime.test.ts`, `test/given-back.test.ts` (two devices and a Stop, on a real server), and
+  `LostAnswerTests` of the iOS app
 - `pnpm test:tear`: `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`
 - `pnpm test:e2e`: `test/e2e/queue.test.ts`
 - `pnpm test:scenarios`: `test/scenarios/queue.test.ts`

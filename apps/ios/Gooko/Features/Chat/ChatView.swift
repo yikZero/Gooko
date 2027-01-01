@@ -72,6 +72,7 @@ public struct ChatView: View {
     @State private var attentionHapticTick = 0
 
     @State var isInputFocused = false
+    @State private var isKeyboardUp = false
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -137,9 +138,10 @@ public struct ChatView: View {
 
     private var runningJobs: Int { isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0 }
 
-    /// Not while the person types: the keyboard leaves no room to spare. Kept while its sheet is open: the last command may
-    /// end under it.
-    private var showsJobsPill: Bool { (runningJobs > 0 && !isInputFocused) || showJobs }
+    /// Not while the person types: the keyboard leaves no room to spare. It goes and comes with the keyboard, not with the
+    /// focus, which changes first: the messages would start the other way for it. Kept while its sheet is open: the last
+    /// command may end under it.
+    private var showsJobsPill: Bool { (runningJobs > 0 && !isKeyboardUp) || showJobs }
 
     /// What stands over the composer now: its coming and going is animated, not what changes inside.
     private var barsOverComposer: [String] {
@@ -167,10 +169,13 @@ public struct ChatView: View {
 
     /// What the bars, the composer and the keyboard cover of the full-screen list.
     private var listCover: ChatListCover {
-        guard safeFrame.height > 0, listFrame.height > 0 else { return ChatListCover() }
+        guard safeFrame.width > 0, listFrame.height > 0, dockHeights.composer > 0, dockHeights.bottom > 0 else {
+            return ChatListCover()
+        }
         return ChatListCover(
-            top: max(0, safeFrame.minY - listFrame.minY), bottom: max(0, listFrame.maxY - safeFrame.maxY),
-            bars: dockHeights.dock - dockHeights.composer, written: dockHeights.written)
+            top: max(0, safeFrame.minY - listFrame.minY),
+            bottom: max(0, listFrame.maxY - dockHeights.bottom) + dockHeights.dock,
+            bars: dockHeights.bars, written: dockHeights.written)
     }
 
     /// On the back button.
@@ -403,8 +408,8 @@ public struct ChatView: View {
                 }
                 .animation(.snappy(duration: 0.2), value: appState.presentedStatus)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 6) {
+            .chatDock($dockHeights) {
+                VStack(spacing: ChatDockHeights.spacing) {
                     if showsJobsPill {
                         ChatJobsPill(
                             appState: appState, conversationId: conversationId, running: runningJobs,
@@ -417,7 +422,10 @@ public struct ChatView: View {
                         .padding(.horizontal, PageMetrics.margin)
                     }
                     if let failure = stopError ?? sendError {
-                        ChatSendErrorRow(message: failure, onRetry: canRetrySend ? { retrySend() } : nil) {
+                        ChatSendErrorRow(
+                            message: failure, isNews: stopError == nil && viewModel.sends.saysGivenBack,
+                            onRetry: canRetrySend ? { retrySend() } : nil
+                        ) {
                             if stopError != nil { stopError = nil } else { sendError = nil }
                         }
                     }
@@ -467,7 +475,10 @@ public struct ChatView: View {
                         ChatSecretRequestCard(appState: appState, request: secretRequest)
                             .id(secretRequest.id)
                     }
-
+                }
+                .animation(.snappy(duration: 0.22), value: barsOverComposer)
+            } composer: {
+                Group {
                     if isReadOnly {
                         HStack(spacing: 6) {
                             Image(icon: .eyeOpen)
@@ -531,16 +542,18 @@ public struct ChatView: View {
                                 text: $draftText, isInputFocused: $isInputFocused, paused: !isOnScreen,
                                 attach: handlePickedFiles)
                         )
-                        .onHeight { dockHeights.composer = $0 }
                         .modifier(
                             ComposerUploadUpkeep(
                                 appState: appState, conversationId: conversationId, staged: stagedAttachments)
                         )
                     }
                 }
-                .padding(.top, 10)
-                .onHeight { dockHeights.dock = $0 }
-                .animation(.snappy(duration: 0.22), value: barsOverComposer)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                isKeyboardUp = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isKeyboardUp = false
             }
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(otherUnreadCount > 0)
@@ -848,7 +861,7 @@ public struct ChatView: View {
         let retryKey = viewModel.sends.message.key(for: OutgoingMessage.signature(draftText, files, draftQuote))
         let message = OutgoingMessage(
             key: retryKey ?? UUID().uuidString, conversation: conversationId, mode: mode, text: draftText,
-            files: files, quote: draftQuote)
+            files: files, quote: draftQuote, again: retryKey == nil ? nil : true)
         guard !message.message.isEmpty || !files.isEmpty else { return }
         // Sent from an older part of it, it comes on screen with the latest messages.
         if viewModel.anchorHasNewer {
@@ -900,7 +913,8 @@ public struct ChatView: View {
             conversation: conversationId, command: .prompt(message: message), key: key)
         viewModel.sends[keyPath: retry].settle(message, after: seq, key: key, result)
         viewModel.removeSending(key: key)
-        guard let reason = result.failure else { return }
+        guard let reason = retryKey != nil && result.givenBack != nil ? L10n.t("composer.givenBack") : result.failure
+        else { return }
         fail(viewModel.sends.says(reason, of: retry, key: key))
         appState.askWhatCame(in: viewModel)
     }

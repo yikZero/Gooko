@@ -6,7 +6,7 @@ import UIKit
 
 /// The connection goes before the host has answered: whether it has the message is not known then, and only the host
 /// says so.
-@Suite("A message whose answer was lost", .serialized)
+@Suite("A message whose answer was lost", .serialized, .keyboard)
 @MainActor
 struct LostAnswerTests {
     /// The app with a host that answers what the test says, over connections that come and go.
@@ -24,7 +24,7 @@ struct LostAnswerTests {
         ) async throws {
             let host = HostInfo(
                 name: "host", platform: "darwin", lanAddresses: [], publicUrls: [],
-                protocol: AppIdentity.protocolVersion)
+                protocol: AppIdentity.protocolVersion, uploads: UploadLimits(maxFileBytes: 1_000_000, maxFiles: 3))
             let info = try #require(String(data: JSONEncoder().encode(host), encoding: .utf8))
             reachable = .succeedAfter(
                 .zero, incoming: [#"{"t":"welcome","host":\#(info),"projects":[],"conversations":[],"tasks":[]}"#])
@@ -100,6 +100,18 @@ struct LostAnswerTests {
         /// The text other devices were last told.
         func savedDraft() -> String? {
             (asked(.conversationsDraftSave).last?["params"] as? [String: Any])?["text"] as? String
+        }
+
+        /// When that was written.
+        func savedAt() -> Double {
+            (asked(.conversationsDraftSave).last?["params"] as? [String: Any])?["updatedAt"] as? Double ?? 0
+        }
+
+        /// The keys the host was told to show as unsent no more.
+        func letGo() -> [[String]] {
+            asked(.conversationsUnsentDismiss).compactMap {
+                ($0["params"] as? [String: Any])?["keys"] as? [String]
+            }
         }
 
         func receive(_ text: String) { dialer.createdSockets.last?.receive(text) }
@@ -279,6 +291,159 @@ struct LostAnswerTests {
         await waitUntil { phone.chat.sends.error == L10n.t("error.notSentInTime") }
         #expect(phone.chat.sends.error == L10n.t("error.notSentInTime"))
         #expect(field.text == "Hi there" && phone.draft == "Hi there")
+        await phone.close()
+    }
+
+    /// What the host answers for a message that a Stop or another device gave back, asked about or sent again: the host's
+    /// own tests hold it to the same file (test/given-back.test.ts).
+    private func givenBack(_ how: GivenBack, _ answer: String, to key: String) throws -> String {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../../test/fixtures/given-back.json")
+        let all = try JSONDecoder().decode([String: [String: JSONValue]].self, from: Data(contentsOf: file))
+        let result = try #require(all[how.rawValue]?[answer])
+        let text = try #require(String(data: JSONEncoder().encode(result), encoding: .utf8))
+        return answer == "ack"
+            ? text.replacingOccurrences(of: "KEY", with: key) : #"{"t":"response","key":"\#(key)","result":\#(text)}"#
+    }
+
+    @Test(
+        "Back in the composer, and it was given back to its person meanwhile: the words stay, and nothing is said to be wrong",
+        arguments: [Since.nothing, .aKey, .emptied], [GivenBack.unsent, .taken])
+    func givenBackMeanwhile(_ since: Since, _ how: GivenBack) async throws {
+        let (phone, field) = try await putBack()
+        switch since {
+        case .aKey: field.insertText("!")
+        case .emptied:
+            field.text = ""
+            field.delegate?.textViewDidChange?(field)
+        default: break
+        }
+        let written = field.text ?? ""
+        await phone.lose(comesBack: true)
+        await waitUntil { phone.asked(.conversationsCommandsGet).count == 1 }
+        let question = try #require(phone.asked(.conversationsCommandsGet).first)
+        // An empty one is nothing to tell the host, which has none.
+        await waitUntil { (phone.savedDraft() ?? "") == written }
+        let before = phone.savedAt()
+        phone.receive(try givenBack(how, "get", to: key(question)))
+        await waitUntil { !phone.chat.sends.message.hasLost }
+        #expect(!phone.chat.sends.message.hasLost)
+        #expect(field.text == written && phone.draft == written)
+        #expect(phone.chat.sends.error == (since == .emptied ? nil : L10n.t("composer.givenBack")))
+        #expect(phone.chat.sends.saysGivenBack == (since != .emptied))
+        // Only what is in the draft here need not be shown as unsent elsewhere. It is that draft's from now on, whatever
+        // another device did with its own since it was put back here.
+        let takes = since == .nothing && how == .unsent
+        if takes {
+            await waitUntil { !phone.letGo().isEmpty && phone.savedAt() > before }
+        } else {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(phone.letGo() == (takes ? [["k-old"]] : []))
+        #expect((phone.savedDraft() ?? "") == written && (phone.savedAt() > before) == takes)
+        #expect(phone.commands().isEmpty)
+        await phone.close()
+    }
+
+    @Test("Sent again before it is known to have been given back: the words come back, and again is a new message")
+    func sentAgainGivenBack() async throws {
+        let (phone, field) = try await putBack()
+        await phone.lose(comesBack: true)
+        try await phone.press(L10n.t("composer.sendA11y"))
+        await waitUntil {
+            phone.commands().count == 1 && field.text.isEmpty && !phone.asked(.conversationsCommandsGet).isEmpty
+        }
+        #expect(phone.commands().map(key) == ["k-old"])
+        // The question from before is answered too.
+        let question = try #require(phone.asked(.conversationsCommandsGet).first)
+        phone.receive(try givenBack(.unsent, "get", to: key(question)))
+        phone.receive(try givenBack(.unsent, "ack", to: "k-old"))
+        await waitUntil { phone.app.outbox.messages.isEmpty && field.text == "Hi there" }
+        #expect(field.text == "Hi there" && phone.draft == "Hi there" && phone.chat.sending.isEmpty)
+        #expect(phone.chat.sends.error == L10n.t("composer.givenBack"))
+        await waitUntil { !phone.letGo().isEmpty && phone.savedDraft() == "Hi there" }
+        #expect(phone.letGo() == [["k-old"]] && phone.savedDraft() == "Hi there")
+        try await phone.press(L10n.t("composer.sendA11y"))
+        await waitUntil { phone.commands().count == 2 }
+        #expect(phone.commands().last.map(key) != "k-old")
+        await phone.close()
+    }
+
+    @Test(
+        "Sent again and given back beside a full tray: what had no room is still shown as unsent",
+        arguments: [true, false])
+    func givenBackBesideAFullTray(hasRoom: Bool) async throws {
+        let outbox = Outbox()
+        let phone = try await Phone(outbox: outbox)
+        let others = phone.app.uploadLimits.maxFiles - (hasRoom ? 1 : 0)
+        for n in 0..<others {
+            phone.app.draftStore.appendAttachment(
+                ComposerDraftStore.staged(
+                    FileObject(id: "other-\(n)", name: "\(n).txt", mediaType: "text/plain", size: 1)),
+                for: "s-1")
+        }
+        outbox.leave(
+            OutgoingMessage(
+                key: "k-old", conversation: "s-1", text: "Hi there",
+                files: [FileObject(id: "mine", name: "mine.txt", mediaType: "text/plain", size: 1)], again: true))
+        await waitUntil { phone.commands().count == 1 }
+        phone.receive(try givenBack(.unsent, "ack", to: "k-old"))
+        await waitUntil { outbox.messages.isEmpty }
+        if hasRoom { await waitUntil { !phone.letGo().isEmpty } } else { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(phone.draft == "Hi there" && phone.letGo() == (hasRoom ? [["k-old"]] : []))
+        await phone.close()
+    }
+
+    @Test("Sent again, and the app is closed before the answer: opened anew it has the words back")
+    func sentAgainAndClosed() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "outbox-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let message = OutgoingMessage(key: "k-old", conversation: "s-1", text: "Hi there", again: true)
+        Outbox(file: file).add(message)
+        let phone = try await Phone(outbox: Outbox(file: file))
+        await waitUntil { phone.commands().count == 1 }
+        phone.receive(try givenBack(.taken, "ack", to: "k-old"))
+        await waitUntil { phone.app.outbox.messages.isEmpty }
+        #expect(phone.draft == "Hi there" && phone.chat.sends.error == L10n.t("composer.givenBack"))
+        await phone.close()
+    }
+
+    @Test(
+        "Still on its way here, and given back there: it is let go of, as it is in that draft already",
+        arguments: [60, 360])
+    func onItsWayGivenBack(seconds: TimeInterval) async throws {
+        let outbox = Outbox()
+        outbox.add(
+            OutgoingMessage(
+                key: "k-old", conversation: "s-1", sentAt: Date(timeIntervalSinceNow: -seconds), text: "Hi there"))
+        let phone = try await Phone(outbox: outbox)
+        let isOld = seconds > phone.app.goesAgainFor
+        func questions() -> [[String: Any]] { isOld ? phone.asked(.conversationsCommandsGet) : phone.commands() }
+        await waitUntil { questions().count == 1 }
+        let question = try #require(questions().first)
+        phone.receive(try givenBack(.taken, isOld ? "get" : "ack", to: key(question)))
+        await waitUntil { outbox.messages.isEmpty }
+        #expect(outbox.messages.isEmpty && phone.chat.sending.isEmpty)
+        #expect(phone.draft.isEmpty && phone.chat.sends.error == nil && phone.letGo().isEmpty)
+        await phone.close()
+    }
+
+    @Test("It arrived, and another device wrote its draft meanwhile: that is newer than what leaves here, and stays")
+    func arrivedBesideANewerDraft() async throws {
+        let (phone, field) = try await putBack()
+        await phone.lose(comesBack: true)
+        await waitUntil { phone.asked(.conversationsCommandsGet).count == 1 }
+        // Written there before the answer, and heard of here after it. That device's clock is behind this one's.
+        await waitUntil { phone.savedDraft() == "Hi there" }
+        let there = phone.savedAt() + 1
+        let question = try #require(phone.asked(.conversationsCommandsGet).first)
+        phone.receive(#"{"t":"response","key":"\#(key(question))","result":{"received":true}}"#)
+        await waitUntil { phone.savedDraft() == "" }
+        #expect(phone.savedDraft() == "" && phone.savedAt() < there)
+        phone.receive(
+            #"{"t":"draft","conversation":"s-1","text":"Taken back there","updatedAt":\#(there)}"#)
+        await waitUntil { field.text == "Taken back there" }
+        #expect(field.text == "Taken back there" && phone.draft == field.text)
         await phone.close()
     }
 

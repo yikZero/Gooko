@@ -157,6 +157,37 @@ describe("Desktop composer draftStore", () => {
     assert.deepEqual(pushes, [{ text: "", files: 0 }]);
   });
 
+  it("does not bring back a file that arrived when the save from before ends and the one without it is lost", async () => {
+    const store = createDraftStore({ storage: memoryStorage(), debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false });
+    const ref = { id: "3".repeat(64), name: "shot.png", size: 12, mediaType: "image/png" };
+    const saves: { files: number; at: number; done: () => void; lost: () => void }[] = [];
+    store.setCloudPusher((_key, _text, at, files) => new Promise((done, lost) => saves.push({ files: files.length, at, done, lost })));
+    store.returnUnsent("main", { text: "", files: [ref] });
+    store.clearSubmitted("main", new Set(store.getAttachments("main").map(({ id }) => id)), true);
+    assert.deepEqual(
+      saves.map(({ files }) => files),
+      [1, 0],
+    );
+    saves[0]?.done();
+    saves[1]?.lost();
+    await new Promise((resolve) => setImmediate(resolve));
+    store.applyRemoteSnapshot({ main: { text: "", updatedAt: saves[0]?.at ?? 0, files: [ref] } });
+    assert.equal(store.hasDraft("main"), false);
+    assert.deepEqual([saves.length, saves[2]?.files], [3, 0], "the other devices are told again");
+  });
+
+  it("has a renewed draft on disk at once, newer than what another device did", () => {
+    const storage = memoryStorage();
+    let at = 1_700_000_000_000;
+    const store = createDraftStore({ storage, now: () => at, debounceMs: 10_000, cloudDebounceMs: 0, attachWindowListeners: false });
+    store.returnUnsent("main", { text: "only here" });
+    at += 5000;
+    store.renew("main");
+    const again = createDraftStore({ storage, now: () => at, attachWindowListeners: false });
+    again.applyRemoteDraft("main", "", at - 1000);
+    assert.equal(again.getText("main"), "only here");
+  });
+
   it("restores text and file-only first messages as sendable attachments", () => {
     const storage = memoryStorage();
     const pushes: string[] = [];

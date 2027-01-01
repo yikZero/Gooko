@@ -777,9 +777,9 @@ public final class AppState {
                 pending.continuation.resume(returning: result)
             }
 
-        case .ack(let key, let status, let error, let dropped):
+        case .ack(let key, let status, let error, let dropped, let givenBack):
             if !dropped.isEmpty, pendingCommands[key] != nil { droppedByStop[key] = dropped }
-            answered(key, status: status, error: error)
+            answered(key, status: status, error: error, givenBack: givenBack)
 
         case .snapshot(let payload):
             awaitingSnapshot.remove(payload.conversation)

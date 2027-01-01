@@ -22,7 +22,7 @@ function disk(): StorageLike {
 function server() {
   const taken: { key: string; text: string }[] = [];
   const sent: string[] = [];
-  const line = { up: true, arrives: true, answers: true, tells: true, refuses: "" };
+  const line = { up: true, arrives: true, answers: true, tells: true, refuses: "", givenBack: undefined as "unsent" | "taken" | undefined };
   const asked: string[] = [];
   return { taken, sent, asked, line };
 }
@@ -48,11 +48,18 @@ function open(host: ReturnType<typeof server>, storage = disk()) {
     if (!again && !line.refuses) taken.push({ key, text: (command as { message: string }).message });
     if (line.answers) {
       queueMicrotask(() =>
-        commands.ack(line.refuses ? { t: "ack", key, status: "failed", error: line.refuses } : { t: "ack", key, status: again ? "duplicate" : "accepted" }),
+        commands.ack(
+          line.givenBack
+            ? { t: "ack", key, status: "duplicate", givenBack: line.givenBack }
+            : line.refuses
+              ? { t: "ack", key, status: "failed", error: line.refuses }
+              : { t: "ack", key, status: again ? "duplicate" : "accepted" },
+        ),
       );
     }
     return true;
   }, received);
+  const dismissed: string[] = [];
   const listeners = new Set<() => void>();
   const client = {
     status: line.up ? "connected" : "offline",
@@ -62,6 +69,7 @@ function open(host: ReturnType<typeof server>, storage = disk()) {
     },
     command: (conversation: string, command: Command, key = "", sentAt?: number) => commands.send(conversation, command, key, sentAt),
     received,
+    dismissUnsent: (_conversation: string, keys: readonly string[]) => void dismissed.push(...keys),
     uploadLimits: { maxFiles: 10 },
   };
   const connection = (up: boolean) => {
@@ -80,6 +88,7 @@ function open(host: ReturnType<typeof server>, storage = disk()) {
     connection,
     storage,
     pushed,
+    dismissed,
     /** What the composer does. */
     write(text: string, more: Partial<OutgoingMessage> = {}) {
       const result = sends.send(client as never, { conversation: "c", how: "prompt", mode: "prompt", text, written: true, ...more });
@@ -276,6 +285,25 @@ test("refused, it is back with its files and its quote, and the reason is said",
     [file],
   );
   assert.deepEqual(app.sends.notSent("c"), { status: "failed", error: "No model" });
+});
+
+test("sent again and given back beside a full tray: what had no room is still shown as unsent", async () => {
+  const file = (n: number) => ({ id: String(n).repeat(64), name: `${n}.png`, size: 12, mediaType: "image/png" });
+  for (const room of [true, false]) {
+    const host = server();
+    const storage = disk();
+    const message = { conversation: "c", how: "prompt", mode: "prompt", text: "why?", files: [file(0)], written: true, key: "k-again", again: true };
+    storage.setItem("gooko.outbox.v1", JSON.stringify([{ ...message, sentAt: Date.now() }]));
+    const app = open(host, storage);
+    const others = Array.from({ length: room ? 9 : 10 }, (_, n) => ({ ...file(0), id: `${n}`.repeat(63).concat("f"), name: `other ${n}.png` }));
+    app.drafts.putBack("c", [{ text: "since", files: others } as never]);
+    host.line.givenBack = "unsent";
+    app.start();
+    await settled();
+    assert.equal(app.drafts.getText("c"), "why?\n\nsince");
+    assert.equal(app.drafts.getAttachments("c").length, 10);
+    assert.deepEqual(app.dismissed, room ? ["k-again"] : []);
+  }
 });
 
 test("tried without a connection it says so until there is one; a quick reply does not land in the composer", async () => {

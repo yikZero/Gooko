@@ -131,8 +131,12 @@ export interface DraftStore {
    * fits: what does not is files beyond `maxFiles`. */
   returnUnsent(key: string, message: Pick<QueuedMessage, "text" | "files" | "quote">, maxFiles?: number): void;
   /** A message leaves the draft, with the attachments of `submittedIds`, and the composer that shows it: it is kept
-   * elsewhere from here on, or has arrived. */
-  clearSubmitted(key: string, submittedIds: ReadonlySet<string>): void;
+   * elsewhere from here on, or has `arrived`. That is only news about the draft as it is here: what another device wrote
+   * meanwhile is newer than this, and stays. */
+  clearSubmitted(key: string, submittedIds: ReadonlySet<string>, arrived?: boolean): void;
+  /** The draft is meant as it is, now: that is newer than another device emptying its own meanwhile. On disk when it
+   * returns, as who had the words lets go of them next. */
+  renew(key: string): void;
   clear(key: string, options?: { readonly syncCloud?: boolean }): void;
   clearAll(): void;
   hasDraft(key: string): boolean;
@@ -307,13 +311,14 @@ export function createDraftStore(
   function pushCloudNow(key: string, text: string, updatedAt: number): void {
     cancelCloudTimer(key);
     if (!cloudPusher || !isCloudKey(key)) return;
-    const { files = [], quote } = textMap.get(key) ?? {};
+    const pushed = textMap.get(key);
+    const { files = [], quote } = pushed ?? {};
     void cloudPusher(key, text, updatedAt, files, quote)
       .then(() => {
-        const current = textMap.get(key);
-        if (current && current.updatedAt === updatedAt && current.dirtyCloud) {
-          if (!hasContent(current)) textMap.delete(key);
-          else textMap.set(key, { ...current, dirtyCloud: undefined });
+        // Every change makes another one of it, one that keeps its stamp too.
+        if (pushed?.dirtyCloud && textMap.get(key) === pushed) {
+          if (!hasContent(pushed)) textMap.delete(key);
+          else textMap.set(key, { ...pushed, dirtyCloud: undefined });
           scheduleSave();
         }
       })
@@ -352,10 +357,12 @@ export function createDraftStore(
   }
 
   /** Changes one part of a draft on this device: the rest of it stays, and all of it is stamped now and owed to the cloud.
-   * It is newer than what it changes, also when that came from a device whose clock is ahead. */
-  function edit(key: string, change: Partial<DraftContent>): StoredTextDraft {
+   * It is newer than what it changes, also when that came from a device whose clock is ahead. With `arrived` it is as old
+   * as what it changes, so every other change of that wins. */
+  function edit(key: string, change: Partial<DraftContent>, arrived = false): StoredTextDraft {
     const before = textMap.get(key);
-    const next = { text: "", ...before, ...change, updatedAt: Math.max(now(), (before?.updatedAt ?? 0) + 1), dirtyCloud: true };
+    const last = before?.updatedAt ?? 0;
+    const next = { text: "", ...before, ...change, updatedAt: arrived ? last : Math.max(now(), last + 1), dirtyCloud: true };
     textMap.set(key, next);
     return next;
   }
@@ -541,7 +548,7 @@ export function createDraftStore(
       emit();
     },
 
-    clearSubmitted(key: string, submittedIds: ReadonlySet<string>): void {
+    clearSubmitted(key: string, submittedIds: ReadonlySet<string>, arrived = false): void {
       const items = attachmentMap.get(key) ?? [];
       for (const item of items) if (submittedIds.has(item.id)) revokeBlobUrl(item.previewUrl);
       const kept = items.filter((item) => !submittedIds.has(item.id));
@@ -549,7 +556,7 @@ export function createDraftStore(
       else attachmentMap.set(key, kept);
       const refs = kept.flatMap((item) => (item.status === "ready" && item.uploaded ? [item.uploaded] : []));
       if (textMap.has(key)) {
-        const { updatedAt } = edit(key, { text: "", files: refs.length ? refs : undefined, quote: undefined });
+        const { updatedAt } = edit(key, { text: "", files: refs.length ? refs : undefined, quote: undefined }, arrived);
         if (!isCloudKey(key) && refs.length === 0) textMap.delete(key);
         dirty = true;
         flush();
@@ -557,6 +564,13 @@ export function createDraftStore(
       }
       emitRemote(key, "", true);
       emit();
+    },
+
+    renew(key: string): void {
+      const { text, updatedAt } = edit(key, {});
+      dirty = true;
+      flush();
+      scheduleCloudPush(key, text, updatedAt, true);
     },
 
     clear(key: string, opts?: { readonly syncCloud?: boolean }): void {

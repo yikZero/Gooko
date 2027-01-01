@@ -516,6 +516,7 @@
   "queue.afterCompaction": "Sends after memory is organized",
   "queue.emptyText": "(Empty message)",
   "queue.alreadySent": "That message was already sent",
+  "composer.givenBack": "This message wasn’t sent. Send it again if you still want to.",
   "composer.notSent": "Not sent. Try again.",
   "composer.notSentWhy": "Not sent: {error}",
   "composer.unknown": "Connection dropped, so it’s unclear if this sent. Sending again won’t create a duplicate.",

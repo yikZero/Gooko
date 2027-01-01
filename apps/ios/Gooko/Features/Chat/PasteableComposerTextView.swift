@@ -65,12 +65,18 @@ struct PasteableComposerTextView: UIViewRepresentable {
         }
         if uiView.text == text { context.coordinator.shown = text }
 
-        if isFocused, !uiView.isFirstResponder, uiView.window != nil {
-            uiView.becomeFirstResponder()
-        } else if !isFocused, uiView.isFirstResponder {
-            // After this update: in it, the composer drops behind the keyboard at once instead of going down with it.
-            Task { @MainActor in
-                if !context.coordinator.parent.isFocused { uiView.resignFirstResponder() }
+        // After this update: the keyboard has the page laid out again at once, and in the middle of an update that puts the
+        // composer where it will be, without the way there. Only what the page asks for anew: what the person did to the
+        // field may not be in `isFocused` yet.
+        if uiView.window != nil, isFocused != context.coordinator.wasFocused {
+            if isFocused == uiView.isFirstResponder {
+                context.coordinator.wasFocused = isFocused
+            } else {
+                Task { @MainActor in
+                    let isFocused = context.coordinator.parent.isFocused
+                    guard uiView.window != nil, isFocused != uiView.isFirstResponder else { return }
+                    if isFocused { uiView.becomeFirstResponder() } else { uiView.resignFirstResponder() }
+                }
             }
         }
     }
@@ -106,6 +112,8 @@ struct PasteableComposerTextView: UIViewRepresentable {
         var shownRevision: Int
         /// What the view held as the text last changed, or was last the same.
         var shown = ""
+        /// `isFocused` as the field last was what it says.
+        var wasFocused = false
 
         init(parent: PasteableComposerTextView) {
             self.parent = parent
@@ -147,19 +155,14 @@ struct PasteableComposerTextView: UIViewRepresentable {
             return text + current.dropFirst(before).dropLast(after)
         }
 
-        func textViewDidBeginEditing(_: UITextView) {
-            if !parent.isFocused {
-                Task { @MainActor in
-                    self.parent.isFocused = true
-                }
-            }
-        }
+        func textViewDidBeginEditing(_ textView: UITextView) { focusChanged(textView) }
 
-        func textViewDidEndEditing(_: UITextView) {
-            if parent.isFocused {
-                Task { @MainActor in
-                    self.parent.isFocused = false
-                }
+        func textViewDidEndEditing(_ textView: UITextView) { focusChanged(textView) }
+
+        private func focusChanged(_ textView: UITextView) {
+            Task { @MainActor in
+                let isFocused = textView.isFirstResponder
+                if self.parent.isFocused != isFocused { self.parent.isFocused = isFocused }
             }
         }
     }

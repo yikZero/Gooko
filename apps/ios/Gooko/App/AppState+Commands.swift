@@ -59,10 +59,10 @@ extension AppState {
         pending.continuation.resume(returning: result)
     }
 
-    func answered(_ key: String, status: String, error: String?) {
+    func answered(_ key: String, status: String, error: String?, givenBack: GivenBack? = nil) {
         switch status {
         case "accepted": settle(key, .accepted)
-        case "duplicate": settle(key, .duplicate)
+        case "duplicate": settle(key, givenBack.map(CommandAckResult.givenBack) ?? .duplicate)
         case "restarting" where pendingCommands[key].map { $0.command.goesAgain && !isOld($0) } == true:
             // Still the old host (an update holds it before it restarts), and nothing was recorded: asked again shortly.
             Task { [weak self] in
@@ -73,15 +73,17 @@ extension AppState {
         }
     }
 
+    private func isOnItsWay(_ key: String) -> Bool { pendingCommands[key] != nil || sendingMessages.contains(key) }
+
     /// Stored in the conversation, they arrived, whatever became of their answers.
     func settleStored(in vm: ConversationViewModel) {
         if vm.sends.hasLost {
             let stored = vm.storedKeys
             for send in ChatSends.toldLater {
                 // On its way again, it is that attempt's to say, and the draft is the next message.
-                guard let key = vm.sends[keyPath: send].inDoubt, stored.contains(key), pendingCommands[key] == nil,
-                    !sendingMessages.contains(key)
-                else { continue }
+                guard let key = vm.sends[keyPath: send].inDoubt, stored.contains(key), !isOnItsWay(key) else {
+                    continue
+                }
                 didArrive(send, in: vm)
             }
         }
@@ -169,6 +171,7 @@ extension AppState {
 
     private struct Outcome: Decodable {
         let received: Bool
+        let givenBack: GivenBack?
         let error: String?
     }
 
@@ -182,7 +185,8 @@ extension AppState {
     private func askWhetherItCame(_ key: String, _ pending: PendingCommand) async {
         do {
             let outcome = try await outcome(of: key, in: pending.conversation)
-            settle(key, outcome.received ? .duplicate : .failed(outcome.error ?? L10n.t("error.notSentInTime")))
+            let taken = outcome.givenBack.map(CommandAckResult.givenBack) ?? .duplicate
+            settle(key, outcome.received ? taken : .failed(outcome.error ?? L10n.t("error.notSentInTime")))
         } catch TransportError.disconnected {
             // Asked with the next connection.
         } catch {
@@ -198,33 +202,50 @@ extension AppState {
     func askWhatCame(in vm: ConversationViewModel) {
         guard connectionStatus == .connected, vm.sends.hasLost else { return }
         for send in ChatSends.toldLater {
-            guard let key = vm.sends[keyPath: send].inDoubt, pendingCommands[key] == nil else { continue }
+            guard let key = vm.sends[keyPath: send].inDoubt, !isOnItsWay(key) else { continue }
             Task {
                 // Without an answer it stays in doubt until the next connection.
                 guard let outcome = try? await outcome(of: key, in: vm.id),
                     // Sent again meanwhile, it is that attempt's to say.
-                    vm.sends[keyPath: send].inDoubt == key, pendingCommands[key] == nil
+                    vm.sends[keyPath: send].inDoubt == key, !isOnItsWay(key)
                 else { return }
-                if outcome.received { return didArrive(send, in: vm) }
+                let givenBack = outcome.givenBack
+                if outcome.received, givenBack == nil { return didArrive(send, in: vm) }
+                // The draft here has the only words there are. Another device may have emptied its own since these were
+                // put back.
+                if givenBack != .taken, draftHolds(send, in: vm) {
+                    draftStore.renew(for: vm.id)
+                    if givenBack != nil { dismissUnsent([key], conversation: vm.id) }
+                }
                 vm.sends[keyPath: send].resolve()
-                if vm.sends.saysInDoubt { vm.sends.error = outcome.error ?? L10n.t("error.notSentInTime") }
+                guard vm.sends.saysInDoubt else { return }
+                guard givenBack != nil else { return vm.sends.error = outcome.error ?? L10n.t("error.notSentInTime") }
+                // With the words gone from the draft it is not wanted any more, here either.
+                let isWanted = send != \.message || draftStore.hasDraft(for: vm.id)
+                vm.sends.error = isWanted ? L10n.t("composer.givenBack") : nil
             }
         }
     }
 
-    /// It arrived after all. Its words leave the composer while they are what was put back, files and quote too; what a
-    /// person changed since, or what came back with others, is theirs.
-    private func didArrive(_ send: WritableKeyPath<ChatSends, RetryKey>, in vm: ConversationViewModel) {
-        let sent = vm.sends[keyPath: send]
-        vm.sends[keyPath: send].resolve()
+    /// Whether the draft is still exactly what was put back, files and quote too. What a person changed since, or what came
+    /// back with others, is theirs.
+    private func draftHolds(_ send: WritableKeyPath<ChatSends, RetryKey>, in vm: ConversationViewModel) -> Bool {
         let tray = draftStore.attachments(for: vm.id)
         let (text, quote) = (draftStore.text(for: vm.id), draftStore.quote(for: vm.id))
-        if send == \.message, tray.allSatisfy({ $0.uploadedFile != nil }),
-            sent.key(for: OutgoingMessage.signature(text, tray.compactMap(\.uploadedFile), quote)) != nil
-        {
+        let draft = OutgoingMessage.signature(text, tray.compactMap(\.uploadedFile), quote)
+        return send == \.message && tray.allSatisfy { $0.uploadedFile != nil }
+            && vm.sends[keyPath: send].key(for: draft) != nil
+    }
+
+    /// It is in the conversation after all, or about to be: only then do its words leave the composer.
+    private func didArrive(_ send: WritableKeyPath<ChatSends, RetryKey>, in vm: ConversationViewModel) {
+        if draftHolds(send, in: vm) {
             draftStore.clearSubmitted(
-                for: vm.id, expectedText: text, submittedAttachmentIds: Set(tray.map(\.id)), quote: quote)
+                for: vm.id, expectedText: draftStore.text(for: vm.id),
+                submittedAttachmentIds: Set(draftStore.attachments(for: vm.id).map(\.id)),
+                quote: draftStore.quote(for: vm.id), arrived: true)
         }
+        vm.sends[keyPath: send].resolve()
         if vm.sends.saysInDoubt { vm.sends.error = nil }
     }
 }
@@ -261,13 +282,23 @@ extension AppState {
         vm.sends.message.settle(
             OutgoingMessage.signature(message.text, message.files, message.quote), key: message.key, result)
         vm.removeSending(key: message.key)
-        guard let reason = result.failure else { return }
+        // One that was given back is in the draft of who took it: put back from here too, it would be there twice. Sent
+        // again by its person it is not, as that emptied the draft.
+        let givenBack = message.again == true ? result.givenBack : nil
+        guard let reason = givenBack != nil ? L10n.t("composer.givenBack") : result.failure else { return }
         let text = draftStore.putBack(
             message, attachments: attachments ?? message.files.map(ComposerDraftStore.staged),
             limits: uploadLimits)
         onBack?(text)
         vm.sends.error = vm.sends.says(reason, of: \.message, key: message.key)
-        // Connected again before it was given back.
+        let here = Set(draftStore.attachments(for: id).compactMap(\.uploadedFile?.id))
+        if givenBack == .unsent, message.files.allSatisfy({ here.contains($0.id) }) {
+            // No device has to show it as unsent any more: all of it is in the draft here.
+            draftStore.renew(for: id)
+            dismissUnsent([message.key], conversation: id)
+        }
+        // Connected again before it was back in the draft.
+        sendingMessages.remove(message.key)
         askWhatCame(in: vm)
     }
 

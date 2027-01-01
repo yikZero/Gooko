@@ -3,6 +3,7 @@
 // which it takes once, and until it has said so the command stays on its way (docs/guardrails/waiting-messages.md, I8).
 // The iOS app does the same (AppState+Commands.swift).
 import type { ClientMessage, Command, ProjectedEntry, ServerMessage } from "../../../src/protocol.ts";
+import type { RpcResult } from "../../../src/shared/rpc-contracts.ts";
 import type { CommandResult } from "./clientTypes.ts";
 import { language, t } from "./i18n.ts";
 import { RequestError } from "./requestError.ts";
@@ -37,7 +38,7 @@ interface Waiting {
 /** Whether it went out: `false` without a connection. */
 type Send = (message: ClientMessage) => Promise<boolean>;
 /** Whether the server has the command of this key (`conversations.commands.get`). */
-type Received = (conversation: string, key: string) => Promise<{ readonly received: boolean; readonly error?: string }>;
+type Received = (conversation: string, key: string) => Promise<RpcResult<"conversations.commands.get">>;
 
 export class Commands {
   readonly #send: Send;
@@ -64,11 +65,11 @@ export class Commands {
     });
   }
 
-  ack({ key, status, error, dropped }: Extract<ServerMessage, { t: "ack" }>): void {
+  ack({ key, status, error, givenBack, dropped }: Extract<ServerMessage, { t: "ack" }>): void {
     const waiting = this.#waiting.get(key);
     if (!waiting) return;
     if (status === "accepted" || status === "duplicate") {
-      this.#settle(key, { status, ...(error ? { error } : {}), ...(dropped?.length ? { dropped } : {}) });
+      this.#settle(key, { status, ...(error ? { error } : {}), ...(givenBack ? { givenBack } : {}), ...(dropped?.length ? { dropped } : {}) });
     } else if (status === "restarting" && goesAgain(waiting.command) && !this.#isOld(waiting)) {
       // Still the old server (an update holds it before it restarts), and nothing was recorded.
       clearTimeout(waiting.timer);
@@ -158,8 +159,8 @@ export class Commands {
   async #askWhetherItCame(key: string, waiting: Waiting): Promise<void> {
     const settle = (result: CommandResult) => this.#waiting.get(key) === waiting && this.#settle(key, result);
     try {
-      const { received, error } = await this.#received(waiting.conversation, key);
-      settle(received ? { status: "duplicate" } : { status: "failed", error: error ?? t("error.notSentInTime") });
+      const { received, givenBack, error } = await this.#received(waiting.conversation, key);
+      settle(received ? { status: "duplicate", ...(givenBack ? { givenBack } : {}) } : { status: "failed", error: error ?? t("error.notSentInTime") });
     } catch (reason) {
       const code = reason instanceof RequestError ? reason.code : undefined;
       if (code === "unavailable") return; // Asked with the next connection.

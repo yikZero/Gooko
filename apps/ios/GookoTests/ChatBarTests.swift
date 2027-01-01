@@ -5,7 +5,7 @@ import UIKit
 @testable import Gooko
 
 /// The bar of a task's chat, as the page lays it out: its title between Back and the check.
-@Suite("The bar of a chat", .serialized)
+@Suite("The bar of a chat", .serialized, .keyboard)
 @MainActor
 struct ChatBarTests {
     private struct Page: View {

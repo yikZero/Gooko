@@ -677,13 +677,14 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     case state(conversation: String, epoch: Int, seq: Int, state: ConversationState)
     case history(conversation: String, entries: [ProjectedEntry])
     /// `dropped`: a Stop's answer, the person's own messages that were still waiting and went with it.
-    case ack(key: String, status: String, error: String?, dropped: [QueuedMessage] = [])
+    /// `givenBack`: with `duplicate`, the message is with its person again and will not be in the conversation.
+    case ack(key: String, status: String, error: String?, dropped: [QueuedMessage] = [], givenBack: GivenBack? = nil)
     case unknown(type: String)
 
     private enum CodingKeys: String, CodingKey {
         case t, onlineDevices, conversations, projects, assistants, tasks, suggestions, key, result, error, message
         case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, state, entries, status, dropped, dock,
-            taskCounts, badge, offers, mode
+            taskCounts, badge, offers, mode, givenBack
     }
 
     public init(from decoder: Decoder) throws {
@@ -774,7 +775,8 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
                 key: try c.decode(String.self, forKey: .key),
                 status: try c.decode(String.self, forKey: .status),
                 error: try c.decodeIfPresent(String.self, forKey: .error),
-                dropped: (try? c.decodeIfPresent([QueuedMessage].self, forKey: .dropped)) ?? []
+                dropped: (try? c.decodeIfPresent([QueuedMessage].self, forKey: .dropped)) ?? [],
+                givenBack: try c.decodeIfPresent(GivenBack.self, forKey: .givenBack)
             )
         default:
             self = .unknown(type: type)
