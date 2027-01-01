@@ -327,9 +327,15 @@ public enum ConversationReducer {
     }
 }
 
+/// A message that is with its person again: no device has it yet, and the chat shows it as unsent, or one took it back or
+/// let go of it.
+public enum GivenBack: String, Decodable, Sendable { case unsent, taken }
+
 public enum CommandAckResult: Sendable, Equatable {
     case accepted
     case duplicate
+    /// It had arrived before, and is with its person again since: a Stop or another device took it out.
+    case givenBack(GivenBack)
     /// The host refused it (its key is spent: a retry needs a new one).
     case failed(String)
     /// It never left the phone (offline, the socket refused the write): retrying with the same key is safe.
@@ -340,8 +346,12 @@ public enum CommandAckResult: Sendable, Equatable {
     /// What to tell the person: why the host does not have it, or may not. Nil once it does.
     var failure: String? {
         switch self {
-        case .accepted, .duplicate: nil
+        case .accepted, .duplicate, .givenBack: nil
         case .failed(let reason), .notSent(let reason), .unknown(let reason): reason
         }
+    }
+
+    var givenBack: GivenBack? {
+        if case .givenBack(let how) = self { how } else { nil }
     }
 }

@@ -14,6 +14,8 @@ struct OutgoingMessage: Codable, Sendable, Equatable {
     var quote: MessageQuote?
     /// The card it answers (a reply on a notification); otherwise it is a message.
     var question: PushQuestion?
+    /// Its person sent it again while it was in doubt. That took its words out of the draft, whoever had put them there.
+    var again: Bool?
 
     /// A "/" command may never become a message.
     var isSlashCommand: Bool { message.hasPrefix("/") }
@@ -105,6 +107,16 @@ final class Outbox {
 }
 
 extension ComposerDraftStore {
+    /// One text under another in the same draft.
+    public static func joined(_ first: String, _ second: String) -> String {
+        let blank = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if blank(first) { return second }
+        if blank(second) { return first }
+        var head = first[...]
+        while head.last?.isWhitespace == true { head.removeLast() }
+        return "\(head)\n\n\(second)"
+    }
+
     /// A message that did not go is back before whatever was written or came back meanwhile. `attachments`: as they were
     /// in the tray. On disk when it returns, as the outbox lets go of it next. Returns the draft's text, which may be
     /// longer than what is kept of it.

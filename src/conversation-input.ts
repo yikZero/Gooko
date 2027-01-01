@@ -168,8 +168,10 @@ export function interruptedFallbackText(prepared: PreparedCommand): string {
   return prepared.files?.length ? prepared.files.map((file) => file.name).join(", ") : "";
 }
 
-/** Gooko has it: with the agent, or with its person, to whom every device shows it as unsent (`interrupted`) until one took it. */
-const TAKEN = new Set(["sent", "delivered", "interrupted", "dismissed"]);
+/** With the agent: in the conversation, or about to be. */
+const TAKEN = new Set(["sent", "delivered"]);
+/** It was, and is with its person again: every device shows it as unsent, until one took it back or let go of it. */
+const GIVEN_BACK: Partial<Record<string, "unsent" | "taken">> = { interrupted: "unsent", dismissed: "taken" };
 
 /** Answers a retried command key from its stored state, before checking live refusal conditions. */
 export function previousCommandAck(
@@ -186,6 +188,8 @@ export function previousCommandAck(
     handoff?.toldAccepted(key);
     return { t: "ack", key, status: "duplicate" };
   }
+  const givenBack = GIVEN_BACK[previous.state];
+  if (givenBack) return { t: "ack", key, status: "duplicate", givenBack };
   const known = previous.state === "failed" || previous.state === "cancelled";
   return failedAck(key, (known && previous.error) || pick(known ? REFUSALS.notSent : REFUSALS.unconfirmed, language));
 }

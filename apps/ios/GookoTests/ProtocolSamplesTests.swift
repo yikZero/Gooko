@@ -326,7 +326,7 @@ struct ProtocolSamplesTests {
         let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: file))
         let sample = try #require(samples.first { $0.name == "ack, a stop that took waiting messages with it" })
         guard
-            case .ack(_, let status, _, let dropped) = try JSONDecoder().decode(
+            case .ack(_, let status, _, let dropped, _) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(sample.message))
         else {
             Issue.record("not an ack")

@@ -390,6 +390,7 @@
 "chat.history.offlineResults" = "Messages kept offline";
 
 /* Chat Composer & Queue */
+"composer.givenBack" = "This message wasn’t sent. Send it again if you still want to.";
 "composer.queuePlaceholder" = "Queue a message…";
 "composer.camera" = "Camera";
 "composer.addAttachmentA11y" = "Add attachment";

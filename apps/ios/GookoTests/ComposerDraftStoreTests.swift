@@ -183,12 +183,12 @@ struct ComposerDraftStoreTests {
         #expect(input.text == "typed here")
 
         // Sent there before these words arrived, and then with them.
-        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs)
+        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs + 10)
         await waitUntil { composer.staged.isEmpty && store.text(for: "s-1") == "typed here" }
         #expect(input.text == "typed here")
         store.cloudPusher = { _, _ in true }
         await store.flushCloud()
-        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs)
+        store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs + 20)
         await waitUntil { input.text.isEmpty }
         #expect(!store.hasDraft(for: "s-1"))
     }

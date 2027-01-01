@@ -69,6 +69,7 @@ import type {
 } from "./protocol.ts";
 import { loadPersonSettings } from "./settings.ts";
 import { runningParts } from "./shared/draft-parts.ts";
+import type { RpcResult } from "./shared/rpc-contracts.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
 import { opensTurn } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Kind, Store } from "./store.ts";
@@ -623,11 +624,11 @@ export class ConversationHost {
   }
 
   /** Whether the command sent under `key` came and was taken, without sending it; `error`: why it was not. */
-  received(key: string, id: string, language?: ClientContext["language"]): { readonly received: boolean; readonly error?: string } {
+  received(key: string, id: string, language?: ClientContext["language"]): RpcResult<"conversations.commands.get"> {
     const previous = this.#store.commandState(key);
     if (previous?.conversation !== id) return { received: false };
-    const { status, error } = convInput.previousCommandAck(key, id, previous, this.#inFlight, this.#runtimes.get(id)?.handoff, language);
-    return { received: status === "duplicate", ...(error ? { error } : {}) };
+    const { status, error, givenBack } = convInput.previousCommandAck(key, id, previous, this.#inFlight, this.#runtimes.get(id)?.handoff, language);
+    return { received: status === "duplicate", ...(givenBack ? { givenBack } : {}), ...(error ? { error } : {}) };
   }
 
   /** Entry ids in Pi's own session (the source the projection follows), for reconciliation checks. */
