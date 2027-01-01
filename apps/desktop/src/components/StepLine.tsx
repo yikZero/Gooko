@@ -19,7 +19,7 @@ import { TriggerDetailContent } from "../views/conversation/systemTriggers.tsx";
 import { ToolImageStrip } from "../views/conversation/ToolImageStrip.tsx";
 import { triggerWords } from "../views/conversation/triggerWords.ts";
 import { scopedPersistKey, ThoughtText, ToolRowDetail, thoughtLabel } from "./StepDetail.tsx";
-import { labelText, lineRiskText, listedTarget, runRiskText, type StepNames, stepPlaces, stepText } from "./stepWords.ts";
+import { labelText, listedTarget, notedRiskText, runRiskText, type StepNames, stepPlaces, stepText } from "./stepWords.ts";
 
 /** The names the app knows for the ids tools are given (sessions, assistants, projects), for the lines' words. */
 export const StepNamesContext = createContext<StepNames>({});
@@ -153,7 +153,7 @@ export const StepLine = memo(function StepLine({
       <Line
         text={labelText(t, step.label, running, names) || step.name}
         isNow={isNow}
-        risks={lineRiskText(t, step.label)}
+        risks={notedRiskText(t, step.label)}
         facts={[
           others > 0 && t("chat.step.othersRunning", { count: others }),
           step.waitsForRoom && t("chat.step.waitsForRoom"),

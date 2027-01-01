@@ -149,7 +149,7 @@ function integrationText(t: T, label: Worded, running: boolean): string {
   return stepText(t, "mcp", stepTarget(t, { ...label, subject }), running);
 }
 
-/** A step's line. What it risks is said beside it (`lineRiskText`). */
+/** A step's line. What it risks is said beside it (`notedRiskText`). */
 export const labelText = (t: T, label: Worded, running = false, names: StepNames = {}): string =>
   label.verb === "mcp" ? integrationText(t, label, running) : stepText(t, label.verb, stepTarget(t, label, names), running, stepPlaces(t, [label]));
 
@@ -183,7 +183,7 @@ const DELETES: Partial<Record<StepVerb, PlainMessageKey>> = {
 
 /** What of it stands on the step's own line: what cannot be taken back, or reaches others. That a command ends a process
  * is only in its details: nearly always it is one that the same work started. */
-export const lineRiskText = (t: T, label: ToolStepLabel): string => said(t, notedRisks(t, label));
+export const notedRiskText = (t: T, label: ToolStepLabel): string => said(t, notedRisks(t, label));
 
 /** What several steps do that how many they are must not hide, each once. `named`: the step whose own words stand there. */
 export function runRiskText(t: T, labels: readonly ToolStepLabel[], named?: ToolStepLabel): string {

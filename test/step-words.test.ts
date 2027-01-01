@@ -50,7 +50,7 @@ describe("a tool step's wording", () => {
     it(`${name} ${JSON.stringify(args).slice(0, 50)}`, () => {
       // The label in the fixture is the one the server sends: the iOS app makes its rows from it.
       assert.deepEqual(step, toolStepOf(name, args));
-      const label = describeToolStep(name, args);
+      const label = step;
       assert.deepEqual([labelText(say(zh), label, true, rows.names), labelText(say(zh), label, false, rows.names)], zhRows);
       assert.deepEqual([labelText(say(en), label, true, rows.names), labelText(say(en), label, false, rows.names)], enRows);
       assert.deepEqual({ zh: riskText(say(zh), label), en: riskText(say(en), label) }, risks);
@@ -95,14 +95,14 @@ describe("a tool step's wording", () => {
   });
 
   it("leaves ids, timestamps and mentions out of a target", () => {
-    const row = (name: string, args: unknown) => labelText(say(zh), describeToolStep(name, args));
-    assert.equal(row("mcp__slack__slack_search_public", { query: "C02S1CW96MQ" }), "调用 Slack · search public");
+    const row = (name: string, args: unknown) => labelText(say(zh), toolStepOf(name, args));
+    assert.equal(row("mcp__slack__slack_search_public", { query: "C02S1CW96MQ" }), "用 Slack 搜索");
     assert.equal(
       row("mcp__slack__slack_search_public", { query: "deploy <@U012ABCDEF> after:2026-08-01 1767183200" }),
-      "调用 Slack · search public「deploy after:2026-08-01」",
+      "用 Slack 搜索「deploy after:2026-08-01」",
     );
-    assert.equal(row("mcp__example__item_info", {}), "调用 Example · item info");
-    assert.equal(row("mcp__github__listPullRequests", { repo: "x" }), "调用 Github · listPullRequests");
-    assert.equal(row("mcp__slack__slack", {}), "调用 Slack · slack");
+    assert.equal(row("mcp__example__item_info", {}), "调用 Example：item info");
+    assert.equal(row("mcp__github__listPullRequests", { repo: "x" }), "调用 Github：listPullRequests");
+    assert.equal(row("mcp__slack__slack", {}), "调用 Slack：slack");
   });
 });

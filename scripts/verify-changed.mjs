@@ -64,6 +64,7 @@ const IOS = [
   "test/fixtures/tool-steps.json",
   "test/fixtures/tool-words.json",
   "test/fixtures/step-words.json",
+  "test/fixtures/steps-tally.json",
   "test/fixtures/file-sizes.json",
   "test/fixtures/relative-times.json",
   "test/fixtures/trigger-words.json",

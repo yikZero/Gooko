@@ -953,8 +953,8 @@
         "subject": "Slack · search public and private",
         "activity": "search"
       },
-      "zh": ["正在调用 Slack · search public and private「after:2026-08-01」", "调用 Slack · search public and private「after:2026-08-01」"],
-      "en": ["Calling Slack · search public and private “after:2026-08-01”", "Called Slack · search public and private “after:2026-08-01”"]
+      "zh": ["正在用 Slack 搜索「after:2026-08-01」", "用 Slack 搜索「after:2026-08-01」"],
+      "en": ["Searching Slack for “after:2026-08-01”", "Searched Slack for “after:2026-08-01”"]
     },
     {
       "name": "mcp__slack__slack_search_channels",
@@ -968,8 +968,8 @@
         "subject": "Slack · search channels",
         "activity": "search"
       },
-      "zh": ["正在调用 Slack · search channels「announcements channel」", "调用 Slack · search channels「announcements channel」"],
-      "en": ["Calling Slack · search channels “announcements channel”", "Called Slack · search channels “announcements channel”"]
+      "zh": ["正在用 Slack 搜索「announcements channel」", "用 Slack 搜索「announcements channel」"],
+      "en": ["Searching Slack for “announcements channel”", "Searched Slack for “announcements channel”"]
     },
     {
       "name": "mcp__slack__slack_read_channel",
@@ -981,8 +981,8 @@
         "subject": "Slack · read channel",
         "activity": "read"
       },
-      "zh": ["正在调用 Slack · read channel", "调用 Slack · read channel"],
-      "en": ["Calling Slack · read channel", "Called Slack · read channel"]
+      "zh": ["正在读取 Slack 的内容", "读取 Slack 的内容"],
+      "en": ["Reading from Slack", "Read from Slack"]
     },
     {
       "name": "mcp__slack__slack_search_public",
@@ -994,8 +994,8 @@
         "subject": "Slack · search public",
         "activity": "search"
       },
-      "zh": ["正在调用 Slack · search public", "调用 Slack · search public"],
-      "en": ["Calling Slack · search public", "Called Slack · search public"]
+      "zh": ["正在用 Slack 搜索", "用 Slack 搜索"],
+      "en": ["Searching Slack", "Searched Slack"]
     },
     {
       "name": "mcp__slack__slack_read_channel",
@@ -1008,8 +1008,8 @@
         "subject": "Slack · read channel",
         "activity": "read"
       },
-      "zh": ["正在调用 Slack · read channel", "调用 Slack · read channel"],
-      "en": ["Calling Slack · read channel", "Called Slack · read channel"]
+      "zh": ["正在读取 Slack 的内容", "读取 Slack 的内容"],
+      "en": ["Reading from Slack", "Read from Slack"]
     },
     {
       "name": "mcp__slack__slack_read_channel",
@@ -1022,8 +1022,8 @@
         "subject": "Slack · read channel",
         "activity": "read"
       },
-      "zh": ["正在调用 Slack · read channel", "调用 Slack · read channel"],
-      "en": ["Calling Slack · read channel", "Called Slack · read channel"]
+      "zh": ["正在读取 Slack 的内容", "读取 Slack 的内容"],
+      "en": ["Reading from Slack", "Read from Slack"]
     },
     {
       "name": "mcp__slack__slack_read_thread",
@@ -1036,8 +1036,8 @@
         "subject": "Slack · read thread",
         "activity": "read"
       },
-      "zh": ["正在调用 Slack · read thread", "调用 Slack · read thread"],
-      "en": ["Calling Slack · read thread", "Called Slack · read thread"]
+      "zh": ["正在读取 Slack 的内容", "读取 Slack 的内容"],
+      "en": ["Reading from Slack", "Read from Slack"]
     },
     {
       "name": "mcp__slack__slack_search_users",
@@ -1051,8 +1051,8 @@
         "subject": "Slack · search users",
         "activity": "search"
       },
-      "zh": ["正在调用 Slack · search users「alice」", "调用 Slack · search users「alice」"],
-      "en": ["Calling Slack · search users “alice”", "Called Slack · search users “alice”"]
+      "zh": ["正在用 Slack 搜索「alice」", "用 Slack 搜索「alice」"],
+      "en": ["Searching Slack for “alice”", "Searched Slack for “alice”"]
     },
     {
       "name": "mcp__slack__slack_read_file",
@@ -1064,8 +1064,8 @@
         "subject": "Slack · read file",
         "activity": "read"
       },
-      "zh": ["正在调用 Slack · read file", "调用 Slack · read file"],
-      "en": ["Calling Slack · read file", "Called Slack · read file"]
+      "zh": ["正在读取 Slack 的内容", "读取 Slack 的内容"],
+      "en": ["Reading from Slack", "Read from Slack"]
     },
     {
       "name": "mcp__mcp-atlassian__jira_get_issue",
@@ -1079,8 +1079,8 @@
         "subject": "Mcp-atlassian · jira get issue",
         "activity": "generic"
       },
-      "zh": ["正在调用 Mcp-atlassian · jira get issue「ACME-12345」", "调用 Mcp-atlassian · jira get issue「ACME-12345」"],
-      "en": ["Calling Mcp-atlassian · jira get issue “ACME-12345”", "Called Mcp-atlassian · jira get issue “ACME-12345”"]
+      "zh": ["正在调用 Mcp-atlassian：jira get issue「ACME-12345」", "调用 Mcp-atlassian：jira get issue「ACME-12345」"],
+      "en": ["Calling Mcp-atlassian: jira get issue “ACME-12345”", "Called Mcp-atlassian: jira get issue “ACME-12345”"]
     },
     {
       "name": "mcp__mcp-atlassian__jira_search",
@@ -1094,11 +1094,8 @@
         "subject": "Mcp-atlassian · jira search",
         "activity": "search"
       },
-      "zh": [
-        "正在调用 Mcp-atlassian · jira search「project = ACME AND status = Open」",
-        "调用 Mcp-atlassian · jira search「project = ACME AND status = Open」"
-      ],
-      "en": ["Calling Mcp-atlassian · jira search “project = ACME AND status = Open”", "Called Mcp-atlassian · jira search “project = ACME AND status = Open”"]
+      "zh": ["正在用 Mcp-atlassian 搜索「project = ACME AND status = Open」", "用 Mcp-atlassian 搜索「project = ACME AND status = Open」"],
+      "en": ["Searching Mcp-atlassian for “project = ACME AND status = Open”", "Searched Mcp-atlassian for “project = ACME AND status = Open”"]
     },
     {
       "name": "mcp__mcp-atlassian__jira_create_issue",
@@ -1112,8 +1109,8 @@
         "subject": "Mcp-atlassian · jira create issue",
         "activity": "generic"
       },
-      "zh": ["正在调用 Mcp-atlassian · jira create issue", "调用 Mcp-atlassian · jira create issue"],
-      "en": ["Calling Mcp-atlassian · jira create issue", "Called Mcp-atlassian · jira create issue"]
+      "zh": ["正在调用 Mcp-atlassian：jira create issue", "调用 Mcp-atlassian：jira create issue"],
+      "en": ["Calling Mcp-atlassian: jira create issue", "Called Mcp-atlassian: jira create issue"]
     },
     {
       "name": "mcp__mcp-atlassian__jira_create_issue_link",
@@ -1127,8 +1124,8 @@
         "subject": "Mcp-atlassian · jira create issue link",
         "activity": "generic"
       },
-      "zh": ["正在调用 Mcp-atlassian · jira create issue link", "调用 Mcp-atlassian · jira create issue link"],
-      "en": ["Calling Mcp-atlassian · jira create issue link", "Called Mcp-atlassian · jira create issue link"]
+      "zh": ["正在调用 Mcp-atlassian：jira create issue link", "调用 Mcp-atlassian：jira create issue link"],
+      "en": ["Calling Mcp-atlassian: jira create issue link", "Called Mcp-atlassian: jira create issue link"]
     },
     {
       "name": "mcp__mcp-atlassian__confluence_search",
@@ -1142,8 +1139,8 @@
         "subject": "Mcp-atlassian · confluence search",
         "activity": "search"
       },
-      "zh": ["正在调用 Mcp-atlassian · confluence search「release checklist」", "调用 Mcp-atlassian · confluence search「release checklist」"],
-      "en": ["Calling Mcp-atlassian · confluence search “release checklist”", "Called Mcp-atlassian · confluence search “release checklist”"]
+      "zh": ["正在用 Mcp-atlassian 搜索「release checklist」", "用 Mcp-atlassian 搜索「release checklist」"],
+      "en": ["Searching Mcp-atlassian for “release checklist”", "Searched Mcp-atlassian for “release checklist”"]
     },
     {
       "name": "mcp__example__item_info",
@@ -1156,8 +1153,8 @@
         "subject": "Example · item info",
         "activity": "generic"
       },
-      "zh": ["正在调用 Example · item info media/clip.mp4", "调用 Example · item info media/clip.mp4"],
-      "en": ["Calling Example · item info media/clip.mp4", "Called Example · item info media/clip.mp4"]
+      "zh": ["正在调用 Example：item info media/clip.mp4", "调用 Example：item info media/clip.mp4"],
+      "en": ["Calling Example: item info media/clip.mp4", "Called Example: item info media/clip.mp4"]
     },
     {
       "name": "mcp__slack__slack_search_public",
@@ -1169,8 +1166,8 @@
         "subject": "Slack · search public",
         "activity": "search"
       },
-      "zh": ["正在调用 Slack · search public", "调用 Slack · search public"],
-      "en": ["Calling Slack · search public", "Called Slack · search public"]
+      "zh": ["正在用 Slack 搜索", "用 Slack 搜索"],
+      "en": ["Searching Slack", "Searched Slack"]
     },
     {
       "name": "web_fetch",
