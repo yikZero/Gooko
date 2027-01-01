@@ -249,6 +249,8 @@ private final class LabReader {
     /// How far past the end the finger had the list as it was sent to the bottom: it comes back from there.
     private var pulledPast: CGFloat = 0
     private var before: LabFrame?
+    /// How far past the end the list was that now goes back there.
+    private var backFrom: CGFloat = 0
     /// Of all there is in the list, once it was last settled.
     private var height: CGFloat = 0
 
@@ -336,14 +338,19 @@ private final class LabReader {
         defer { before = frame }
         // On its way back from past the end it goes on from there, wherever the end is now.
         let comesBack = before.map { $0.dist < -0.01 && frame.offset <= $0.offset + ChatLab.pixel } ?? false
+        // A glide takes it back all the way, also when a commit puts it at the end for a moment.
+        if comesBack || frame.gliding, before.map({ $0.dist < -0.01 }) ?? false {
+            backFrom = max(backFrom, -(before?.dist ?? 0))
+        } else if !frame.gliding {
+            backFrom = 0
+        }
         let past = pulledPast
         pulledPast = max(0, hand.isDown || decelerates ? -frame.dist : min(pulledPast, -frame.dist))
         switch place {
         case .moving, .going, .anywhere: break
         case .following(let loose):
             if frame.gliding {
-                // Settling, it may pass the end by a point.
-                if !comesBack, frame.dist < -past - 2, sinceSlide > 60 {
+                if !comesBack, frame.dist < -max(past, backFrom) - ChatLab.pixel, sinceSlide > 60 {
                     breaks("past", "\(-frame.dist)pt past the end")
                 }
             } else if abs(frame.dist) > (loose ? 24 : ChatLab.pixel) {
