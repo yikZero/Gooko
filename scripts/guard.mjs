@@ -422,6 +422,7 @@ const RAW_BUTTON_BUDGETS = {
   "apps/desktop/src/components/MarkdownTable.tsx": 1,
   "apps/desktop/src/components/TurnEndLine.tsx": 2,
   "apps/desktop/src/components/TurnProcess.tsx": 5,
+  "apps/desktop/src/components/TurnWork.tsx": 2,
   "apps/desktop/src/components/VideoViewer.tsx": 1,
   "apps/desktop/src/components/ViewerBar.tsx": 2,
   "apps/desktop/src/views/AssistantColorPicker.tsx": 1,

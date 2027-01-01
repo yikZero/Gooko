@@ -29,12 +29,12 @@ import { labelText, listedTarget, riskText, type StepNames, stepPlaces, stepText
 import { turnProcessStyles as styles } from "./turnProcess.styles.ts";
 
 /** Gooko's working mark: a 3×3 grid that breathes corner to corner. */
-const PIXEL_DELAYS = [0, 120, 240, 120, 240, 360, 240, 360, 480];
+export const PIXEL_DELAYS = [0, 120, 240, 120, 240, 360, 240, 360, 480];
 
 export type { ProcessImage, ProcessStep } from "../turnAssembly.ts";
 
 /** What the head of a finished turn says of its steps: how long they took, else what they were. */
-function settledStepsLabel(steps: readonly ProcessStep[], durationMs: number | undefined, t: ReturnType<typeof useT>): string {
+export function settledStepsLabel(steps: readonly ProcessStep[], durationMs: number | undefined, t: ReturnType<typeof useT>): string {
   if (durationMs !== undefined && durationMs >= 1000) return t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) });
   const tools = steps.filter((step) => step.kind === "tool").length;
   // Reading on from the middle of a turn whose memory was organized before its first step.
@@ -382,7 +382,7 @@ function scopedPersistKey(scopeKey: string | undefined, kind: string, stepKey: s
   return `${scopeKey}:${kind}:${stepKey}`;
 }
 
-const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { step: ToolStep; client?: GookoClient; scopeKey?: string }) {
+export const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { step: ToolStep; client?: GookoClient; scopeKey?: string }) {
   const t = useT();
   const command = typeof step.args === "object" && step.args && "command" in step.args && typeof step.args.command === "string" ? step.args.command : undefined;
   const input = command ?? (typeof step.args === "string" ? step.args : JSON.stringify(step.args ?? {}, null, 2));
@@ -496,7 +496,7 @@ function DetailText({
 }
 
 /** A thought as it was written, its Markdown drawn, quieter than what the agent says. */
-function ThoughtText({ text, client, xstyle }: { text: string; client?: GookoClient; xstyle?: XStyle }) {
+export function ThoughtText({ text, client, xstyle }: { text: string; client?: GookoClient; xstyle?: XStyle }) {
   return (
     <div {...mergeStylexClass("gooko-panel-prose gooko-thought", stylex.props(styles.thought, xstyle))}>
       {client ? <Markdown client={client}>{text}</Markdown> : text}
@@ -627,7 +627,7 @@ const NarrationStep = memo(function NarrationStep({ step, client, scopeKey }: { 
   );
 });
 
-function thoughtLabel(t: T, duration: number | undefined): string {
+export function thoughtLabel(t: T, duration: number | undefined): string {
   return duration !== undefined && duration >= 1000
     ? t("chat.step.thoughtFor", { duration: formatTurnDuration(duration, language()) })
     : t("chat.step.thought");
@@ -646,7 +646,7 @@ const ThoughtRow = memo(function ThoughtRow({ stepKey, client, scopeKey, text }:
 });
 
 /** Where the memory was organized on the way, and while it is: one row all along, so nothing moves as it is done. */
-const OrganizedRow = memo(function OrganizedRow({
+export const OrganizedRow = memo(function OrganizedRow({
   step,
   client,
   scopeKey,
@@ -668,7 +668,7 @@ const OrganizedRow = memo(function OrganizedRow({
 
 type TriggerStep = Extract<ProcessStep, { kind: "trigger" }>;
 
-const TriggerRow = memo(function TriggerRow({ step, client, scopeKey }: { step: TriggerStep; client?: GookoClient; scopeKey?: string }) {
+export const TriggerRow = memo(function TriggerRow({ step, client, scopeKey }: { step: TriggerStep; client?: GookoClient; scopeKey?: string }) {
   const t = useT();
   const [open, setOpen] = usePersistedOpen(scopedPersistKey(scopeKey, "trigger", step.key));
   return (

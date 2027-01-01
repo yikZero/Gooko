@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -33,6 +34,7 @@ import { ImageGalleryProvider } from "../components/imageGallery.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { TurnEndLine } from "../components/TurnEndLine.tsx";
 import { type ProcessStep, TurnProcess } from "../components/TurnProcess.tsx";
+import { StepsVariantContext, TurnWork } from "../components/TurnWork.tsx";
 import type { AnsweredItem } from "../decisions.ts";
 import { fileResolver } from "../files/resolver.ts";
 import { coversSeq } from "../historyMerge.ts";
@@ -210,6 +212,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     [base, streaming, draftParts, liveStartedAt, organizing],
   );
 
+  const stepsVariant = useContext(StepsVariantContext);
   const { askedBatches, todo } = base;
   const stopNote = turnStopNote(base, atWindowEdge);
 
@@ -286,8 +289,17 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     if (!underHead.has(seg.key)) return [{ seg, at, isGone: false }];
     return seg.kind === "process" && at > 0 && at === lastTextIdx - 1 ? [{ seg, at, isGone: true }] : [];
   });
+  // PROTOTYPE: the head, what was said and the steps in one piece (components/TurnWork.tsx). Broken off, it stays as it was.
+  const showsWork = open || (stopNote !== undefined && isLatest);
+  const hasWork =
+    stepsVariant !== undefined && (filteredSegments.some((seg) => seg.kind === "process") || (working && (segments.length === 0 || waitingForAnswer)));
+  const workSegments = useMemo(
+    () => (showsWork ? filteredSegments : filteredSegments.filter((seg) => seg.key !== folded.finalText?.key)),
+    [showsWork, filteredSegments, folded],
+  );
   /** Words alone need no head: they show by themselves that it works. */
   const hasHead =
+    hasWork ||
     headSteps.length > 0 ||
     (working && (segments.length === 0 || waitingForAnswer || answeredInTurn.length > 0 || rows.some(({ seg }) => seg.kind === "process")));
   const note = retry && working ? t("chat.retrying", { attempt: retry.attempt, maxAttempts: retry.maxAttempts }) : undefined;
@@ -335,7 +347,30 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       data-item-id={itemId}
       data-latest={isLatest ? "true" : undefined}
     >
-      {hasHead && (
+      {hasWork && stepsVariant && (
+        <TurnWork
+          variant={stepsVariant}
+          segments={workSegments}
+          client={client}
+          scopeKey={itemId}
+          active={working}
+          shows={showsWork}
+          underHead={underHead}
+          writes={writes}
+          activeLabel={waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
+          note={note}
+          startedAt={working && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
+          durationMs={turnDurationMs}
+          broken={
+            stoppedInfo && !isLatest
+              ? t(stoppedInfo.kind === "aborted" ? "chat.stoppedShort" : stoppedInfo.kind === "length" ? "chat.truncatedShort" : "chat.cutShort")
+              : undefined
+          }
+          open={readOpen("__turn") ?? false}
+          onOpenChange={handleTurnProcessToggle}
+        />
+      )}
+      {hasHead && !hasWork && (
         <TurnProcess
           steps={headSteps}
           active={working}
@@ -353,7 +388,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           onManualOpenChange={handleTurnProcessToggle}
         />
       )}
-      {rows.map(({ seg, at, isGone }, i) => (
+      {(hasWork && showsWork ? [] : rows).map(({ seg, at, isGone }, i) => (
         <Fragment key={seg.key}>
           {receiptBetween(i === 0 ? 0 : rows[i - 1]!.at + 1, at)}
           {seg.kind === "process" ? (
@@ -379,7 +414,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           )}
         </Fragment>
       ))}
-      {noteAt === "end" && <TurnProcess headless steps={EMPTY_STEPS} active note={note} />}
+      {noteAt === "end" && !hasWork && <TurnProcess headless steps={EMPTY_STEPS} active note={note} />}
       {receiptBetween(rows.length > 0 ? rows.at(-1)!.at + 1 : 0, segments.length)}
       {showAnswersAfter && answersAfter && <DecisionReceipt questions={receiptQuestions} answers={answersAfter} />}
       {(receipts.length > 0 || visibleAskedBatches.length > 0) && (
@@ -637,6 +672,8 @@ export function Conversation({
       if (!el || !scroll.following || !(e.target instanceof Element)) return;
       const toggle = e.target.closest("[aria-expanded]:not([aria-haspopup])");
       if (!toggle || !el.contains(toggle)) return;
+      // PROTOTYPE: it opens over what shows, which stays at the bottom where it is (components/TurnWork.tsx).
+      if (toggle.hasAttribute("data-opens-up")) return;
       scroll.tell({ type: "toggled" });
       const seq = ++toggleSeqRef.current;
       const scope = toggle.closest(`[${ROW_ID_ATTR}]`) ?? contentRef.current ?? el;
