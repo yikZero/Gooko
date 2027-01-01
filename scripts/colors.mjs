@@ -100,8 +100,9 @@ import UIKit
 /// docs/design-system.md §3.
 enum Palette {
 ${colors.join("\n")}
-    /// Words that are read second, and their icons, on a page, a card or a block of gray. On glass they are the system's
-    /// \`.secondary\`, which takes its light from what is behind. While Increase Contrast is on the system's is the darker.
+    /// Words that are read second, and their icons, on a page, a card or a block of gray. Also on the pill of
+    /// background work and the queue, as the messages fade before those; on other glass they are the system's \`.secondary\`,
+    /// which takes its light from what is behind. While Increase Contrast is on the system's is the darker.
     static let muted = UIColor { traits in
         if traits.accessibilityContrast == .high { return .secondaryLabel }
         return traits.userInterfaceStyle == .dark ? ${tone(dark)} : ${tone(light)}

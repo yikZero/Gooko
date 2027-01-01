@@ -140,7 +140,7 @@ enum PageMetrics {
 }
 
 extension ShapeStyle where Self == Color {
-    /// `Palette.muted`, for what is read second. On glass: `.secondary`.
+    /// `Palette.muted`, for what is read second. What it is on glass: there.
     static var muted: Color { Color(uiColor: Palette.muted) }
 }
 
