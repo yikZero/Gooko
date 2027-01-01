@@ -2,6 +2,7 @@
 // health without auto-restarting, and always confirm addresses & fingerprint before redeeming a remote pairing link.
 
 import * as stylex from "@stylexjs/stylex";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
@@ -13,7 +14,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { TextButton } from "@/components/ui/TextButton";
 import { IconArrowRotateClockwise, IconChainLink1, IconClock, IconLock, IconProcessor, IconStorage } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { ConnectionStatus, GookoClient, LocalInstallStep, LocalServerStatus, PairByCode as PairTarget, SafePairLink } from "../client.ts";
+import type { ConnectionStatus, GookoClient, LocalInstallStep, PairByCode as PairTarget, SafePairLink } from "../client.ts";
 import { type PlainMessageKey, useT } from "../i18n.ts";
 import { Icon, type IconComponent } from "../icon.tsx";
 import { pairingAttempts, pairingErrorMessage, parseClientPairingLink, pathBlocked, shortFingerprint } from "../pairing.ts";
@@ -49,11 +50,21 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
   const t = useT();
   const [step, setStep] = useState<Step>(() => (pendingPairLink ? "remote" : "choose"));
   const [navDir, setNavDir] = useState<"forward" | "back" | null>(null);
-  const [local, setLocal] = useState<LocalServerStatus>();
   const [checkingLocal, setCheckingLocal] = useState(true);
   const [localBusy, setLocalBusy] = useState(false);
   const [localError, setLocalError] = useState("");
   const [installStep, setInstallStep] = useState<LocalInstallStep>();
+  // The service may start or stop meanwhile (removed in Settings just before this screen, started from a terminal). That
+  // it could not be asked is said only when the person waits for it (refreshLocal).
+  const { data: local, refetch: askLocal } = useQuery({
+    queryKey: ["local-status"],
+    // None where the app cannot say, which Query would take for a failure.
+    queryFn: async () => (await client.localStatus()) ?? null,
+    enabled: !localBusy,
+    refetchInterval: 4000,
+    refetchIntervalInBackground: true,
+    gcTime: 0,
+  });
 
   const [link, setLink] = useState(() => pendingPairLink?.link ?? "");
   const [clipLink, setClipLink] = useState<SafePairLink>();
@@ -66,14 +77,10 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
 
   const refreshLocal = useCallback(async () => {
     setCheckingLocal(true);
-    try {
-      setLocal(await client.localStatus());
-    } catch (reason) {
-      setLocalError(pairingErrorMessage(reason, t, true));
-    } finally {
-      setCheckingLocal(false);
-    }
-  }, [client, t]);
+    const { error } = await askLocal();
+    if (error) setLocalError(pairingErrorMessage(error, t, true));
+    setCheckingLocal(false);
+  }, [askLocal, t]);
 
   const checkClipboard = useCallback(async () => {
     const found = await client.readPairingClipboard().catch(() => undefined);
@@ -89,18 +96,6 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     void refreshLocal();
     void checkClipboard();
   }, [refreshLocal, checkClipboard]);
-
-  // The service may start or stop meanwhile (removed in Settings just before this screen, started from a terminal).
-  useEffect(() => {
-    if (localBusy) return;
-    const timer = setInterval(() => {
-      void client
-        .localStatus()
-        .then(setLocal)
-        .catch(() => undefined);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [client, localBusy]);
 
   useEffect(() => {
     if (!pendingPairLink) return;

@@ -31,6 +31,7 @@ import { failureWith, type ModelStage, modelStage, signInRefused, toVisibleStep,
 import { NetworkStep } from "./NetworkStep.tsx";
 import { type PickedSignIn, SignInChoices, type SignInHead, SignInPane } from "./SignInChoices.tsx";
 import { STEP_TITLES } from "./setupSteps.ts";
+import { useSetupPoll } from "./useSetupPoll.ts";
 
 const MODEL_HEADS: Record<ModelStage["at"], { title: PlainMessageKey; subtitle: PlainMessageKey }> = {
   signIn: { title: "setup.modelTitle", subtitle: "setup.modelDesc" },
@@ -213,17 +214,8 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
     };
   }, []);
 
-  useEffect(() => {
-    if (!waiting) return;
-    // The system's installer runs on its own; the step passes once git answers.
-    const timer = setInterval(() => {
-      void client.request("setup.get").then(
-        (next) => next.git && onStatus(next),
-        () => undefined,
-      );
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [client, onStatus, waiting]);
+  // The system's installer runs on its own; the step passes once git answers.
+  useSetupPoll(client, waiting, 5000, (next) => next.git && onStatus(next));
 
   const skip = async () => {
     setSkipping(true);
@@ -265,8 +257,6 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
     </div>
   );
 }
-
-const POLL_MS = 1000;
 
 function ModelStep({
   client,
@@ -314,30 +304,9 @@ function ModelStep({
       .finally(() => onPick(undefined));
   }, [client, onChoose, onModel, onPick, queryClient]);
 
-  // The server is at it: asked how far it is. A lost connection is asked again.
+  // The server is at it: asked how far it is.
   const testing = stage.at === "testing";
-  useEffect(() => {
-    if (!testing) return;
-    let live = true;
-    let inFlight = false;
-    const timer = setInterval(() => {
-      if (inFlight) return;
-      inFlight = true;
-      void client
-        .request("setup.get")
-        .then(
-          (next) => live && onModel(next),
-          () => undefined,
-        )
-        .finally(() => {
-          inFlight = false;
-        });
-    }, POLL_MS);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [client, onModel, testing]);
+  useSetupPoll(client, testing, 1000, onModel);
 
   // Their names, and what there is to choose from; again for other accounts and after each try.
   const accounts = status.models.providers.join();
