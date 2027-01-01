@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { ToolNamespace, ToolRegistration } from "@earendil-works/pi-durable";
 import { isMcpInputSchemaDeclarable } from "@earendil-works/pi-mcp";
+import type { ToolEnd } from "../protocol.ts";
 import type { AgentSetup } from "./channel.ts";
 import { TOOL_SEARCH } from "./durable-tools.ts";
 import { createGrepTool } from "./grep.ts";
@@ -26,7 +27,13 @@ import { plain } from "./transcript.ts";
 
 export type AgentTool = ReturnType<typeof wrapRegisteredTools>[number];
 export type ToolResult = Awaited<ReturnType<AgentTool["execute"]>>;
-export type ToolOutcome = { readonly result: ToolResult; readonly isError: boolean; readonly durationMs?: number };
+export type ToolOutcome = {
+  readonly result: ToolResult;
+  readonly isError: boolean;
+  readonly durationMs?: number;
+  /** Of one that failed, when it did not do so by itself. */
+  readonly ended?: Exclude<ToolEnd, "failed">;
+};
 type Registered = ReturnType<ExtensionRunner["getAllRegisteredTools"]>[number];
 
 /** A tool something can call, and how Durable lets it be called. */

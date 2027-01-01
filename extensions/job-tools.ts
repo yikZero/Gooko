@@ -100,8 +100,9 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
         "A command that needs secrets this conversation may use names them in `secrets`, as run_with_secrets does (for one longer than its 5 minutes): they are in its environment, and its log shows them redacted. " +
         "Use bash for anything quick. To wait for something (a deploy, a dev server getting ready, a line in another job's log; not the CI of a pull request Gooko follows, which wakes you when it fails), start a job whose command loops until it happens or has failed, then end your turn (the message that it ended starts you again) or, for a few minutes at most, wait with list_jobs. Not for commands that wait for input.",
       parameters: Type.Object({
-        command: Type.String({ description: "Shell command (bash -c), as you would give bash" }),
+        // First: a model writes them in this order, and its person sees what a long command is for while it is written.
         description: Type.String({ description: "What it does in a few words, shown to your person (e.g. 'Run the test suite')" }),
+        command: Type.String({ description: "Shell command (bash -c), as you would give bash" }),
         cwd: Type.Optional(Type.String({ description: "Folder to run it in (default: your working folder)" })),
         timeout_minutes: Type.Optional(Type.Number({ description: "Stopped after this many minutes (default 30, at most 480)" })),
         secrets: Type.Optional(

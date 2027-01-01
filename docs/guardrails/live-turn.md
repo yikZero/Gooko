@@ -1,0 +1,32 @@
+# The turn that is going on
+
+Read this before changing `src/agent/live-source.ts`, `src/turn-live.ts`, `src/shared/live-turn.ts`, or how an app
+reads a `turn` frame.
+
+An app that subscribes with `turn` gets the turn as one value, in place of `live` and `entry`: `LiveTurn` says what is
+being done and since when, its clock, the message being written, and each step without a result. It comes in `turn`
+frames, which also bring the entries stored by then. Until protocol 22 both ways are sent, numbered apart
+(`Runtime.seq`, `TurnFeed.seq`).
+
+## Invariants
+
+- **An app concludes nothing.** It applies the operations and draws the value: nothing from what is not there, from the
+  order frames came in, or from a timer of its own. What it would have to guess is a field the server lacks.
+- **One place each.** `live-source.ts` alone reads `pi.live` for what is shown, `liveTurn` alone makes the value, and
+  `turn-live.ts` alone sends it.
+- **Nothing is told ahead of its entries** (`upTo`, `said`), or words that were read would go away for a moment.
+  Whatever becomes of an entry, the next sync that works lets through what waited for it; after two in a row that failed
+  the turn goes on without them, and the log says so. There is no timer in this, and one sync at a time is asked for.
+- **The agent says where a turn begins** (`agent_start.after`, `Run.fromSeq`), never what is stored by then: a sync can
+  have brought the turn's own message already, and a turn that seems to have none is not gone on with when its agent dies.
+- **Ids last.** A part of a message has the same `id` while it is written and once it is stored.
+- **Every step of the turn has a state.** While no agent is up, its steps stand as they did.
+- **A failed result says how it ended** (`ended`). For results from before agents said so, `src/shared/turn-tally.ts`
+  alone works it out.
+- **The name of a step being written** comes from arguments that are whole; what is risky in it, from the whole call.
+
+## Tests
+
+- `pnpm test:e2e`: `test/e2e/turn-scenes.test.ts` (every way a turn goes, recorded for both apps in
+  `test/fixtures/turn-scenes.json`; `GOOKO_UPDATE_FIXTURES=1` records them anew), `test/e2e/turn-storing.test.ts`
+- `pnpm test:scenarios`: every scenario also follows its conversations as an app does (`TurnWatch` in `test/turn-reader.ts`)

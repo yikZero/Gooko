@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { MAX_RESUMES } from "../src/conversation-resume.ts";
+import { MAX_RESUMES, turnBegan } from "../src/conversation-resume.ts";
+import { beginStartingRun } from "../src/conversation-runs.ts";
+import { createRuntime } from "../src/conversation-runtime.ts";
 import { ConversationHost, type SettledRun } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import type { QueuedMessage } from "../src/protocol.ts";
@@ -510,4 +512,29 @@ test("a turn that cannot be stored as going on is tried again, and goes on", asy
   host.kill("c1");
   await until(() => settled.length > 0, "the turn to end");
   assert.ok(!settled[0]!.exited);
+});
+
+test("a turn whose first message was stored by the time it is heard to have begun has that message: without it there is nothing to go on with", async (t) => {
+  const store = testStore(join(scratch("resume-began"), "app.sqlite"));
+  t.after(() => store.close());
+  store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_USER, id: "c1", kind: "session", cwd: "/", title: "One" });
+  const say = (id: string, role: "user" | "assistant") => void store.appendEntries("c1", [{ id, type: "message", message: { role, content: "hi" } } as never]);
+  say("e1", "user");
+  const began = async (isLate: boolean, after?: string) => {
+    const runtime = createRuntime("c1", false);
+    const run = beginStartingRun(runtime.runs, "prompt", store.lastSeq("c1"))!;
+    // What the turn before said last, and this one's message: in one go, asked for before this one began.
+    const sync = async () => {
+      say(`e${store.lastSeq("c1") + 1}`, "assistant");
+      say(`e${store.lastSeq("c1") + 1}`, "user");
+    };
+    if (!isLate) await sync();
+    runtime.sync = isLate ? Promise.resolve().then(sync) : runtime.sync;
+    turnBegan(runtime, store, after);
+    await run.fromSeqReady;
+    return [run.fromSeq, store.openTurns.all().find(({ runId }) => runId === run.id)?.fromSeq];
+  };
+  assert.deepEqual(await began(false, "e2"), [2, 2], "stored before it is heard of");
+  assert.deepEqual(await began(true, "e4"), [4, 4], "stored a moment later");
+  assert.deepEqual(await began(false), [5, 5], "the agent had nothing before it: what was stored as it was handed over");
 });

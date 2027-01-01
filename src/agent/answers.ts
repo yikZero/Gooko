@@ -66,7 +66,7 @@ export class Answers {
   /** What Durable calls for an answer. */
   stream(...[model, _context, request = {}]: StreamCall) {
     const whole = createAssistantMessageEventStream();
-    void this.#answer(model, request).then((message) => {
+    void this.#answer(model, request, (event) => whole.push(event)).then((message) => {
       if (message.stopReason === "error" || message.stopReason === "aborted") whole.push({ type: "error", reason: message.stopReason, error: message });
       else whole.push({ type: "done", reason: message.stopReason as "stop", message });
     });
@@ -78,7 +78,7 @@ export class Answers {
     this.#core.emit({ type: "message_start", message: { ...message } });
   }
 
-  async #answer(model: StreamCall[0], request: NonNullable<StreamCall[2]>): Promise<AssistantMessage> {
+  async #answer(model: StreamCall[0], request: NonNullable<StreamCall[2]>, piece: (event: StreamEvent) => void): Promise<AssistantMessage> {
     const { emit, models, settings, transcript } = this.#core;
     const signal = this.#host.signal();
     if (!signal) return failedAnswer(model, "The agent is starting", true);
@@ -112,6 +112,7 @@ export class Answers {
         if (event.type === "done" || event.type === "error") break;
         const partial = { ...event.partial };
         if (way.endsWith(partial)) break;
+        piece(event);
         if (event.type === "start") {
           started = true;
           await this.announce(partial);
@@ -137,9 +138,7 @@ export class Answers {
 
   async #finish(given: AssistantMessage): Promise<AssistantMessage> {
     const changed = await this.#core.tell((runner) => runner.emitMessageEnd({ type: "message_end", message: given }));
-    const message = plain(
-      changed?.role === "assistant" ? { ...changed, content: changed.content ?? [], timestamp: changed.timestamp || given.timestamp } : given,
-    );
+    const message = plain(changed?.role === "assistant" ? { ...changed, content: changed.content ?? [], timestamp: given.timestamp } : given);
     await this.#host.finished(message);
     return message;
   }

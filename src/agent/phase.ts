@@ -30,11 +30,13 @@ export class Turn {
   #now: Phase = { is: "idle" };
   /** The run the last agent died in, until one of this agent goes on with it or ends it. */
   left: LeftRun | undefined;
+  onChange: (() => void) | undefined;
 
   /** Throws where it would put one run in the place of another: a fault of ours, which must not go on unseen. */
   to(next: Phase): void {
     if (!NEXT[this.#now.is].includes(next.is)) throw new Error(`The agent is ${this.#now.is} and cannot be ${next.is} next.`);
     this.#now = next;
+    this.onChange?.();
   }
 
   /** The one at work. */

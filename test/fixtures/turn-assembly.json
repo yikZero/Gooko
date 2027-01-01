@@ -15,7 +15,8 @@
               "text": "Done."
             }
           ],
-          "turnMs": 3000
+          "turnMs": 3000,
+          "turn": "asked"
         }
       ],
       "streaming": false
@@ -60,7 +61,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 2000
+          "turnMs": 2000,
+          "turn": "asked"
         },
         {
           "seq": 3,
@@ -72,7 +74,8 @@
           "toolName": "bash",
           "durationMs": 4200,
           "output": "ok 12 - login",
-          "turnMs": 6500
+          "turnMs": 6500,
+          "turn": "asked"
         },
         {
           "seq": 4,
@@ -85,7 +88,8 @@
               "text": "All green."
             }
           ],
-          "turnMs": 8000
+          "turnMs": 8000,
+          "turn": "asked"
         }
       ],
       "streaming": false
@@ -138,7 +142,8 @@
               "type": "text",
               "text": "Second."
             }
-          ]
+          ],
+          "turn": "a5"
         },
         {
           "seq": 6,
@@ -150,7 +155,8 @@
               "type": "text",
               "text": "Third."
             }
-          ]
+          ],
+          "turn": "a5"
         }
       ],
       "streaming": false
@@ -190,7 +196,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a7"
         },
         {
           "seq": 8,
@@ -200,7 +207,8 @@
           "callId": "c1",
           "isError": false,
           "toolName": "read",
-          "durationMs": 12
+          "durationMs": 12,
+          "turn": "a7"
         },
         {
           "seq": 9,
@@ -226,7 +234,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a7"
         },
         {
           "seq": 10,
@@ -237,7 +246,8 @@
           "isError": false,
           "toolName": "edit",
           "durationMs": 30,
-          "turnMs": 1300
+          "turnMs": 1300,
+          "turn": "a7"
         },
         {
           "seq": 11,
@@ -250,7 +260,8 @@
               "text": "Updated."
             }
           ],
-          "turnMs": 2500
+          "turnMs": 2500,
+          "turn": "a7"
         }
       ],
       "streaming": false
@@ -355,7 +366,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a12"
         },
         {
           "seq": 13,
@@ -365,7 +377,8 @@
           "callId": "measured",
           "isError": false,
           "durationMs": 4200,
-          "turnMs": 8000
+          "turnMs": 8000,
+          "turn": "a12"
         },
         {
           "seq": 14,
@@ -375,7 +388,8 @@
           "callId": "zero",
           "isError": false,
           "durationMs": 0,
-          "turnMs": 8000
+          "turnMs": 8000,
+          "turn": "a12"
         },
         {
           "seq": 15,
@@ -385,7 +399,8 @@
           "callId": "worked-out",
           "isError": false,
           "durationMs": 2500,
-          "turnMs": 8000
+          "turnMs": 8000,
+          "turn": "a12"
         },
         {
           "seq": 16,
@@ -394,7 +409,8 @@
           "kind": "tool_result",
           "callId": "untimed",
           "isError": false,
-          "turnMs": 8000
+          "turnMs": 8000,
+          "turn": "a12"
         }
       ],
       "streaming": false
@@ -469,7 +485,8 @@
           ],
           "expectingTools": true,
           "thinkingMs": 2400,
-          "turnMs": 3000
+          "turnMs": 3000,
+          "turn": "asked"
         },
         {
           "seq": 18,
@@ -480,7 +497,8 @@
           "isError": false,
           "toolName": "read",
           "durationMs": 15,
-          "turnMs": 3200
+          "turnMs": 3200,
+          "turn": "asked"
         },
         {
           "seq": 19,
@@ -497,7 +515,8 @@
               "text": "The config is fine."
             }
           ],
-          "turnMs": 3300
+          "turnMs": 3300,
+          "turn": "asked"
         }
       ],
       "streaming": false
@@ -561,7 +580,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a20"
         },
         {
           "seq": 21,
@@ -571,7 +591,9 @@
           "callId": "c1",
           "isError": true,
           "durationMs": 700,
-          "output": "exit 1"
+          "output": "exit 1",
+          "turn": "a20",
+          "ended": "failed"
         },
         {
           "seq": 22,
@@ -584,7 +606,8 @@
               "text": "The tests fail on login."
             }
           ],
-          "turnMs": 2000
+          "turnMs": 2000,
+          "turn": "a20"
         }
       ],
       "streaming": false
@@ -650,7 +673,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 1000
+          "turnMs": 1000,
+          "turn": "asked"
         }
       ],
       "streaming": true,
@@ -736,7 +760,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a24"
         },
         {
           "seq": 25,
@@ -746,7 +771,8 @@
           "callId": "c1",
           "isError": false,
           "durationMs": 850,
-          "output": "ok"
+          "output": "ok",
+          "turn": "a24"
         }
       ],
       "streaming": false
@@ -829,7 +855,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a26"
         },
         {
           "seq": 27,
@@ -839,7 +866,9 @@
           "callId": "failed",
           "isError": true,
           "durationMs": 400,
-          "output": "exit 2"
+          "output": "exit 2",
+          "turn": "a26",
+          "ended": "failed"
         },
         {
           "seq": 28,
@@ -850,7 +879,9 @@
           "isError": true,
           "aborted": true,
           "durationMs": 1900,
-          "turnMs": 2000
+          "turnMs": 2000,
+          "turn": "a26",
+          "ended": "stopped"
         },
         {
           "seq": 29,
@@ -862,7 +893,8 @@
             "kind": "aborted",
             "brokenOff": ["stopped"]
           },
-          "turnMs": 2100
+          "turnMs": 2100,
+          "turn": "a26"
         }
       ],
       "streaming": false
@@ -949,7 +981,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a30"
         },
         {
           "seq": 31,
@@ -958,7 +991,9 @@
           "kind": "tool_result",
           "callId": "quiet",
           "isError": true,
-          "durationMs": 250
+          "durationMs": 250,
+          "turn": "a30",
+          "ended": "stopped"
         },
         {
           "seq": 32,
@@ -968,7 +1003,9 @@
           "callId": "loud",
           "isError": true,
           "durationMs": 500,
-          "output": "exit 1"
+          "output": "exit 1",
+          "turn": "a30",
+          "ended": "failed"
         },
         {
           "seq": 33,
@@ -979,7 +1016,9 @@
           "isError": true,
           "durationMs": 1900,
           "output": "Terminated",
-          "turnMs": 2000
+          "turnMs": 2000,
+          "turn": "a30",
+          "ended": "stopped"
         },
         {
           "seq": 34,
@@ -991,7 +1030,8 @@
             "kind": "aborted",
             "brokenOff": ["quiet", "last"]
           },
-          "turnMs": 2100
+          "turnMs": 2100,
+          "turn": "a30"
         }
       ],
       "streaming": false
@@ -1046,7 +1086,8 @@
           ],
           "stop": {
             "kind": "length"
-          }
+          },
+          "turn": "a35"
         }
       ],
       "streaming": false
@@ -1086,7 +1127,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a36"
         },
         {
           "seq": 37,
@@ -1095,7 +1137,8 @@
           "kind": "tool_result",
           "callId": "c1",
           "isError": false,
-          "durationMs": 300
+          "durationMs": 300,
+          "turn": "a36"
         },
         {
           "seq": 38,
@@ -1108,7 +1151,8 @@
             "errorKind": "overloaded",
             "message": "The model is overloaded",
             "raw": "529 overloaded_error"
-          }
+          },
+          "turn": "a36"
         }
       ],
       "streaming": false
@@ -1160,7 +1204,8 @@
             }
           ],
           "todo": "Review the PR",
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a39"
         },
         {
           "seq": 40,
@@ -1169,7 +1214,8 @@
           "kind": "tool_result",
           "callId": "c1",
           "isError": false,
-          "durationMs": 500
+          "durationMs": 500,
+          "turn": "a39"
         },
         {
           "seq": 41,
@@ -1182,7 +1228,8 @@
               "text": "Merged it myself."
             }
           ],
-          "turnMs": 1500
+          "turnMs": 1500,
+          "turn": "a39"
         }
       ],
       "streaming": false
@@ -1237,7 +1284,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a42"
         },
         {
           "seq": 43,
@@ -1246,7 +1294,8 @@
           "kind": "tool_result",
           "callId": "c1",
           "isError": false,
-          "durationMs": 500
+          "durationMs": 500,
+          "turn": "a42"
         },
         {
           "seq": 44,
@@ -1260,7 +1309,8 @@
             }
           ],
           "todo": "Review the PR",
-          "turnMs": 1500
+          "turnMs": 1500,
+          "turn": "a42"
         }
       ],
       "streaming": false
@@ -1317,7 +1367,8 @@
             }
           ],
           "todo": "Watch the deploy",
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a45"
         },
         {
           "seq": 46,
@@ -1327,7 +1378,8 @@
           "parts": [],
           "stop": {
             "kind": "aborted"
-          }
+          },
+          "turn": "a45"
         }
       ],
       "streaming": false
@@ -1391,7 +1443,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a47"
         },
         {
           "seq": 48,
@@ -1435,7 +1488,8 @@
               },
               "source": "path"
             }
-          ]
+          ],
+          "turn": "a47"
         },
         {
           "seq": 49,
@@ -1458,7 +1512,8 @@
               },
               "source": "path"
             }
-          ]
+          ],
+          "turn": "a47"
         },
         {
           "seq": 50,
@@ -1483,7 +1538,8 @@
             }
           },
           "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
-          "turnMs": 2000
+          "turnMs": 2000,
+          "turn": "a47"
         }
       ],
       "streaming": false
@@ -1542,7 +1598,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a51"
         },
         {
           "seq": 52,
@@ -1564,7 +1621,8 @@
               },
               "source": "inline"
             }
-          ]
+          ],
+          "turn": "a51"
         },
         {
           "seq": 53,
@@ -1589,7 +1647,8 @@
             }
           },
           "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
-          "turnMs": 1200
+          "turnMs": 1200,
+          "turn": "a51"
         }
       ],
       "streaming": false
@@ -1640,7 +1699,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a54"
         },
         {
           "seq": 55,
@@ -1651,7 +1711,9 @@
           "isError": true,
           "toolName": "ask_user",
           "durationMs": 5,
-          "output": "questions is required"
+          "output": "questions is required",
+          "turn": "a54",
+          "ended": "failed"
         },
         {
           "seq": 56,
@@ -1697,7 +1759,8 @@
               ]
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a54"
         },
         {
           "seq": 57,
@@ -1707,7 +1770,8 @@
           "callId": "ask-1",
           "isError": false,
           "toolName": "ask_user",
-          "durationMs": 3
+          "durationMs": 3,
+          "turn": "a54"
         }
       ],
       "streaming": false
@@ -1763,7 +1827,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 1000
+          "turnMs": 1000,
+          "turn": "asked"
         },
         {
           "seq": 59,
@@ -1773,7 +1838,8 @@
           "callId": "c1",
           "isError": false,
           "durationMs": 1800,
-          "turnMs": 3000
+          "turnMs": 3000,
+          "turn": "asked"
         }
       ],
       "streaming": true,
@@ -1878,7 +1944,8 @@
               "type": "text",
               "text": "So far:"
             }
-          ]
+          ],
+          "turn": "a60"
         }
       ],
       "streaming": true,
@@ -1925,7 +1992,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a61"
         },
         {
           "seq": 62,
@@ -1935,7 +2003,8 @@
           "callId": "c1",
           "isError": false,
           "durationMs": 1800,
-          "turnMs": 1800
+          "turnMs": 1800,
+          "turn": "a61"
         }
       ],
       "streaming": true,
@@ -2014,7 +2083,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 1000
+          "turnMs": 1000,
+          "turn": "asked"
         },
         {
           "seq": 64,
@@ -2024,7 +2094,8 @@
           "callId": "c1",
           "isError": false,
           "durationMs": 1800,
-          "turnMs": 3000
+          "turnMs": 3000,
+          "turn": "asked"
         }
       ],
       "streaming": true,
@@ -2103,7 +2174,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 2000
+          "turnMs": 2000,
+          "turn": "asked"
         },
         {
           "seq": 66,
@@ -2113,14 +2185,16 @@
           "callId": "c1",
           "isError": false,
           "durationMs": 900,
-          "turnMs": 3000
+          "turnMs": 3000,
+          "turn": "asked"
         },
         {
           "seq": 67,
           "id": "k1",
           "timestamp": 1765000090000,
           "kind": "compaction",
-          "summary": "What was said before."
+          "summary": "What was said before.",
+          "turn": "asked"
         },
         {
           "seq": 68,
@@ -2147,7 +2221,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 95000
+          "turnMs": 95000,
+          "turn": "asked"
         },
         {
           "seq": 69,
@@ -2157,14 +2232,16 @@
           "callId": "c2",
           "isError": false,
           "durationMs": 800,
-          "turnMs": 96000
+          "turnMs": 96000,
+          "turn": "asked"
         },
         {
           "seq": 70,
           "id": "k2",
           "timestamp": 1765000190000,
           "kind": "compaction",
-          "summary": "What was said before."
+          "summary": "What was said before.",
+          "turn": "asked"
         },
         {
           "seq": 71,
@@ -2177,7 +2254,8 @@
               "text": "All green."
             }
           ],
-          "turnMs": 200000
+          "turnMs": 200000,
+          "turn": "asked"
         }
       ],
       "streaming": false
@@ -2252,7 +2330,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 2000
+          "turnMs": 2000,
+          "turn": "asked"
         },
         {
           "seq": 73,
@@ -2262,7 +2341,8 @@
           "callId": "c1",
           "isError": false,
           "durationMs": 900,
-          "turnMs": 3000
+          "turnMs": 3000,
+          "turn": "asked"
         },
         {
           "seq": 74,
@@ -2275,14 +2355,16 @@
               "text": "All green."
             }
           ],
-          "turnMs": 5000
+          "turnMs": 5000,
+          "turn": "asked"
         },
         {
           "seq": 75,
           "id": "k1",
           "timestamp": 1765000060000,
           "kind": "compaction",
-          "summary": "What was said before."
+          "summary": "What was said before.",
+          "turn": "asked"
         }
       ],
       "streaming": false
@@ -2342,7 +2424,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "asked"
         },
         {
           "seq": 77,
@@ -2352,7 +2435,8 @@
           "callId": "c1",
           "isError": false,
           "durationMs": 4900,
-          "turnMs": 5000
+          "turnMs": 5000,
+          "turn": "asked"
         },
         {
           "seq": 78,
@@ -2365,7 +2449,8 @@
               "text": "Done."
             }
           ],
-          "turnMs": 5400
+          "turnMs": 5400,
+          "turn": "asked"
         }
       ],
       "streaming": false
@@ -2477,7 +2562,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turn": "a88"
         },
         {
           "seq": 89,
@@ -2502,7 +2588,8 @@
                 }
               ]
             }
-          }
+          },
+          "turn": "a88"
         },
         {
           "seq": 90,
@@ -2520,7 +2607,8 @@
             "target": "acme-app",
             "project": "acme-app",
             "detail": "env: +API_URL"
-          }
+          },
+          "turn": "a88"
         },
         {
           "seq": 91,
@@ -2549,7 +2637,8 @@
                 }
               ]
             }
-          }
+          },
+          "turn": "a88"
         },
         {
           "seq": 92,
@@ -2573,7 +2662,8 @@
                 }
               ]
             }
-          }
+          },
+          "turn": "a88"
         },
         {
           "seq": 93,
@@ -2584,7 +2674,9 @@
           "isError": true,
           "toolName": "write",
           "durationMs": 5,
-          "output": "EACCES"
+          "output": "EACCES",
+          "turn": "a88",
+          "ended": "failed"
         },
         {
           "seq": 94,
@@ -2693,7 +2785,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 1500
+          "turnMs": 1500,
+          "turn": "a88"
         },
         {
           "seq": 95,
@@ -2714,7 +2807,8 @@
               "content": "# Notes\n- Never ship on Fridays"
             }
           },
-          "turnMs": 2000
+          "turnMs": 2000,
+          "turn": "a88"
         },
         {
           "seq": 96,
@@ -2733,7 +2827,8 @@
             "project": "acme-app",
             "detail": "setup: pnpm install"
           },
-          "turnMs": 2100
+          "turnMs": 2100,
+          "turn": "a88"
         },
         {
           "seq": 97,
@@ -2775,7 +2870,8 @@
               ]
             }
           },
-          "turnMs": 2200
+          "turnMs": 2200,
+          "turn": "a88"
         },
         {
           "seq": 98,
@@ -2830,7 +2926,8 @@
               "more": 2
             }
           },
-          "turnMs": 2300
+          "turnMs": 2300,
+          "turn": "a88"
         },
         {
           "seq": 99,
@@ -2843,7 +2940,8 @@
               "text": "Noted."
             }
           ],
-          "turnMs": 3000
+          "turnMs": 3000,
+          "turn": "a88"
         }
       ],
       "streaming": false
@@ -3011,7 +3109,8 @@
               "type": "text",
               "text": "Yes."
             }
-          ]
+          ],
+          "turn": "asked"
         }
       ],
       "streaming": false
@@ -3075,7 +3174,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 1000
+          "turnMs": 1000,
+          "turn": "asked"
         },
         {
           "seq": 93,
@@ -3093,7 +3193,8 @@
               "answer": "Deploy"
             }
           ],
-          "turnMs": 1000
+          "turnMs": 1000,
+          "turn": "asked"
         },
         {
           "seq": 94,
@@ -3120,7 +3221,8 @@
             }
           ],
           "expectingTools": true,
-          "turnMs": 2000
+          "turnMs": 2000,
+          "turn": "asked"
         },
         {
           "seq": 95,
@@ -3132,7 +3234,8 @@
           "toolName": "bash",
           "durationMs": 1900,
           "output": "ok",
-          "turnMs": 4000
+          "turnMs": 4000,
+          "turn": "asked"
         },
         {
           "seq": 96,
@@ -3145,7 +3248,8 @@
               "text": "Deployed."
             }
           ],
-          "turnMs": 5000
+          "turnMs": 5000,
+          "turn": "asked"
         }
       ],
       "streaming": false

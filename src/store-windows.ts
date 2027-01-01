@@ -14,11 +14,13 @@ const TRIGGER_INTENTS = Object.keys(INTENT_POLICIES).filter((intent) => isTrigge
 // The host's side of `opensTurn`: an owner's message (not a reply to questions, not a greeting), or a trigger, stored
 // as a user message (a prompt with a trigger intent) or as a shown custom message (a job or a PR follow-up waking it), or
 // the results of runs handed back.
-const TURN_START_SQL = `SELECT seq, timestamp_ms FROM entries WHERE conversation_id = ? AND seq BETWEEN ? AND ? AND (
+const TURN_STARTS_SQL = `SELECT seq, timestamp_ms FROM entries WHERE conversation_id = ? AND seq BETWEEN ? AND ? AND (
   (entry_type = 'message' AND role = 'user' AND COALESCE(intent, 'chat') NOT IN (${quoted(NOT_TURN_START_INTENTS)}))
   OR (entry_type = 'custom_message' AND intent IN (${quoted(TRIGGER_INTENTS)}) AND json_extract(entry, '$.display') = 1)
   OR (entry_type = 'custom_message' AND intent = 'notes_wake' AND json_array_length(entry, '$.details.cards') > 0 AND json_extract(entry, '$.display') = 1)
-) ORDER BY seq DESC LIMIT 1`;
+)`;
+const TURN_START_SQL = `${TURN_STARTS_SQL} ORDER BY seq DESC LIMIT 1`;
+const NEXT_TURN_START_SQL = `${TURN_STARTS_SQL} ORDER BY seq LIMIT 1`;
 
 /** The newest seq from `fromSeq` to `toSeq` (both included) whose message begins a turn. */
 export function turnStartBetween(prepare: Prepare, conversationId: string, fromSeq: number, toSeq: number): number | undefined {
@@ -31,13 +33,40 @@ export function turnOpenedAt(prepare: Prepare, conversationId: string): number |
   return row?.timestamp_ms ?? undefined;
 }
 
-/** Context window centered around `anchorSeq` (`0` = latest tail), oldest first, with flags for whether older/newer entries exist. */
+/**
+ * Where a window from `first` to `last` has to begin and end to hold its turns whole: at most `reach` entries away from
+ * its other end, and as far as it is where a turn is longer. Its end is then at least past the results of the calls
+ * that are in it, which would seem to have none.
+ */
+function wholeTurns(
+  prepare: Prepare,
+  conversationId: string,
+  first: number,
+  last: number,
+  reach: number,
+): { readonly from: number; readonly to: number; readonly end: number } {
+  const from = turnStartBetween(prepare, conversationId, Math.max(1, last - reach + 1), first) ?? first;
+  const { end } = prepare("SELECT MAX(seq) AS end FROM entries WHERE conversation_id = ?").get(conversationId) as { end: number };
+  const next = prepare(NEXT_TURN_START_SQL).get(conversationId, last + 1, first + reach) as { seq: number } | undefined;
+  if (next) return { from, to: next.seq - 1, end };
+  if (end < first + reach) return { from, to: end, end };
+  const other = prepare(
+    "SELECT seq FROM entries WHERE conversation_id = ? AND seq > ? AND entry_type = 'message' AND role IN ('user', 'assistant') ORDER BY seq LIMIT 1",
+  ).get(conversationId, last) as { seq: number } | undefined;
+  return { from, to: other ? other.seq - 1 : end, end };
+}
+
+/**
+ * Context window centered around `anchorSeq` (`0` = latest tail), oldest first, with flags for whether older/newer
+ * entries exist. `reach`: with the turns it cuts into whole, when they are no longer than that.
+ */
 export function entriesAround(
   prepare: Prepare,
   conversationId: string,
   anchorSeq: number,
   before: number,
   after: number,
+  reach?: number,
 ): { readonly entries: EntryRow[]; readonly hasOlder: boolean; readonly hasNewer: boolean } {
   const safeBefore = Number.isFinite(before) ? Math.max(0, Math.min(80, Math.floor(before))) : 25;
   const safeAfter = Number.isFinite(after) ? Math.max(0, Math.min(80, Math.floor(after))) : 25;
@@ -56,7 +85,16 @@ export function entriesAround(
       : [];
   const hasNewer = newerRows.length > safeAfter;
   const keptNewer = hasNewer ? newerRows.slice(0, safeAfter) : newerRows;
-  return { entries: [...keptOlder, ...keptNewer].map(toEntryRow), hasOlder, hasNewer };
+  const rows = [...keptOlder, ...keptNewer];
+  const [first, last] = [rows[0]?.seq, rows.at(-1)?.seq];
+  if (reach === undefined || first === undefined || last === undefined) return { entries: rows.map(toEntryRow), hasOlder, hasNewer };
+  const { from, to, end } = wholeTurns(prepare, conversationId, first, last, reach);
+  const more = (start: number, end: number) =>
+    start > end
+      ? []
+      : asRows<EntrySql>(prepare(`${ENTRY_SELECT} WHERE conversation_id = ? AND seq >= ? AND seq <= ? ORDER BY seq`).all(conversationId, start, end));
+  const entries = [...(hasOlder ? more(from, first - 1) : []), ...rows, ...(hasNewer ? more(last + 1, to) : [])];
+  return { entries: entries.map(toEntryRow), hasOlder: hasOlder && entries[0]!.seq > 1, hasNewer: hasNewer && to < end };
 }
 
 // A message with words of its own, or a reply that was stopped or failed: not one that only calls tools, nor a result.

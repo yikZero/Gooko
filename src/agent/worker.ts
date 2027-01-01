@@ -199,7 +199,11 @@ const HANDLERS: { readonly [T in Exclude<CommandType, "prompt" | "go_on">]: Hand
   abort: (_command, session) => session.stop(),
   arrange_queue: ({ order }, session) => session.arrangeQueue(order),
   clear_queue: async (_command, session) => ({ withdrawn: await session.clearQueue() }),
-  get_entries: ({ since }, { transcript }) => ({ entries: (since !== undefined && transcript.since(since)) || transcript.getEntries() }),
+  get_entries: ({ since }, { live, transcript }) => {
+    // What changed in the turn with these entries is said before them: the server tells both at once.
+    live.say();
+    return { entries: (since !== undefined && transcript.since(since)) || transcript.getEntries(), upTo: transcript.getLeafEntry()?.id, said: live.said };
+  },
   get_models: (_command, _session, { modelRuntime }) => ({ models: modelRuntime.getAvailableSnapshot() }),
   get_state: (_command, session) => ({
     model: session.choice.model,

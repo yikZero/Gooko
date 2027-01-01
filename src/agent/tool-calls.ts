@@ -3,6 +3,7 @@
 //
 // A question to the person can take days. Once the server stops waiting for the answer (`waits` in the tool's result),
 // the call is parked in Durable: it holds no process, and is asked again when there is an answer.
+
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionRunner, ToolResultEvent } from "@earendil-works/pi-coding-agent";
@@ -18,9 +19,13 @@ import {
   type ToolPark,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
+import { asksPerson } from "../shared/asks.ts";
+import { waitsForRoom } from "../shared/room-wait.ts";
+import { toolOutputTail } from "../shared/tool-tail.ts";
 import { ctx, messageOf } from "./core.ts";
 import { CUT_OFF, type LeftRun } from "./cut-off.ts";
 import { durableTool, isWithinScripts } from "./durable-tools.ts";
+import type { StepSaid } from "./live-source.ts";
 import type { AgentTool, Loadout, ReachableTool, ToolOutcome, ToolResult } from "./loadout.ts";
 import { combineUsage, nestedCallsOf, usageOf } from "./nested-calls.ts";
 import { looseSchema, mcpSchema } from "./output-schema.ts";
@@ -59,10 +64,6 @@ export interface ToolCallHost {
 }
 
 const NO_LIMIT = { maxBytes: Number.MAX_SAFE_INTEGER, maxLines: Number.MAX_SAFE_INTEGER } as const;
-
-/** Tools that ask the person. The server knows what came of a question, so asking it again is safe. */
-const ASKS: ReadonlySet<string> = new Set(["ask_user"]);
-export const asksPerson = (name: string): boolean => ASKS.has(name);
 
 /** Wakes a parked call; what it goes on with, it asks (`goesOn`, the server). */
 export const Wake = defineSignal({ name: "gooko.wake", version: 1, schema: { type: "boolean" } });
@@ -399,6 +400,9 @@ export class ToolCalls {
     let running = true;
     const onUpdate = (partialResult: ToolResult) => {
       if (!running) return;
+      const tail = toolOutputTail(partialResult);
+      const said: StepSaid = { ...(tail ? { tail } : {}), ...(waitsForRoom(partialResult) ? { waitsForRoom: true } : {}) };
+      if (!begun.parentToolCallId) void api.details({ gooko: said } as never, context).catch(() => undefined);
       this.#asked.get(call.id)?.onUpdate?.(partialResult);
       updates.push(this.#host.step({ type: "tool_execution_update", ...stepOf(begun), args: call.arguments, partialResult }));
     };
@@ -436,6 +440,7 @@ export class ToolCalls {
   async #finish(begun: Begun, outcome: ToolOutcome, typed = false): Promise<ToolExecutionResult> {
     const { call, parentToolCallId } = begun;
     const { result, isError, durationMs } = outcome;
+    const ended = !isError ? undefined : (outcome.ended ?? (this.#host.signal().aborted ? "stopped" : "failed"));
     await this.#host.step({
       type: "tool_execution_end",
       ...stepOf(begun),
@@ -460,7 +465,7 @@ export class ToolCalls {
       ...(structuredContent === undefined || !typed ? {} : { structuredOutput: plain(structuredContent) as never }),
       isError,
       // Nobody reads the details of a call a tool made.
-      ...(parentToolCallId ? {} : { details: packDetails(result.details, nestedCalls ? { nestedCalls } : {}) as never }),
+      ...(parentToolCallId ? {} : { details: packDetails(result.details, { ...(nestedCalls ? { nestedCalls } : {}), ...(ended ? { ended } : {}) }) as never }),
       ...(usage ? { usage } : {}),
       ...(Object.keys(control).length > 0 ? { control } : {}),
     } satisfies ToolExecutionResult;
@@ -501,7 +506,10 @@ export class ToolCalls {
           : why
             ? `Tool ${call.name} is not available: ${why}`
             : problem.message;
-    const outcome = begun.refused ?? failed(this.#host.signal().aborted ? STOPPED : text);
+    const outcome: ToolOutcome = begun.refused ?? {
+      ...failed(this.#host.signal().aborted ? STOPPED : text),
+      ...(problem.code === "interrupted" ? { ended: "cut" as const } : problem.code === "aborted" ? { ended: "stopped" as const } : {}),
+    };
     round.isPrepared(call.id);
     const stored = await this.#finish(begun, outcome);
     // A script reads why its call failed there.
@@ -516,7 +524,14 @@ export class ToolCalls {
     const call = { toolCallId: id, toolName: name };
     await this.#host.step({ type: "tool_execution_start", ...call, args });
     await this.#host.step({ type: "tool_execution_end", ...call, result, isError });
-    return { role: "toolResult", ...call, content: result.content, details: result.details, isError, timestamp: Date.now() };
+    return {
+      role: "toolResult",
+      ...call,
+      content: result.content,
+      details: packDetails(result.details, { ended: "failed" }) as never,
+      isError,
+      timestamp: Date.now(),
+    };
   }
 
   /** What the extensions say before a call: they may change its arguments or refuse it. */
@@ -567,3 +582,5 @@ export class ToolCalls {
     }
   }
 }
+
+export { asksPerson };

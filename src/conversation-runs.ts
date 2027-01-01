@@ -20,6 +20,8 @@ export interface Run {
   kind: RunKind;
   /** Last projected seq before this run's entries began (pinned once prior sync finishes). */
   fromSeq: number;
+  /** The card it goes on from, now that it is answered: it is a part of the turn that put it. */
+  goesOnFrom?: string;
   /** When the run opened (ms): the apps count a live turn from it until the message that began it is stored. */
   readonly startedAt: number;
   /** Resolves to the pinned `fromSeq` right after any prior run's sync finishes. */

@@ -2,6 +2,7 @@
 // Raw Pi JSONL stays untouched in SQLite; user text comes from `commands.command` (when command-linked),
 // files come from `file_refs JOIN files`, and assistant Markdown targets are rewritten via `mdast-util-from-markdown`.
 
+import { homedir } from "node:os";
 import { fitToolArgs } from "./conversation-fit.ts";
 import { rewriteAssistantMarkdown } from "./files/projection.ts";
 import { extractToolImagePaths } from "./files/target.ts";
@@ -22,17 +23,20 @@ import type {
   ProjectedNotesRest,
   ProjectedNotice,
   RunResultCard,
+  ToolEnd,
   ToolFileItem,
 } from "./protocol.ts";
 import { runCardView } from "./run-card-view.ts";
 import { extractAskQuestionsFromCall } from "./shared/ask-questions.ts";
 import { humanizeGookoUris } from "./shared/gooko-uri.ts";
 import { leakedToolCallName } from "./shared/leaked-tool-call.ts";
+import { partId } from "./shared/live-turn.ts";
 import { cut, isFailedToolResultEntry } from "./shared/message-format.ts";
 import { readModelError } from "./shared/model-error.ts";
 import { handedWith } from "./shared/person-words.ts";
 import { firstSentence, imagesAsWords, plainPreview } from "./shared/plain-preview.ts";
 import { receiptOf } from "./shared/receipts.ts";
+import { stepCounted } from "./shared/step-kind.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "./shared/step-time.ts";
 import { resultsLine, systemTriggerOf } from "./shared/system-trigger.ts";
 import { terminalText } from "./shared/terminal-text.ts";
@@ -365,6 +369,8 @@ export interface ProjectEntryContext {
   readonly cmdMeta?: CommandMetaRow;
   readonly resolvePeer?: (convId: string) => { readonly id: string; readonly conversationId: string; readonly name: string } | undefined;
   readonly fileRefs?: readonly FileRefRow[];
+  /** The folder its agent works in: where a path that says no more begins. */
+  readonly cwd?: string;
   readonly longTerm: boolean;
   /** For an assistant message: when the entry stored before it was stored (its thinking time is counted from then). */
   readonly previousAt?: number;
@@ -375,6 +381,8 @@ export interface ProjectEntryContext {
   /** For an assistant message: the `wrap_up` it carries as the turn's reply (`replyWrapUp`), called in the message before it. */
   readonly wrapUp?: WrapUp;
 }
+
+const TOOL_ENDS: readonly ToolEnd[] = ["failed", "stopped", "cut"];
 
 export interface ToolCallContext {
   readonly name: string;
@@ -539,7 +547,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       ...(userFiles.length > 0 ? { files: userFiles } : {}),
       ...(ctx.cmdMeta?.quote ? { quote: ctx.cmdMeta.quote } : {}),
       ...(peer ? { peer, ...handedWith(ctx.cmdMeta?.said, userFiles) } : {}),
-      ...(answers?.length ? { answers } : {}),
+      ...(answers?.length ? { answers, ...(cmdDetails?.kind === "answer" ? { answersTo: cmdDetails.request } : {}) } : {}),
     };
   }
 
@@ -556,7 +564,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     let written = 0;
     const calledWith: unknown[] = [];
 
-    const pushTextPart = (text: string) => {
+    const pushTextPart = (text: string, id?: string) => {
       if (!text.trim()) return;
       if (ctx.home && ctx.store && ctx.conversationId) {
         const rewritten = rewriteAssistantMarkdown(ctx.home, ctx.store, ctx.store.files.db, ctx.conversationId, text, ctx.fileRefs);
@@ -567,9 +575,9 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
             embeddedFileIds.push(fid);
           }
         }
-        parts.push({ type: "text", text: rewritten.text });
+        parts.push({ type: "text", text: rewritten.text, ...(id ? { id } : {}) });
       } else {
-        parts.push({ type: "text", text });
+        parts.push({ type: "text", text, ...(id ? { id } : {}) });
       }
     };
 
@@ -577,13 +585,14 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       if (content.trim()) rawTexts.push(content);
       pushTextPart(content);
     } else if (Array.isArray(content)) {
-      for (const rawBlock of content) {
+      for (const [index, rawBlock] of content.entries()) {
         const b = asRecord(rawBlock);
+        const madeAt = partId(typeof message.timestamp === "number" ? message.timestamp : (timestamp ?? row.seq), index);
         const bType = strField(b, "type");
         if (bType === "thinking") {
           const thinking = strField(b, "thinking")?.trim();
           if (thinking) {
-            parts.push({ type: "thinking", text: thinking });
+            parts.push({ type: "thinking", text: thinking, id: madeAt });
             thought += thinking.length;
             written += thinking.length;
           }
@@ -591,7 +600,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
           const rawText = strField(b, "text") ?? "";
           written += rawText.length;
           if (rawText.trim()) rawTexts.push(rawText);
-          pushTextPart(rawText);
+          pushTextPart(rawText, madeAt);
         } else if (bType === "toolCall") {
           const callId = strField(b, "id");
           const name = strField(b, "name");
@@ -600,12 +609,14 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
           const args = b?.arguments;
           calledWith.push(args);
           const questions = name === "ask_user" ? extractAskQuestionsFromCall({ id: callId, name, arguments: args }) : [];
+          const step = toolStepOf(name, args);
           parts.push({
             type: "tool_call",
             callId,
             name,
             args: fitToolArgs(args),
-            step: toolStepOf(name, args),
+            step,
+            ...stepCounted(step, args, { cwd: ctx.cwd, home: homedir() }),
             ...(questions.length > 0 ? { questions } : {}),
           });
         }
@@ -642,6 +653,8 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const output = terminalText(texts.join("\n")).trim();
     const isError = isFailedToolResultEntry({ message: { content: message.content, isError: message.isError } });
     const aborted = asRecord(message.details)?.stopReason === "aborted" ? true : undefined;
+    // One that says itself it went wrong came to its end, however the turn ended.
+    const ended = !isError ? undefined : message.isError !== true ? "failed" : TOOL_ENDS.find((end) => end === message.ended);
     const nestedCalls = extractNestedCalls(callId, message);
     const files = extractToolFiles(texts, ctx.fileRefs);
     const durationMs = toolDurationMs(row.toolDurationMs, ctx.call?.at, timestamp);
@@ -654,6 +667,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       ...(toolName ? { toolName } : {}),
       isError,
       ...(aborted ? { aborted } : {}),
+      ...(ended ? { ended } : {}),
       ...(durationMs !== undefined ? { durationMs } : {}),
       ...(receipt ? { receipt } : {}),
       ...(answers ? { answers } : {}),

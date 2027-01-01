@@ -5,7 +5,7 @@ import { type Core, type CustomMessage, ctx } from "./core.ts";
 import { CODEMODE } from "./durable-tools.ts";
 import { gaveWay } from "./giving-way.ts";
 import { inputDraft, noteOf } from "./notes.ts";
-import { type AgentMessage, messageDraft } from "./transcript.ts";
+import { type AgentMessage, messageDraft, packDetails } from "./transcript.ts";
 
 export const CUT_OFF = "Cut off: the process ended while this ran. It is not known how far it came.";
 
@@ -53,7 +53,17 @@ export function cutOffResults(messages: readonly AgentMessage[]): EntryDraft[] {
   return answer.content.flatMap((part) => {
     if (part.type !== "toolCall" || done.has(part.id)) return [];
     const content = [{ type: "text" as const, text: CUT_OFF }];
-    return [messageDraft({ role: "toolResult", toolCallId: part.id, toolName: part.name, content, details: {}, isError: true, timestamp: Date.now() })];
+    return [
+      messageDraft({
+        role: "toolResult",
+        toolCallId: part.id,
+        toolName: part.name,
+        content,
+        details: packDetails({}, { ended: "cut" }) as never,
+        isError: true,
+        timestamp: Date.now(),
+      }),
+    ];
   });
 }
 

@@ -6,7 +6,7 @@ import type { QueuedPlace } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
 import { containIn } from "./contain.ts";
 import { arrangeAs, recordAsWaits, type TrackedQueuedItem } from "./conversation-queue.ts";
-import { isRunActive, onRunAgentStart, type Run, resumingRunOf } from "./conversation-runs.ts";
+import { isRunActive, onRunAgentStart, type Run, resumingRunOf, startingRunOf } from "./conversation-runs.ts";
 import type { Runtime } from "./conversation-runtime.ts";
 import { log } from "./log.ts";
 import type { OpenTurn } from "./open-turns.ts";
@@ -71,15 +71,20 @@ export async function adoptWaiting(runtime: Runtime, store: Store, agent: AgentP
 const saveOpenTurn = (store: Store, conversationId: string, { id: runId, fromSeq, startedAt, resumes = 0 }: Run): void =>
   store.openTurns.save({ conversationId, runId, fromSeq, startedAt, resumes });
 
-/** The agent is at work on the turn that was handed to it: from here on it has a row in `open_turns`. */
-export function turnBegan(runtime: Runtime, store: Store): void {
+/**
+ * The agent is at work on the turn that was handed to it: from here on it has a row in `open_turns`. `after`: the
+ * newest entry before it, as the agent says. Until that is stored, and for a turn that goes on with an answer, it is
+ * what was stored before the turn was handed over; never what is stored by now, which may be of this turn.
+ */
+export function turnBegan(runtime: Runtime, store: Store, after?: string): void {
   const { id, runs } = runtime;
-  const { run, firstStart } = onRunAgentStart(runs, store.lastSeq(id));
+  const handedOver = startingRunOf(runs)?.fromSeq ?? store.lastSeq(id);
+  const before = () => (after === undefined ? undefined : store.entryById(id, after)?.seq) ?? handedOver;
+  const { run, firstStart } = onRunAgentStart(runs, before());
   if (!firstStart) return;
   saveOpenTurn(store, id, run);
-  // Retries and queued messages start again within one settled run: capture seq after any prior run's sync finishes.
   run.fromSeqReady = runtime.sync.then(() => {
-    const seq = store.lastSeq(id);
+    const seq = before();
     run.fromSeq = seq;
     if (isRunActive(runs, run.id)) containIn(id, "storing where a turn began", () => saveOpenTurn(store, id, run));
     return seq;

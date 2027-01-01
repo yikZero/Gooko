@@ -224,27 +224,28 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     badges?.changed();
   });
   const conversationHubs = new Map<string, { sockets: Set<WebSocket>; off: () => void }>();
-  const attachConversation = (conversation: string, socket: WebSocket) => {
-    let hub = conversationHubs.get(conversation);
+  const attachConversation = ({ conversation, turn }: SubscribeSpec, socket: WebSocket) => {
+    const key = turn ? `${conversation} turn` : conversation;
+    let hub = conversationHubs.get(key);
     if (!hub) {
       const sockets = new Set<WebSocket>();
-      const off = options.host.watchConversation(conversation, (msg) => {
+      const tell = (msg: ServerMessage) => {
         if (sockets.size === 0) return;
         const payload = JSON.stringify(msg);
         for (const s of sockets) {
           if (writable(s)) s.send(payload);
         }
-      });
-      hub = { sockets, off };
-      conversationHubs.set(conversation, hub);
+      };
+      hub = { sockets, off: options.host.watchConversation(conversation, tell, turn) };
+      conversationHubs.set(key, hub);
     }
     hub.sockets.add(socket);
     return () => {
-      const current = conversationHubs.get(conversation);
+      const current = conversationHubs.get(key);
       if (!current) return;
       current.sockets.delete(socket);
       if (current.sockets.size === 0) {
-        conversationHubs.delete(conversation);
+        conversationHubs.delete(key);
         current.off();
       }
     };
@@ -438,10 +439,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     // An app of another version cannot read what is sent now, and nothing translates it: its welcome says which side is
     // behind, it is in no list of the live ones, and only ANY_VERSION answers it.
     let otherVersion = false;
-    const subscribeTo = (conversation: string, since?: SubscribeSpec["since"]) => {
-      subscriptions.get(conversation)?.();
-      send(options.host.snapshot(conversation, since));
-      subscriptions.set(conversation, attachConversation(conversation, socket));
+    const subscribeTo = (spec: SubscribeSpec) => {
+      subscriptions.get(spec.conversation)?.();
+      send(options.host.snapshot(spec.conversation, spec.since, spec.turn));
+      subscriptions.set(spec.conversation, attachConversation(spec, socket));
     };
     const send = (message: ServerMessage, opts?: { readonly compress?: boolean }) => {
       if (!writable(socket)) return;
@@ -538,8 +539,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           onlineDevices,
         });
         if (message.t === "hello" && message.subscribe) {
-          const { conversation, since } = message.subscribe;
-          if (options.host.exists(conversation) && ownsConversation(options.store, clientCtx, conversation)) subscribeTo(conversation, since);
+          const { conversation } = message.subscribe;
+          if (options.host.exists(conversation) && ownsConversation(options.store, clientCtx, conversation)) subscribeTo(message.subscribe);
         }
         // Notify other connected sockets that this device came online.
         broadcastPresence(socket);
@@ -562,7 +563,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           if (!options.host.exists(message.conversation) || !ownsConversation(options.store, clientCtx, message.conversation)) {
             return send({ t: "error", message: `No conversation ${message.conversation}` });
           }
-          subscribeTo(message.conversation, message.since);
+          subscribeTo(message);
           return;
         case "unsubscribe":
           subscriptions.get(message.conversation)?.();
