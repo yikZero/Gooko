@@ -137,7 +137,11 @@ function thinkingSample(words: Words): ConversationView {
       {
         ...at(4),
         kind: "assistant",
-        parts: [{ type: "thinking", text: words.thought }, { type: "text", text: words.working }, call("thinking-b")],
+        parts: [
+          { type: "thinking", id: "first", text: words.thought },
+          { type: "text", text: words.working },
+          { ...call("thinking-b"), thoughts: ["first"] },
+        ],
       },
       { ...at(5), ...result("thinking-b") },
     ]).entries,

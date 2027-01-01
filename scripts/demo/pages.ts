@@ -376,11 +376,11 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
     const sample = page.locator("[id=Conversation]");
     await sample.getByText("Thinking", { exact: true }).click(WAIT);
     const turn = sample.locator("article").last();
-    // The one still coming in, under the line that says it thinks; and the one before, in the step it led to.
+    // The one still coming in, under the line that says it thinks, which opens on the steps before it too; and the one
+    // before, in the step it led to.
     const closed = turn.locator("[data-step-line][aria-expanded=false]");
     await closed.last().click(WAIT);
     await turn.getByText("行高带小数", { exact: false }).waitFor(WAIT);
-    await turn.locator("[data-turn-head]").click(WAIT);
     await closed.last().click(WAIT);
     await turn.getByText("先弄清是哪一行在动", { exact: false }).waitFor(WAIT);
   });
