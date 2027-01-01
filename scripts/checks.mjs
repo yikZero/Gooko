@@ -88,7 +88,8 @@ export function runSteps(steps, { verbose = false, say = console.log } = {}) {
   const lines = [];
   const failures = [];
   // The step that waits says so only in its log.
-  if (!loud && othersTurn()) say("Another task on this Mac runs its tests or an iOS build: the tests here wait for it (scripts/turn.mjs).");
+  const others = loud ? undefined : othersTurn();
+  if (others) say(`The tests here wait for ${others} (scripts/turn.mjs).`);
   for (const [index, { name, command }] of steps.entries()) {
     const started = Date.now();
     const log = logs && join(logs, `${index + 1}.log`);
