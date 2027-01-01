@@ -358,8 +358,14 @@ test("a server that does not connect says why, for the errors Pi gives", () => {
 });
 
 test("a refused key of a server's own is a wrong key, never a sign-in to do", () => {
-  const listed = JSON.stringify({ servers: ["keyed", "open"].map((name) => ({ name, state: "needs-auth", transport: "http", error: "unauthorized" })) });
-  const { servers } = parseProbeMcpJson(listed, { keyed: { headers: { authorization: "!cmd" } }, open: {} });
+  // As Pi lists them: the one it cannot sign in to failed, whatever the server says.
+  const listed = JSON.stringify({
+    servers: [
+      { name: "keyed", state: "failed", transport: "https://mcp.example.com/mcp", error: "MCP server requires authentication" },
+      { name: "open", state: "needs-auth", transport: "https://mcp.example.com/mcp" },
+    ],
+  });
+  const { servers } = parseProbeMcpJson(listed);
   assert.deepEqual(
     servers.map((s) => [s.state, s.problem?.kind]),
     [

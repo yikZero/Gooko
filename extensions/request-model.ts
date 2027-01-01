@@ -1,5 +1,4 @@
 // Which model a small request beside a run goes to (extensions/one-request.ts), and how hard it thinks.
-// Imports only from `@earendil-works/pi-coding-agent` (never `@earendil-works/pi-ai`, which server-bundle drops).
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { supportedThinkingLevels, THINKING_LEVELS, type ThinkingLevel } from "../src/shared/thinking.ts";

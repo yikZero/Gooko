@@ -1,6 +1,6 @@
 // Model thinking-level helpers shared by settings pickers and the extensions.
-// Mirrors Pi's `getSupportedThinkingLevels` (`@earendil-works/pi-ai` is omitted from the app bundle;
-// `test/settings.test.ts` checks this copy against the pinned Pi version).
+// Mirrors Pi's `getSupportedThinkingLevels` and `clampThinkingLevel`: the desktop app's pages use these too, and do not
+// depend on `@earendil-works/pi-ai` (`test/settings.test.ts` checks this copy against the pinned Pi version).
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];

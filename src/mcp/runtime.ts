@@ -15,18 +15,17 @@ import { PI_CLI_ENTRY } from "../pi-cli.ts";
 import type { McpProbeServer } from "../protocol.ts";
 import { safeSlice } from "../shared/message-format.ts";
 import type { McpLoginView } from "../shared/rpc-results.ts";
-import { hasOwnAuthorization } from "./agent.ts";
-import { normalizeExposure, type RawMcpFile, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";
+import { normalizeExposure, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";
 import type { LoginOutput } from "./login-worker.ts";
 import { signInStore } from "./oauth-store.ts";
 import { problemOf, unreadValueText } from "./problems.ts";
 
-/** Parses the JSON output of `pi mcp list --json` (`tools` is `string[]`; per-tool overrides live in `toolExposure`). */
-/** `configured`: the servers as Pi reads them. One with a key of its own that is refused needs another key, not a sign-in. */
-export function parseProbeMcpJson(
-  stdout: string,
-  configured: RawMcpFile["mcpServers"] = {},
-): { readonly servers: readonly McpProbeServer[]; readonly errors: readonly string[] } {
+/**
+ * Parses the JSON output of `pi mcp list --json` (`tools` is `string[]`; per-tool overrides live in `toolExposure`).
+ * `state` is Pi's: only it knows the kind of error, and its words also come from the server. `needs-auth` is one to sign
+ * in to; one whose own key is refused has `failed`, as it needs another key.
+ */
+export function parseProbeMcpJson(stdout: string): { readonly servers: readonly McpProbeServer[]; readonly errors: readonly string[] } {
   const parsed = JSON.parse(stdout) as {
     servers?: {
       name: string;
@@ -40,16 +39,9 @@ export function parseProbeMcpJson(
     }[];
     errors?: (string | { message?: string })[];
   };
-  const NEEDS_AUTH_STATE = /^(?:needs[-_]?auth|unauthori[sz]ed|auth[-_]?required|login[-_]?required)$/i;
-  const NEEDS_AUTH_ERROR =
-    /\b(?:unauthori[sz]ed|auth(?:entication|orization)?\s*(?:required|failed|error|expired)|needs?[-\s]?auth|sign[-\s]?in\s+required|http\s+401|status(?:\s+code)?\s*:?\s*401|401\s+unauthori[sz]ed)\b/i;
   const servers: McpProbeServer[] = (parsed.servers ?? []).map((s) => {
-    const rawState = s.state ?? "unknown";
-    const canNeedAuth = s.enabled !== false && s.transport !== "stdio" && rawState !== "connected" && rawState !== "disabled";
-    const refused = canNeedAuth && (NEEDS_AUTH_STATE.test(rawState) || NEEDS_AUTH_ERROR.test(s.error ?? ""));
-    const keyRefused = refused && hasOwnAuthorization(configured[s.name]?.headers);
-    const state = keyRefused ? "failed" : refused ? "needs-auth" : rawState;
-    const problem = keyRefused ? ({ kind: "key-refused" } as const) : state !== "connected" && state !== "needs-auth" ? problemOf(s.error) : undefined;
+    const state = s.state ?? "unknown";
+    const problem = state !== "connected" && state !== "needs-auth" ? problemOf(s.error) : undefined;
     return {
       name: s.name,
       state,
@@ -94,7 +86,7 @@ export async function probeMcpServers(
         : clientError("Checking the MCP integration failed", "检测 MCP 服务失败");
     }
   }
-  return parseProbeMcpJson(stdout, readRawMcpFile(home).mcpServers);
+  return parseProbeMcpJson(stdout);
 }
 
 /**
@@ -185,7 +177,13 @@ function forwardLoopbackCallback(port: number, path: string): Promise<void> {
   });
 }
 
-const LOGIN_WORKER = fileURLToPath(new URL("./login-worker.ts", import.meta.url));
+export const LOGIN_WORKER = fileURLToPath(new URL("./login-worker.ts", import.meta.url));
+/** Its requests take the proxy a conversation's do. */
+export const loginWorkerEnv = (home: Pick<GookoHome, "piDir">, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+  ...env,
+  PI_CODING_AGENT_DIR: home.piDir,
+  NODE_USE_ENV_PROXY: "1",
+});
 /** A little over the worker's own limit: it says itself that nobody finished in time. */
 const LOGIN_LIMIT_MS = 260_000;
 /**
@@ -217,6 +215,9 @@ const resolveLoginMessage = (message: LocalText | string, language?: ClientLangu
   typeof message === "string" ? message : pick(message, language);
 
 const terminal = (session: ActiveLogin) => session.state === "done" || session.state === "error";
+
+/** What the worker says of a sign-in; `wanted` only answers who asks for no more (src/mcp/sign-in.ts). */
+type SignInOutput = Exclude<LoginOutput, { t: "wanted" }>;
 
 /** What a sign-in that did not work says: the server's or Pi's own words after what went wrong. */
 function failureText(output: Extract<LoginOutput, { t: "unsupported" | "timeout" | "failed" }>): LocalText {
@@ -260,9 +261,9 @@ export class McpLoginManager {
   #read(session: ActiveLogin, line: string): void {
     // Cancelled, or replaced by a newer one: whatever the worker still says isn't a sign-in.
     if (terminal(session)) return;
-    let output: LoginOutput;
+    let output: SignInOutput;
     try {
-      output = JSON.parse(line) as LoginOutput;
+      output = JSON.parse(line) as SignInOutput;
     } catch {
       return;
     }
@@ -293,7 +294,7 @@ export class McpLoginManager {
 
     const id = randomBytes(8).toString("hex");
     const child = spawn(process.execPath, [LOGIN_WORKER, server], {
-      env: { ...env, PI_CODING_AGENT_DIR: home.piDir, NODE_USE_ENV_PROXY: "1" },
+      env: loginWorkerEnv(home, env),
       stdio: ["pipe", "pipe", "ignore"],
     });
     child.stdin.on("error", () => {});

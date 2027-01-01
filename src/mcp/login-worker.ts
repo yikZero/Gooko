@@ -3,6 +3,9 @@
 // environment holds the person's Pi directory (`PI_CODING_AGENT_DIR`) and the proxy with `NODE_USE_ENV_PROXY=1`, so the
 // requests go the way a conversation's do; the tokens never leave it but for the store. It says what happens on stdout,
 // one JSON object per line, and stops when stdin ends: the person cancelled, or the server is gone.
+//
+// `node src/mcp/login-worker.ts <server> <ms>` only asks the server whether it wants a sign-in (src/mcp/sign-in.ts), and
+// waits that long for the answer.
 import { setTimeout as sleep } from "node:timers/promises";
 import { oauthErrorHtml, oauthSuccessHtml } from "@earendil-works/pi-ai/utils/oauth-page";
 import { McpAuthRequiredError, McpClient, McpHttpError, StreamableHttpTransport, validateMcpServerConfig } from "@earendil-works/pi-mcp";
@@ -28,6 +31,8 @@ export type LoginOutput =
   | { readonly t: "authorize"; readonly url: string }
   /** It connects. `signedIn` is false when it does so without any sign-in. */
   | { readonly t: "done"; readonly signedIn: boolean }
+  /** Only asked: it wants a sign-in. */
+  | { readonly t: "wanted" }
   /** Not in `mcp.json`, or not a server one signs in to. */
   | { readonly t: "unsupported" }
   | { readonly t: "timeout" }
@@ -54,8 +59,9 @@ const CLIENT = {
   },
 };
 
+const [name, answerMs] = process.argv.slice(2);
 const cancelled = new AbortController();
-const timeout = AbortSignal.timeout(LIMIT_MS);
+const timeout = AbortSignal.timeout(answerMs ? Number(answerMs) : LIMIT_MS);
 const signal = AbortSignal.any([cancelled.signal, timeout]);
 
 async function login(place: { readonly piDir: string }, name: string): Promise<LoginOutput> {
@@ -112,6 +118,7 @@ async function login(place: { readonly piDir: string }, name: string): Promise<L
   let step: "connect" | "sign-in" | "reconnect" = "connect";
   try {
     if (await connects()) return { t: "done", signedIn: Boolean((await store.load())?.tokens) };
+    if (answerMs) return { t: "wanted" };
     step = "sign-in";
     const options = { ...CLIENT, serverUrl, store, settings: settings() };
     // Cancelled meanwhile: a newer sign-in may need the port.
@@ -144,8 +151,7 @@ async function login(place: { readonly piDir: string }, name: string): Promise<L
 }
 
 const piDir = process.env.PI_CODING_AGENT_DIR;
-const [name] = process.argv.slice(2);
-if (!piDir || !name) throw new Error("usage: PI_CODING_AGENT_DIR=<folder> login-worker.ts <server>");
+if (!piDir || !name) throw new Error("usage: PI_CODING_AGENT_DIR=<folder> login-worker.ts <server> [ms]");
 process.stdin.resume().once("end", () => cancelled.abort());
 const output = await login({ piDir }, name);
 if (!cancelled.signal.aborted) send(output);
