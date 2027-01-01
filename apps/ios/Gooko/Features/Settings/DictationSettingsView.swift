@@ -61,7 +61,8 @@ struct DictationSettingsView: View {
             Button(L10n.t("common.add")) {
                 let heard = heard.trimmingCharacters(in: .whitespaces)
                 let correction = DictationCorrection(heard: heard, meant: meant)
-                if EverydayWord.isOne(heard) {
+                // One it cannot tell is theirs to decide.
+                if EverydayWord.isOne(heard) == true {
                     problem.changeFailed(L10n.t("dictation.everydayWord", heard))
                 } else {
                     change { try await appState.saveDictationCorrection(correction) }

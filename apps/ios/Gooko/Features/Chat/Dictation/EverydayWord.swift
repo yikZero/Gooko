@@ -2,17 +2,17 @@ import NaturalLanguage
 import UIKit
 
 /// Whether something heard is a word people say, like "Google" or "谷歌". A correction must not take it away: only what
-/// nobody would write, like "购酷", can stand for something else.
+/// nobody would write, like "购酷", can stand for something else. `nil` is when the system cannot tell.
 @MainActor
 enum EverydayWord {
-    static func isOne(_ heard: String) -> Bool {
+    static func isOne(_ heard: String, dictionary: String = "en_US") -> Bool? {
         let heard = heard.trimmingCharacters(in: .whitespaces)
         guard !heard.isEmpty else { return false }
         // Latin letters, with accents or without.
         if heard.unicodeScalars.allSatisfy({ $0.value < 0x250 }) {
             // Of two words it cannot tell whether they go together: that is left to the person.
             guard !heard.contains(" ") else { return false }
-            return isSpelledRight(heard) || isSpelledRight(heard.capitalized)
+            return isSpelledRight(heard, in: dictionary)
         }
         // The tokenizer knows Chinese words, and takes what is none apart, but not what reads like a foreign name.
         return chineseWords(heard).count == 1 && !isForeignName(heard)
@@ -20,8 +20,9 @@ enum EverydayWord {
 
     /// Also words that only go together, like "这个项目" or "他的": what a person puts another name in place of was not
     /// always misheard. A name that was is taken apart into single characters, most of them.
-    static func isSaid(_ heard: String) -> Bool {
-        if isOne(heard) { return true }
+    static func isSaid(_ heard: String, dictionary: String = "en_US") -> Bool? {
+        let one = isOne(heard, dictionary: dictionary)
+        guard one == false else { return one }
         guard !heard.unicodeScalars.allSatisfy({ $0.value < 0x250 }), !isForeignName(heard) else { return false }
         let words = chineseWords(heard)
         return words.count * 2 <= heard.count || words.contains { smallWords.contains($0) }
@@ -48,10 +49,18 @@ enum EverydayWord {
         return tokenizer.tokens(for: text.startIndex..<text.endIndex).map { String(text[$0]) }
     }
 
-    private static func isSpelledRight(_ word: String) -> Bool {
+    /// `UITextChecker` finds no mistake in any word at all when it has no such dictionary, and while the dictionary still
+    /// loads: the first text field typed in starts that, for the whole app, and it is not done before the main thread is
+    /// free. So "no mistake" counts only when it does find the one in what is no word.
+    private static func isSpelledRight(_ word: String, in dictionary: String) -> Bool? {
+        if hasMistake(word, in: dictionary) && hasMistake(word.capitalized, in: dictionary) { return false }
+        return hasMistake("xqzvkj", in: dictionary) ? true : nil
+    }
+
+    private static func hasMistake(_ word: String, in dictionary: String) -> Bool {
         UITextChecker().rangeOfMisspelledWord(
             in: word, range: NSRange(location: 0, length: word.utf16.count), startingAt: 0, wrap: false,
-            language: "en_US"
-        ).location == NSNotFound
+            language: dictionary
+        ).location != NSNotFound
     }
 }
