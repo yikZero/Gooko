@@ -11,7 +11,7 @@ import UIKit
 // as short as it gets and prints a token to play it again.
 //
 // Each run plays the same cases, on the test's own time: what fails once fails every time. In the environment of
-// `scripts/ios-test.sh "-only-testing:GookoTests/ChatRandomReaderTests"`:
+// `scripts/ios-test.sh "-only-testing:GookoTests/ChatScrollLabTests/anyReader()"`:
 //   TEST_RUNNER_PBT_REPLAY=<token>                        one case, told frame by frame
 //   TEST_RUNNER_PBT_SEED=7 TEST_RUNNER_PBT_MAX_RUNS=1500  other cases, and more (about 20 a second)
 //   TEST_RUNNER_GOOKO_LAB_KNOWN=1                         also what is known to be wrong ("Known:" below)
@@ -726,9 +726,7 @@ extension ChatNode {
 
 // MARK: - The test
 
-@Suite("Chat list, any reader", .serialized)
-@MainActor
-struct ChatRandomReaderTests {
+extension ChatScrollLabTests {
     private static var played = 0
 
     private static func play(_ reader: ReaderCase) async throws -> (broken: (String, String)?, trace: [String]) {
@@ -758,7 +756,7 @@ struct ChatRandomReaderTests {
 
     @Test(
         "Whatever the person does and whatever comes in: what is read stays, the bottom is followed, nothing is empty")
-    func anything() async throws {
+    func anyReader() async throws {
         let profile = Profile(
             name: "lab", maxRuns: 200, targetSteps: 0, maxShrinkTrials: 400, maxShrinkStalls: 120, slowCaseMs: nil)
         do {
