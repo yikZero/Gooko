@@ -82,6 +82,13 @@ export interface DemoPr {
   readonly number: number;
   readonly state?: "MERGED";
   readonly checks: Readonly<Record<string, "pass" | "fail" | "pending">>;
+  /** What GitHub says of it, when that is not that it can be merged, by someone who may. */
+  readonly says?: {
+    readonly mergeable?: "CONFLICTING";
+    readonly mergeStateStatus?: "BLOCKED" | "BEHIND" | "DIRTY" | "UNSTABLE";
+    readonly reviewDecision?: "REVIEW_REQUIRED" | "CHANGES_REQUESTED" | "APPROVED";
+    readonly viewerPermission?: "READ";
+  };
   /** Of a further pull request of the session: a branch of its own, and its title. The first has the session's. */
   readonly branch?: string;
   readonly title?: string;

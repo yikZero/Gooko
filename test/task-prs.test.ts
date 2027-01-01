@@ -6,8 +6,10 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFile
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { errorText } from "../src/client-errors.ts";
 import { answer } from "../src/gooko/answers.ts";
 import type { GookoRequestContext } from "../src/gooko/requests.ts";
+import { mergeSessionPr } from "../src/projects/github.ts";
 import { lookUpPrs, type PrAnswer, type PrQuestion } from "../src/projects/pr-lookup.ts";
 import { branchesOf, workedBranches } from "../src/projects/worked-branches.ts";
 import type { PrInfo } from "../src/protocol.ts";
@@ -528,6 +530,10 @@ test("GitHub is asked for branches of several repositories and for named ones at
     "another account's branch of the same name is not this one",
   );
   assert.deepEqual([found?.named.map((one) => one.number), found?.viewer], [[9], "alice"]);
+  // Who may merge is of each repository, and not said is not a no.
+  gh(data({ data: { viewer, a0: { ...a0, viewerPermission: "WRITE" }, a1: { viewerPermission: "READ", pullRequest: node(9, "alice") } } }));
+  const may = await lookUpPrs(question, env);
+  assert.deepEqual([found?.named[0]?.viewerCanMerge, may?.ofBranches[0]?.viewerCanMerge, may?.named[0]?.viewerCanMerge], [undefined, true, false]);
   const args = readFileSync(join(root, "asked"), "utf8");
   assert.match(args, /owner0=acme\n/);
   assert.match(args, /number1=9\n/);
@@ -560,6 +566,27 @@ test("GitHub is asked for branches of several repositories and for named ones at
   gh('echo "To get started with GitHub CLI, please run: gh auth login" >&2\nexit 4');
   assert.equal(await lookUpPrs(question, env), undefined);
   assert.equal(await lookUpPrs(question, { ...process.env, PATH: join(root, "nothing") }), undefined);
+});
+
+test("a merge GitHub refuses says why in words for a person; what nobody foresaw keeps its own", async () => {
+  const root = scratch("task-prs-refused");
+  const raw = JSON.stringify({ number: 2, url: address(2), title: "x", state: "OPEN", isDraft: false, baseRefName: "main", headRefName: "alice/two" });
+  const env = { ...process.env, PATH: `${root}:${process.env.PATH}` };
+  const refused = async (said: string) => {
+    writeFileSync(join(root, "gh"), `#!/bin/sh\n[ "$2" = merge ] && echo '${said}' >&2 && exit 1\necho '${raw}'\n`);
+    chmodSync(join(root, "gh"), 0o755);
+    const reason = await mergeSessionPr(root, { url: address(2) }, "squash", true, env).catch((error: unknown) => error);
+    return errorText(reason, "en");
+  };
+  const unmergeable = "X Pull request acme/app#2 is not mergeable: ";
+  assert.match(await refused(`${unmergeable}the base branch policy prohibits the merge.`), /^Repository rules/);
+  assert.match(await refused(`${unmergeable}the head branch is not up to date with the base branch.`), /^This branch is behind main/);
+  assert.match(await refused(`${unmergeable}the merge commit cannot be cleanly created.`), /^This PR has conflicts with main/);
+  assert.match(
+    await refused("GraphQL: alice does not have the correct permissions to execute `MergePullRequest` (mergePullRequest)"),
+    /^You don’t have permission/,
+  );
+  assert.match(await refused("GraphQL: Squash merges are not allowed on this repository."), /Squash merges are not allowed/);
 });
 
 test("merging names the pull request, and only one of the task's own", async () => {

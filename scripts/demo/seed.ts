@@ -385,7 +385,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
         payload: { callId: id, questions: extractAskQuestionsFromCall(call) },
       });
     }
-    for (const [index, { number, checks, state = "OPEN", branch = session.branch, title = session.commit! }] of (session.prs ?? []).entries()) {
+    for (const [index, { number, checks, state = "OPEN", branch = session.branch, title = session.commit!, says }] of (session.prs ?? []).entries()) {
       const at = new Date(now - (20 - index) * MINUTE).toISOString();
       if (branch !== session.branch) {
         git(cwd, "checkout", "-q", "-b", branch!);
@@ -405,6 +405,8 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
         mergeable: "MERGEABLE",
         mergeStateStatus: "CLEAN",
         reviewDecision: "",
+        viewerPermission: "ADMIN",
+        ...says,
         author: { login: "alice" },
         createdAt: at,
         headRefOid: git(cwd, "rev-parse", "HEAD"),

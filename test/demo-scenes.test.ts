@@ -116,6 +116,11 @@ describe("a demo with every scene", () => {
     const task = store.conversation("scene-prs")!;
     const [workspace] = JSON.parse(JSON.stringify(task.workspaces)) as { path: string; base: string }[];
     const numbers = [141, 142, 143, 144];
+    const openNow = () =>
+      (JSON.parse(readFileSync(join(root, "prs.json"), "utf8")) as { number: number; state: string }[])
+        .filter((pr) => pr.state === "OPEN")
+        .map((pr) => pr.number);
+    const openBefore = openNow();
     const urls = numbers.map((number) => `https://github.com/acme/scenes/pull/${number}`);
     const look = async () => {
       for (const pr of (await lookUpPrs({ branches: [], urls }, env))!.named) store.prs.record(task.id, pr, "worked");
@@ -129,10 +134,10 @@ describe("a demo with every scene", () => {
     await look();
     assert.deepEqual(store.prs.merged(task.id)?.merged, numbers);
     // Those of the other tasks are left as they were.
-    const file = JSON.parse(readFileSync(join(root, "prs.json"), "utf8")) as { number: number; state: string }[];
+    assert.ok(openBefore.includes(128));
     assert.deepEqual(
-      file.filter((pr) => pr.state === "OPEN").map((pr) => pr.number),
-      [128, 131],
+      openNow(),
+      openBefore.filter((number) => !numbers.includes(number)),
     );
     const ghMerge = (number: string) => run("gh", ["pr", "merge", number, "--squash", "--repo", "acme/scenes"], { env });
     await assert.rejects(ghMerge("142"), /not mergeable/);
