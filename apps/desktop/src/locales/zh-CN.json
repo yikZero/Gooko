@@ -295,7 +295,7 @@
   "chat.step.did.other": "其他 {count} 步",
   "chat.step.did.otherOne": "其他 1 步",
   "chat.step.ofSteps": "等 {count} 步",
-  "chat.step.ofStepsOne": "等 1 步",
+  "chat.step.ofStepsOne": "共 1 步",
   "chat.step.othersRunning": "另有 {count} 步同时进行",
   "chat.step.othersRunningOne": "另有 1 步同时进行",
   "chat.step.service.searching": "正在用 {server} 搜索",

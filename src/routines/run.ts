@@ -328,16 +328,16 @@ export function endForModel(ended: RunEnd): Record<string, unknown> {
 
 /** In words that follow the routine's name and a colon ("Morning brief: Manual run finished"), so with none of their own. */
 const RUN_OVER = {
-  running: { en: "Manual run is still going", zh: "手动运行还在进行" },
+  running: { en: "Manual run is still in progress", zh: "手动运行仍在进行中" },
   ok: { en: "Manual run finished", zh: "手动运行已完成" },
   notified: { en: "Manual run finished", zh: "手动运行已完成" },
   skipped: { en: "Manual run was skipped", zh: "手动运行已跳过" },
-  blocked: { en: "Manual run got stuck", zh: "手动运行受阻" },
+  blocked: { en: "Manual run was blocked", zh: "手动运行受阻" },
   error: { en: "Manual run failed", zh: "手动运行失败" },
 } as const;
 const PRECHECK_OVER = {
-  proceed: { en: "Pre-check test finished, a run would go ahead", zh: "前置检查试运行已完成，结果是继续执行" },
-  skip: { en: "Pre-check test finished, a run would be skipped", zh: "前置检查试运行已完成，结果是跳过" },
+  proceed: { en: "Pre-check test finished (would run)", zh: "前置检查试运行已完成，会继续执行" },
+  skip: { en: "Pre-check test finished (would skip)", zh: "前置检查试运行已完成，会跳过" },
   error: { en: "Pre-check test failed", zh: "前置检查试运行失败" },
 } as const;
 

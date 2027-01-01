@@ -178,6 +178,16 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
       const between = [...list().firstElementChild!.children].map((group) => group.getBoundingClientRect());
       const usual = between[1]!.top - between[0]!.bottom;
       truthy("it scrolls", list().scrollHeight > list().clientHeight + 100, `${list().scrollHeight} in ${list().clientHeight}`);
+      // At its end it follows the turn, but not what one opens there: that opens down from where it was pressed.
+      const last = [...list().querySelectorAll<HTMLElement>("[data-step-line]")].at(-1)!;
+      const pressedAt = top(last);
+      last.click();
+      await sleep(300);
+      atMost("what opens in the list stays where it was pressed", Math.abs(top(last) - pressedAt), 1);
+      truthy("it opened", last.getAttribute("aria-expanded") === "true");
+      last.click();
+      await sleep(300);
+      atMost("closed, the list is at its end again", list().scrollHeight - list().clientHeight - list().scrollTop, 1);
       list().scrollTop -= 90;
       await sleep(300);
       const rooms: number[] = [];

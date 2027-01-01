@@ -169,13 +169,18 @@ export const StepLine = memo(function StepLine({
 });
 
 /** A step that remembers by itself whether it is open. */
-export function OwnStepLine({ step, ...of }: LineOf & { step: ProcessStep }) {
+export const OwnStepLine = memo(function OwnStepLine({ step, ...of }: LineOf & { step: ProcessStep }) {
   const [open, setOpen] = usePersistedOpen(scopedPersistKey(of.scopeKey, "step", step.key));
   return <StepLine {...of} step={step} open={open} onToggle={() => setOpen(!open)} />;
-}
+});
+
+type Steps = LineOf & { readonly steps: readonly ToolStep[] };
+/** The list of a run is made anew each second of a turn at work; its steps are not. */
+const sameSteps = (a: Steps, b: Steps) =>
+  a.client === b.client && a.scopeKey === b.scopeKey && a.steps.length === b.steps.length && a.steps.every((step, i) => step === b.steps[i]);
 
 /** Finished steps in a row: how many of each kind. Opened, each has its line; the same kind several times in a row is one. */
-export const RunLine = memo(function RunLine({ steps, ...of }: LineOf & { steps: readonly ToolStep[] }) {
+export const RunLine = memo(function RunLine({ steps, ...of }: Steps) {
   const t = useT();
   const names = useContext(StepNamesContext);
   const first = steps[0]!;
@@ -203,7 +208,7 @@ export const RunLine = memo(function RunLine({ steps, ...of }: LineOf & { steps:
       {!open && <StepImages steps={steps} {...of} />}
     </>
   );
-});
+}, sameSteps);
 
 /** The same kind of step several times in a row, by what each was about. */
 function SameKindLine({ steps, ...of }: LineOf & { steps: readonly ToolStep[] }) {

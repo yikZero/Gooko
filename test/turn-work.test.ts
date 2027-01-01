@@ -6,12 +6,12 @@ import type { ProcessStep, TurnSegment } from "../apps/desktop/src/turnAssembly.
 import { foldedWhileLive } from "../apps/desktop/src/turnFolding.ts";
 import {
   answeredGroups,
-  lastThoughtId,
   lineIds,
   nowAt,
   runRows,
   standingAtWork,
   type ToolStep,
+  thoughtLine,
   type WorkGroup,
   workGroups,
   workItems,
@@ -154,9 +154,15 @@ describe("a thought opened while it was thought", () => {
     const text = `Which first. ${"Then the other. ".repeat(20)}`;
     const live = workGroups(turn([tool("a"), thinking(text, { streaming: true })]));
     const stored = workGroups(turn([tool("a"), thinking(text), tool("b")]));
-    const id = lastThoughtId(live);
+    const id = thoughtLine(live, text.slice(0, 200));
     assert.ok(id);
-    assert.equal(lastThoughtId(stored), id);
+    assert.equal(thoughtLine(stored, text.slice(0, 200)), id);
     assert.ok(lineIds(stored[0]!.steps.at(-1)!).includes(id));
+  });
+
+  it("one that was thrown away opens no other step's", () => {
+    const groups = workGroups(turn([thinking("An older thought."), tool("a"), tool("b")]));
+    assert.equal(thoughtLine(groups, "What came to nothing."), undefined);
+    assert.equal(thoughtLine(groups, ""), undefined);
   });
 });

@@ -161,8 +161,10 @@ const thoughtId = (text: string): string => `thought:${safeSlice(text.trim(), 0,
 export const lineIds = (step: ProcessStep): readonly string[] =>
   step.kind === "thinking" ? [thoughtId(step.text)] : isTool(step) && step.thought ? [step.key, thoughtId(step.thought.text)] : [step.key];
 
-/** The line of the latest thought: where one that was open while it was thought is found again. */
-export function lastThoughtId(groups: readonly WorkGroup[]): string | undefined {
-  const step = groups.flatMap((group) => group.steps).findLast((step) => step.kind === "thinking" || (isTool(step) && step.thought));
+/** Where a thought that was open while it was thought is found again: the line of the latest step that has it. */
+export function thoughtLine(groups: readonly WorkGroup[], text: string): string | undefined {
+  const thoughtOf = (step: ProcessStep) => (step.kind === "thinking" ? step.text : isTool(step) ? step.thought?.text : undefined);
+  const wanted = text.trim();
+  const step = wanted ? groups.flatMap((group) => group.steps).findLast((each) => thoughtOf(each)?.includes(wanted)) : undefined;
   return step && lineIds(step).at(-1);
 }

@@ -6,7 +6,7 @@
 // is the answer. Opened, each thing said has one line of what was done for it, and that line opens on the steps.
 // What stands where is worked out in turnWork.ts.
 import * as stylex from "@stylexjs/stylex";
-import { Fragment, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type MouseEvent, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
 import { Facts } from "@/components/ui/Facts";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
@@ -17,12 +17,13 @@ import type { ProcessStep, TurnSegment } from "../turnAssembly.ts";
 import { formatTurnDuration } from "../turnFolding.ts";
 import {
   answeredGroups,
+  isRunning,
   isTool,
-  lastThoughtId,
   lineIds,
   nowAt,
   type Standing,
   standingAtWork,
+  thoughtLine,
   type Words,
   type WorkGroup,
   type WorkItem,
@@ -43,7 +44,7 @@ function settledLabel(steps: readonly ProcessStep[], durationMs: number | undefi
   if (durationMs !== undefined && durationMs >= 1000) return t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) });
   // What woke it is in the head already.
   const own = steps.filter((step) => step.kind !== "trigger");
-  if (own.length === 0 && steps.length > 0) return "";
+  if (own.length === 0) return "";
   // Reading on from the middle of a turn whose memory was organized before its first step.
   if (own.every((step) => step.kind === "organized")) return t("chat.memoryOrganized");
   const tools = own.filter((step) => step.kind === "tool").length;
@@ -176,7 +177,7 @@ export function TurnWork({
 
   const waits = activeLabel !== undefined;
   const lastAt = groups.length - 1;
-  const quietSince = useQuietSince(active && !waits && !writes, groups[lastAt]);
+  const quietSince = useQuietSince(active && !waits && !writes && !groups[lastAt]?.steps.some(isRunning), groups[lastAt]);
   const at = nowAt(groups[lastAt], active && !waits ? now : undefined, quietSince);
   const thinks = active && !waits && note === undefined ? at.thinks : undefined;
 
@@ -188,13 +189,17 @@ export function TurnWork({
     if (isOpenLine(step)) openLines.close(lineIds(step));
     else openLines.open(lineIds(step)[0]!);
   };
-  // So does a thought that was open while it was thought.
-  const thoughtId = openLines.has(LIVE_THOUGHT) && !thinks ? lastThoughtId(groups) : undefined;
+  // So does a thought that was open while it was thought: by the step it led to. It may also have come to nothing.
+  const liveThought = useRef("");
+  if (thinks?.text) liveThought.current = thinks.text;
+  const isPaused = active && (waits || note !== undefined);
+  const thoughtIsOver = openLines.has(LIVE_THOUGHT) && !thinks && !isPaused;
   useLayoutEffect(() => {
-    if (thoughtId === undefined) return;
+    if (!thoughtIsOver) return;
     openLines.close([LIVE_THOUGHT]);
-    openLines.open(thoughtId);
-  }, [thoughtId, openLines]);
+    const line = thoughtLine(groups, liveThought.current);
+    if (line) openLines.open(line);
+  }, [thoughtIsOver, groups, openLines]);
 
   const placed = groups.map((group, i): Placed => {
     const isLast = i === lastAt;
@@ -239,7 +244,7 @@ export function TurnWork({
   const fold = (isEnd: boolean) => {
     if (hidden.length === 0) return;
     parts.push(
-      <Earlier key={`earlier-${parts.length}`} open={isOpen} follows={underHead !== undefined} endsWork={isEnd}>
+      <Earlier key={`earlier-${hidden[0]!.group.key}`} open={isOpen} follows={underHead !== undefined} endsWork={isEnd}>
         {everOpened && hidden.map(({ group }) => <Group key={group.key} {...of} group={group} isLive={active} only={all} />)}
       </Earlier>,
     );
@@ -324,11 +329,13 @@ export function TurnWork({
   fold(!underHead);
   parts.push(...shownCards(placed.length > 0 ? placed.at(-1)!.group.at + 1 : 0, Number.POSITIVE_INFINITY));
 
+  const facts = [triggerWords(lines, t, { outcome: unanswered }), label, broken];
   return (
     <div {...stylex.props(styles.root)} data-active={active || undefined}>
-      {hasHead && (
+      {/* None where there is nothing to say: all it did was to look up a tool, in no time. */}
+      {hasHead && facts.some(Boolean) && (
         <TurnHead
-          facts={[triggerWords(lines, t, { outcome: unanswered }), label, broken]}
+          facts={facts}
           active={active}
           failed={!active && unanswered && anyFailed(lines)}
           open={isOpen}
@@ -420,6 +427,8 @@ const Group = memo(function Group({ group, isLive, only, ...of }: LineOf & { gro
   );
 });
 
+const isAtEnd = (el: HTMLElement) => el.scrollHeight - el.clientHeight - el.scrollTop < 24;
+
 /**
  * What the head opens on, at a height of its own and scrolling in it, so that the head stays in reach. At work (`follows`)
  * it is at its end, beside what the turn is on; over, it opens from its top.
@@ -433,6 +442,7 @@ function Earlier({ open, follows, endsWork, children }: { open: boolean; follows
     const el = box.current;
     if (!el) return;
     if (follows && sticks.current) el.scrollTop = el.scrollHeight;
+    else sticks.current = isAtEnd(el);
     const top = el.scrollTop > 1;
     const bottom = el.scrollHeight - el.clientHeight - el.scrollTop > 1;
     setFade((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
@@ -455,9 +465,12 @@ function Earlier({ open, follows, endsWork, children }: { open: boolean; follows
     return () => sizes.disconnect();
   }, []);
   const onScroll = () => {
-    const el = box.current!;
-    sticks.current = el.scrollHeight - el.clientHeight - el.scrollTop < 24;
+    sticks.current = isAtEnd(box.current!);
     placeRef.current();
+  };
+  // What a person opens in it grows down from where they pressed: it does not go to its end then.
+  const onClick = (event: MouseEvent) => {
+    if ((event.target as Element).closest("button")) sticks.current = false;
   };
   return (
     <Fold open={open}>
@@ -465,6 +478,7 @@ function Earlier({ open, follows, endsWork, children }: { open: boolean; follows
         ref={box}
         data-turn-steps=""
         onScroll={onScroll}
+        onClickCapture={onClick}
         {...stylex.props(styles.earlier, endsWork && styles.earlierEnd, styles.fades(fade.top, fade.bottom))}
       >
         <div ref={content} {...stylex.props(styles.groups)}>
