@@ -46,7 +46,7 @@ const styles = stylex.create({
     transitionDuration: motion.base,
     transitionTimingFunction: layout.ease,
   },
-  pillGone: { display: "none", opacity: 0, pointerEvents: "none" },
+  pillGone: { display: "none", opacity: 0 },
   // As wide with other words as with a number: the list under it may stand by its right edge.
   words: { display: "grid", justifyItems: "start" },
   layer: { gridArea: "1 / 1" },
@@ -245,23 +245,20 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const running = t("chat.runningJobsActive", { count: Math.max(count, 1) });
-  const ended = t("chat.jobsEnded");
   const shows = count > 0 || open;
-  // While it fades it goes on saying what it said.
-  const now = count > 0 ? running : ended;
-  const [said, setSaid] = useState<string>();
-  if (shows && said !== now) setSaid(now);
-  if (said === undefined) return null;
+  // How many it says run; 0 once its open list has outlived them. While it fades it goes on saying the same.
+  const [said, setSaid] = useState(count);
+  if (shows && said !== count) setSaid(count);
+  const running = t("chat.runningJobsActive", { count: said || 1 });
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <span {...stylex.props(styles.pill, !shows && styles.pillGone)}>
+      <span {...stylex.props(styles.pill, !shows && styles.pillGone)} inert={!shows}>
         <Tooltip content={t("chat.backgroundJobs")} side="bottom" disabled={open}>
           <Popover.Trigger render={<HeaderButton pressed={open} />}>
-            <Dot tone="idle" xstyle={said !== ended && styles.liveDot} />
+            <Dot tone="idle" xstyle={said > 0 && styles.liveDot} />
             <span {...stylex.props(styles.words)}>
-              <span {...stylex.props(styles.layer)}>{said}</span>
+              <span {...stylex.props(styles.layer)}>{said > 0 ? running : t("chat.jobsEnded")}</span>
               <span aria-hidden="true" {...stylex.props(styles.layer, styles.room)}>
                 {running}
               </span>
