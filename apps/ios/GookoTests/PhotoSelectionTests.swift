@@ -1,4 +1,5 @@
 import Foundation
+import Photos
 import PhotosUI
 import SwiftUI
 import Testing
@@ -46,6 +47,20 @@ struct PhotoSelectionTests {
         #expect(selection.preselected.isEmpty)
     }
 
+    @Test("With room for one photo the picker never trades the one in the tray for another")
+    func lastPlace() {
+        let files = (0..<11).map { StagedAttachment(name: "file-\($0)") }
+        let taken = PhotoSelection(staged: files + [StagedAttachment(name: "a.jpg", assetId: "a")], limit: 12)
+        #expect(taken.pickerIsShut)
+        var free = PhotoSelection(staged: files, limit: 12)
+        #expect(!free.pickerIsShut)
+        free.applyPicker([PhotosPickerItem(itemIdentifier: "a")])
+        #expect(!free.pickerIsShut)
+        free.applyPicker([])
+        #expect(!free.full)
+        #expect(PhotoSelection(staged: files + [files[0]], limit: 12).pickerIsShut)
+    }
+
     @Test("Opening the full picker again keeps pending sources and skips duplicate asset identifiers")
     func preservesSource() throws {
         var selection = PhotoSelection(staged: [], limit: 12)
@@ -83,38 +98,108 @@ struct PhotoSelectionTests {
     }
 
     @MainActor
-    @Test("Wide landscape thumbnail keeps strictly square measured bounds beside neighbors")
-    func wideThumbnailKeepsStrictSquareBounds() {
-        let wide = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 100)).image { ctx in
-            UIColor.systemTeal.setFill()
-            ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 100))
-        }
-        let square = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100)).image { ctx in
-            UIColor.systemOrange.setFill()
-            ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
-        }
-
-        // Verify the tile's measured layout bounds stay strictly 100×100 even with a 4:1 landscape image;
-        // SwiftUI hit-testing isolation (`.allowsHitTesting(false)` on `.scaledToFill()`) is enforced by `scripts/guard.mjs`.
-        let host = UIHostingController(
-            rootView: HStack(spacing: 4) {
-                RecentThumbnail(previewImage: square, size: 100, number: 1)
-                RecentThumbnail(previewImage: wide, size: 100, number: nil)
-            }
-        )
-        host.view.frame = CGRect(x: 0, y: 0, width: 204, height: 100)
-        host.view.layoutIfNeeded()
-        #expect(host.sizeThatFits(in: CGSize(width: 400, height: 200)) == CGSize(width: 204, height: 100))
+    private final class Message {
+        private(set) var got: [Attached] = []
+        func add(_ attached: Attached) { got.append(attached) }
     }
 
-    @Test("Switching to Camera, Files or the library never commits unconfirmed photo selections")
-    func cameraAndFilesDoNotCommitSelection() {
-        var selection = PhotoSelection(staged: [], limit: 12)
-        selection.applyPicker([PhotosPickerItem(itemIdentifier: "unconfirmed")])
-        #expect(AttachAction.camera.committedSelection == nil)
-        #expect(AttachAction.files.committedSelection == nil)
-        // The library opens with them chosen; only its own confirm adds them.
-        #expect(AttachAction.library(selection).committedSelection == nil)
-        #expect(AttachAction.photos(selection).committedSelection?.entries.count == 1)
+    @MainActor
+    private func sheet(staged: [StagedAttachment] = [], limit: Int = 12) -> (AttachModel, Message) {
+        let message = Message()
+        return (AttachModel(staged: staged, limit: limit, onAdd: message.add), message)
+    }
+
+    @MainActor
+    @Test("Leaving Files or the camera with nothing keeps the sheet open and the chosen photos chosen")
+    func leavingASourceKeepsTheSelection() {
+        let (model, message) = sheet()
+        model.selection.applyPicker([PhotosPickerItem(itemIdentifier: "a"), PhotosPickerItem(itemIdentifier: "b")])
+        model.source = .files
+        model.add(files: .success([]))
+        model.add(files: .failure(CocoaError(.userCancelled)))
+        model.source = .camera
+        model.source = nil
+        #expect(model.selection.entries.map(\.assetId) == ["a", "b"])
+        #expect(!model.isDone)
+        #expect(model.notice == nil)
+        #expect(message.got.isEmpty)
+    }
+
+    @MainActor
+    @Test("Files and a shot go into the message together with the photos chosen before them")
+    func sourcesBringThePhotosAlong() throws {
+        let file = URL(fileURLWithPath: "/tmp/notes.txt")
+        let (files, first) = sheet()
+        files.selection.applyPicker([PhotosPickerItem(itemIdentifier: "a")])
+        files.add(files: .success([file]))
+        #expect(files.isDone)
+        let withFiles = try #require(first.got.first)
+        #expect(withFiles.photos.entries.map(\.assetId) == ["a"])
+        #expect(withFiles.files == [file])
+
+        let (camera, second) = sheet()
+        camera.selection.applyPicker([PhotosPickerItem(itemIdentifier: "a")])
+        camera.add(shot: UIImage())
+        let withShot = try #require(second.got.first)
+        #expect(withShot.photos.entries.map(\.assetId) == ["a"])
+        #expect(withShot.shot != nil)
+    }
+
+    @MainActor
+    @Test("A second tap while the sheet slides away adds nothing twice")
+    func addsOnce() {
+        let (model, message) = sheet()
+        model.selection.applyPicker([PhotosPickerItem(itemIdentifier: "a")])
+        model.addPhotos()
+        model.addPhotos()
+        model.add(shot: UIImage())
+        #expect(message.got.count == 1)
+    }
+
+    @MainActor
+    @Test("The sheet says that nothing more fits, and no longer once one is taken out")
+    func saysWhenFull() {
+        let staged = [StagedAttachment(name: "a.jpg", assetId: "a"), StagedAttachment(name: "notes.txt")]
+        let (model, _) = sheet(staged: staged, limit: 2)
+        #expect(model.notice == L10n.t("composer.attachLimit", 2))
+        model.selection.applyPicker([])
+        #expect(model.notice == nil)
+    }
+
+    @Test(
+        "Only who lets the app see every photo gets its own grid; for the others the system shows the whole library",
+        arguments: [
+            (PHAuthorizationStatus.authorized, PhotoSource.app), (.limited, .system), (.denied, .system),
+            (.restricted, .system), (.notDetermined, .asking),
+        ])
+    func photoSource(access: PHAuthorizationStatus, source: PhotoSource) {
+        #expect(PhotoSource(access) == source)
+    }
+
+    @MainActor
+    @Test("A tile of the grid is a square of its picture, however wide that is, and says whether it is chosen")
+    func tile() {
+        let wide = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 100)).image { _ in }
+        let cell = PhotoCell(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        cell.picture = wide
+        cell.layoutIfNeeded()
+        for view in cell.contentView.subviews { #expect(cell.bounds.contains(view.frame)) }
+
+        cell.show(number: nil, of: 0, canChoose: true)
+        #expect(cell.accessibilityTraits == .button)
+        #expect(cell.accessibilityValue == nil)
+        cell.show(number: 2, of: 3, canChoose: false)
+        #expect(cell.accessibilityTraits.contains(.selected))
+        #expect(cell.accessibilityValue == L10n.t("attach.selected", 2, 3))
+        cell.show(number: nil, of: 3, canChoose: false)
+        #expect(cell.accessibilityTraits.contains(.notEnabled))
+    }
+
+    @MainActor
+    @Test("Three pictures in a row on every upright iPhone, and no larger ones on its side")
+    func columns() {
+        for width in [320, 375, 386, 402, 440] { #expect(PhotoGridLayout.columns(in: CGFloat(width)) == 3) }
+        #expect(PhotoGridLayout.columns(in: 667) == 4)
+        #expect(PhotoGridLayout.columns(in: 832) == 5)
     }
 }
