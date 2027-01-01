@@ -2,6 +2,7 @@
 // in the waiting color. Which ones they were is in the tooltip; a press opens the last of them.
 import * as stylex from "@stylexjs/stylex";
 import { Card } from "@/components/ui/Card";
+import { FactPause } from "@/components/ui/Facts";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { colors, fontSize, lineHeight, motion } from "@/theme/tokens.stylex";
 import { DAYS, type RunDay } from "./runDays.ts";
@@ -21,7 +22,12 @@ export function RunDaysCard({ days, nameOf, onOpen }: { days: readonly RunDay[];
         <h2 {...stylex.props(styles.title)}>{t("routines.lastDays", { count: DAYS })}</h2>
         <span>
           {t("routines.runCount", { count: runs })}
-          {amiss > 0 && <span {...stylex.props(styles.amissWords)}> · {t("routines.unfinished", { count: amiss })}</span>}
+          {amiss > 0 && (
+            <span {...stylex.props(styles.amissWords)}>
+              <FactPause />
+              {t("routines.unfinished", { count: amiss })}
+            </span>
+          )}
         </span>
       </div>
       <ul {...stylex.props(styles.days)}>
@@ -72,7 +78,7 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
   },
   title: { margin: 0, color: colors.ink, fontSize: "inherit", fontWeight: 500, lineHeight: "inherit" },
-  amissWords: { color: colors.warn },
+  amissWords: { marginInlineStart: 12, color: colors.warn },
   days: { display: "flex", gap: 4, margin: 0, marginTop: 12, padding: 0, listStyle: "none" },
   day: { position: "relative", flex: 1, minWidth: 0, paddingBottom: 20 },
   slot: {

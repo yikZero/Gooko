@@ -2,7 +2,6 @@
 // runs, each opening as a read-only conversation, and what it is told to do. The dialog keeps its height whatever is in it.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useMemo, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardRow } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
@@ -18,12 +17,13 @@ import { IconDotGrid1x3Horizontal, IconPencil, IconPlay, IconTrashCan } from "@/
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import type { GookoClient, ScheduleInfo, ScheduleRunInfo, ScheduleRunStatus } from "../../client.ts";
 import { Markdown } from "../../components/Markdown.tsx";
+import { StatusText } from "../../components/StatusText.tsx";
 import { language } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { formatTurnDuration } from "../../turnFolding.ts";
 import { RoutineSecretWarning } from "./RoutineSecretWarning.tsx";
 import { routineStyles } from "./routines.styles.ts";
-import { markOf, markTone, outcomeTone, type RunEntry, type RunOutcome, type ScheduleItem } from "./schedule.ts";
+import type { RunEntry, RunOutcome, ScheduleItem } from "./schedule.ts";
 import { useRoutineText } from "./useRoutineText.ts";
 
 export const runOutcome = (status: ScheduleRunStatus): RunOutcome =>
@@ -81,7 +81,7 @@ export function RoutineDetail({
   onChanged: () => unknown;
   onClose: () => void;
 }) {
-  const { t, when, rel, outcome } = useRoutineText();
+  const { t, when, outcome } = useRoutineText();
   const now = Date.now();
   const scriptOnly = !schedule.prompt && Boolean(schedule.precheckScript);
   // A run with no conversation (only a script ran): its stored result, read on demand.
@@ -104,12 +104,12 @@ export function RoutineDetail({
     const flush = () => {
       if (!skipped) return;
       const { first, count } = skipped;
-      const why = first.summary ? ` · ${first.summary}` : "";
       out.push({
         key: `skip-${first.id}`,
         at: first.startedAt,
         outcome: "skipped",
-        summary: count > 1 ? `${t("routines.skippedTimes", { count })}${why}` : (first.summary ?? ""),
+        summary: first.summary ?? "",
+        ...(count > 1 ? { times: count } : {}),
       });
       skipped = undefined;
     };
@@ -135,6 +135,8 @@ export function RoutineDetail({
     return out;
   }, [runs, t, onOpenRun]);
 
+  const stateOf = (run: RunEntry) => (run.times ? t("routines.skippedTimes", { count: run.times }) : outcome(run.outcome));
+
   const meta = [
     schedule.delivery === "conversation"
       ? t("routines.metaConversation", { name: targetName })
@@ -148,8 +150,7 @@ export function RoutineDetail({
   ].filter((fact): fact is string => Boolean(fact));
 
   const nextAt = schedule.kind === "manual" ? undefined : schedule.upcoming?.[0];
-  const nextRun =
-    nextAt !== undefined && `${t(schedule.enabled && !allPaused ? "routines.nextLabel" : "routines.pausedNext")} ${when(nextAt, now)} · ${rel(nextAt, now)}`;
+  const nextRun = nextAt !== undefined && `${t(schedule.enabled && !allPaused ? "routines.nextLabel" : "routines.pausedNext")} ${when(nextAt, now)}`;
 
   const promptContent = (
     <div {...stylex.props(routineStyles.promptProse)}>
@@ -173,7 +174,6 @@ export function RoutineDetail({
               <RoutineSecretWarning client={client} routine={schedule.id} secrets={schedule.missingSecrets} spaced onAllowed={onChanged} />
             ) : null}
             <span dir="auto" {...stylex.props(styles.sub)}>
-              <span aria-hidden="true" {...stylex.props(styles.mark, markTone[markOf(item)])} />
               <Facts of={[item.cadence, item.owner, item.project, nextRun]} />
             </span>
             {schedule.description && (
@@ -245,9 +245,9 @@ export function RoutineDetail({
                 <Card as="ul" flush>
                   {history.map((run) => (
                     <CardRow as="li" flush key={run.key}>
-                      <RunLine run={run} label={outcome(run.outcome)}>
-                        <span dir="auto" {...stylex.props(styles.summary)}>
-                          {run.summary || outcome(run.outcome)}
+                      <RunLine run={run} state={stateOf(run)}>
+                        <span dir="auto" {...stylex.props(styles.summary, run.outcome === "skipped" && styles.skipped)}>
+                          {run.summary || stateOf(run)}
                         </span>
                         <span {...stylex.props(styles.faint)}>
                           <Facts of={[when(run.at, now), run.duration, run.note]} />
@@ -280,16 +280,20 @@ function Facts({ of }: { of: readonly (string | false | undefined)[] }) {
   return <span {...stylex.props(styles.facts)}>{of.map((fact) => fact && <span key={fact}>{fact}</span>)}</span>;
 }
 
-function RunLine({ run, label, children }: { run: RunEntry; label: string; children: ReactNode }) {
-  const inner = (
-    <>
+function RunLine({ run, state, children }: { run: RunEntry; state: string; children: ReactNode }) {
+  return (
+    <CardRow onClick={run.onOpen}>
       <span {...stylex.props(styles.runText)}>{children}</span>
-      <Badge tone={outcomeTone[run.outcome]} dot={run.outcome === "running"} live={run.outcome === "running"}>
-        {label}
-      </Badge>
-    </>
+      <RunState run={run}>{state}</RunState>
+    </CardRow>
   );
-  return <CardRow onClick={run.onOpen}>{inner}</CardRow>;
+}
+
+/** How it went, where that is not simply well: only a run that failed or was blocked has a color. */
+function RunState({ run, children }: { run: RunEntry; children: string }) {
+  if (run.outcome === "failed" || run.outcome === "blocked") return <StatusText tone="warn">{children}</StatusText>;
+  // Without a summary, the line itself says it.
+  return run.outcome === "done" || !run.summary ? null : <StatusText dot={false}>{children}</StatusText>;
 }
 
 const styles = stylex.create({
@@ -297,17 +301,12 @@ const styles = stylex.create({
   whole: { display: "flex", flexDirection: "column", height: "min(560px, calc(100vh - 150px))", minHeight: 0 },
   head: { display: "flex", flexShrink: 0, flexDirection: "column", gap: 4, paddingInline: 20 },
   sub: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    minWidth: 0,
     color: colors.muted,
     fontSize: fontSize.body,
     lineHeight: lineHeight.body,
     fontVariantNumeric: "tabular-nums",
   },
   facts: { display: "flex", flexWrap: "wrap", columnGap: 12, minWidth: 0 },
-  mark: { flex: "none", width: 8, height: 8, borderRadius: 2 },
   desc: {
     userSelect: "text",
     display: "-webkit-box",
@@ -337,5 +336,6 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  skipped: { color: colors.muted },
   faint: { color: colors.muted, fontSize: fontSize.small, lineHeight: lineHeight.small, fontVariantNumeric: "tabular-nums" },
 });

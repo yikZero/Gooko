@@ -7,6 +7,7 @@ import { type CuaDaemonKeeper, type DriverPermissions, driverPermissions } from 
 import type { CuaSetup } from "./cua-setup.ts";
 import { log } from "./log.ts";
 import { CUA_DRIVER_VERSION, type CuaInstallState, whereToSetUpCuaDriver } from "./shared/cua-driver.ts";
+import { terminalText } from "./shared/terminal-text.ts";
 
 const NOT_INSTALLED = `CuaDriver is not installed on the host computer. Your person sets it up ${whereToSetUpCuaDriver(process.platform)}.`;
 
@@ -167,7 +168,6 @@ export class DriverHost {
     const now = await this.#setup.app?.permissions(bin);
     if (!allowed(now)) return now ?? daemon;
     if (!this.#restarting && Date.now() - this.#restartedAt >= RESTART_EVERY_MS) {
-      this.#restartedAt = Date.now();
       this.#restarting = this.#restart(bin).finally(() => {
         this.#restarting = undefined;
       });
@@ -177,10 +177,42 @@ export class DriverHost {
   }
 
   async #restart(bin: string): Promise<void> {
+    this.#restartedAt = Date.now();
     await this.#setup.daemon?.ready(bin);
     if (!(await this.#setup.daemon?.restart(bin))) return;
     await this.#disconnect();
     this.#allowed = allowed(await driverPermissions(bin));
+  }
+
+  /**
+   * For a person who asks again after it would not start: it is asked once more, and when it still does not answer, its
+   * daemon is looked after anew and started again too. What came of it is in `status()`.
+   */
+  async restart(): Promise<void> {
+    const bin = this.#look();
+    if (this.#restarting || !bin) return this.#restarting;
+    const before = this.#restartedAt;
+    // No answer can also be its connection closed by another restart, or by the end of this server.
+    if ((await this.#answers()) || this.#stopped || this.#restarting || this.#restartedAt !== before) return this.#restarting;
+    this.#restarting = (async () => {
+      await this.#disconnect();
+      // What was tried for its daemon a moment ago is no answer now.
+      this.#setup.daemon?.forget();
+      await this.#restart(bin);
+    })().finally(() => {
+      this.#restarting = undefined;
+    });
+    await this.#restarting;
+  }
+
+  /** Whether the connection is there and its daemon behind it; also true where nothing may connect yet. */
+  async #answers(): Promise<boolean> {
+    const client = await this.connect();
+    if (!(client instanceof CuaClient)) return true;
+    return client.callTool("health_report", {}).then(
+      () => true,
+      () => false,
+    );
   }
 
   async #disconnect(): Promise<void> {
@@ -280,7 +312,7 @@ export class DriverHost {
       }
       return { ...idle, ...health, connected: client instanceof CuaClient && client.connected, toolCount };
     } catch (error) {
-      return { ...idle, error: error instanceof Error ? error.message : String(error) };
+      return { ...idle, error: terminalText(error instanceof Error ? error.message : String(error)) };
     }
   }
 }

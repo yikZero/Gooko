@@ -25,6 +25,7 @@ import { Icon } from "../icon.tsx";
 import { errorText, failureOf } from "../requestError.ts";
 import { ControlSetupCard } from "./settings/ControlSetupCard.tsx";
 import { controlSteps, missingElsewhere } from "./settings/controlSetup.ts";
+import { DriverFailedRow } from "./settings/DriverFailedRow.tsx";
 import { LoadFailed } from "./settings/LoadFailed.tsx";
 import { automationQuery, useAutomationAction, useQueryErrorNotice } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
@@ -281,11 +282,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                       </CardRow>
                     )}
 
-                  {computer.error && (
-                    <CardRow roomy>
-                      <RowText error={computer.error} />
-                    </CardRow>
-                  )}
+                  {computer.error && computer.settings.enabled && <DriverFailedRow client={client} error={computer.error} owner={owner} />}
                 </Card>
 
                 <Notice xstyle={settingsStyles.notice}>{t(hasOthers ? "automation.guardrailsSummary" : "automation.guardrailsSummarySolo")}</Notice>
