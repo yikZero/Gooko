@@ -184,6 +184,8 @@ final class ChatLab {
     let layout: ChatListLayout
     let clock = LabClock()
     private(set) var frames: [LabFrame] = []
+    /// Sees each of them as it is recorded.
+    var onSample: ((LabFrame) -> Void)?
     private var recording = false
     /// Rows whose on-screen top every frame records.
     var tracked: [String] = []
@@ -360,16 +362,22 @@ final class ChatLab {
         recording = false
     }
 
+    func resumeRecording() {
+        recording = true
+    }
+
     /// As the end of a turn of the run loop does: what is on screen (the presentation layer) is what was set.
     private func showOnScreen() {
         cv.layoutIfNeeded()
         CATransaction.flush()
     }
 
-    private func sampleIfRecording() {
+    func sampleIfRecording() {
         guard recording else { return }
         showOnScreen()
-        frames.append(sample())
+        let frame = sample()
+        frames.append(frame)
+        onSample?(frame)
     }
 
     /// Waits until the list has committed every change made so far (a streamed draft included), and every bitmap asked
