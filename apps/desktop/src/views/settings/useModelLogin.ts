@@ -1,6 +1,7 @@
 // One sign-in to a model provider (`models.auth.*`), from its start to its models being in: the server runs Pi's login,
 // this polls it, opens the provider's page and sends the answers. ModelLoginDialog and first-run setup show it.
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { ModelLoginView, ModelProvider } from "../../../../../src/model-auth/types.ts";
 import type { GookoClient } from "../../client.ts";
@@ -35,6 +36,9 @@ export interface ModelLoginFlow {
   leave(): void;
 }
 
+/** Still to be asked about: not ended, or its models are not in yet. */
+const isUnderWay = (login: ModelLoginView | undefined) => login !== undefined && (!loginEnded(login.state) || login.refreshing === true);
+
 /** `first`: the provider and way already picked where this opened; its sign-in starts right away. */
 export function useModelLogin(
   client: GookoClient,
@@ -44,10 +48,37 @@ export function useModelLogin(
   const { isLocal: onHost, host } = useHostPlace(client);
   const [provider, setProvider] = useState(first?.provider);
   const [method, setMethod] = useState(first?.method);
-  const [login, setLogin] = useState<ModelLoginView>();
+  const [started, setStarted] = useState<ModelLoginView>();
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const queryClient = useQueryClient();
+  const queryKey = ["model-login", started?.loginId];
+  // Asked every second until the provider's model list is fetched too (`refreshing` after the credential is saved), also
+  // while the window is hidden: the person is in the browser then.
+  const { data } = useQuery({
+    queryKey,
+    queryFn: async (): Promise<ModelLoginView> => {
+      const { loginId } = started!;
+      try {
+        return await client.request("models.auth.get", { loginId });
+      } catch (reason) {
+        // The login is gone on the server (it restarted, or another login replaced it): over, and one already done stays
+        // done. Anything else, like a dropped connection, is asked again.
+        const list = await client.request("models.auth.list");
+        const last = queryClient.getQueryData<ModelLoginView>(queryKey);
+        if (!last || list.login?.loginId === loginId) throw reason;
+        return { ...last, refreshing: false, ...(last.state === "done" ? {} : { state: "error", error: errorText(reason) }) };
+      }
+    },
+    enabled: started !== undefined,
+    initialData: started,
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchInterval: ({ state }) => (isUnderWay(state.data) ? 1000 : false),
+    refetchIntervalInBackground: true,
+    gcTime: 0,
+  });
+  const login = started && data;
   const loginRef = useRef<ModelLoginView | undefined>(undefined);
   loginRef.current = login;
   const closedRef = useRef(false);
@@ -102,15 +133,15 @@ export function useModelLogin(
     const attempt = ++startRef.current;
     setProvider(target);
     setMethod(how);
-    setLogin(undefined);
+    setStarted(undefined);
     setBusy(true);
     setError("");
     setAnswer("");
     openedRef.current = undefined;
     try {
-      const started = await client.request("models.auth.start", { provider: target.id, method: how });
-      if (closedRef.current || attempt !== startRef.current) cancel(started);
-      else setLogin(started);
+      const view = await client.request("models.auth.start", { provider: target.id, method: how });
+      if (closedRef.current || attempt !== startRef.current) cancel(view);
+      else setStarted(view);
     } catch (reason) {
       if (attempt === startRef.current) setError(errorText(reason));
     } finally {
@@ -126,46 +157,13 @@ export function useModelLogin(
   const reset = () => {
     startRef.current += 1;
     cancel(loginRef.current);
-    setLogin(undefined);
+    setStarted(undefined);
     setBusy(false);
     setError("");
     setAnswer("");
     setProvider(undefined);
     setMethod(undefined);
   };
-
-  const loginId = login?.loginId;
-  // Polled until the provider's model list is fetched too (`refreshing` after the credential is saved).
-  const polling = login !== undefined && (!loginEnded(login.state) || login.refreshing === true);
-  useEffect(() => {
-    if (!loginId || !polling) return;
-    let live = true;
-    let inFlight = false;
-    const timer = setInterval(() => {
-      if (inFlight) return;
-      inFlight = true;
-      void client
-        .request("models.auth.get", { loginId })
-        .then((next) => live && setLogin(next))
-        // Asking failed: if the login is gone on the server (it restarted, or another login replaced it), stop asking;
-        // a dropped connection is asked again. A login already done stays done.
-        .catch(async (reason) => {
-          const list = await client.request("models.auth.list").catch(() => undefined);
-          if (!live || !list || list.login?.loginId === loginId) return;
-          setLogin(
-            (prev) =>
-              prev && (prev.state === "done" ? { ...prev, refreshing: false } : { ...prev, state: "error", refreshing: false, error: errorText(reason) }),
-          );
-        })
-        .finally(() => {
-          inFlight = false;
-        });
-    }, 1000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [client, loginId, polling]);
 
   const settled = login?.state === "done" && !login.refreshing;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per finished login, with its models fetched
@@ -188,7 +186,9 @@ export function useModelLogin(
         if (next.state === "done") tell(next);
         return;
       }
-      setLogin(next);
+      // A state asked for before this must not land after it.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, next);
       setAnswer("");
     } catch (reason) {
       if (attempt !== startRef.current) return;
@@ -196,7 +196,7 @@ export function useModelLogin(
       // Nobody was asked this one, so nobody can answer it again: the login ends, and is tried again from the start.
       if (prompt.type === "select" && value === ownWay(prompt, onHost)) {
         cancel(login);
-        setLogin(undefined);
+        setStarted(undefined);
       }
     } finally {
       if (attempt === startRef.current) setBusy(false);
