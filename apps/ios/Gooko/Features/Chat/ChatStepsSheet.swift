@@ -11,7 +11,7 @@ struct ChatStepsSheet: View {
             root
                 .sheetClose { dismiss() }
                 .navigationDestination(for: String.self) { id in
-                    if let step = model.steps.first(where: { $0.id == id }) {
+                    if let step = model.step(id) {
                         ChatStepDetail(step: step, appState: appState)
                     }
                 }
@@ -21,15 +21,13 @@ struct ChatStepsSheet: View {
 
     @ViewBuilder
     private var root: some View {
-        if model.ref.isGroup {
+        if model.isList {
             GookoForm {
                 ForEach(model.steps) { step in
-                    if case .tool(let tool) = step {
-                        if tool.hasDetail {
-                            NavigationLink(value: step.id) { ChatStepRow(tool: tool) }
-                        } else {
-                            ChatStepRow(tool: tool)
-                        }
+                    if step.hasDetail {
+                        NavigationLink(value: step.id) { ChatStepRow(step: step) }
+                    } else {
+                        ChatStepRow(step: step)
                     }
                 }
             }
@@ -42,24 +40,24 @@ struct ChatStepsSheet: View {
 }
 
 private struct ChatStepRow: View {
-    let tool: ChatToolRow
+    let step: ChatStep
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(tool.words.isEmpty ? tool.name : tool.words)
+                Text(words)
                     .font(GookoFont.body)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                 // Never cut, and nothing of the name is cut for it.
-                if !tool.risks.isEmpty {
+                if case .tool(let tool) = step, !tool.risks.isEmpty {
                     Text(tool.risks)
                         .font(GookoFont.secondary)
                         .foregroundStyle(.muted)
                 }
             }
             Spacer(minLength: 0)
-            if let status = tool.status {
+            if case .tool(let tool) = step, let status = tool.status {
                 Text(status)
                     .font(GookoFont.bodyDigits)
                     .foregroundStyle(.muted)
@@ -68,6 +66,14 @@ private struct ChatStepRow: View {
         }
         .frame(minHeight: 28)
         .accessibilityElement(children: .combine)
+    }
+
+    private var words: String {
+        switch step {
+        case .tool(let tool): tool.words
+        case .thought(_, _, let ms): ProcessLive.thoughtTitle(ms)
+        case .organized: L10n.t("chat.row.compacted")
+        }
     }
 }
 
@@ -81,7 +87,7 @@ private struct ChatStepDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 switch step {
-                case .thought(_, let text):
+                case .thought(_, let text, _):
                     ThoughtText(text: text).padding(.horizontal, PageMetrics.sheetMargin)
                 case .organized(_, let summary):
                     ThoughtText(text: summary).padding(.horizontal, PageMetrics.sheetMargin)
@@ -108,7 +114,7 @@ private struct ChatStepDetail: View {
     @ViewBuilder
     private func details(_ tool: ChatToolRow) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(tool.words.isEmpty ? tool.name : tool.words)
+            Text(tool.words)
                 .font(GookoFont.bodySemibold)
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
@@ -124,7 +130,7 @@ private struct ChatStepDetail: View {
             }
         }
         if let detail = tool.detail, !detail.input.isEmpty {
-            let isCommand = detail.given == .command
+            let isCommand = detail.isCommand
             ChatStepPart(
                 title: L10n.t(isCommand ? "process.command" : "process.input"),
                 about: detail.label.riskWords, code: String(detail.input.prefix(4000)))
@@ -149,9 +155,6 @@ private struct ChatStepDetail: View {
             ChatStepPart(title: L10n.plural("process.outputLines", count: lines), code: output, font: Self.outputFont)
         } else if tool.isRunning, let tail = tool.detail?.tail, !tail.isEmpty {
             ChatStepPart(title: L10n.t("jobs.output"), code: tail, font: Self.outputFont)
-        }
-        if !tool.after.isEmpty {
-            ChatStepPart(title: L10n.t("process.thought")) { ThoughtText(text: tool.after) }
         }
     }
 }
@@ -407,14 +410,14 @@ private struct ChatNestedCallRow: View {
 }
 
 extension ChatToolRow {
-    var thought: String { detail?.thought?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+    var thought: String { detail?.thought ?? "" }
 
     /// Broken off by a stop. A call that failed is not said: the agent deals with it, and its output shows the error.
-    var isInterrupted: Bool { detail?.interrupted == true || detail?.unanswered == true }
+    var isInterrupted: Bool { detail?.interrupted == true }
 
     /// Whether a tap has more to show than the line itself.
     var hasDetail: Bool {
-        !thought.isEmpty || !after.isEmpty || !images.isEmpty || detail?.input.isEmpty == false
+        !thought.isEmpty || !images.isEmpty || detail?.input.isEmpty == false
             || detail?.nestedCalls.isEmpty == false || output != nil
             || (isRunning && detail?.tail?.isEmpty == false)
     }
@@ -422,7 +425,9 @@ extension ChatToolRow {
     /// At the end of its row.
     fileprivate var status: String? {
         if isInterrupted { return L10n.t("process.stepInterrupted") }
-        if isRunning { return L10n.t("process.stepRunning") }
+        if isRunning {
+            return L10n.t(detail?.waitsForRoom == true ? "process.waitsForRoom" : "process.stepRunning")
+        }
         return detail?.durationMs.flatMap(ProcessLive.formatStepDuration)
     }
 

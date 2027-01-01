@@ -80,8 +80,15 @@ struct ChatSelectableTextTests {
             $0.userInterfaceStyle = .light
             $0.preferredContentSizeCategory = size
         }
-        return ChatRowLayoutEngine.layout(
-            ChatRow(id: "r1", kind: kind, gapAbove: 0),
+        return layout(ChatRow(id: "r1", kind: kind, gapAbove: 0), traits, expanded: expanded, mentions: mentions)
+    }
+
+    private func layout(
+        _ row: ChatRow, _ traits: UITraitCollection = UITraitCollection(userInterfaceStyle: .light),
+        expanded: Set<String> = [], mentions: [MentionTarget] = []
+    ) -> ChatRowLayout {
+        ChatRowLayoutEngine.layout(
+            row,
             context: ChatLayoutContext(
                 width: 393, palette: ChatPalette.resolve(traits), expanded: expanded, mentions: mentions))
     }
@@ -184,7 +191,7 @@ struct ChatSelectableTextTests {
         let table = try message(layout(reply("| a | b |\n| --- | --- |\n| c |  |")))
         let empty = try #require(table.pieces.last)
         #expect(table.block(at: CGPoint(x: empty.box.midX, y: empty.box.midY)).map(table.text) == "c")
-        #expect(ChatSelectableText.all(in: layout(.thinking(label: "Thinking"))).isEmpty)
+        #expect(ChatSelectableText.all(in: layout(.organizing(label: "Organizing"))).isEmpty)
     }
 
     @Test("The person's own words: a line as they typed it, asterisks, links and blank lines included")
@@ -260,11 +267,16 @@ struct ChatSelectableTextTests {
     func regions() throws {
         let kind = ChatRow.Kind.assistant(
             segments: [
+                .text(id: "k1", markdown: "First **this**."),
                 .process(
-                    id: "p1", steps: [.narration(id: "k1", text: "First **this**.")]),
+                    id: "p1",
+                    steps: [.tool(id: "c", name: "bash", summary: "ls", isError: false, output: "ok", isRunning: false)]
+                ),
                 .text(id: "t1", markdown: "Done."),
             ], toolImages: [], stop: nil, files: [:], streaming: false)
-        let row = layout(kind, expanded: ["proc:p1"])
+        let turn = ChatRow(
+            id: "r", kind: kind, gapAbove: 0, fold: FoldedTurn(hasWork: true, kept: "t1", answered: true))
+        let row = layout(turn, expanded: [ChatRow.turnKey("r")])
         let texts = ChatSelectableText.all(in: row)
         #expect(
             texts.map { $0.text(in: NSRange(location: 0, length: $0.length)) } == ["Done.", "First this."])

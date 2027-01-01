@@ -17,85 +17,66 @@ struct ConversationReducerPropertyTests {
         }
     }
 
-    private enum SampleLiveEvent: Sendable {
-        case messageStart(role: String)
-        case textDelta(index: Int, delta: String)
-        case thinkingDelta(index: Int, delta: String)
-        case textEnd(index: Int, content: String)
-        case compactionStart
-        case compactionEnd
-
-        var json: JSONValue {
-            switch self {
-            case let .messageStart(role):
-                return .object(["type": .string("message_start"), "message": .object(["role": .string(role)])])
-            case let .textDelta(index, delta):
-                return .object([
-                    "type": .string("message_update"),
-                    "assistantMessageEvent": .object([
-                        "type": .string("text_delta"),
-                        "contentIndex": .number(Double(index)),
-                        "delta": .string(delta),
-                    ]),
-                ])
-            case let .thinkingDelta(index, delta):
-                return .object([
-                    "type": .string("message_update"),
-                    "assistantMessageEvent": .object([
-                        "type": .string("thinking_delta"),
-                        "contentIndex": .number(Double(index)),
-                        "delta": .string(delta),
-                    ]),
-                ])
-            case let .textEnd(index, content):
-                return .object([
-                    "type": .string("message_update"),
-                    "assistantMessageEvent": .object([
-                        "type": .string("text_end"),
-                        "contentIndex": .number(Double(index)),
-                        "content": .string(content),
-                    ]),
-                ])
-            case .compactionStart:
-                return .object(["type": .string("compaction_start"), "reason": .string("manual")])
-            case .compactionEnd:
-                return .object(["type": .string("compaction_end")])
+    /// Frames as a server tells them: what is written grows, a part is added, its entry is stored, the turn ends and the
+    /// next one begins. Returns what an app has after each.
+    private static func told(_ steps: [Int]) -> [(change: TurnChange, view: ConversationViewState)] {
+        var view = ConversationViewState.empty
+        var seq = 0
+        var told: [(TurnChange, ConversationViewState)] = []
+        for (n, step) in steps.enumerated() {
+            let count = LiveTurn(wire: view.turn)?.parts.count ?? 0
+            let change: TurnChange
+            switch step {
+            case 0, 1,
+                2 where count > 0:
+                change = TurnChange(
+                    now: Double(n),
+                    ops: [
+                        .array([
+                            "a", .array(["answer", "parts", .number(Double(max(0, count - 1))), "text"]),
+                            .string("\(n) "),
+                        ])
+                    ])
+            case 3:
+                seq += 1
+                change = TurnChange(
+                    now: Double(n), entries: [makeEntry(seq: seq, role: "assistant", text: "\(n)")],
+                    ops: [.array(["r", LiveTurn.at(id: "u").wire])])
+            case 4: change = TurnChange(now: Double(n), ops: [.array(["r", .null])])
+            default: change = TurnChange(now: Double(n), ops: [.array(["r", LiveTurn.saying("\(n) ", id: "u").wire])])
             }
+            guard let next = try? ConversationReducer.applyTurn(change, to: view) else { continue }
+            view = next
+            told.append((change, view))
         }
-
-        static let gen: Gen<SampleLiveEvent> = Gen.oneOf([
-            Gen.oneOf([Gen.constant("assistant"), Gen.constant("user")]).map { .messageStart(role: $0) },
-            Gen.tuple(Gen.int(in: 0...3), Gen.string(maxLength: 16, charset: .unicode)).map {
-                .textDelta(index: $0.0, delta: $0.1)
-            },
-            Gen.tuple(Gen.int(in: 0...3), Gen.string(maxLength: 16, charset: .unicode)).map {
-                .thinkingDelta(index: $0.0, delta: $0.1)
-            },
-            Gen.tuple(Gen.int(in: 0...3), Gen.string(maxLength: 16, charset: .unicode)).map {
-                .textEnd(index: $0.0, content: $0.1)
-            },
-            Gen.constant(.compactionStart),
-            Gen.constant(.compactionEnd),
-        ])
+        return told
     }
 
     @Test(
-        "applyLiveEvent and applyLiveEventInPlace are equivalent across arbitrary event sequences",
+        "Whichever frames are lost, an app that asks for the whole again has all of it once, and never half a frame",
         .tearProperty(profile: .pr))
-    func liveEventValueAndInPlaceEquivalence() throws {
-        try checkProperty(
-            Gen.array(SampleLiveEvent.gen, minLength: 1, maxLength: 12),
-            config: PropertyConfig(failureDir: "none")
-        ) { cx, events in
-            var valueView = ConversationViewState.empty
-            valueView.loaded = true
-            valueView.state = ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil)
-            var inPlaceView = valueView
-
-            for ev in events {
-                valueView = ConversationReducer.applyLiveEvent(ev.json, to: valueView)
-                ConversationReducer.applyLiveEventInPlace(ev.json, to: &inPlaceView)
-                try cx.assert(valueView == inPlaceView, "in-place and value live reducers diverged")
+    func anyFrameMayBeLost() throws {
+        let gen = Gen.tuple(
+            Gen.array(Gen.int(in: 0...5), minLength: 1, maxLength: 24), Gen.int(in: 0...23), Gen.int(in: 1...4))
+        try checkProperty(gen, config: PropertyConfig(failureDir: "none")) { cx, input in
+            let (steps, from, lost) = input
+            let told = Self.told(steps)
+            var view = ConversationViewState.empty
+            var cursor = ConversationCursor(epoch: 1, seq: 0)
+            for (n, frame) in told.enumerated() where n < from || n >= from + lost {
+                if ConversationReducer.requiresResubscribe(cursor: cursor, epoch: 1, seq: n + 1) {
+                    // What it is told then is the whole as of this frame.
+                    let whole = told[n].view
+                    view = ConversationReducer.applySnapshot(
+                        SnapshotPayload(
+                            conversation: "c", epoch: 1, seq: n + 1, entries: whole.entries, total: whole.total,
+                            state: .idle, turn: whole.turn, unsent: []), preserving: view)
+                } else {
+                    view = try ConversationReducer.applyTurn(frame.change, to: view)
+                }
+                cursor = ConversationCursor(epoch: 1, seq: n + 1)
+                try cx.assert(view.turn == frame.view.turn, "another turn after frame \(n)")
+                try cx.assert(view.entries == frame.view.entries, "other entries after frame \(n)")
             }
         }
     }
@@ -120,7 +101,6 @@ struct ConversationReducerPropertyTests {
                 entries: prevEntries,
                 total: prevEntries.count,
                 state: .idle,
-                draft: .empty,
                 unsent: [],
                 loadingHistory: true
             )
@@ -144,46 +124,12 @@ struct ConversationReducerPropertyTests {
                 entries: snapEntries,
                 total: snapEntries.count,
                 state: .idle,
-                draft: .empty,
                 unsent: []
             )
             let merged = ConversationReducer.applySnapshot(payload, preserving: view)
             let mergedSeqs = merged.entries.map(\.seq)
             try cx.assert(Set(mergedSeqs).count == mergedSeqs.count, "duplicate seq after applySnapshot(preserving:)")
             try cx.assert(mergedSeqs == mergedSeqs.sorted(), "unsorted seq after applySnapshot(preserving:)")
-        }
-    }
-
-    @Test("draft clearing obeys role and streaming invariants", .tearProperty(profile: .pr))
-    func draftClearingInvariants() throws {
-        let genInput = Gen.tuple(
-            Gen.oneOf([Gen.constant("user"), Gen.constant("toolResult"), Gen.constant("assistant")]),
-            Gen.string(minLength: 1, maxLength: 20, charset: .unicode),
-            Gen.bool()
-        )
-        try checkProperty(genInput, config: PropertyConfig(failureDir: "none")) { cx, tuple in
-            let (role, delta, nextStreaming) = tuple
-            var view = ConversationViewState.empty
-            view.loaded = true
-            view.state = ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil)
-            view = ConversationReducer.applyLiveEvent(SampleLiveEvent.textDelta(index: 0, delta: delta).json, to: view)
-            try cx.assert(view.draft.hasWritten, "delta must populate the draft")
-
-            let afterEntry = ConversationReducer.applyEntry(Self.makeEntry(seq: 1, role: role), to: view)
-            if role == "assistant" {
-                try cx.assert(afterEntry.draft.parts.isEmpty, "assistant entry must clear what was streamed")
-            } else {
-                try cx.assert(
-                    afterEntry.draft.parts == view.draft.parts, "non-assistant entry must preserve the draft")
-            }
-
-            let afterState = ConversationReducer.applyState(
-                ConversationState(running: nextStreaming, streaming: nextStreaming, model: nil, thinkingLevel: nil),
-                to: view
-            )
-            if !nextStreaming {
-                try cx.assert(afterState.draft == view.draft.withoutRun, "non-streaming state must clear draft run")
-            }
         }
     }
 

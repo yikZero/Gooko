@@ -13,14 +13,12 @@ extension ChatRow {
     }
 
     /// Folds the system triggers the server says a turn absorbs into the immediately following assistant turn.
-    static func linkSystemTriggers(_ items: [DisplayItem], hasLiveDraft: Bool) -> (
+    static func linkSystemTriggers(_ items: [DisplayItem]) -> (
         absorbedIndices: Set<Int>,
-        triggersByAssistantIndex: [Int: [SystemTriggerItem]],
-        liveTriggers: [SystemTriggerItem]
+        triggersByAssistantIndex: [Int: [SystemTriggerItem]]
     ) {
         var absorbed = Set<Int>()
         var byAssistant: [Int: [SystemTriggerItem]] = [:]
-        var live: [SystemTriggerItem] = []
         var i = 0
         while i < items.count {
             guard let trig = wakeUp(items[i]) else {
@@ -36,13 +34,10 @@ extension ChatRow {
             if j < items.count, case .assistant = items[j] {
                 byAssistant[j] = run.map(\.1)
                 for (idx, _) in run { absorbed.insert(idx) }
-            } else if j == items.count, hasLiveDraft {
-                live = run.map(\.1)
-                for (idx, _) in run { absorbed.insert(idx) }
             }
             i = j
         }
-        return (absorbed, byAssistant, live)
+        return (absorbed, byAssistant)
     }
 
     static func isExpandedRunCardItem(_ item: DisplayItem) -> Bool {
@@ -52,48 +47,10 @@ extension ChatRow {
         return false
     }
 
-    /// Tight intra-turn rhythm when the live draft continues the trailing assistant turn; normal inter-turn gap otherwise.
-    static func draftGap(after lastItem: DisplayItem?, draft: [TurnSegment]) -> CGFloat {
-        guard let lastItem else { return 0 }
-        switch lastItem {
-        case .assistant(_, let segments, _, _, _, _, _, _, _):
-            let previousWasProcess: Bool =
-                switch segments.last {
-                case .process: true
-                case .text, nil: false
-                }
-            let nextIsProcess: Bool =
-                switch draft.first {
-                case .text: false
-                case .process, nil: true
-                }
-            return intraTurnSegmentGap(previousWasProcess: previousWasProcess, nextIsProcess: nextIsProcess)
-        case .user:
-            return replyGap
-        case .notice, .compaction, .trigger:
-            return 6
-        case .runResultCards(_, let cards, _, _, _):
-            return cards.contains(where: \.isExpanded) ? 20 : 6
-        case .routineResult:
-            return 20
-        }
-    }
-
     /// Between a turn and the message that opens the next.
     static let turnGap: CGFloat = 32
     /// From a person's message to its reply, less than between turns: the two belong together.
     static let replyGap: CGFloat = 24
-
-    /// Vertical gap between consecutive segments inside a single assistant turn. Prose after a process header gets the
-    /// room the desktop gives it (8 pt plus its line's half-leading there; iOS text starts at its first glyph).
-    static func intraTurnSegmentGap(previousWasProcess: Bool, nextIsProcess: Bool) -> CGFloat {
-        switch (previousWasProcess, nextIsProcess) {
-        case (true, true): ChatRowLayoutEngine.Builder.roundGap
-        case (true, false): 10
-        case (false, true): 8
-        case (false, false): 10
-        }
-    }
 
     /// Turn-aware rhythm (iOS HIG spatial grid): generous separation between turns, comfortable cushion below user bubbles.
     static func gapAbove(_ current: DisplayItem, previous: DisplayItem) -> CGFloat {

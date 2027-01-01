@@ -55,7 +55,7 @@ struct ChatTaskLinkTests {
             id: "a",
             kind: .assistant(
                 segments: [
-                    .process(id: "p", steps: [.narration(id: "n", text: "On [x](gooko://tasks/s-done)")]),
+                    .text(id: "n", markdown: "On [x](gooko://tasks/s-done)"),
                     .text(id: "t", markdown: "Now [y](gooko://tasks/s-open), not `[z](gooko://tasks/s-old)`"),
                 ], toolImages: [], stop: nil, files: [:], streaming: false), gapAbove: 0)
         let layout = ChatRowLayoutEngine.layout(

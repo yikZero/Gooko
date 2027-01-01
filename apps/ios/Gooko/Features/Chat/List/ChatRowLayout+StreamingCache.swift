@@ -10,7 +10,7 @@ extension ChatNode {
             return .symbol(r.offsetBy(dx: dx, dy: dy), name: name, size: size, weight: weight, color: color)
         case .fileMark(let r, let icon): return .fileMark(r.offsetBy(dx: dx, dy: dy), icon)
         case .avatar(let r, let avatar): return .avatar(r.offsetBy(dx: dx, dy: dy), avatar)
-        case .spinner(let r): return .spinner(r.offsetBy(dx: dx, dy: dy))
+        case .spinner(let r, let isStill): return .spinner(r.offsetBy(dx: dx, dy: dy), isStill: isStill)
         case .code(let r, let node): return .code(r.offsetBy(dx: dx, dy: dy), node)
         case .table(let r, let node): return .table(r.offsetBy(dx: dx, dy: dy), node)
         case .image(let r, let node): return .image(r.offsetBy(dx: dx, dy: dy), node)
@@ -56,7 +56,7 @@ final class StreamingProseBlockCache: @unchecked Sendable {
     static let shared = StreamingProseBlockCache()
     private let cache: NSCache<NSString, Entry> = {
         let c = NSCache<NSString, Entry>()
-        c.countLimit = 256
+        c.countLimit = 512
         return c
     }()
 
@@ -172,14 +172,16 @@ extension ChatRowLayoutEngine.Builder {
         let blockGap = ChatMetrics.blockGap(for: palette.typography.body)
         // Reuse cached CoreText/table layouts (and therefore their CGImage bitmaps in ChatTextRenderer!) for every
         // completed top-level block in multi-paragraph messages, parsing only the active trailing chunk while streaming.
-        if let chunks = StreamingProseBlockCache.splitTopLevelChunks(markdown) {
+        // So does a block by itself, once it is whole: what a turn said before its latest words is laid out again with each
+        // letter of those.
+        if let chunks = StreamingProseBlockCache.splitTopLevelChunks(markdown) ?? (streaming ? nil : [markdown]) {
             let mentionsKey = context.mentions
                 .map {
                     "\($0.id)=\($0.name)=\($0.conversationId)=\($0.avatar?.hashValue ?? 0)=\($0.picture.map { ObjectIdentifier($0).hashValue } ?? 0)"
                 }
                 .joined(separator: ",")
             let stylePrefix =
-                "\(Int(inner.rounded()))|\(palette.isDark ? 1 : 0)\(palette.highContrast ? 1 : 0)|\(palette.typography.contentSizeCategory.rawValue)|\(mentionsKey)"
+                "\(Int(inner.rounded()))|\(palette.cacheKey)|\(mentionsKey)"
             let startY = y
             let body = palette.typography.body
             for (idx, chunk) in chunks.enumerated() {
@@ -276,5 +278,12 @@ extension ChatRowLayoutEngine.Builder {
         guard (1...6).contains(hashes) else { return false }
         let rest = trimmed.dropFirst(hashes)
         return rest.isEmpty || rest.first == " " || rest.first == "\t"
+    }
+}
+
+extension ChatPalette {
+    /// What of it the layout of a block depends on.
+    var cacheKey: String {
+        "\(isDark ? 1 : 0)\(highContrast ? 1 : 0)|\(typography.contentSizeCategory.rawValue)"
     }
 }

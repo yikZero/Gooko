@@ -4,113 +4,103 @@ import Testing
 
 @Suite("Secret Requests")
 struct SecretTests {
-    @Test("ConversationReducer applies gooko_dock secret attention and preserves it across idle state")
-    func reducesSecretRequestLiveEvent() {
-        var view = ConversationViewState.empty
+    @Test("A docked secret request stays as the turn ends, and goes with the dock that has it no more")
+    @MainActor
+    func dockedSecret() throws {
+        let store = ConversationViewModel(id: "main")
+        store.tell(.at())
         let event: JSONValue = .object([
-            "type": .string("gooko_dock"),
-            "dock": .object([
-                "queue": .array([]),
-                "handoff": .array([]),
-                "notes": .array([]),
-                "attention": .array([
-                    .object([
+            "queue": .array([]),
+            "handoff": .array([]),
+            "notes": .array([]),
+            "attention": .array([
+                .object([
+                    "id": .string("req-1"),
+                    "kind": .string("secret"),
+                    "createdAt": .number(1_700_000_000_000),
+                    "payload": .object([
                         "id": .string("req-1"),
-                        "kind": .string("secret"),
+                        "callId": .string("call-1"),
+                        "conversationId": .string("main"),
+                        "name": .string("STRIPE_API_KEY"),
+                        "label": .string("Stripe 测试密钥"),
+                        "reason": .string("用于验证支付接口"),
+                        "suggestedScope": .string("hour"),
+                        "existsInKeychain": .bool(true),
                         "createdAt": .number(1_700_000_000_000),
-                        "payload": .object([
-                            "id": .string("req-1"),
-                            "callId": .string("call-1"),
-                            "conversationId": .string("main"),
-                            "name": .string("STRIPE_API_KEY"),
-                            "label": .string("Stripe 测试密钥"),
-                            "reason": .string("用于验证支付接口"),
-                            "suggestedScope": .string("hour"),
-                            "existsInKeychain": .bool(true),
-                            "createdAt": .number(1_700_000_000_000),
-                        ]),
-                    ])
-                ]),
-                "notices": .array([]),
+                    ]),
+                ])
             ]),
+            "notices": .array([]),
         ])
 
-        let changes = ConversationReducer.applyLiveEventInPlace(event, to: &view)
-        #expect(changes.dockChanged == true)
-        #expect(view.draft.dock?.pendingSecretRequest?.id == "req-1")
-        #expect(view.draft.dock?.pendingSecretRequest?.name == "STRIPE_API_KEY")
-        #expect(view.draft.dock?.pendingSecretRequest?.suggestedScope == .hour)
-        #expect(view.draft.dock?.pendingSecretRequest?.existsInKeychain == true)
+        try store.applyDock(frame: event.decoded(as: Dock.self))
+        #expect(store.pendingSecretRequest?.id == "req-1")
+        #expect(store.pendingSecretRequest?.name == "STRIPE_API_KEY")
+        #expect(store.pendingSecretRequest?.suggestedScope == .hour)
+        #expect(store.pendingSecretRequest?.existsInKeychain == true)
 
-        let afterIdle = ConversationReducer.applyState(.idle, to: view)
-        #expect(afterIdle.draft.dock?.pendingSecretRequest?.id == "req-1")
+        store.tell(nil)
+        #expect(store.pendingSecretRequest?.id == "req-1")
 
         let clearEvent: JSONValue = .object([
-            "type": .string("gooko_dock"),
-            "dock": .object([
-                "queue": .array([]), "handoff": .array([]), "notes": .array([]),
-                "attention": .array([]), "notices": .array([]),
-            ]),
+            "queue": .array([]), "handoff": .array([]), "notes": .array([]),
+            "attention": .array([]), "notices": .array([]),
         ])
-        let clearChanges = ConversationReducer.applyLiveEventInPlace(clearEvent, to: &view)
-        #expect(clearChanges.dockChanged == true)
-        #expect(view.draft.dock?.pendingSecretRequest == nil)
+        try store.applyDock(frame: clearEvent.decoded(as: Dock.self))
+        #expect(store.pendingSecretRequest == nil)
     }
 
     @Test("A secret request carries the routine the owner may allow, and routine notices survive the idle state")
-    func reducesRoutineSecrets() {
-        var view = ConversationViewState.empty
+    @MainActor
+    func routineSecrets() throws {
+        let store = ConversationViewModel(id: "main")
+        store.tell(.at())
         let request: JSONValue = .object([
-            "type": .string("gooko_dock"),
-            "dock": .object([
-                "queue": .array([]),
-                "handoff": .array([]),
-                "notes": .array([]),
-                "attention": .array([
-                    .object([
+            "queue": .array([]),
+            "handoff": .array([]),
+            "notes": .array([]),
+            "attention": .array([
+                .object([
+                    "id": .string("req-2"),
+                    "kind": .string("secret"),
+                    "createdAt": .number(1_700_000_000_000),
+                    "payload": .object([
                         "id": .string("req-2"),
-                        "kind": .string("secret"),
+                        "conversationId": .string("main"),
+                        "name": .string("EXAMPLE_TOKEN"),
+                        "suggestedScope": .string("permanent"),
+                        "existsInKeychain": .bool(false),
+                        "routine": .object(["id": .string("nightly-check"), "name": .string("夜间巡检")]),
                         "createdAt": .number(1_700_000_000_000),
-                        "payload": .object([
-                            "id": .string("req-2"),
-                            "conversationId": .string("main"),
-                            "name": .string("EXAMPLE_TOKEN"),
-                            "suggestedScope": .string("permanent"),
-                            "existsInKeychain": .bool(false),
-                            "routine": .object(["id": .string("nightly-check"), "name": .string("夜间巡检")]),
-                            "createdAt": .number(1_700_000_000_000),
-                        ]),
-                    ])
-                ]),
-                "notices": .array([
-                    .object([
-                        "kind": .string("routine_secret"),
-                        "routine": .string("nightly-check"),
-                        "name": .string("夜间巡检"),
-                        "secrets": .array([.string("EXAMPLE_TOKEN")]),
-                    ])
-                ]),
+                    ]),
+                ])
+            ]),
+            "notices": .array([
+                .object([
+                    "kind": .string("routine_secret"),
+                    "routine": .string("nightly-check"),
+                    "name": .string("夜间巡检"),
+                    "secrets": .array([.string("EXAMPLE_TOKEN")]),
+                ])
             ]),
         ])
-        let changes = ConversationReducer.applyLiveEventInPlace(request, to: &view)
-        #expect(changes.dockChanged == true)
+        try store.applyDock(frame: request.decoded(as: Dock.self))
         #expect(
-            view.draft.dock?.pendingSecretRequest?.routine == SecretRequestRoutine(id: "nightly-check", name: "夜间巡检"))
+            store.pendingSecretRequest?.routine == SecretRequestRoutine(id: "nightly-check", name: "夜间巡检"))
         #expect(
-            view.draft.dock?.routineSecretNotices == [
+            store.routineSecretNotices == [
                 RoutineSecretNotice(routine: "nightly-check", name: "夜间巡检", secrets: ["EXAMPLE_TOKEN"])
             ])
-        #expect(ConversationReducer.applyState(.idle, to: view).draft.dock?.routineSecretNotices.count == 1)
+        store.tell(nil)
+        #expect(store.routineSecretNotices.count == 1)
 
         let cleared: JSONValue = .object([
-            "type": .string("gooko_dock"),
-            "dock": .object([
-                "queue": .array([]), "handoff": .array([]), "notes": .array([]),
-                "attention": .array([]), "notices": .array([]),
-            ]),
+            "queue": .array([]), "handoff": .array([]), "notes": .array([]),
+            "attention": .array([]), "notices": .array([]),
         ])
-        _ = ConversationReducer.applyLiveEventInPlace(cleared, to: &view)
-        #expect(view.draft.dock?.routineSecretNotices.isEmpty == true)
+        try store.applyDock(frame: cleared.decoded(as: Dock.self))
+        #expect(store.routineSecretNotices.isEmpty)
     }
 
     @Test("SecretsSnapshot decodes permanent, temporary, and authorizedForConversation fields")

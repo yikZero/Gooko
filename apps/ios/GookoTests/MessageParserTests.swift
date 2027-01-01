@@ -157,7 +157,7 @@ struct MessageParserTests {
             return MessageParser.buildDisplayItems(from: projected).last
         }
         guard
-            case .assistant(_, let segments, _, _, _, _, let todo, _, _) = turn([
+            case .assistant(_, let segments, _, _, _, _, let todo, _, _, _) = turn([
                 ("好了，PR 已开。", "看看 PR")
             ])
         else {
@@ -166,7 +166,7 @@ struct MessageParserTests {
         }
         #expect(todo == "看看 PR")
         if case .text(_, let markdown) = segments.first { #expect(markdown == "好了，PR 已开。") }
-        guard case .assistant(_, _, _, _, _, _, let cleared, _, _) = turn([("", "看看"), ("我继续改了。", nil)]) else {
+        guard case .assistant(_, _, _, _, _, _, let cleared, _, _, _) = turn([("", "看看"), ("我继续改了。", nil)]) else {
             Issue.record("Expected a cleared assistant turn")
             return
         }
@@ -292,7 +292,7 @@ struct MessageParserTests {
             ))
         let items = MessageParser.buildDisplayItems(from: [assistant1, res1, res2, assistant2])
         #expect(items.count == 1)
-        if case .assistant(_, _, let toolImages, _, _, _, _, _, _) = items[0] {
+        if case .assistant(_, _, let toolImages, _, _, _, _, _, _, _) = items[0] {
             #expect(toolImages.count == 1)
             #expect(toolImages[0].file.id == idB)
         } else {
@@ -336,7 +336,7 @@ struct MessageParserTests {
                 files: [ToolFileItem(file: toolFile, source: "path")]
             ))
         let items = MessageParser.buildDisplayItems(from: [projected, toolResult])
-        guard case .assistant(_, _, let toolImages, _, let files, _, _, _, _) = items.first else {
+        guard case .assistant(_, _, let toolImages, _, let files, _, _, _, _, _) = items.first else {
             Issue.record("Expected an assistant turn")
             return
         }
@@ -398,7 +398,7 @@ struct MessageParserTests {
                 embeddedFileIds: [idAns]
             ))
         guard
-            case .assistant(_, let segments, let toolImages, _, _, _, _, _, _) = MessageParser.buildDisplayItems(
+            case .assistant(_, let segments, let toolImages, _, _, _, _, _, _, _) = MessageParser.buildDisplayItems(
                 from: [call, res1, res2, answer]).first
         else {
             Issue.record("Expected an assistant turn")
@@ -407,13 +407,11 @@ struct MessageParserTests {
         #expect(toolImages.map(\.callId) == ["c2"])
         #expect(toolImages.first?.sourcePath == "/tmp/other.png")
         // It is with the call that returned it.
-        guard case .process(_, let steps) = segments.first,
-            case .tools(let tools) = ChatProcessRow.rows(steps, images: toolImages).first
-        else {
+        guard case .process(_, let steps) = segments.first else {
             Issue.record("Expected the steps first")
             return
         }
-        #expect(tools.map(\.images.count) == [0, 1])
+        #expect(steps.compactMap { ChatToolRow($0, images: toolImages)?.images.count } == [0, 1])
     }
 
     @Test("A reply stopped for a tool call written as text carries structured EntryStop.aborted(leakedToolCall:)")
@@ -426,23 +424,12 @@ struct MessageParserTests {
                 stop: .aborted(leakedToolCall: "ask_user")
             ))
         guard
-            case .assistant(_, _, _, let stop, _, _, _, _, _) = MessageParser.buildDisplayItems(from: [entry]).first
+            case .assistant(_, _, _, let stop, _, _, _, _, _, _) = MessageParser.buildDisplayItems(from: [entry]).first
         else {
             Issue.record("Expected an assistant turn")
             return
         }
         #expect(stop == .aborted(leakedToolCall: "ask_user"))
-    }
-
-    @Test("A streaming draft's process row keeps its id when the answer text starts after it")
-    func draftProcessIdIsStable() {
-        var draft = LiveDraft(parts: [DraftPart(type: "thinking", text: "Let me look")])
-        let before = MessageParser.buildDraftSegments(from: draft).first?.id
-        draft.parts[0].text += " at the file."
-        draft.parts.append(DraftPart(type: "text", text: "Here it is"))
-        let after = MessageParser.buildDraftSegments(from: draft).first?.id
-        #expect(before != nil)
-        #expect(before == after)
     }
 
     @Test("Splits standalone Markdown images outside code fences without breaking code blocks")
@@ -532,11 +519,11 @@ struct MessageParserTests {
                 Issue.record("Expected notice as first display item")
             }
 
-            if case .assistant(_, let segments, _, _, _, _, _, _, _) = items[1] {
+            if case .assistant(_, let segments, _, _, _, _, _, _, _, _) = items[1] {
                 #expect(segments.count == 2)
                 if case .process(_, let steps) = segments[0] {
                     #expect(steps.count == 2)
-                    if case .thinking(_, let text) = steps[0] {
+                    if case .thinking(_, let text, _) = steps[0] {
                         #expect(text == "先检查代码")
                     }
                     if case .tool(_, let name, let summary, let isError, let output, _, let detail) = steps[1] {
@@ -556,43 +543,8 @@ struct MessageParserTests {
         }
     }
 
-    @Test("Folds multi-round finished assistant turns and formats elapsed duration")
-    func foldsMultiRoundAssistantTurnAndFormatsDuration() {
-        let segments: [TurnSegment] = [
-            .process(
-                id: "p1",
-                steps: [.tool(id: "t1", name: "bash", summary: "ls", isError: false, output: "ok", isRunning: false)]),
-            .text(id: "m1", markdown: "先检查一下。"),
-            .process(
-                id: "p2",
-                steps: [.tool(id: "t2", name: "read", summary: "a.ts", isError: false, output: "ok", isRunning: false)]),
-            .text(id: "m2", markdown: "最终结论。"),
-        ]
-        let folded = MessageParser.foldFinishedSegments(segments)
-        #expect(folded.folded == true)
-        #expect(folded.segments.count == 2)
-        if case .process(let procId, let steps) = folded.segments[0] {
-            #expect(procId == "p1")
-            #expect(steps.count == 3)
-            if case .narration(_, let text) = steps[1] {
-                #expect(text == "先检查一下。")
-            } else {
-                Issue.record("Expected intermediate narration step inside folded process")
-            }
-        } else {
-            Issue.record("Expected folded leading process segment")
-        }
-        if case .text(_, let finalMd) = folded.segments[1] {
-            #expect(finalMd == "最终结论。")
-        } else {
-            Issue.record("Expected final answer text segment")
-        }
-        // It gave way to a message, or ended on a card: what it said last stays out. A stop is said on the bar instead.
-        let open = MessageParser.foldFinishedSegments(Array(segments.dropLast()))
-        #expect(open.endsInSteps && !folded.endsInSteps)
-        #expect(open.segments.last == segments[1])
-        if case .process(_, let steps) = open.segments[0] { #expect(steps.count == 2) }
-        #expect(MessageParser.foldFinishedSegments(Array(segments.dropLast()), stopped: true).segments.count == 1)
+    @Test("Words how long a turn took")
+    func wordsDurations() {
         L10n.withLanguage(.zhHans) {
             #expect(MessageParser.formatTurnDuration(15_000) == "15 秒")
             #expect(MessageParser.formatTurnDuration(348_000) == "5 分 48 秒")
@@ -711,7 +663,7 @@ struct MessageParserTests {
         #expect(files[0].id == shaA)
         #expect(files[0].width == 640)
         #expect(files[0].height == 480)
-        guard case .assistant(_, _, let toolImages, _, _, _, _, _, _) = items[1] else {
+        guard case .assistant(_, _, let toolImages, _, _, _, _, _, _, _) = items[1] else {
             Issue.record("Expected assistant item")
             return
         }
@@ -746,7 +698,7 @@ struct MessageParserTests {
             {"seq":1,"id":"a-todo","kind":"assistant","parts":[{"type":"text","text":"Hi"}],"todo":"Review the PR"}
             """)
         let withTodoItems = MessageParser.buildDisplayItems(from: [withTodo])
-        guard case .assistant(_, _, _, _, _, _, let todo, _, _) = withTodoItems.first else {
+        guard case .assistant(_, _, _, _, _, _, let todo, _, _, _) = withTodoItems.first else {
             Issue.record("Expected assistant item with todo")
             return
         }
@@ -757,7 +709,7 @@ struct MessageParserTests {
             {"seq":2,"id":"a-none","kind":"assistant","parts":[{"type":"text","text":"All set."}]}
             """)
         let items = MessageParser.buildDisplayItems(from: [noTodo])
-        guard case .assistant(_, let segments, _, _, _, _, let clearedTodo, _, _) = items.first else {
+        guard case .assistant(_, let segments, _, _, _, _, let clearedTodo, _, _, _) = items.first else {
             Issue.record("Expected assistant item")
             return
         }

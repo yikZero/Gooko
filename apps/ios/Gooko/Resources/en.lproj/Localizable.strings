@@ -10,7 +10,6 @@
 "common.clearAll" = "Clear all";
 "common.update" = "Update";
 "common.retry" = "Retry";
-"common.continue" = "Continue";
 "common.skip" = "Skip";
 "common.copy" = "Copy";
 "common.copied" = "Copied";
@@ -464,7 +463,6 @@
 "chat.a11y.toggleFull" = "Toggle full message";
 "chat.a11y.openImage" = "View image";
 "chat.a11y.copyCode" = "Copy code";
-"chat.row.thinking" = "Thinking…";
 "chat.row.waitingForAnswer" = "Waiting for your answer";
 "chat.row.compactingOverflow" = "Conversation is long. Organizing memory…";
 "chat.row.compacting" = "Organizing conversation memory…";
@@ -524,14 +522,14 @@
 "chat.row.noticeWithFinding" = "%@ (%@)";
 "chat.row.extensionError" = "Extension error";
 "chat.row.routineResult" = "Scheduled task";
-"process.working" = "Working…";
-"process.workingFor" = "Working %@";
-"process.thinking" = "Thinking…";
-"process.processed" = "Worked %@";
-"process.thoughtAndTools.one" = "Thought, used %lld tool";
-"process.thoughtAndTools.other" = "Thought, used %lld tools";
-"process.usedTools.one" = "Used %lld tool";
-"process.usedTools.other" = "Used %lld tools";
+"process.working" = "Working";
+"process.workingFor" = "Working for %@";
+"process.thinking" = "Thinking";
+"process.processed" = "Worked for %@";
+"process.preparing" = "Preparing the next step";
+"process.othersRunning.one" = "%lld more running";
+"process.othersRunning.other" = "%lld more running";
+"process.waitsForRoom" = "Waiting (computer busy)";
 "process.thought" = "Thought";
 "process.thoughtFor" = "Thought for %@";
 "receipt.profile" = "Updated profile";
@@ -551,8 +549,6 @@
 "process.ofSteps.other" = "(%lld steps)";
 "process.did.edit.one" = "edited %lld file";
 "process.did.edit.other" = "edited %lld files";
-"process.did.editTimes.one" = "%lld file edit";
-"process.did.editTimes.other" = "%lld file edits";
 "process.did.command.one" = "ran %lld command";
 "process.did.command.other" = "ran %lld commands";
 "process.did.browser.one" = "%lld browser action";
@@ -563,12 +559,8 @@
 "process.did.integration.other" = "%lld integration calls";
 "process.did.read.one" = "read %lld file";
 "process.did.read.other" = "read %lld files";
-"process.did.readTimes.one" = "%lld file read";
-"process.did.readTimes.other" = "%lld file reads";
 "process.did.search.one" = "%lld search";
 "process.did.search.other" = "%lld searches";
-"process.did.other.one" = "%lld other step";
-"process.did.other.other" = "%lld other steps";
 "process.stepDetail" = "Step details";
 "process.stepTook" = "Took %@";
 "process.stepRunning" = "Running";
@@ -590,8 +582,8 @@
 /* Model Errors */
 "modelError.quota" = "Model quota reached";
 "modelError.contextLength" = "Conversation reached the context limit";
-"modelError.rateLimit" = "Model rate limit reached. Try again shortly.";
-"modelError.overloaded" = "Model service is busy. Try again shortly.";
+"modelError.rateLimit" = "Model service rate-limited";
+"modelError.overloaded" = "Model service busy";
 "modelError.auth" = "Model sign-in expired. It has to be renewed on the computer.";
 "modelError.timeout" = "Model request timed out";
 "modelError.network" = "Unable to reach model service";

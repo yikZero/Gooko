@@ -163,7 +163,7 @@ struct SearchTests {
             SnapshotPayload(
                 conversation: "main", epoch: 1, seq: 20,
                 entries: (10...20).map { .user(ProjectedUserEntry(seq: $0, id: "u\($0)", text: "message \($0)")) },
-                total: 20, state: .idle, draft: .empty, unsent: []))
+                total: 20, state: .idle, unsent: []))
         #expect(await app.reach(seq: 15, conversation: "main") == nil)
         #expect(await app.reach(seq: 3, conversation: "main") == L10n.t("error.transport.disconnected"))
     }
@@ -179,7 +179,7 @@ struct SearchTests {
                 .snapshot(
                     SnapshotPayload(
                         conversation: "main", epoch: 1, seq: seqs.upperBound, entries: seqs.map(entry),
-                        total: seqs.upperBound, state: .idle, draft: .empty, unsent: [])))
+                        total: seqs.upperBound, state: .idle, unsent: [])))
         }
         let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
         let vm = app.viewModel(for: "main")
@@ -194,7 +194,8 @@ struct SearchTests {
 
         await app.handleTransportEvent(.statusChanged(.connected))
         app.exitAnchorMode(conversation: "main")
-        await app.handleTransportEvent(.message(.entry(conversation: "main", epoch: 1, seq: 201, entry: entry(201))))
+        await app.handleTransportEvent(
+            .message(.turn(conversation: "main", epoch: 1, seq: 201, TurnChange(now: 0, entries: [entry(201)]))))
         #expect(vm.latestSeq == 13)
         await app.handleTransportEvent(snapshot(191...201))
         #expect(!vm.anchorHasNewer)
@@ -267,7 +268,6 @@ struct SearchTests {
             ],
             total: 200,
             state: .idle,
-            draft: .empty,
             unsent: []
         )
         vm.applySnapshot(liveSnap)
@@ -331,7 +331,7 @@ struct SearchTests {
         #expect(fileRes.messages[0].seq == 1)
     }
 
-    @Test("ConversationViewModel suppresses live drafts in anchor mode and maps entries without explicit ids")
+    @Test("ConversationViewModel keeps what goes on out of an older part, and maps entries without explicit ids")
     @MainActor
     func anchorSuppressesLiveDraftAndMapsSyntheticIds() {
         let vm = ConversationViewModel(id: "main")
@@ -349,15 +349,10 @@ struct SearchTests {
                 info: nil
             ))
         #expect(vm.displayItemId(containingSeq: 42) == "seq-42")
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("message_update"),
-                "assistantMessageEvent": .object([
-                    "type": .string("text_delta"),
-                    "contentIndex": .number(0),
-                    "delta": .string("不应贴在旧窗口上的实时流"),
-                ]),
-            ]))
-        #expect(vm.draftSegments.isEmpty)
+        vm.tell(
+            .saying("不应贴在旧窗口上"),
+            [.assistant(ProjectedAssistantEntry(seq: 101, id: "a101", parts: [.text(text: "也不应")], turn: "t"))])
+        #expect(vm.displayItems.map(\.id) == ["seq-42"] && vm.total == 101)
+        #expect(vm.isAtWork && vm.showsOlderPart)
     }
 }

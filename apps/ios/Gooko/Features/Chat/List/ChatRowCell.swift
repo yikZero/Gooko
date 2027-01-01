@@ -181,12 +181,12 @@ final class ChatRowView: UIView {
             // The same row shown again (a cell left the screen and came back): draw what is near the screen now.
             if let visibleRect { updateVisibleRect(visibleRect) }
             // Reuse stopped its marks.
-            for spinner in spinners where !spinner.isHidden { spinner.startAnimating() }
+            for spinner in spinners where !spinner.isHidden && !spinner.isStill { spinner.startAnimating() }
             return
         }
         // Same row with a new layout (a streaming answer): keep its old bitmaps until the new ones are drawn.
         let sameRow = rowId == self.rowId
-        let isStreaming = rowId == "live-draft"
+        let isStreaming = layout.isLive
         self.layout = layout
         self.rowId = rowId
         self.host = host
@@ -246,10 +246,11 @@ final class ChatRowView: UIView {
                 let view = next(&symbols, 3) { Self.makeSymbolView() }
                 view.frame = frame
                 view.image = avatar.image(side: frame.width, traits: traitCollection)
-            case .spinner(let frame):
+            case .spinner(let frame, let isStill):
                 let view = next(&spinners, 4) { ChatThinkingMarkView() }
                 view.frame = frame
-                if !view.isAnimating { view.startAnimating() }
+                view.isStill = isStill
+                if isStill { view.stopAnimating() } else if !view.isAnimating { view.startAnimating() }
             case .code(let frame, let code):
                 let view = next(&codes, 5) { ChatCodeView() }
                 view.frame = frame
@@ -477,7 +478,7 @@ final class ChatRowView: UIView {
 
     private static func accessibilityLabel(for action: ChatAction) -> String {
         switch action {
-        case .toggle(let key) where key.hasPrefix("proc:"): L10n.t("chat.a11y.toggleProcess")
+        case .toggle(let key) where key.hasPrefix("turn:"): L10n.t("chat.a11y.toggleProcess")
         case .toggle(let key) where key.hasPrefix("said:"): L10n.t("chat.ownWords")
         case .toggle(let key) where key.hasPrefix("err:"): L10n.t("chat.row.errorDetail")
         case .toggle(let key) where key.hasPrefix("notice:"),
@@ -485,7 +486,7 @@ final class ChatRowView: UIView {
             L10n.t("chat.a11y.toggleNotice")
         case .toggle: L10n.t("chat.a11y.toggleFull")
         case .openSteps: L10n.t("chat.a11y.openSteps")
-        case .continueAfterError: L10n.t("common.continue")
+        case .retry: L10n.t("common.retry")
         case .copy: L10n.t("common.copy")
         case .openFile(let file): L10n.t("chat.a11y.openFile", file.name)
         case .openConversation: L10n.t("chat.result.openSession")

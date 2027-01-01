@@ -29,10 +29,11 @@ struct ConversationReducerTests {
             .message(
                 .snapshot(
                     SnapshotPayload(
-                        conversation: "main", epoch: 1, seq: 1, entries: [first], total: 1, state: .idle, draft: .empty,
+                        conversation: "main", epoch: 1, seq: 1, entries: [first], total: 1, state: .idle,
                         unsent: []
                     ))))
-        await app.handleTransportEvent(.message(.entry(conversation: "main", epoch: 1, seq: 2, entry: second)))
+        await app.handleTransportEvent(
+            .message(.turn(conversation: "main", epoch: 1, seq: 2, TurnChange(now: 1, entries: [second]))))
         #expect(vm.loaded)
         #expect(vm.earliestSeq == 1)
         #expect(vm.latestSeq == 2)
@@ -75,46 +76,64 @@ struct ConversationReducerTests {
         #expect(app.connectionStatus == .unpaired)
     }
 
-    @Test("Accumulates live deltas, honors authoritative _end content, and only clears draft on assistant entry")
-    func enforcesDraftInvariants() throws {
+    @Test(
+        "What is stored and what changes in the turn come in one frame, and a frame that does not fit changes nothing")
+    func oneFrame() throws {
         var view = ConversationViewState.empty
-        view.loaded = true
-        view.state = ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil)
+        func apply(_ ops: [JSONValue], _ entries: [ProjectedEntry] = []) throws {
+            view = try ConversationReducer.applyTurn(TurnChange(now: 1, entries: entries, ops: ops), to: view)
+        }
+        try apply([.array(["r", LiveTurn.saying("Hel", id: "u1").wire])])
+        let text = JSONValue.array(["answer", "parts", .number(0), "text"])
+        try apply([.array(["a", text, "lo"])])
+        #expect(LiveTurn(wire: view.turn)?.parts == [.said("Hello")])
+        // What it ran is stored: the words being written stay.
+        try apply([], [.toolResult(ProjectedToolResultEntry(seq: 1, id: "tr1", callId: "c1", output: "ok"))])
+        #expect(LiveTurn(wire: view.turn)?.parts == [.said("Hello")] && view.total == 1)
+        // They are stored, and no longer written, at once.
+        let said = ProjectedEntry.assistant(
+            ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "Hello", id: "p")]))
+        try apply([.array(["r", LiveTurn.at(id: "u1").wire])], [said])
+        #expect(LiveTurn(wire: view.turn)?.parts.isEmpty == true && view.entries.count == 2)
+        // One before it was lost: nothing is taken of this one, neither the entry nor the change.
+        let before = view
+        let next = ProjectedEntry.assistant(
+            ProjectedAssistantEntry(seq: 3, id: "a2", parts: [.text(text: "More", id: "q")]))
+        #expect(throws: (any Error).self) { try apply([.array(["a", text, "x"])], [next]) }
+        #expect(view == before)
+        try apply([.array(["r", .null])])
+        #expect(view.turn == nil)
+    }
 
-        view = ConversationReducer.applyLiveEvent(
-            try decodeJSON(
-                #"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Hel"}}"#
-            ),
-            to: view
-        )
-        view = ConversationReducer.applyLiveEvent(
-            try decodeJSON(
-                #"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"lo"}}"#
-            ),
-            to: view
-        )
-        #expect(view.draft.parts == [DraftPart(type: "text", text: "Hello")])
-
-        // Authoritative `_end` replaces accumulated deltas cleanly.
-        view = ConversationReducer.applyLiveEvent(
-            try decodeJSON(
-                #"{"type":"message_update","assistantMessageEvent":{"type":"text_end","contentIndex":0,"content":"Hello, world!"}}"#
-            ),
-            to: view
-        )
-        #expect(view.draft.parts == [DraftPart(type: "text", text: "Hello, world!")])
-
-        // A user or toolResult entry MUST NOT wipe the active assistant draft.
-        let toolEntry = ProjectedEntry.toolResult(
-            ProjectedToolResultEntry(seq: 1, id: "tr1", callId: "c1", output: "ok"))
-        view = ConversationReducer.applyEntry(toolEntry, to: view)
-        #expect(view.draft.parts == [DraftPart(type: "text", text: "Hello, world!")])
-
-        // Persisted assistant entry clears the streamed blocks.
-        let assistantEntry = ProjectedEntry.assistant(
-            ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "Hello, world!")]))
-        view = ConversationReducer.applyEntry(assistantEntry, to: view)
-        #expect(view.draft.parts.isEmpty)
+    @Test("An app that lost a frame asks for the whole again, and has what was said once")
+    @MainActor
+    func lostFrame() async {
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        let vm = app.viewModel(for: "main")
+        app.subscribe(conversation: "main")
+        let asked = ProjectedEntry.user(ProjectedUserEntry(seq: 1, id: "u1", text: "go"))
+        func snapshot(_ seq: Int, _ text: String) -> ServerMessage {
+            .snapshot(
+                SnapshotPayload(
+                    conversation: "main", epoch: 1, seq: seq, entries: [asked], total: 1, state: .idle,
+                    turn: LiveTurn.saying(text, id: "u1").wire, unsent: []))
+        }
+        func more(_ seq: Int, _ text: String) -> ServerMessage {
+            .turn(
+                conversation: "main", epoch: 1, seq: seq,
+                TurnChange(
+                    now: 1, ops: [.array(["a", .array(["answer", "parts", .number(0), "text"]), .string(text)])]))
+        }
+        await app.handleTransportEvent(.message(snapshot(1, "One")))
+        await app.handleTransportEvent(.message(more(2, " two")))
+        // " three" is lost: what comes after it is not put behind the wrong words.
+        await app.handleTransportEvent(.message(more(4, " four")))
+        vm.flushWords()
+        #expect(vm.turn?.parts.first?.text == "One two")
+        await app.handleTransportEvent(.message(snapshot(4, "One two three four")))
+        await app.handleTransportEvent(.message(more(5, " five")))
+        vm.flushWords()
+        #expect(vm.turn?.parts.first?.text == "One two three four five")
     }
 
     @Test("Prepends history while deduplicating overlapping sequence numbers")
@@ -147,7 +166,7 @@ struct ConversationReducerTests {
         func snapshot(_ seqs: [Int]) -> SnapshotPayload {
             SnapshotPayload(
                 conversation: "c", epoch: 1, seq: 0, entries: seqs.map(entry), total: 10,
-                state: .idle, draft: .empty, unsent: []
+                state: .idle, unsent: []
             )
         }
         var previous = ConversationReducer.applySnapshot(snapshot([4, 5, 6]))
@@ -174,9 +193,7 @@ struct ConversationReducerTests {
         // The page is tiny and the snapshot heavy, so the page's parse always finishes first.
         let snapshot = SnapshotPayload(
             conversation: "c", epoch: 1, seq: 0, entries: (60...400).map { entry($0, padding: 200) },
-            total: 400,
-            state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil), draft: .empty,
-            unsent: []
+            total: 400, state: .idle, turn: LiveTurn.saying("…").wire, unsent: []
         )
         let page = [entry(49)]
 
@@ -197,7 +214,7 @@ struct ConversationReducerTests {
             #expect(!vm.isFromCache)
             #expect(vm.latestSeq == 400)
             #expect(vm.earliestSeq == 49)
-            #expect(vm.state.streaming)
+            #expect(vm.isAtWork)
             #expect(vm.displayItems.count == 352)
         }
 
@@ -208,41 +225,31 @@ struct ConversationReducerTests {
         // Immediate: it runs right here up to its parse off the main actor, and the entry is applied before the main
         // actor is given up, so the parse cannot end first however busy the machine is (a yield left room for that).
         let overtaken = Task.immediate { await vm.applySnapshotOffMain(snapshot) }
-        vm.applyEntry(entry(101))
+        vm.tell(entry(101))
         #expect(await overtaken.value == false)
     }
 
     @Test(
-        "ConversationViewModel preserves streamed draft if state(streaming:false) arrives before the persisted assistant entry"
+        "The answer being written stays as what it writes ends, and is the same row with the same words once it is stored"
     )
     @MainActor
-    func preservesStreamedDraftAcrossSettleBeforeEntry() throws {
+    func answerIsStoredInPlace() {
         let vm = ConversationViewModel(id: "main")
-        let userEntry = ProjectedEntry.user(ProjectedUserEntry(seq: 1, id: "u1", text: "hi"))
-        vm.applySnapshot(
-            SnapshotPayload(
-                conversation: "main",
-                epoch: 1,
-                seq: 1,
-                entries: [userEntry],
-                total: 1,
-                state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil),
-                draft: LiveDraft(parts: [DraftPart(type: "text", text: "你好，这是完整回复")]),
-                unsent: []
-            ))
-        #expect(!vm.draftSegments.isEmpty)
-
-        // Server sends state(streaming: false) before the stored assistant entry arrives:
-        // draftSegments must stay intact so the UI never flashes back to the preceding user bubble.
-        vm.applyState(ConversationState(running: true, streaming: false, model: nil, thinkingLevel: nil))
-        #expect(!vm.draftSegments.isEmpty)
-
-        // Once the stored assistant entry arrives, draftSegments clears atomically alongside the new assistant item.
-        let assistantEntry = ProjectedEntry.assistant(
-            ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "你好，这是完整回复")]))
-        vm.applyEntry(assistantEntry)
-        #expect(vm.draftSegments.isEmpty)
-        #expect(vm.displayItems.count == 2)
+        func rows() -> [ChatRow] { ChatRow.rows(items: vm.displayItems, live: vm.isAtWork ? vm.turn : nil) }
+        vm.tell(.saying("你好，这是完整回复", id: "u1"), [.user(ProjectedUserEntry(seq: 1, id: "u1", text: "hi"))])
+        let written = rows()
+        #expect(written.map(\.id) == ["u1", "turn:u1"])
+        vm.tell(
+            .at(.closing(answered: true), id: "u1"),
+            [
+                .assistant(
+                    ProjectedAssistantEntry(
+                        seq: 2, id: "a1", parts: [.text(text: "你好，这是完整回复", id: "p")], turn: "u1",
+                        reply: TurnReply(from: "p", done: true)))
+            ])
+        #expect(rows().map(\.id) == ["u1", "turn:u1"] && rows().last?.copyableText == "你好，这是完整回复")
+        vm.tell(nil)
+        #expect(rows().map(\.id) == ["u1", "turn:u1"])
     }
 
     @Test(
@@ -259,12 +266,12 @@ struct ConversationReducerTests {
         func snapshot(_ entries: [ProjectedEntry]) -> SnapshotPayload {
             SnapshotPayload(
                 conversation: "main", epoch: 1, seq: entries.last?.seq ?? 0, entries: entries, total: entries.count,
-                state: .idle, draft: .empty, unsent: [])
+                state: .idle, unsent: [])
         }
         let vm = ConversationViewModel(id: "main")
         vm.applySnapshot(snapshot([user(5, "u5", "早"), reply(6, "a6")]))
         vm.addSending(key: "k1", text: "在吗", files: [])
-        let rows = ChatRow.rows(items: vm.displayItems, draft: [], isGenerating: false, sending: vm.outgoing)
+        let rows = ChatRow.rows(items: vm.displayItems, sending: vm.outgoing)
         #expect(rows.map(\.id) == ["u5", "a6", "sending-k1"])
 
         // Older history arriving above is not it.
@@ -281,61 +288,42 @@ struct ConversationReducerTests {
             snapshot([user(5, "u5", "早"), reply(6, "a6"), user(7, "u7", "在吗", key: "k1"), reply(8, "a8")]))
         #expect(vm.outgoing.isEmpty)
         #expect(
-            ChatRow.rows(items: vm.displayItems, draft: [], isGenerating: false, sending: vm.outgoing).last?.id
+            ChatRow.rows(items: vm.displayItems, sending: vm.outgoing).last?.id
                 == "a8")
 
-        // In an older window, or while the last reply is still a draft, it is not drawn.
+        // In an older window it is not drawn.
         vm.removeSending(key: "k1")
         vm.addSending(key: "k2", text: "再来", files: [])
         #expect(
             ChatRow.rows(
-                items: vm.displayItems, draft: [], isGenerating: false, atLatest: false, sending: vm.outgoing
+                items: vm.displayItems, atLatest: false, sending: vm.outgoing
             ).last?.id == "a8")
-        #expect(
-            !ChatRow.rows(
-                items: vm.displayItems, draft: [.text(id: "d", markdown: "上一轮")], isGenerating: false,
-                sending: vm.outgoing
-            ).map(\.id).contains("sending-k2"))
         vm.removeSending(key: "k2")
         #expect(vm.sending.isEmpty)
     }
 
-    @Test("ConversationViewModel tracks live compaction state, persisted compaction divider, and non-aborted errors")
+    @Test("Memory being organized is told of the turn, and why it could not be stays until it is read")
     @MainActor
-    func tracksCompactionLifecycle() throws {
+    func tracksCompactionLifecycle() {
         let vm = ConversationViewModel(id: "main")
-        vm.applySnapshot(
-            SnapshotPayload(
-                conversation: "main",
-                epoch: 1,
-                seq: 1,
-                entries: [],
-                total: 0,
-                state: ConversationState(
-                    running: true, streaming: true, turnStartedAt: 1_000, model: nil, thinkingLevel: nil),
-                draft: .empty,
-                unsent: []
-            ))
+        vm.tell(.at(.organizing(reason: "overflow"), id: "u1"))
+        #expect(vm.isOrganizing && vm.isAtWork && vm.canStop && !vm.isOrganizingByHand)
+        // Outside of a turn it is no work of one, and only what its person asked for is theirs to stop.
+        vm.tell(.at(.organizing(reason: "threshold"), id: nil))
+        #expect(vm.isOrganizing && !vm.isAtWork && !vm.canStop)
 
-        vm.applyLiveEvent(try decodeJSON(#"{"type":"compaction_start","reason":"overflow"}"#))
-        #expect(vm.state.turnStartedAt == 1_000)
-        #expect(vm.state.isCompacting)
-        #expect(vm.state.compactionReason == "overflow")
-        #expect(vm.compactionError == nil)
-
-        vm.applyLiveEvent(
-            try decodeJSON(
-                #"{"type":"compaction_end","reason":"overflow","aborted":false,"errorMessage":"model timeout"}"#))
-        #expect(!vm.state.isCompacting)
-        #expect(vm.state.turnStartedAt == 1_000)
-        #expect(vm.compactionError == "model timeout")
+        vm.tell(nil)
+        vm.applyState(
+            ConversationState(
+                organizeFailed: .init(at: 5, message: "model timeout"), model: nil, thinkingLevel: nil))
+        #expect(!vm.isOrganizing && vm.compactionError == "model timeout")
         vm.dismissCompactionError()
         #expect(vm.compactionError == nil)
 
-        let compactionEntry = ProjectedEntry.compaction(
-            ProjectedCompactionEntry(
-                seq: 2, id: "cmp-live", timestamp: 1_795_839_300_000, summary: "整理后的要点", asked: true))
-        vm.applyEntry(compactionEntry)
+        vm.tell(
+            .compaction(
+                ProjectedCompactionEntry(
+                    seq: 2, id: "cmp-live", timestamp: 1_795_839_300_000, summary: "整理后的要点", asked: true)))
         #expect(vm.displayItems.count == 1)
         if case .compaction(let id, let summary, _) = vm.displayItems.first {
             #expect(id == "cmp-live")
@@ -379,11 +367,11 @@ struct ConversationReducerTests {
         let entries = organizedTurn()
         let whole = MessageParser.buildDisplayItems(from: entries)
         #expect(whole.map(\.id) == ["u1", "m2"])
-        guard case .assistant(_, let segments, _, _, _, let took, _, _, _) = whole.last else { return }
+        guard case .assistant(_, let segments, _, _, _, let took, _, _, _, _) = whole.last else { return }
         #expect(took == 90_000)
-        let folded = MessageParser.foldFinishedSegments(segments)
-        #expect(folded.segments.count == 2 && !folded.endsInSteps)
-        guard case .process(_, let steps) = folded.segments[0] else { return }
+        let steps = segments.flatMap { segment -> [ProcessStep] in
+            if case .process(_, let steps) = segment { steps } else { [] }
+        }
         #expect(steps.filter { if case .organized = $0 { true } else { false } }.map(\.id) == ["k4", "k7", "k9"])
 
         // From a snapshot that ended anywhere, the rest one by one; and the same with an older page after it.
@@ -393,8 +381,8 @@ struct ConversationReducerTests {
                 vm.applySnapshot(
                     SnapshotPayload(
                         conversation: "s1", epoch: 1, seq: 0, entries: Array(entries[page..<cut]), total: entries.count,
-                        state: .idle, draft: .empty, unsent: []))
-                for entry in entries[cut...] { vm.applyEntry(entry) }
+                        state: .idle, unsent: []))
+                for entry in entries[cut...] { vm.tell(entry) }
                 if page > 0 { vm.prependHistory(Array(entries[..<page])) }
                 #expect(vm.displayItems == whole, "cut \(cut), page \(page)")
             }
@@ -416,7 +404,7 @@ struct ConversationReducerTests {
         vm.applySnapshot(
             SnapshotPayload(
                 conversation: "s1", epoch: 1, seq: 0, entries: Array(entries[3...]), total: entries.count, state: .idle,
-                draft: .empty, unsent: []))
+                unsent: []))
         await vm.prependHistoryOffMain(Array(entries[..<3]))
         #expect(vm.displayItems == MessageParser.buildDisplayItems(from: entries))
     }
@@ -445,9 +433,9 @@ struct ConversationReducerTests {
                     vm.applySnapshot(
                         SnapshotPayload(
                             conversation: "s1", epoch: 1, seq: 0, entries: Array(entries[page..<cut]), total: 4,
-                            state: .idle, draft: .empty, unsent: []))
+                            state: .idle, unsent: []))
                     if page > 0 { await vm.prependHistoryOffMain(Array(entries[..<page])) }
-                    for entry in entries[cut...] { vm.applyEntry(entry) }
+                    for entry in entries[cut...] { vm.tell(entry) }
                     if vm.displayItems != whole { wrong.append("\(kinds), page \(page), cut \(cut)") }
                 }
             }
@@ -455,27 +443,24 @@ struct ConversationReducerTests {
         #expect(wrong.isEmpty, "\(wrong.count): \(wrong.prefix(5))")
     }
 
-    @Test("An entry the snapshot had already is shown once, and the draft it was streamed in goes")
+    @Test("An entry the snapshot had already is shown once")
     @MainActor
     func entryAlreadyInSnapshotIsShownOnce() {
         let vm = ConversationViewModel(id: "s1")
         let user = ProjectedEntry.user(ProjectedUserEntry(seq: 1, id: "u1", text: "go"))
-        let reply = ProjectedEntry.assistant(
-            ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "done")]))
+        let reply = ProjectedEntry.assistant(ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "done")]))
         // Stored on the host, then a snapshot, then sent.
         vm.applySnapshot(
             SnapshotPayload(
-                conversation: "s1", epoch: 1, seq: 4, entries: [user, reply], total: 2,
-                state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil),
-                draft: LiveDraft(parts: [DraftPart(type: "text", text: "done")]), unsent: []))
+                conversation: "s1", epoch: 1, seq: 4, entries: [user, reply], total: 2, state: .idle,
+                turn: LiveTurn.at().wire, unsent: []))
         let shown = vm.displayItems
-        vm.applyEntry(reply)
+        vm.tell(reply)
         #expect(vm.displayItems == shown)
-        #expect(vm.draftSegments.isEmpty)
-        vm.applyEntry(user)
+        vm.tell(user)
         #expect(vm.displayItems == shown)
         // The turn goes on: the next reply joins it.
-        vm.applyEntry(.assistant(ProjectedAssistantEntry(seq: 3, id: "a2", parts: [.text(text: "and more")])))
+        vm.tell(.assistant(ProjectedAssistantEntry(seq: 3, id: "a2", parts: [.text(text: "and more")])))
         #expect(vm.displayItems.map(\.id) == ["u1", "a1"])
         #expect(vm.total == 3)
     }
@@ -494,11 +479,11 @@ struct ConversationReducerTests {
             vm.applySnapshot(
                 SnapshotPayload(
                     conversation: "s1", epoch: 1, seq: 0, entries: entries, total: entries.count, state: .idle,
-                    draft: .empty, unsent: []))
+                    unsent: []))
             return vm
         }
         let live = opened([entries[0]])
-        for entry in entries.dropFirst() { live.applyEntry(entry) }
+        for entry in entries.dropFirst() { live.tell(entry) }
         #expect(live.displayItems.map(\.id) == ["u1", "a1", "a2"])
         #expect(live.displayItems == opened(entries).displayItems)
     }
@@ -510,50 +495,29 @@ struct ConversationReducerTests {
         let user = ProjectedEntry.user(ProjectedUserEntry(seq: 1, id: "u1", text: "go"))
         vm.applySnapshot(
             SnapshotPayload(
-                conversation: "s1", epoch: 1, seq: 0, entries: [user], total: 1, state: .idle, draft: .empty,
+                conversation: "s1", epoch: 1, seq: 0, entries: [user], total: 1, state: .idle,
                 unsent: []))
         let reply = ProjectedEntry.assistant(
             ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "step one")]))
-        let streaming = ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil)
-        let draft = LiveDraft(parts: [DraftPart(type: "text", text: "Hello")])
         let delta = SnapshotPayload(
-            conversation: "s1", epoch: 1, seq: 5, entries: [reply], total: 2, state: streaming, draft: draft,
-            unsent: [], delta: true, baseSeq: 1)
+            conversation: "s1", epoch: 1, seq: 5, entries: [reply], total: 2, state: .idle,
+            turn: LiveTurn.saying("Hello").wire, unsent: [], delta: true,
+            baseSeq: 1)
         #expect(await vm.applySnapshotOffMain(delta))
-        vm.applyLiveEvent(
-            try decodeJSON(
-                #"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":", world"}}"#
-            ))
-        // The segments on screen follow the stream after a short throttle (longer on a busy simulator).
-        var markdown: String?
-        await waitUntil {
-            if case .text(_, let text) = vm.draftSegments.first { markdown = text }
-            return markdown == "Hello, world"
-        }
-        #expect(markdown == "Hello, world")
+        vm.write(", world")
+        vm.flushWords()
+        #expect(vm.turn?.parts.first?.text == "Hello, world" && vm.displayItems.count == 2)
     }
 
     @Test("Projected tool_result durationMs (including 0 ms and <100ms) overrides coarse timestamp delta")
     @MainActor
     func toolExecutionEndCapturesMeasuredDuration() throws {
-        var viewState = ConversationViewState.empty
-        _ = ConversationReducer.applyLiveEventInPlace(
-            try decodeJSON(
-                #"{"type":"tool_execution_start","toolCallId":"tc-1","toolName":"bash","args":{"command":"ls"},"step":{"verb":"list","target":".","group":"list","activity":"browse"}}"#
-            ),
-            to: &viewState)
-        let changes = ConversationReducer.applyLiveEventInPlace(
-            try decodeJSON(#"{"type":"tool_execution_end","toolCallId":"tc-1","durationMs":42}"#),
-            to: &viewState)
-        #expect(changes.draftChanged == true)
-
-        // End-to-end on ConversationViewModel: uses server-projected `durationMs` directly on `tool_result`.
         let vm = ConversationViewModel(id: "s1")
         vm.applySnapshot(
             SnapshotPayload(
-                conversation: "s1", epoch: 1, seq: 0, entries: [], total: 0, state: .idle, draft: .empty,
+                conversation: "s1", epoch: 1, seq: 0, entries: [], total: 0, state: .idle,
                 unsent: []))
-        vm.applyEntry(
+        vm.tell(
             .assistant(
                 ProjectedAssistantEntry(
                     seq: 1,
@@ -565,7 +529,7 @@ struct ConversationReducerTests {
                             step: ToolStepLabel(verb: .list, target: ".", group: .list, activity: .browse))
                     ]
                 )))
-        vm.applyEntry(
+        vm.tell(
             .toolResult(
                 ProjectedToolResultEntry(
                     seq: 2,
@@ -578,7 +542,7 @@ struct ConversationReducerTests {
                     output: "ok"
                 )))
 
-        guard case .assistant(_, let segments, _, _, _, _, _, _, _) = vm.displayItems.first,
+        guard case .assistant(_, let segments, _, _, _, _, _, _, _, _) = vm.displayItems.first,
             case .process(_, let steps) = segments.first,
             case .tool(_, _, _, _, _, _, let detail) = steps.first
         else {
@@ -588,7 +552,9 @@ struct ConversationReducerTests {
         #expect(detail?.durationMs == 42)
     }
 
-    @Test("applyEntryUpdate replaces loaded entry in place, updates mediaRev, and never appends or clears draft")
+    @Test(
+        "applyEntryUpdate replaces loaded entry in place, updates mediaRev, and never appends or ends what is being written"
+    )
     @MainActor
     func entryUpdatedReplacesInPlacePreservingDraft() throws {
         let vm = ConversationViewModel(id: "s-upd")
@@ -603,8 +569,7 @@ struct ConversationReducerTests {
                 seq: 1,
                 entries: [pending],
                 total: 1,
-                state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil),
-                draft: LiveDraft(parts: [DraftPart(type: "text", text: "still streaming next turn")]),
+                state: .idle, turn: LiveTurn.saying("still writing").wire,
                 unsent: [],
                 mediaRev: 2
             ))
@@ -623,8 +588,8 @@ struct ConversationReducerTests {
         #expect(vm.tailCursor?.mediaRev == 5)
         #expect(vm.total == 1)
         #expect(vm.scrollTrigger == scrollBefore)
-        #expect(!vm.draftSegments.isEmpty, "entry_updated must not clear active streaming draft")
-        if case .assistant(_, _, _, _, let files, _, _, _, _) = vm.displayItems.first {
+        #expect(vm.turn?.parts.first?.text == "still writing")
+        if case .assistant(_, _, _, _, let files, _, _, _, _, _) = vm.displayItems.first {
             #expect(files[fid]?.width == 800)
         } else {
             Issue.record("Expected updated assistant item")

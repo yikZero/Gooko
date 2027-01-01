@@ -9,6 +9,8 @@ final class ChatThinkingMarkView: UIView {
 
     private var pixels: [CALayer] = []
     private(set) var isAnimating = false
+    /// What it marks waits for its person.
+    var isStill = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)

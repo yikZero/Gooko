@@ -10,7 +10,6 @@
 "common.clearAll" = "全部清除";
 "common.update" = "更新";
 "common.retry" = "重试";
-"common.continue" = "继续";
 "common.skip" = "跳过";
 "common.copy" = "复制";
 "common.copied" = "已复制";
@@ -464,7 +463,6 @@
 "chat.a11y.toggleFull" = "展开或收起全文";
 "chat.a11y.openImage" = "查看图片";
 "chat.a11y.copyCode" = "复制代码";
-"chat.row.thinking" = "正在思考…";
 "chat.row.waitingForAnswer" = "等你回答";
 "chat.row.compactingOverflow" = "对话较长，正在整理记忆…";
 "chat.row.compacting" = "正在整理对话记忆…";
@@ -524,14 +522,14 @@
 "chat.row.noticeWithFinding" = "%@（%@）";
 "chat.row.extensionError" = "扩展出错";
 "chat.row.routineResult" = "定时任务";
-"process.working" = "处理中…";
+"process.working" = "处理中";
 "process.workingFor" = "处理中 %@";
-"process.thinking" = "思考中…";
-"process.processed" = "已处理 %@";
-"process.thoughtAndTools.one" = "已思考，使用了 %lld 个工具";
-"process.thoughtAndTools.other" = "已思考，使用了 %lld 个工具";
-"process.usedTools.one" = "使用了 %lld 个工具";
-"process.usedTools.other" = "使用了 %lld 个工具";
+"process.thinking" = "思考中";
+"process.processed" = "用时 %@";
+"process.preparing" = "准备下一步";
+"process.othersRunning.one" = "另有 %lld 步同时进行";
+"process.othersRunning.other" = "另有 %lld 步同时进行";
+"process.waitsForRoom" = "电脑正忙，等待中";
 "process.thought" = "思考";
 "process.thoughtFor" = "思考 %@";
 "receipt.profile" = "已更新个人资料";
@@ -551,8 +549,6 @@
 "process.ofSteps.other" = "等 %lld 步";
 "process.did.edit.one" = "改了 %lld 个文件";
 "process.did.edit.other" = "改了 %lld 个文件";
-"process.did.editTimes.one" = "改了 %lld 次文件";
-"process.did.editTimes.other" = "改了 %lld 次文件";
 "process.did.command.one" = "运行 %lld 条命令";
 "process.did.command.other" = "运行 %lld 条命令";
 "process.did.browser.one" = "操作浏览器 %lld 次";
@@ -563,12 +559,8 @@
 "process.did.integration.other" = "调用集成 %lld 次";
 "process.did.read.one" = "读取 %lld 个文件";
 "process.did.read.other" = "读取 %lld 个文件";
-"process.did.readTimes.one" = "读取文件 %lld 次";
-"process.did.readTimes.other" = "读取文件 %lld 次";
 "process.did.search.one" = "查找 %lld 次";
 "process.did.search.other" = "查找 %lld 次";
-"process.did.other.one" = "其他 %lld 步";
-"process.did.other.other" = "其他 %lld 步";
 "process.stepDetail" = "步骤详情";
 "process.stepTook" = "用时 %@";
 "process.stepRunning" = "运行中";
@@ -590,8 +582,8 @@
 /* Model Errors */
 "modelError.quota" = "模型额度已用完";
 "modelError.contextLength" = "对话超出了上下文上限";
-"modelError.rateLimit" = "模型服务请求过于频繁，稍等一会儿再试";
-"modelError.overloaded" = "模型服务正忙，稍后再试";
+"modelError.rateLimit" = "模型服务请求过于频繁";
+"modelError.overloaded" = "模型服务正忙";
 "modelError.auth" = "模型登录已失效，需要在电脑上重新登录";
 "modelError.timeout" = "模型服务响应超时";
 "modelError.network" = "连不上模型服务";

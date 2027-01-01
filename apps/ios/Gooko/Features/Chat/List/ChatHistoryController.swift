@@ -21,16 +21,13 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     var bubbleTone: ChatBubbleTone = .session {
         didSet { if bubbleTone != oldValue { syncPaletteIfNeeded() } }
     }
-    var isGenerating = false {
-        didSet { if isGenerating != oldValue { scheduleUpdate() } }
-    }
 
     var onNearBottomChange: (Bool) -> Void = { _ in }
     /// True only when the reader is right at the oldest loaded edge (controls the subtle top spinner pill).
     var onNearTopEdgeChange: (Bool) -> Void = { _ in }
     /// Near the oldest loaded message with everything laid out: time for an older page (the page decides if it can).
     var onNeedOlder: () -> Void = {}
-    var onContinue: () -> Void = {}
+    var onRetry: () -> Void = {}
     var onSendFailed: (String) -> Void = { _ in }
     /// The `Dock.next` call a quick reply was just sent for: its buttons stay away unless the send fails.
     var quickReplySent: String?
@@ -61,9 +58,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private var showingPartial = false
 
     private(set) var expanded = Set<String>()
-    /// Step keys of draft disclosures the reader opened, handed to the stored row that replaces the draft.
-    private var draftStepKeys = Set<String>()
-    private var hadDraft = false
     private var palette = ChatPalette.resolve(UITraitCollection.current)
 
     private let elapsedWake = ChatElapsedWake()
@@ -126,7 +120,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private func cameToRest(flush: Bool) {
         reportEdges()
         floatingDatePill.scheduleHide()
-        if flush { scheduleUpdate() }
+        // A turn that is over waited for its reader to follow again.
+        if flush || (folds.isWaiting && reader.sticksToBottom) { scheduleUpdate() }
     }
     private(set) var nearBottom = true
     private var nearTop = false
@@ -139,8 +134,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private var lastKeyboardAnim: (duration: TimeInterval, options: UIView.AnimationOptions, at: CFTimeInterval)?
 
     private typealias LayoutKey = ChatLayoutKey
-    private var steered = SteeredTurns()
-    private var liveFold = LiveTurnFold()
+    private var folds = TurnFolds()
     private var places: [String: String] = [:]
 
     /// The list's own animations run on it: the display's frames, a stepped clock in the scroll lab.
@@ -351,8 +345,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private func observeViewModel() {
         let loadingHistory = withObservationTracking {
             _ = viewModel.displayItems
-            _ = viewModel.draftSegments
-            _ = viewModel.state
+            _ = viewModel.turn
             _ = viewModel.loaded
             _ = viewModel.snapshotTick
             _ = viewModel.pendingNotes
@@ -405,9 +398,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private var rowImageVersions: [String: Int] = [:]
     private var pendingImageKeys: Set<String> = []
 
-    private func makeKey(_ row: ChatRow, width: CGFloat, liveStartedAt: Double?) -> LayoutKey {
-        let nowMs = Date().timeIntervalSince1970 * 1000
-        return LayoutKey(
+    private func makeKey(_ row: ChatRow, width: CGFloat) -> LayoutKey {
+        LayoutKey(
             id: row.id, kind: row.kind,
             expanded: row.expansionKeys.filter(expanded.contains),
             width: width, isDark: palette.isDark, highContrast: palette.highContrast, bubbleTone: palette.bubbleTone,
@@ -415,12 +407,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             // Only rows a picture has loaded for have a version; skip scanning every other row's text for one.
             imageVersion: rowImageVersions[row.id].map { row.showsImages ? $0 : 0 } ?? 0,
             ownerTodo: row.ownerTodo, quickReplies: row.quickReplies, decisionAnswers: row.decisionAnswers,
-            isLatestTurn: row.isLatestTurn, settled: row.settled, endsInSteps: row.endsInSteps,
-            pendingNote: row.pendingNote, said: row.said,
-            livePart: row.livePart, staysOpen: row.staysOpen,
+            isLatestTurn: row.isLatestTurn, isLive: row.isLive, work: row.work, fold: row.fold, isCut: row.isCut,
+            cards: row.cards, pendingNote: row.pendingNote, said: row.said,
             names: row.refNames(stepNames), tasks: prepared[row.id]?.layout.tasks(taskRefs) ?? [],
             mentions: mentionTargets, language: L10n.currentLanguage,
-            elapsedSec: row.elapsedSeconds(nowMs: nowMs, startedAt: liveStartedAt)
+            elapsedSec: row.work?.seconds(at: viewModel.serverNow)
         )
     }
 
@@ -429,40 +420,40 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // meanwhile). Of Gooko and long-term assistants the summary is theirs too (docs/memory.md).
         let longTerm = viewModel.isLongTerm
         let outgoing = viewModel.outgoing
-        let waiting =
-            isGenerating || !viewModel.queuedMessages.isEmpty || !viewModel.handoff.isEmpty || !outgoing.isEmpty
+        let live = viewModel.isAtWork && !viewModel.showsOlderPart ? viewModel.turn : nil
+        let waiting = !viewModel.queuedMessages.isEmpty || !viewModel.handoff.isEmpty || !outgoing.isEmpty
         let items =
             longTerm
             ? viewModel.displayItems.filter { if case .compaction = $0 { false } else { true } }
             : viewModel.displayItems
-        // Its line in the conversation is stored a moment before the state says that it is over: never both.
-        let isCompacting = viewModel.state.isCompacting && !viewModel.endsInCompaction
-        let steers = viewModel.steers
-        steered.follow(items, isGenerating: isGenerating, steers: steers)
         let info = appState.conversations.first { $0.id == viewModel.id } ?? viewModel.info
         // Nobody is there to take a note or a quick reply any more.
         let readOnly = info?.isReadOnly == true
         let shownPending = readOnly ? [] : viewModel.pendingNotes
         let next = readOnly ? nil : viewModel.dockNext
+        // Not under a finger, nor while the list is on its way: what it folds would move what is looked at.
+        let follows =
+            reader.sticksToBottom && !scroll.isGoingDown && !collectionView.isTracking && !collectionView.isDragging
+            && !collectionView.isDecelerating
+        folds.begin()
         var rows = ChatRow.rows(
-            items: items, draft: viewModel.draftSegments, isGenerating: isGenerating,
-            isCompacting: isCompacting && (viewModel.isCompactingByHand || waiting) && !viewModel.showsOlderPart,
-            compactionReason: viewModel.state.compactionReason, retry: viewModel.state.retry,
-            fold: { segments, writes in
-                let before = items.last { if case .assistant = $0 { false } else { true } }
-                return liveFold.next(segments, writes: writes, turn: before?.id, follows: reader.sticksToBottom)
-            },
+            items: items, live: live, now: viewModel.serverNow, organized: viewModel.organizedFirst,
+            organizing: (
+                viewModel.isOrganizing && (viewModel.isOrganizingByHand || waiting),
+                viewModel.turn?.now == .organizing(reason: "overflow")
+            ),
+            folds: { folds.folds($0, isDue: $1, follows: follows) },
             atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.
             assistantName: info?.kind == "session" ? nil : (info?.title ?? "Gooko"), sending: outgoing,
-            steers: steers, steeredTurns: steered.turns, places: places, next: next,
-            replySent: next.map { $0.callId == quickReplySent } ?? false,
-            waitingForAnswer: isGenerating && viewModel.pendingDecisions?.holdsTurn == true)
+            steers: viewModel.steers, places: places, next: next,
+            replySent: next.map { $0.callId == quickReplySent } ?? false)
         for row in rows { for id in [row.id] + row.absorbedIds { places[id] = row.id } }
         // What waits at the tail while the conversation compacts, or for room on the host, says so.
-        if isCompacting || viewModel.state.isQueued {
+        if viewModel.isOrganizing || viewModel.isQueued {
             for index in rows.indices where rows[index].id.hasPrefix("sending-") {
-                rows[index].pendingNote = L10n.t(isCompacting ? "queue.afterCompaction" : "tasks.state.queued")
+                rows[index].pendingNote = L10n.t(
+                    viewModel.isOrganizing ? "queue.afterCompaction" : "tasks.state.queued")
             }
         }
         return rows
@@ -484,7 +475,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         stepNames = StepNames(
             conversations: appState.conversations, assistants: appState.assistants, projects: appState.projects)
         taskRefs = appState.board.refs
-        adoptDraftExpansion(allRows)
         steps?.follow(allRows, names: stepNames)
         // A first open shows the newest screenful first, then prepends the rest above the visible area
         // (skip partial batching when a search jump target is pending so we never flash the bottom before jumping).
@@ -492,13 +482,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             rows.isEmpty && reader.jumpTarget == nil && allRows.count > 12 ? Array(allRows.suffix(10)) : allRows
         let partial = showing.count < allRows.count
 
-        let liveStartedAt = viewModel.liveTurnStartedAt
         var missing: [(ChatRow, LayoutKey)] = []
         for row in showing {
-            let key = makeKey(row, width: width, liveStartedAt: liveStartedAt)
+            let key = makeKey(row, width: width)
             if prepared[row.id]?.key != key { missing.append((row, key)) }
         }
-        elapsedWake.schedule(showing, liveStartedAt: liveStartedAt) { [weak self] in self?.scheduleUpdate() }
+        elapsedWake.schedule(showing, now: viewModel.serverNow) { [weak self] in self?.scheduleUpdate() }
         let keep = Set(allRows.map(\.id))
         // A message just sent is laid out here (about a millisecond) rather than after a trip through a background task,
         // so it shows in the frame the composer empties. Its text is drawn in the background as before: the bubble fades in
@@ -554,7 +543,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                     }
                 }
                 // Commit what was computed only if it still matches (width, appearance, expansion, image sizes):
-                // otherwise the next pass recomputes. A streaming draft that changed meanwhile still commits its
+                // otherwise the next pass recomputes. A turn at work that changed meanwhile still commits its
                 // consistent older snapshot, so the answer keeps moving even when each pass is slower than a token.
                 let current = self.isCurrent(showing)
                 if current.commit {
@@ -567,17 +556,16 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     }
 
     /// Whether a computed snapshot may be shown: every row still exists in the view model now, with the same content and
-    /// the same width, appearance, disclosures and image sizes. The live rows (the streaming draft, and the stored turn
-    /// it continues) are the exception to "same content": an older snapshot of them may show (so the answer keeps moving
-    /// when layout is slower than the tokens), as long as everything else about it still matches.
+    /// the same width, appearance, disclosures and image sizes. The turn that goes on is the exception to "same content":
+    /// an older snapshot of it may show (so the answer keeps moving when layout is slower than the tokens), as long as
+    /// everything else about it still matches.
     private func isCurrent(_ snapshot: [ChatRow]) -> (commit: Bool, exact: Bool) {
         let width = collectionView.bounds.width
         let latest = Dictionary(buildRows().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let liveStartedAt = viewModel.liveTurnStartedAt
         var exact = true
         for row in snapshot {
             guard let now = latest[row.id], let prepared = prepared[row.id] else { return (false, false) }
-            let key = makeKey(now, width: width, liveStartedAt: liveStartedAt)
+            let key = makeKey(now, width: width)
             if prepared.key == key { continue }
             exact = false
             let sameInputs =
@@ -587,8 +575,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 && prepared.key.imageVersion == key.imageVersion && prepared.key.mentions == key.mentions
                 && prepared.key.language == key.language
                 && prepared.key.contentSizeCategory == key.contentSizeCategory
-            // The live turn's stored row also changes as the draft's steps join its timeline.
-            guard row.id == "live-draft" || row.isLiveWorking, sameInputs else { return (false, false) }
+            guard row.isLive, sameInputs else { return (false, false) }
         }
         return (true, exact)
     }
@@ -661,6 +648,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // Something is held where it is (a finger on the list, a disclosure tapped): the way to the bottom ends here.
         if intent != .followBottom, scroll.isGoingDown { stopGlide() }
         var anchor = snapshot(intent)
+        let firstHeight = listLayout.heights.first ?? 0
         let reload = change.unrelated || collectionView.numberOfItems(inSection: 0) != oldIds.count
         let asks = !rows.isEmpty && newRows.asking > rows.asking
         // New rows at the end of a followed list (a message sent or stored, the turn's working block), and what a reply
@@ -687,6 +675,13 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             uniqueKeysWithValues: newRows.compactMap { row in prepared[row.id].map { (row.id, $0.layout) } })
         listLayout.heights = newRows.map { displayed[$0.id]?.height ?? 0 }
         listLayout.gaps = newRows.map(\.gapAbove)
+        // A page of older messages may bring the start of the turn that was first: it goes above what was read of that.
+        if case .rows(let candidates) = anchor, let first = oldIds.first, newIds.first != first,
+            let index = newIds.firstIndex(of: first)
+        {
+            let grew = listLayout.heights[index] - firstHeight
+            anchor = .rows(candidates.map { ($0.id, $0.id == first ? $0.distance - grew : $0.distance) })
+        }
         // Selected text stays where it is on screen, also when something above it in its own message grew or folded.
         let selectedRow = textSelection.rowId
         let moved = textSelection.follow()
@@ -795,63 +790,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 return max(min(tops.rows[index] - candidate.distance, pastEnd ? .infinity : maxY), scroll.minY)
             }
             return nil
-        }
-    }
-
-    /// A disclosure opened on the streaming draft stays open on the stored message that replaces it; once the draft is
-    /// gone, its keys are cleared either way (the next turn reuses the same draft ids).
-    private func adoptDraftExpansion(_ newRows: [ChatRow]) {
-        // When a finished multi-round turn folds multiple `proc:<turnId>-proc-*` segments into the first one,
-        // carry over any open expansion key from a later segment so the reader's open disclosure stays open.
-        for row in newRows {
-            guard case .assistant(let segments, _, _, _, false, _, true, _) = row.kind,
-                case .process(let foldedId, _) = segments.first
-            else { continue }
-            let prefix = "proc:\(row.id)-proc-"
-            let foldedKey = "proc:\(foldedId)"
-            let staleKeys = expanded.filter { $0.hasPrefix(prefix) && $0 != foldedKey }
-            if !staleKeys.isEmpty {
-                expanded.subtract(staleKeys)
-                expanded.insert(foldedKey)
-            }
-        }
-        let draft = newRows.last { $0.id == "live-draft" }
-        defer { hadDraft = draft != nil }
-        if let draft, case .assistant(let segments, _, _, _, _, _, _, _) = draft.kind {
-            var keys = Set<String>()
-            for case .process(let id, let steps) in segments where expanded.contains("proc:\(id)") {
-                keys.formUnion(steps.map(Self.stepKey))
-            }
-            if !keys.isEmpty || !expanded.contains(where: { $0.hasPrefix("proc:draft-") }) { draftStepKeys = keys }
-            return
-        }
-        guard hadDraft else { return }
-        if !draftStepKeys.isEmpty,
-            let newest = newRows.last(where: { if case .assistant = $0.kind { true } else { false } }),
-            case .assistant(let segments, _, _, _, _, _, _, _) = newest.kind
-        {
-            for case .process(let id, let steps) in segments
-            where steps.contains(where: { draftStepKeys.contains(Self.stepKey($0)) }) {
-                expanded.insert("proc:\(id)")
-            }
-        }
-        if expanded.remove("proc:triggers:live-draft") != nil,
-            let newest = newRows.last(where: { if case .assistant = $0.kind { true } else { false } })
-        {
-            expanded.insert("proc:triggers:\(newest.id)")
-        }
-        expanded = expanded.filter { !$0.hasPrefix("proc:draft-") }
-        draftStepKeys = []
-    }
-
-    private static func stepKey(_ step: ProcessStep) -> String {
-        switch step {
-        case .thinking(_, let text): "t:" + text
-        case .narration(_, let text): "n:" + text
-        case .tool(let id, _, _, _, _, _, _):
-            ChatStepsRef.key(callId: id)
-        case .organized(let id, _): "k:" + id
-        case .doing: "doing"
         }
     }
 
@@ -1182,18 +1120,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         switch action {
         case .toggle(let key):
             UISelectionFeedbackGenerator().selectionChanged()
-            // Of a turn at work: from the step it is on to every step, and back.
             let opening = !expanded.contains(key)
             if opening { expanded.insert(key) } else { expanded.remove(key) }
-            if key.hasPrefix("proc:draft-"), let draft = rows.last(where: { $0.id == "live-draft" }),
-                case .assistant(let segments, _, _, _, _, _, _, _) = draft.kind
-            {
-                // Now, in case the stored message arrives before the next pass: remember (or forget) its steps.
-                for case .process(let id, let steps) in segments where "proc:\(id)" == key {
-                    let keys = Set(steps.map(Self.stepKey))
-                    if opening { draftStepKeys.formUnion(keys) } else { draftStepKeys.subtract(keys) }
-                }
-            }
             stopGlide()
             // The tapped row keeps its top where it is; it grows or shrinks below it. Collapsed from its end, a long
             // message shows its top again rather than whatever is below it.
@@ -1203,8 +1131,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             guard let model = ChatStepsModel(ref, rows: rows, names: stepNames) else { return }
             steps = model
             onOpenSteps(model)
-        case .continueAfterError:
-            onContinue()
+        case .retry:
+            onRetry()
         case .copy(let text):
             UIPasteboard.general.string = text
         case .openFile(let file):

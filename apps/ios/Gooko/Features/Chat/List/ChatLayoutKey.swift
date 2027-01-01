@@ -17,12 +17,13 @@ struct ChatLayoutKey: Sendable, Equatable {
     let quickReplies: DockNext?
     let decisionAnswers: [AnsweredItem]
     let isLatestTurn: Bool
-    let settled: Bool
-    let endsInSteps: Bool
+    let isLive: Bool
+    let work: TurnAtWork?
+    let fold: FoldedTurn?
+    let isCut: Bool
+    let cards: [AnsweredCard]
     let pendingNote: String?
     let said: [String]
-    let livePart: ChatRow.LivePart?
-    let staysOpen: Bool
     /// The names its tool rows say for ids (`ChatRow.refNames`): a title learned later words only those rows again.
     let names: [String]
     /// The tasks its text names (`ChatRowLayout.taskIds`), nil for one the app does not have: known once it is laid out.
@@ -68,19 +69,6 @@ extension ChatRow {
         }
     }
 
-    /// Whether this row's head counts how long the turn has been at work.
-    var isLiveWorking: Bool {
-        switch kind {
-        case .assistant(let segments, _, _, _, let streaming, _, _, let triggers):
-            guard livePart.map({ $0 == .goesOnBelow }) ?? streaming else { return false }
-            return !triggers.isEmpty || segments.contains { if case .process = $0 { true } else { false } }
-        case .thinking:
-            return id == "live-thinking"
-        default:
-            return false
-        }
-    }
-
     /// The person's own words that led to an assistant's message, folded into the line over it.
     static func saidKey(_ id: String) -> String { "said:\(id)" }
 
@@ -94,38 +82,24 @@ extension ChatRow {
             return (closed == nil ? [] : ["notice:\(id)"]) + (rest == nil ? [] : ["notice:\(id):rest"])
         case .compaction: return ["compaction:\(id)"]
         case .routineResult: return []
-        case .thinking: return []
-        case .assistant(let segments, _, let stop, _, _, _, _, let triggers):
+        case .organizing: return []
+        case .assistant(_, _, let stop, _, _, _, _, _):
             let hasError: Bool = if case .error = stop { true } else { false }
-            var keys: [String] = hasError ? ["err:\(id)"] : []
-            if !triggers.isEmpty, !segments.contains(where: { if case .process = $0 { true } else { false } }) {
-                keys.append("proc:triggers:\(id)")
-            }
-            for segment in segments {
-                if case .process(let segmentId, _) = segment { keys.append("proc:\(segmentId)") }
-            }
-            return keys
+            return (hasError ? ["err:\(id)"] : []) + [Self.turnKey(id)]
         }
-    }
-
-    func elapsedSeconds(nowMs: Double, startedAt: Double?) -> Int? {
-        guard isLiveWorking, let startedAt else { return nil }
-        let delta = Int((nowMs - startedAt) / 1000)
-        return delta >= 1 && delta < 86_400 ? delta : nil
     }
 }
 
-/// One wake-up for the whole list, once per second while an active turn is counting elapsed time (`处理中 12 秒` /
-/// `Working 12s`).
+/// One wake-up for the whole list: when the turn at work has been at it for another second ("处理中 12 秒"), or says by itself
+/// what it does now.
 @MainActor
 final class ChatElapsedWake {
     private var task: Task<Void, Never>?
     private var at: Double?
 
-    func schedule(_ rows: [ChatRow], liveStartedAt: Double? = nil, wake: @escaping @MainActor () -> Void) {
-        let now = Date().timeIntervalSince1970 * 1000
-        let isLive = rows.contains(where: \.isLiveWorking)
-        guard let next = isLive ? Self.nextElapsedTick(now: now, startedAt: liveStartedAt) : nil else {
+    /// `now`: the time on the server, which the rows are told by.
+    func schedule(_ rows: [ChatRow], now: Double, wake: @escaping @MainActor () -> Void) {
+        guard let next = rows.compactMap({ $0.work?.nextChange(after: now) }).min() else {
             task?.cancel()
             task = nil
             at = nil
@@ -140,13 +114,5 @@ final class ChatElapsedWake {
             self.at = nil
             wake()
         }
-    }
-
-    /// When the live count next shows a new second. A start a little ahead of this device's clock (the host's clock runs
-    /// ahead of the phone's) counts from its first second, not never: nothing else may update the list while it waits.
-    nonisolated static func nextElapsedTick(now: Double, startedAt: Double?) -> Double? {
-        guard let start = startedAt, now - start < 86_400_000 else { return nil }
-        guard now >= start else { return start + 1000 }
-        return start + (floor((now - start) / 1000) + 1) * 1000
     }
 }

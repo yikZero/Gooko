@@ -678,24 +678,13 @@
         }
       ],
       "streaming": true,
-      "draft": {
-        "parts": [
-          {
-            "type": "tool_call",
-            "callId": "c1",
-            "name": "bash",
-            "args": {
-              "command": "pnpm test"
-            },
-            "step": {
-              "verb": "run",
-              "target": "pnpm test",
-              "activity": "test"
-            },
-            "startedAt": 1765000001100,
-            "tail": "ok 3 - pairing"
-          }
-        ]
+      "steps": {
+        "c1": {
+          "is": "runs"
+        },
+        "c2": {
+          "is": "runs"
+        }
       }
     },
     "turn": {
@@ -1840,50 +1829,61 @@
           "durationMs": 1800,
           "turnMs": 3000,
           "turn": "asked"
+        },
+        {
+          "seq": 60,
+          "id": "made",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": "Now the docs.",
+              "done": true
+            },
+            {
+              "type": "text",
+              "text": "Tests pass. Updating"
+            },
+            {
+              "type": "tool_call",
+              "callId": "c2",
+              "name": "read",
+              "args": {
+                "path": "docs/install.md"
+              },
+              "step": {
+                "verb": "read",
+                "target": "docs/install.md",
+                "group": "read",
+                "activity": "read"
+              },
+              "startedAt": 1765000005000
+            },
+            {
+              "type": "tool_call",
+              "callId": "c3",
+              "name": "edit",
+              "args": {
+                "path": "docs/install.md"
+              },
+              "step": {
+                "verb": "edit",
+                "target": "docs/install.md",
+                "activity": "edit"
+              },
+              "startedAt": 1765000005200
+            }
+          ]
         }
       ],
       "streaming": true,
-      "draft": {
-        "parts": [
-          {
-            "type": "thinking",
-            "text": "Now the docs.",
-            "done": true
-          },
-          {
-            "type": "text",
-            "text": "Tests pass. Updating"
-          },
-          {
-            "type": "tool_call",
-            "callId": "c2",
-            "name": "read",
-            "args": {
-              "path": "docs/install.md"
-            },
-            "step": {
-              "verb": "read",
-              "target": "docs/install.md",
-              "group": "read",
-              "activity": "read"
-            },
-            "startedAt": 1765000005000
-          },
-          {
-            "type": "tool_call",
-            "callId": "c3",
-            "name": "edit",
-            "args": {
-              "path": "docs/install.md"
-            },
-            "step": {
-              "verb": "edit",
-              "target": "docs/install.md",
-              "activity": "edit"
-            },
-            "startedAt": 1765000005200
-          }
-        ]
+      "steps": {
+        "c2": {
+          "is": "runs"
+        },
+        "c3": {
+          "is": "runs"
+        }
       }
     },
     "turn": {
@@ -1949,14 +1949,14 @@
         }
       ],
       "streaming": true,
-      "draft": {
-        "parts": [
-          {
-            "type": "text",
-            "text": "the login works"
-          }
-        ]
-      }
+      "parts": [
+        {
+          "type": "text",
+          "id": "now:0",
+          "text": "the login works"
+        }
+      ],
+      "steps": {}
     },
     "turn": {
       "segments": [
@@ -2005,35 +2005,43 @@
           "durationMs": 1800,
           "turnMs": 1800,
           "turn": "a61"
+        },
+        {
+          "seq": 63,
+          "id": "made",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": " "
+            },
+            {
+              "type": "text",
+              "text": "\n\n"
+            },
+            {
+              "type": "tool_call",
+              "callId": "c2",
+              "name": "read",
+              "args": {
+                "path": "docs/install.md"
+              },
+              "step": {
+                "verb": "read",
+                "target": "docs/install.md",
+                "group": "read",
+                "activity": "read"
+              },
+              "startedAt": 1765000002000
+            }
+          ]
         }
       ],
       "streaming": true,
-      "draft": {
-        "parts": [
-          {
-            "type": "thinking",
-            "text": " "
-          },
-          {
-            "type": "text",
-            "text": "\n\n"
-          },
-          {
-            "type": "tool_call",
-            "callId": "c2",
-            "name": "read",
-            "args": {
-              "path": "docs/install.md"
-            },
-            "step": {
-              "verb": "read",
-              "target": "docs/install.md",
-              "group": "read",
-              "activity": "read"
-            },
-            "startedAt": 1765000002000
-          }
-        ]
+      "steps": {
+        "c2": {
+          "is": "runs"
+        }
       }
     },
     "turn": {
@@ -2096,31 +2104,42 @@
           "durationMs": 1800,
           "turnMs": 3000,
           "turn": "asked"
+        },
+        {
+          "seq": 65,
+          "id": "made",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c2",
+              "name": "read",
+              "args": {
+                "path": "docs/install.md"
+              },
+              "step": {
+                "verb": "read",
+                "target": "docs/install.md",
+                "group": "read",
+                "activity": "read"
+              },
+              "startedAt": 1765000003200
+            }
+          ]
         }
       ],
       "streaming": true,
-      "draft": {
-        "parts": [
-          {
-            "type": "tool_call",
-            "callId": "c2",
-            "name": "read",
-            "args": {
-              "path": "docs/install.md"
-            },
-            "step": {
-              "verb": "read",
-              "target": "docs/install.md",
-              "group": "read",
-              "activity": "read"
-            },
-            "startedAt": 1765000003200
-          },
-          {
-            "type": "thinking",
-            "text": "While that reads."
-          }
-        ]
+      "parts": [
+        {
+          "type": "thinking",
+          "id": "now:0",
+          "text": "While that reads."
+        }
+      ],
+      "steps": {
+        "c2": {
+          "is": "runs"
+        }
       }
     },
     "turn": {

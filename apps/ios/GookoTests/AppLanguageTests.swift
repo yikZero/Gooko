@@ -101,8 +101,8 @@ struct AppLanguageTests {
         L10n.withLanguage(manager.resolved) {
             #expect(L10n.t("settings.title") == "Settings")
             #expect(L10n.t("settings.connection.route") == "Connection")
-            #expect(L10n.plural("process.usedTools", count: 1) == "Used 1 tool")
-            #expect(L10n.plural("process.usedTools", count: 3) == "Used 3 tools")
+            #expect(L10n.plural("process.othersRunning", count: 1) == "1 more running")
+            #expect(L10n.plural("process.othersRunning", count: 3) == "3 more running")
             #expect(MessageParser.formatTurnDuration(75_000) == "1m 15s")
             #expect(
                 ModelErrorText.describe(kind: .network, message: "Connection error.") == "Unable to reach model service"
@@ -118,7 +118,7 @@ struct AppLanguageTests {
         L10n.withLanguage(manager.resolved) {
             #expect(L10n.t("settings.title") == "设置")
             #expect(L10n.t("settings.connection.route") == "连接方式")
-            #expect(L10n.plural("process.usedTools", count: 3) == "使用了 3 个工具")
+            #expect(L10n.plural("process.othersRunning", count: 3) == "另有 3 步同时进行")
             #expect(MessageParser.formatTurnDuration(75_000) == "1 分 15 秒")
             #expect(ModelErrorText.describe(kind: .network, message: "Connection error.") == "连不上模型服务")
             #expect(

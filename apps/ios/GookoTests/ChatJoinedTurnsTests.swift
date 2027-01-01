@@ -20,8 +20,7 @@ struct ChatJoinedTurnsTests {
     @Test("Its steps and time go under the reply that came, and a jump to it finds that reply")
     func goesUnderTheReply() throws {
         let rows = ChatRow.rows(
-            items: [user("u1"), turn("a0", [steps("c0")]), user("u2"), turn("a1", [steps("c1")]), user("u3"), answer],
-            draft: [], isGenerating: false)
+            items: [user("u1"), turn("a0", [steps("c0")]), user("u2"), turn("a1", [steps("c1")]), user("u3"), answer])
         #expect(rows.map(\.id) == ["u1", "u2", "u3", "a2"])
         let last = try #require(rows.last)
         #expect(last.absorbedIds == ["a0", "a1"])
@@ -39,7 +38,7 @@ struct ChatJoinedTurnsTests {
     @Test("It stays where it is when it said something, runs a tool, or something else woke it")
     func staysWhereItIs() {
         func ids(_ first: [DisplayItem]) -> [String] {
-            ChatRow.rows(items: first + [user("u2"), answer], draft: [], isGenerating: false).map(\.id)
+            ChatRow.rows(items: first + [user("u2"), answer]).map(\.id)
         }
         let apart = ["a1", "u2", "a2"]
         #expect(ids([turn("a1", [.text(id: "w", markdown: "Looking."), steps("c1")])]) == apart)
@@ -53,7 +52,7 @@ struct ChatJoinedTurnsTests {
     func staysOnScreen() {
         let first = turn("a1", [steps("c1")])
         func ids(_ items: [DisplayItem], after places: [String: String]) -> [String] {
-            ChatRow.rows(items: items, draft: [], isGenerating: false, places: places).map(\.id)
+            ChatRow.rows(items: items, places: places).map(\.id)
         }
         let all = [first, user("u2"), answer]
         #expect(ids(all, after: ["a1": "a1"]) == ["a1", "u2", "a2"])

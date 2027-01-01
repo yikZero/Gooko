@@ -20,8 +20,7 @@ enum LabOpening: CaseIterable {
         case .wordsHandedOn: key.hasPrefix("said:")
         case .wakeUp, .results, .notice: key.hasPrefix("notice:") && !key.hasSuffix(":rest")
         case .notesUnderResults: key.hasPrefix("notice:") && key.hasSuffix(":rest")
-        case .wakeUpInHead: key.hasPrefix("proc:triggers:")
-        case .steps: key.hasPrefix("proc:") && !key.hasPrefix("proc:triggers:")
+        case .wakeUpInHead, .steps: key.hasPrefix("turn:")
         case .compaction: key.hasPrefix("compaction:")
         case .error: key.hasPrefix("err:")
         }
@@ -75,7 +74,7 @@ enum LabOpening: CaseIterable {
             return ([asked, reply(.error(message: "服务器没有回应", raw: Self.long))], "open-a")
         case .steps:
             let (turn, _) = LabFixture.turn(99, seq: 9_000)
-            return (turn.entries, turn.rounds[0].assistant.id)
+            return (turn.entries, turn.row)
         }
     }
 }
@@ -108,37 +107,6 @@ extension ChatScrollLabTests {
         }
         lab.stopRecording()
         lab.expectCleanFrames("\(opening)")
-    }
-
-    // Opened while its first thought comes in, there is one line more and the list still follows; opened with all steps
-    // there, it no longer does.
-    @Test(
-        "The steps of the turn at work, opened as it goes on: they stay open once it is stored, and nothing jumps",
-        arguments: [("thinking1", follows: true), ("lastResult", follows: false)])
-    func openedStepsOutlastTheDraft(at moment: String, follows: Bool) async throws {
-        let lab = try ChatLab("steps-stay-open-\(moment)", history: fixture.history)
-        defer { lab.close() }
-        await lab.pass(800)
-        lab.send(fixture.next)
-        try await lab.replay(fixture.next, until: moment)
-        let live = try #require(lab.controller.rows.last)
-        let key = try #require(live.expansionKeys.first { $0.hasPrefix("proc:") })
-        lab.controller.perform(.toggle(key), rowId: live.id)
-        await lab.pass(300)
-        let asked = try #require(lab.controller.rows.last { if case .user = $0.kind { true } else { false } }?.id)
-        let top = try #require(lab.top(of: asked))
-        lab.tracked = [asked]
-        lab.record()
-        try await lab.replay(fixture.next)
-        lab.stopRecording()
-        let stored = try #require(lab.controller.rows.last)
-        #expect(stored.expansionKeys.contains(where: lab.controller.expanded.contains), "still open")
-        if follows {
-            lab.expectFollowed("steps opened while at work")
-        } else {
-            lab.expectHeld(asked, at: top, "steps opened while at work")
-        }
-        lab.expectCleanFrames("steps opened while at work")
     }
 }
 

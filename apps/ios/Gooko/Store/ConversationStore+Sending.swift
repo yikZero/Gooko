@@ -69,7 +69,7 @@ extension ProjectedEntry {
 extension ConversationViewModel {
     /// Whether a message sent now is the next turn here, not one that waits behind something.
     var sendStartsTurn: Bool {
-        !state.isTurnGoing && outgoing.isEmpty && handoff.isEmpty
+        !isAtWork && outgoing.isEmpty && handoff.isEmpty
     }
 
     /// Drawn from now on where the host will list it: at the tail, or in the dock when it waits (`midTurn`:

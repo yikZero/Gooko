@@ -28,12 +28,3 @@ public struct HandoffMessage: Codable, Sendable, Equatable, Identifiable {
             quote: quote, createdAt: createdAt)
     }
 }
-
-extension LiveDraft {
-    /// Without what the run streams and its running tools, keeping the queue and the cards docked above the composer.
-    public var withoutRun: LiveDraft {
-        var draft = self
-        draft.parts = []
-        return draft
-    }
-}

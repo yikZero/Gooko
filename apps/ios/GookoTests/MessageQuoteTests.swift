@@ -21,7 +21,7 @@ struct MessageQuoteTests {
         ]
         vm.applySnapshot(
             SnapshotPayload(
-                conversation: "s-1", epoch: 1, seq: 5, entries: entries, total: 5, state: .idle, draft: .empty,
+                conversation: "s-1", epoch: 1, seq: 5, entries: entries, total: 5, state: .idle,
                 unsent: []))
         return vm
     }
@@ -37,16 +37,20 @@ struct MessageQuoteTests {
 
     @Test("Only a reply is quoted, as it reads; not the person's own words, nor a turn of steps alone")
     func quotesWordsNotMarkdown() {
-        let rows = ChatRow.rows(items: conversation().displayItems, draft: [], isGenerating: false)
+        let rows = ChatRow.rows(items: conversation().displayItems)
         #expect(rows[0].quotableText == nil)
         #expect(rows[1].quotableText?.contains("All green") == true)
         #expect(rows[1].quotableText?.contains("#") == false)
         let steps = ChatRow(
             id: "t",
             kind: .assistant(
-                segments: [.process(id: "p", steps: [.narration(id: "n", text: "Let me look.")])], toolImages: [],
-                stop: nil, files: [:], streaming: false), gapAbove: 0)
-        #expect(steps.copyableText == "Let me look.")
+                segments: [
+                    .process(
+                        id: "p",
+                        steps: [
+                            .tool(id: "c", name: "bash", summary: "ls", isError: false, output: "ok", isRunning: false)
+                        ])
+                ], toolImages: [], stop: nil, files: [:], streaming: false), gapAbove: 0)
         #expect(steps.quotableText == nil)
         #expect(
             MarkdownPlainText.lines("Run **this**:\n```sh\n# all of it\n  make -j\n```")

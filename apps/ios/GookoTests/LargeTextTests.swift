@@ -35,7 +35,7 @@ struct LargeTextTests {
                 id: "a", segments: [.text(id: "t", markdown: "Done.")], toolImages: [], stop: nil, files: [:],
                 durationMs: nil, todo: nil)
         ]
-        let row = ChatRow.rows(items: items, draft: [], isGenerating: false, next: next)[0]
+        let row = ChatRow.rows(items: items, next: next)[0]
         let palette = ChatPalette.resolve(window.traitCollection)
         let layout = ChatRowLayoutEngine.layout(
             row, context: ChatLayoutContext(width: 393, palette: palette, expanded: []))

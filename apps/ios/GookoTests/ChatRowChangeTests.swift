@@ -24,21 +24,21 @@ struct ChatRowChangeTests {
 
     @Test("The streaming draft becoming the stored message is reconfigured in place, not replaced")
     func draftStored() {
-        let c = ChatRowChange(["a", "u", "live-draft"], ["a", "u", "e9"])
+        let c = ChatRowChange(["a", "u", "turn:u"], ["a", "u", "e9"])
         #expect(c.deleted.isEmpty && c.inserted.isEmpty)
         #expect(!c.same && !c.unrelated)
     }
 
     @Test("A draft merging into the turn before it: only the tail goes")
     func tailShrinks() {
-        let c = ChatRowChange(["a", "e8", "live-draft"], ["a", "e8"])
+        let c = ChatRowChange(["a", "e8", "turn:u"], ["a", "e8"])
         #expect(items(c.deleted) == [2])
         #expect(c.inserted.isEmpty)
     }
 
     @Test("A draft becoming two stored rows: one paired in place, one inserted after it")
     func tailGrows() {
-        let c = ChatRowChange(["a", "u", "live-draft"], ["a", "u", "e8", "e9"])
+        let c = ChatRowChange(["a", "u", "turn:u"], ["a", "u", "e8", "e9"])
         #expect(items(c.inserted) == [3])
         #expect(c.deleted.isEmpty)
     }
@@ -80,10 +80,10 @@ struct ChatRowChangeTests {
 
     @Test("A single row replaced or grown is not an older page: the excess goes at the end")
     func singleRow() {
-        let grown = ChatRowChange(["sending-1"], ["e1", "live-draft"])
+        let grown = ChatRowChange(["sending-1"], ["e1", "turn:u"])
         #expect(!grown.topOnly && !grown.unrelated)
         #expect(items(grown.inserted) == [1])
-        let swapped = ChatRowChange(["live-draft"], ["e1"])
+        let swapped = ChatRowChange(["turn:u"], ["e1"])
         #expect(!swapped.topOnly)
         #expect(swapped.deleted.isEmpty && swapped.inserted.isEmpty)
         // One row with an older page above it still is.

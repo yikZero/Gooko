@@ -14,7 +14,7 @@
 // simply not be loaded.
 //
 // The desktop app's assembly (apps/desktop/src/turnAssembly.ts) is run over every case here; the iOS app's
-// (apps/ios/Gooko/Store/MessageParser.swift) runs the same file in apps/ios/GookoTests/TurnAssemblyTests.swift.
+// (apps/ios/Gooko/Store/TurnAssembly.swift) runs the same file in apps/ios/GookoTests/TurnAssemblyTests.swift.
 //
 // After changing a case: GOOKO_UPDATE_FIXTURES=1 node --test test/turn-assembly.test.ts
 import assert from "node:assert/strict";
@@ -70,29 +70,62 @@ interface TurnCase {
   readonly input: {
     /** The turn's assistant entries, the results of their tool calls and the compactions on the way, in stored order. */
     readonly entries: readonly TurnEntry[];
-    /** The conversation streams this turn now. */
+    /** The turn goes on. */
     readonly streaming: boolean;
-    /** What streams now (`LiveDraft.parts`). */
-    readonly draft?: Pick<LiveDraft, "parts">;
+    /** What is being written, and what the calls without a result do (`LiveTurn`). */
+    readonly parts?: readonly LivePart[];
+    readonly steps?: LiveTurn["steps"];
   };
   readonly turn: Turn;
 }
 
-/** A case as written here: the entries before the server counts their turn, and when what the turn answers was stored. */
-type WrittenCase = Omit<TurnCase, "input"> & { readonly input: TurnCase["input"] & { readonly triggerAt?: number } };
+/**
+ * A case as written here: the entries before the server counts their turn, and when what the turn answers was stored.
+ * `draft`: what streams, one after the other, also calls of messages that are not stored yet (`served`).
+ */
+type WrittenCase = Omit<TurnCase, "input"> & {
+  readonly input: Pick<TurnCase["input"], "entries" | "streaming"> & { readonly draft?: Pick<LiveDraft, "parts">; readonly triggerAt?: number };
+};
+
+const assistantsOf = (entries: readonly TurnEntry[]) => entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
+const compactionsOf = (entries: readonly TurnEntry[]) => entries.filter((entry): entry is CompactionEntry => entry.kind === "compaction");
+const resultsOf = (entries: readonly TurnEntry[]) =>
+  new Map(entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
+
+/** What goes on, as `LiveTurn` has it: a call runs once its message is stored, which comes with it. */
+function served(entries: readonly TurnEntry[], streaming: boolean, parts: LiveDraft["parts"]): TurnCase["input"] {
+  const known = new Set(assistantsOf(entries).flatMap((entry) => entry.parts.flatMap((part) => (part.type === "tool_call" ? [part.callId] : []))));
+  const lastCall = parts.findLastIndex((part) => part.type === "tool_call");
+  const made = parts.slice(0, lastCall + 1).filter((part) => part.type !== "tool_call" || !known.has(part.callId));
+  const all = made.length > 0 ? [...entries, { seq: entries.at(-1)!.seq + 1, id: "made", kind: "assistant" as const, parts: made }] : entries;
+  const results = resultsOf(all);
+  const open = assistantsOf(all).flatMap((entry) =>
+    entry.parts.flatMap((part) => (part.type === "tool_call" && !results.has(part.callId) ? [part.callId] : [])),
+  );
+  const writes = parts
+    .slice(lastCall + 1)
+    .flatMap((part, i) => (part.type === "tool_call" || !part.text.trim() ? [] : [{ type: part.type, id: `now:${i}`, text: part.text }]));
+  return {
+    entries: all,
+    streaming,
+    ...(writes.length > 0 ? { parts: writes } : {}),
+    ...(streaming ? { steps: Object.fromEntries(open.map((id) => [id, { is: "runs" as const }])) } : {}),
+  };
+}
 
 /** The case with its entries as the server sends them, in the order it stored them. */
-function counted({ name, rule, input: { triggerAt, entries, ...input }, turn }: WrittenCase): TurnCase {
+function counted({ name, rule, input: { triggerAt, entries, streaming, draft }, turn }: WrittenCase): TurnCase {
   const asked: ProjectedEntry[] = triggerAt === undefined ? [] : [{ seq: 0, id: "asked", timestamp: triggerAt, kind: "user", text: "Go." }];
   const stored = entries.map((entry, index) => ({ ...entry, seq: entries[0]!.seq + index }));
   const sent = tallyEntries([...asked, ...stored]).entries;
   return {
     name,
     rule,
-    input: {
-      entries: sent.filter((entry): entry is TurnEntry => entry.kind === "assistant" || entry.kind === "tool_result" || entry.kind === "compaction"),
-      ...input,
-    },
+    input: served(
+      sent.filter((entry): entry is TurnEntry => entry.kind === "assistant" || entry.kind === "tool_result" || entry.kind === "compaction"),
+      streaming,
+      draft?.parts ?? [],
+    ),
     turn,
   };
 }
@@ -865,41 +898,9 @@ const written: readonly WrittenCase[] = [
 ];
 const cases = written.map(counted);
 
-const assistantsOf = (entries: readonly TurnEntry[]) => entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
-const compactionsOf = (entries: readonly TurnEntry[]) => entries.filter((entry): entry is CompactionEntry => entry.kind === "compaction");
-const resultsOf = (entries: readonly TurnEntry[]) =>
-  new Map(entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
-
-/**
- * What goes on, as `LiveTurn` has it. A case tells it in the words of the draft the iOS app still reads, which also holds
- * calls of messages that are not stored yet: a call runs once its message is, which comes with it.
- */
-function served({ entries, streaming, draft }: TurnCase["input"]): {
-  readonly entries: readonly TurnEntry[];
-  readonly parts: readonly LivePart[];
-  readonly steps?: LiveTurn["steps"];
-} {
-  const parts = draft?.parts ?? [];
-  const known = new Set(assistantsOf(entries).flatMap((entry) => entry.parts.flatMap((part) => (part.type === "tool_call" ? [part.callId] : []))));
-  const lastCall = parts.findLastIndex((part) => part.type === "tool_call");
-  const made = parts.slice(0, lastCall + 1).filter((part) => part.type !== "tool_call" || !known.has(part.callId));
-  const all = made.length > 0 ? [...entries, { seq: entries.at(-1)!.seq + 1, id: "made", kind: "assistant" as const, parts: made }] : entries;
-  const results = resultsOf(all);
-  const open = assistantsOf(all).flatMap((entry) =>
-    entry.parts.flatMap((part) => (part.type === "tool_call" && !results.has(part.callId) ? [part.callId] : [])),
-  );
-  return {
-    entries: all,
-    parts: parts
-      .slice(lastCall + 1)
-      .flatMap((part, i) => (part.type === "tool_call" || !part.text.trim() ? [] : [{ type: part.type, id: `now:${i}`, text: part.text }])),
-    ...(streaming ? { steps: Object.fromEntries(open.map((id) => [id, { is: "runs" as const }])) } : {}),
-  };
-}
-
 /** The desktop app's turn for a case, in the fixture's words. */
 function desktopTurn(input: TurnCase["input"]): Turn {
-  const { entries, parts, steps } = served(input);
+  const { entries, parts, steps } = input;
   const base = assembleTurnBase({
     entries: assistantsOf(entries),
     compactions: compactionsOf(entries),

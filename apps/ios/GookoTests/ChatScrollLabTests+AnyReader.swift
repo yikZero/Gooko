@@ -143,13 +143,10 @@ private final class LabHost {
             user: ProjectedUserEntry(
                 seq: base.user.seq, id: base.user.id, key: base.user.key, timestamp: base.user.timestamp, text: asked),
             rounds: base.rounds,
-            answer: ProjectedAssistantEntry(
-                seq: base.answer.seq, id: base.answer.id, timestamp: base.answer.timestamp,
-                parts: [
-                    .text(
-                        text: LabFixture.answer(n, long: n % 3 != 0)
-                            .replacingOccurrences(of: LabFixture.imagePath(n), with: picture(n)))
-                ]))
+            answer: LabFixture.answers(
+                n, seq: base.answer.seq, id: base.answer.id, at: base.answer.timestamp,
+                LabFixture.answer(n, long: n % 3 != 0)
+                    .replacingOccurrences(of: LabFixture.imagePath(n), with: picture(n))))
     }
 
     /// The next turn begins to be written; what the person sends is its message.
@@ -173,7 +170,7 @@ private final class LabHost {
             }
             step.run(lab)
         }
-        lab.vm.flushPendingDraft()
+        lab.vm.flushWords()
         if steps.isEmpty { turn = nil }
     }
 

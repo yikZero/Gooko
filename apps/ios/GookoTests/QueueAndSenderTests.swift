@@ -64,14 +64,14 @@ struct QueueAndSenderTests {
     func compactionByItself() {
         func compacting(_ reason: String, id: String = "s1") -> ConversationViewModel {
             let conversation = ConversationViewModel(id: id)
-            conversation.applyLiveEvent(.object(["type": .string("compaction_start"), "reason": .string(reason)]))
+            conversation.tell(.at(.organizing(reason: reason), id: nil))
             return conversation
         }
         let itself = compacting("threshold")
-        #expect(itself.state.isCompacting && !itself.canStop && !itself.isCompactingByHand)
+        #expect(itself.isOrganizing && !itself.isAtWork && !itself.canStop && !itself.isOrganizingByHand)
         itself.handoff = [held("k1", "prompt")]
         #expect(itself.canStop)
-        #expect(compacting("manual").canStop && compacting("manual").isCompactingByHand)
+        #expect(compacting("manual").canStop && compacting("manual").isOrganizingByHand)
         #expect(!compacting("manual", id: "main").canStop)
     }
 
@@ -79,10 +79,6 @@ struct QueueAndSenderTests {
         HandoffMessage(
             id: key, key: key, mode: mode, text: "hello", files: nil, sender: nil, intent: nil, details: nil,
             answers: nil, trigger: nil, quote: nil, createdAt: 0)
-    }
-
-    private func turn(from start: Double) -> ConversationState {
-        ConversationState(running: true, streaming: true, turnStartedAt: start, model: nil, thinkingLevel: nil)
     }
 
     @Test(
@@ -95,7 +91,7 @@ struct QueueAndSenderTests {
             var shown: [String] {
                 mode == "steer" ? conversation.steers.map(\.key) : conversation.queueing.map(\.id)
             }
-            conversation.applyState(turn(from: 1000))
+            conversation.tell(.at(id: "u1"))
             #expect(!conversation.sendStartsTurn)
             conversation.addSending(key: "k1", text: "and this", files: [], midTurn: mode)
             #expect(shown == ["k1"])
@@ -104,37 +100,48 @@ struct QueueAndSenderTests {
             conversation.handoff = [held("k1", mode)]
             #expect(shown == ["k1"])
             conversation.handoff = []
-            conversation.applyEntry(.user(ProjectedUserEntry(seq: 7, id: "u7", key: "k1", text: "and this")))
+            conversation.tell(.user(ProjectedUserEntry(seq: 7, id: "u7", key: "k1", text: "and this")))
             #expect(shown.isEmpty)
         }
     }
 
-    private let turnWithSteps: DisplayItem = .assistant(
-        id: "a1",
-        segments: [
-            .text(id: "t1", markdown: "First the tests."),
-            .process(
-                id: "p1",
-                steps: [
-                    .tool(id: "c1", name: "bash", summary: "pnpm test", isError: false, output: "ok", isRunning: false)
-                ]),
-        ], toolImages: [], files: [:])
+    private func turnWithSteps(_ id: String = "a1", reply: TurnReply? = nil) -> DisplayItem {
+        .assistant(
+            id: id,
+            segments: [
+                .text(id: "t1", markdown: "First the tests."),
+                .process(
+                    id: "p1",
+                    steps: [
+                        .tool(
+                            id: "c1", name: "bash", summary: "pnpm test", isError: false, output: "ok", isRunning: false
+                        )
+                    ]),
+            ], toolImages: [], files: [:],
+            facts: TurnFacts(turn: "u1", reply: reply ?? TurnReply(from: "t1", done: false), lastSeq: 4))
+    }
 
     @Test("A message sent while AI thinks or writes stands below what stays of that, and what comes next below it")
     func answerGivesWay() {
         let steer = SendingMessage(key: "k1", mode: "steer", text: "In blue", files: [], ownWords: true)
-        func ids(_ draft: [TurnSegment], _ steers: [SendingMessage]) -> [String] {
-            ChatRow.rows(items: [turnWithSteps], draft: draft, isGenerating: true, steers: steers).map(\.id)
+        func rows(_ live: LiveTurn, _ steers: [SendingMessage]) -> [ChatRow] {
+            ChatRow.rows(items: [turnWithSteps()], live: live, steers: steers)
         }
-        let thought = TurnSegment.process(id: "d0", steps: [.thinking(id: "th", text: "Which one?")])
-        let words = TurnSegment.text(id: "d1", markdown: "It could be")
-        #expect(ids([thought], [steer]) == ["a1", "sending-k1", "live-next"])
-        #expect(ids([thought, words], [steer]) == ["a1", "live-draft", "sending-k1", "live-next"])
+        func ids(_ live: LiveTurn, _ steers: [SendingMessage]) -> [String] { rows(live, steers).map(\.id) }
+        let thinks = LiveTurn.at(.thinking(part: "th"), id: "u1", writes: [.thought("Which one?")])
+        let writes = LiveTurn.at(.saying(part: "p"), id: "u1", writes: [.thought("Which one?"), .said("It could be")])
+        #expect(ids(thinks, [steer]) == ["a1", "sending-k1", "live-next"])
+        #expect(ids(writes, [steer]) == ["a1", "sending-k1", "live-next"])
+        // The words written so far stay, the thought that is broken off does not; the turn above says no more what it does.
+        func said(_ row: ChatRow) -> [String] {
+            guard case .assistant(let segments, _, _, _, _, _, _, _) = row.kind else { return [] }
+            return segments.compactMap { if case .text(_, let markdown) = $0 { markdown } else { nil } }
+        }
+        #expect(said(rows(writes, [steer])[0]) == ["First the tests.", "It could be"])
+        #expect(rows(writes, [steer])[0].work == nil && rows(writes, [steer])[2].work != nil)
         // A tool runs on: the message waits below it.
-        let command = TurnSegment.process(
-            id: "d0",
-            steps: [.tool(id: "c2", name: "bash", summary: "rg", isError: false, output: nil, isRunning: true)])
-        #expect(ids([command], [steer]) == ["a1", "sending-k1"])
+        let runs = LiveTurn.working("c2", id: "u1")
+        #expect(ids(runs, [steer]) == ["a1", "sending-k1"] && rows(runs, [steer])[0].work != nil)
         // Not for an assistant's message, nor to organize the conversation's memory.
         let peer = SendingMessage(
             key: "k2", mode: "steer", text: "Done", files: [],
@@ -142,59 +149,51 @@ struct QueueAndSenderTests {
         )
         let compact = SendingMessage(
             key: "k3", mode: "steer", text: "/compact keep the plan", files: [], ownWords: true)
-        #expect(ids([thought], [peer, compact]).last == "sending-k3")
+        #expect(ids(thinks, [peer, compact]).last == "sending-k3")
         // What is sent after that waits for it too.
-        #expect(ids([thought], [compact, steer]).last == "sending-k1")
-        #expect(ids([thought], [steer, compact]).last == "live-next")
+        #expect(ids(thinks, [compact, steer]).last == "sending-k1")
+        #expect(ids(thinks, [steer, compact]).last == "live-next")
     }
 
-    @Test(
-        "The part of a turn above the person's message does not fold when the message lands, nor when the turn is over")
-    func steeredTurnStaysOpen() throws {
+    @Test("The part of a turn above its person's message folds with the run, not when the message lands")
+    func steeredTurnStaysOpen() {
         let message = DisplayItem.user(id: "u2", text: "In blue", files: [], answers: [])
-        let answer = DisplayItem.assistant(
-            id: "a2", segments: [.text(id: "t2", markdown: "Blue it is.")], toolImages: [], files: [:])
-        var steered = SteeredTurns()
-        let words = SendingMessage(key: "k2", mode: "steer", text: "In blue", files: [], ownWords: true)
-        steered.follow([turnWithSteps], isGenerating: true, steers: [words])
-        steered.follow([turnWithSteps, message], isGenerating: true, steers: [])
-        steered.follow([turnWithSteps, message, answer], isGenerating: false, steers: [])
-        #expect(steered.turns == ["a1"])
-        func folds(_ turns: Set<String>) -> Bool {
-            let rows = ChatRow.rows(
-                items: [turnWithSteps, message, answer], draft: [], isGenerating: false, steeredTurns: turns)
+        func answer(done: Bool) -> DisplayItem {
+            .assistant(
+                id: "a2", segments: [.text(id: "t2", markdown: "Blue it is.")], toolImages: [], files: [:],
+                facts: TurnFacts(turn: "u2", reply: TurnReply(from: "t2", done: done), lastSeq: 6))
+        }
+        func folds(_ first: DisplayItem, _ live: LiveTurn?, done: Bool = false) -> Bool {
+            let rows = ChatRow.rows(items: [first, message, answer(done: done)], live: live)
             guard case .assistant(_, _, _, _, _, _, let folded, _) = rows[0].kind else { return false }
-            #expect(rows[0].staysOpen == turns.contains("a1"))
             return folded
         }
-        #expect(!folds(steered.turns))
-        #expect(folds([]))
-
-        // One that waited for the end, or came after it, begins another turn: that one folds as ever.
-        var over = SteeredTurns()
-        over.follow([turnWithSteps], isGenerating: true, steers: [])
-        over.follow([turnWithSteps, message], isGenerating: true, steers: [])
-        #expect(over.turns.isEmpty)
+        let goesOn = LiveTurn.at(id: "u2", after: 1)
+        #expect(!folds(turnWithSteps(), goesOn))
+        #expect(folds(turnWithSteps(), nil, done: true))
+        // One that had its answer was over before they wrote, and so was one of another run.
+        #expect(folds(turnWithSteps(reply: TurnReply(from: "t1", done: true)), goesOn))
+        #expect(folds(turnWithSteps(), .at(id: "u2", after: 5)))
     }
 
     @Test("Stop shows until the turn it was pressed for has ended; one that failed or ended no turn, until its answer")
     @MainActor
     func stoppingShowsUntilTheTurnEnds() {
         let conversation = ConversationViewModel(id: "main")
-        conversation.applyState(turn(from: 1000))
+        conversation.tell(.at(id: "u1"))
         conversation.beginStopping()
         conversation.stopAnswered(failed: false)
         #expect(conversation.isStopping)
-        conversation.applyState(.idle)
+        conversation.tell(nil)
         #expect(!conversation.isStopping)
 
-        conversation.applyState(turn(from: 2000))
+        conversation.tell(.at(id: "u2"))
         #expect(!conversation.isStopping)
         conversation.beginStopping()
         conversation.stopAnswered(failed: true)
         #expect(!conversation.isStopping)
 
-        conversation.applyState(.idle)
+        conversation.tell(nil)
         conversation.beginStopping()
         #expect(conversation.isStopping)
         conversation.stopAnswered(failed: false)
@@ -256,7 +255,7 @@ struct QueueAndSenderTests {
                     seq: 4, id: "u-said", text: "Fix the save button", files: files,
                     peer: ProjectedPeer(id: "biscuit", conversationId: "assistant_biscuit", name: "饼干"), said: said))
             let rows = ChatRow.rows(
-                items: MessageParser.buildDisplayItems(from: [entry]), draft: [], isGenerating: false)
+                items: MessageParser.buildDisplayItems(from: [entry]))
             #expect(rows.count == 1)
             return try #require(rows.first)
         }
@@ -302,45 +301,40 @@ struct QueueAndSenderTests {
         #expect(body == "[From assistant Gooko]\n检查日志")
     }
 
-    @Test("ConversationReducer applies gooko_dock live event and preserves queue and notes across idle state")
-    func reducesQueueLiveEventAndPreservesNotes() {
-        var view = ConversationViewState.empty
+    @Test("The docked queue and notes stay as the turn ends")
+    @MainActor
+    func dockedQueueAndNotes() throws {
+        let store = ConversationViewModel(id: "main")
+        store.tell(.at())
         let event: JSONValue = .object([
-            "type": .string("gooko_dock"),
-            "dock": .object([
-                "queue": .array([
-                    .object([
-                        "id": .string("q-1"),
-                        "mode": .string("follow_up"),
-                        "text": .string("第二条排队"),
-                        "createdAt": .number(1000),
-                    ])
-                ]),
-                "handoff": .array([]),
-                "notes": .array([
-                    .object([
-                        "id": .number(7),
-                        "subject": .string("sess-1"),
-                        "text": .string("Session 完成了"),
-                        "priority": .string("action"),
-                        "createdAt": .number(1001),
-                    ])
-                ]),
-                "attention": .array([]),
-                "notices": .array([]),
+            "queue": .array([
+                .object([
+                    "id": .string("q-1"),
+                    "mode": .string("follow_up"),
+                    "text": .string("第二条排队"),
+                    "createdAt": .number(1000),
+                ])
             ]),
+            "handoff": .array([]),
+            "notes": .array([
+                .object([
+                    "id": .number(7),
+                    "subject": .string("sess-1"),
+                    "text": .string("Session 完成了"),
+                    "priority": .string("action"),
+                    "createdAt": .number(1001),
+                ])
+            ]),
+            "attention": .array([]),
+            "notices": .array([]),
         ])
 
-        let changes = ConversationReducer.applyLiveEventInPlace(event, to: &view)
-        #expect(changes.dockChanged == true)
-        #expect(view.draft.dock?.queue.count == 1)
-        #expect(view.draft.dock?.queue.first?.text == "第二条排队")
-        #expect(view.draft.dock?.notes.count == 1)
-        #expect(view.draft.dock?.notes.first?.isAction == true)
-
-        let afterIdle = ConversationReducer.applyState(.idle, to: view)
-        #expect(afterIdle.draft.dock?.notes.count == 1)
-        #expect(afterIdle.draft.dock?.queue.count == 1)
+        try store.applyDock(frame: event.decoded(as: Dock.self))
+        for turnIsOver in [false, true] {
+            if turnIsOver { store.tell(nil) }
+            #expect(store.queuedMessages.map(\.text) == ["第二条排队"])
+            #expect(store.pendingNotes.map(\.isAction) == [true])
+        }
     }
 
     @Test(
@@ -357,38 +351,34 @@ struct QueueAndSenderTests {
         let vm = ConversationViewModel(id: "main")
         vm.applySnapshot(
             SnapshotPayload(
-                conversation: "main", epoch: 1, seq: 0, entries: [], total: 0, state: .idle, draft: .empty,
+                conversation: "main", epoch: 1, seq: 0, entries: [], total: 0, state: .idle,
                 unsent: []))
         vm.addSending(key: "k1", text: "一", files: [])
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("gooko_dock"),
-                "dock": .object([
-                    "queue": .array([]),
-                    "handoff": .array([
-                        held("k1", "prompt", "一"), held("k2", "prompt", "二"), held("k3", "follow_up", "三"),
-                    ]),
-                    "notes": .array([]),
-                    "attention": .array([]),
-                    "notices": .array([]),
+        try vm.applyDock(
+            frame: JSONValue.object([
+                "queue": .array([]),
+                "handoff": .array([
+                    held("k1", "prompt", "一"), held("k2", "prompt", "二"), held("k3", "follow_up", "三"),
                 ]),
-            ]))
+                "notes": .array([]),
+                "attention": .array([]),
+                "notices": .array([]),
+            ])
+            .decoded(as: Dock.self))
         #expect(vm.outgoing.map(\.key) == ["k1", "k2"])
         #expect(vm.handoff.filter { $0.mode != "prompt" }.map(\.asQueued.text) == ["三"])
-        vm.applyState(.idle)
+        vm.tell(nil)
         #expect(vm.handoff.count == 3)
 
         // Stored: the first gives way, before the host takes it off its list.
-        vm.applyEntry(.user(ProjectedUserEntry(seq: 7, id: "u7", key: "k1", text: "一")))
+        vm.tell(.user(ProjectedUserEntry(seq: 7, id: "u7", key: "k1", text: "一")))
         #expect(vm.outgoing.map(\.key) == ["k2"])
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("gooko_dock"),
-                "dock": .object([
-                    "queue": .array([]), "handoff": .array([]), "notes": .array([]),
-                    "attention": .array([]), "notices": .array([]),
-                ]),
-            ]))
+        try vm.applyDock(
+            frame: JSONValue.object([
+                "queue": .array([]), "handoff": .array([]), "notes": .array([]),
+                "attention": .array([]), "notices": .array([]),
+            ])
+            .decoded(as: Dock.self))
         #expect(vm.handoff.isEmpty)
     }
 }

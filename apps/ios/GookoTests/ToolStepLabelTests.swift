@@ -141,11 +141,7 @@ struct ToolStepLabelTests {
             let step = ProcessStep.tool(
                 id: "1", name: "send_to_task", summary: label.text, isError: false, output: nil, isRunning: false,
                 detail: ToolStepDetail(label: label, input: ""))
-            func words(_ names: StepNames) -> [String] {
-                ChatProcessRow.rows([step], names: names).flatMap { row -> [String] in
-                    if case .tools(let tools) = row { tools.map(\.words) } else { [] }
-                }
-            }
+            func words(_ names: StepNames) -> [String] { [ChatStepWords(names: names).of(step).words] }
             // Cut where it is shown, to the room there is.
             let long = String(repeating: "x", count: 80)
             #expect(words(StepNames(session: ["s_1": long])) == ["发消息给任务「\(long)」"])
@@ -201,61 +197,39 @@ struct ToolStepLabelTests {
                  {"type":"tool_call","callId":"c3","name":"read","args":{},"step":{"verb":"read","activity":"read"}}]
                 """#.utf8))
         let steps = parts.map { part -> ToolStepLabel? in
-            if case .toolCall(_, _, _, let step, _) = part { step } else { nil }
+            if case .toolCall(_, _, _, let step, _, _, _) = part { step } else { nil }
         }
         #expect(
             steps == [.unlabeled("bash"), .unlabeled("read"), ToolStepLabel(verb: .read, activity: .read)])
         L10n.withLanguage(.en) {
             #expect(ToolStepLabel.unlabeled(" bash ").text == "Use tool bash")
         }
-        let tool = try JSONDecoder().decode(DraftTool.self, from: Data(#"{"name":"bash","startedAt":1}"#.utf8))
-        #expect(tool.step == .unlabeled("bash"))
     }
 
-    @Test("Calls with nothing said between them share a row, and no thought gets lost for not having one")
-    func rows() {
-        // Each call with the label the server sends for it.
-        func tool(_ id: String, _ name: String, _ label: ToolStepLabel, error: Bool = false, running: Bool = false)
-            -> ProcessStep
-        {
+    @Test("Steps with nothing said between them share a line, and no thought gets lost for not having led to one")
+    func lines() {
+        func tool(_ id: String, minor: Bool = false, failed: Bool = false) -> ProcessStep {
+            let label = ToolStepLabel(verb: .read, target: id, minor: minor, activity: .read)
             return .tool(
-                id: id, name: name, summary: label.text, isError: error, output: nil, isRunning: running,
+                id: id, name: "read", summary: label.text, isError: failed, output: nil, isRunning: false,
                 detail: ToolStepDetail(label: label, input: ""))
         }
-        func shown(_ steps: [ProcessStep], streaming: Bool = false) -> [String] {
-            ChatProcessRow.rows(steps, streaming: streaming).map { row in
-                switch row {
-                case .narration(_, let text): "\"\(text)\""
-                case .organized(let id, _): id
-                case .doing(let words): words
-                case .thinking(_, let text): "(\(text))"
-                case .tools(let tools):
-                    tools.map { tool in
-                        let before = tool.thought.isEmpty ? "" : "(\(tool.thought))"
-                        return before + tool.id + (tool.after.isEmpty ? "" : "(\(tool.after))")
-                    }.joined(separator: " ")
-                }
+        func text(_ words: String) -> TurnSegment { .text(id: words, markdown: words) }
+        func steps(_ steps: ProcessStep...) -> TurnSegment { .process(id: "p-\(steps[0].id)", steps: steps) }
+        func thought(_ text: String) -> ProcessStep { .thinking(id: text, text: text) }
+        func shown(_ segments: TurnSegment..., cards: [Int] = []) -> [String] {
+            WorkGroup.of(segments, cards: cards).map {
+                "\($0.words ?? "-"): " + $0.steps.map(\.id).joined(separator: " ")
             }
         }
-        func thought(_ text: String) -> ProcessStep { .thinking(id: text, text: text) }
-        func said(_ text: String) -> ProcessStep { .narration(id: text, text: text) }
-        let read = tool("1", "read", ToolStepLabel(verb: .read, target: "a.ts", group: .read, activity: .read))
-        let failed = tool(
-            "2", "read", ToolStepLabel(verb: .read, target: "c.ts", group: .read, activity: .read), error: true)
-        let run = tool("3", "bash", ToolStepLabel(verb: .run, target: "pnpm test", activity: .test))
-        let lookup = tool(
-            "4", "tool_search", ToolStepLabel(verb: .findTool, target: "jira", minor: true, activity: .search))
-        let running = tool(
-            "5", "read", ToolStepLabel(verb: .read, target: "d.ts", group: .read, activity: .read), running: true)
-        #expect(shown([read, failed, run, lookup, running]) == ["1 2 3 5"])
-        #expect(shown([read, said("Fine."), run]) == ["1", "\"Fine.\"", "3"])
-        // Before the call it led to; before words, with the call it came after; before any call, with the first.
-        #expect(shown([thought("a"), read, thought("b"), run]) == ["(a)1 (b)3"])
-        #expect(shown([read, thought("a"), said("Fine."), run]) == ["1(a)", "\"Fine.\"", "3"])
-        #expect(shown([thought("a"), said("Fine."), thought("b"), read]) == ["\"Fine.\"", "(a\n\nb)1"])
-        #expect(shown([read, thought("a")]) == ["1(a)"])
-        #expect(shown([read, thought("a")], streaming: true) == ["1"])
-        // No call at all: it stands where it was.
-        #expect(shown([thought("a"), said("Fine.")]) == ["(a)", "\"Fine.\""])
+        #expect(
+            shown(steps(tool("1"), tool("2", failed: true)), text("Fine."), steps(tool("3"))) == ["-: 1 2", "Fine.: 3"])
+        #expect(shown(text("Look."), steps(tool("1")), steps(tool("2"))) == ["Look.: 1 2"])
+        #expect(shown(text("Look."), steps(tool("1")), steps(tool("2")), cards: [2]) == ["Look.: 1", "-: 2"])
+        // A tool looked up is no step once another follows, but for what went wrong with it.
+        #expect(shown(steps(tool("1", minor: true), tool("2"))) == ["-: 2"])
+        #expect(shown(steps(tool("1", minor: true, failed: true), tool("2"))) == ["-: 1 2"])
+        #expect(shown(steps(tool("1", minor: true))) == ["-: 1"])
+        #expect(shown(text("Look."), steps(thought("a"), tool("1"), thought("b"))) == ["Look.: a 1 b"])
     }
 }

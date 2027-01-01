@@ -75,10 +75,6 @@ struct ToolReceiptTests {
         }
         #expect(shown([saved, gone]).isEmpty)
         #expect(shown([gone, saved]) == [saved])
-        // A thought folded onto a step keeps what the step carries.
-        let kept = ToolStepDetail(label: .unlabeled("edit"), input: "", thoughtMs: 2400, receipt: Self.all[1])
-        #expect(kept.withThought("Why.").receipt == Self.all[1])
-        #expect(kept.withThought("Why.").thoughtMs == 2400)
     }
 
     @Test("A folded thought's heading says how long it took once that is a second")

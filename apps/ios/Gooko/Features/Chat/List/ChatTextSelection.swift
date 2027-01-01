@@ -61,7 +61,7 @@ final class ChatTextSelection: NSObject {
     /// Selects what was pressed, where it is now: the reply may have gone on while the menu was open.
     func select(_ target: Target) {
         clear()
-        guard let rowId = successor(of: target.rowId), let layout = list.displayed[rowId] else { return }
+        guard let rowId = list.successor(of: target.rowId), let layout = list.displayed[rowId] else { return }
         let texts = ChatSelectableText.all(in: layout)
         guard
             let (text, range) = ChatSelectableText.follow(target.range, of: target.text, in: texts)
@@ -124,18 +124,6 @@ final class ChatTextSelection: NSObject {
 
     // MARK: Following the list
 
-    /// The row the message of `id` is now. A draft just stored may have the turn's working line below it already.
-    private func successor(of id: String) -> String? {
-        if let next = list.successor(of: id) { return next }
-        guard id == "live-draft" else { return nil }
-        // Never past the person's message: that is the reply before.
-        for row in list.rows.reversed() {
-            if case .assistant = row.kind { return row.id }
-            if case .user = row.kind { return nil }
-        }
-        return nil
-    }
-
     /// The row of the selection while some of it is on screen: updates keep it still.
     var heldRow: String? {
         guard let text = view.text else { return nil }
@@ -159,7 +147,7 @@ final class ChatTextSelection: NSObject {
     /// how far they moved within their row.
     func follow() -> CGFloat {
         guard let old = rowId, let text = view.text else { return 0 }
-        guard let id = successor(of: old), let new = list.displayed[id] else {
+        guard let id = list.successor(of: old), let new = list.displayed[id] else {
             clear()
             return 0
         }
@@ -181,7 +169,7 @@ final class ChatTextSelection: NSObject {
 
     /// The rows are where they go: the selection lies on its row again.
     func place() {
-        if let pending, let id = successor(of: pending.rowId), let layout = list.displayed[id],
+        if let pending, let id = list.successor(of: pending.rowId), let layout = list.displayed[id],
             !ChatSelectableText.all(in: layout).contains(where: { $0.pieces.contains { $0.layout.isTruncated } })
         {
             select(pending)

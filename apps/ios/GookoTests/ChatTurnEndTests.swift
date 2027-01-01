@@ -7,20 +7,14 @@ import Testing
 @MainActor
 @Suite("The end of a turn, felt")
 struct ChatTurnEndTests {
-    private static let turn = ConversationState(
-        running: true, streaming: true, turnStartedAt: 1000, model: nil, thinkingLevel: nil)
-
-    private static func answer(
-        _ stop: EntryStop? = nil, call: String? = nil
-    ) -> ProjectedEntry {
+    private static func answer(_ stop: EntryStop? = nil, call: String? = nil) -> ProjectedEntry {
         let step = ToolStepLabel(verb: .run, target: "make", activity: .command)
         return .assistant(
             ProjectedAssistantEntry(
                 seq: 2, id: "a",
-                parts: [.text(text: "Done.")]
-                    + (call.map { [.toolCall(callId: "c", name: $0, args: .object([:]), step: step)] }
-                        ?? []),
-                stop: stop, expectingTools: call == nil ? nil : true))
+                parts: [.text(text: "Done.", id: "p")]
+                    + (call.map { [.toolCall(callId: "c", name: $0, args: .object([:]), step: step)] } ?? []),
+                stop: stop, turn: "u", reply: TurnReply(from: "p", done: stop == nil && call == nil)))
     }
 
     /// A turn that goes on, then `entries` and its end.
@@ -32,14 +26,13 @@ struct ChatTurnEndTests {
             SnapshotPayload(
                 conversation: "s-1", epoch: 1, seq: 1,
                 entries: [.user(ProjectedUserEntry(seq: 1, id: "u", text: "Go"))],
-                total: 1, state: Self.turn, draft: .empty))
+                total: 1, state: .idle, turn: LiveTurn.at(id: "u").wire))
         if stop {
             conversation.beginStopping()
             conversation.stopAnswered(failed: refused)
         }
-        entries.forEach(conversation.applyEntry)
-        conversation.applyState(.idle)
-        return conversation.feedback(atEndOf: Self.turn)
+        conversation.tell(nil, entries)
+        return conversation.feedbackAtEnd()
     }
 
     @Test("A whole answer is a success, one that failed, was cut off or never came whole an error")
@@ -68,16 +61,29 @@ struct ChatTurnEndTests {
     @Test("Only the turn Stop was pressed for says nothing")
     func theNextTurn() {
         let conversation = ConversationViewModel(id: "s-1")
-        conversation.applyState(Self.turn)
+        conversation.tell(.at(id: "u0"))
         conversation.beginStopping()
         conversation.stopAnswered(failed: false)
-        conversation.applyState(.idle)
-        let next = ConversationState(
-            running: true, streaming: true, turnStartedAt: 2000, model: nil, thinkingLevel: nil)
-        conversation.applyState(next)
-        conversation.applyEntry(Self.answer())
-        conversation.applyState(.idle)
-        #expect(conversation.feedback(atEndOf: next) == .success)
+        conversation.tell(nil)
+        conversation.tell(.at(id: "u"))
+        conversation.tell(nil, [Self.answer()])
+        #expect(conversation.feedbackAtEnd() == .success)
+    }
+
+    @Test("For its person a turn is over with its answer: no Stop is offered while the computer still tidies up")
+    func overWithItsAnswer() {
+        let conversation = ConversationViewModel(id: "s-1")
+        conversation.tell(.saying("Done.", id: "u"))
+        #expect(conversation.isAtWork && conversation.canStop)
+        conversation.tell(.at(.closing(answered: true), id: "u"), [Self.answer()])
+        #expect(!conversation.isAtWork && !conversation.canStop && conversation.isAnswered)
+        #expect(conversation.feedbackAtEnd() == .success)
+        // What looked at the answer sent it back to work.
+        conversation.tell(.at(.thinking(part: nil), id: "u"))
+        #expect(conversation.isAtWork && conversation.canStop && !conversation.isAnswered)
+        // One that ends without an answer has not said how yet.
+        conversation.tell(.at(.closing(answered: false), id: "u"))
+        #expect(conversation.isAtWork)
     }
 
     @Test("A turn that ends with a question is felt once, by its card")
@@ -88,31 +94,18 @@ struct ChatTurnEndTests {
     }
 
     @Test("A turn that ends by asking for a secret is felt once, by its card, which comes before the end does")
-    func asksForASecret() {
+    func asksForASecret() throws {
         let conversation = ConversationViewModel(id: "s-1")
-        conversation.applySnapshot(
-            SnapshotPayload(
-                conversation: "s-1", epoch: 1, seq: 2, entries: [Self.answer()], total: 1, state: Self.turn,
-                draft: .empty))
-        let request: JSONValue = .object([
-            "id": .string("req-1"), "conversationId": .string("s-1"), "name": .string("API_KEY"),
-            "suggestedScope": .string("hour"), "existsInKeychain": .bool(false), "createdAt": .number(1000),
-        ])
-        conversation.applyLiveEvent(
-            .object([
-                "type": .string("gooko_dock"),
-                "dock": .object([
-                    "queue": .array([]), "handoff": .array([]), "notes": .array([]), "notices": .array([]),
-                    "attention": .array([
-                        .object([
-                            "id": .string("req-1"), "kind": .string("secret"), "createdAt": .number(1000),
-                            "payload": request,
-                        ])
-                    ]),
-                ]),
-            ]))
+        conversation.tell(.at(id: "u"), [Self.answer()])
+        conversation.applyDock(
+            frame: try .read(
+                #"""
+                {"queue":[],"handoff":[],"notes":[],"notices":[],"attention":[{"id":"req-1","kind":"secret","createdAt":1000,
+                "payload":{"id":"req-1","conversationId":"s-1","name":"API_KEY","suggestedScope":"hour",
+                "existsInKeychain":false,"createdAt":1000}}]}
+                """#))
         #expect(conversation.pendingSecretRequest != nil)
-        conversation.applyState(.idle)
-        #expect(conversation.feedback(atEndOf: Self.turn) == nil)
+        conversation.tell(nil)
+        #expect(conversation.feedbackAtEnd() == nil)
     }
 }

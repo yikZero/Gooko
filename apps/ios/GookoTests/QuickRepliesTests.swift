@@ -25,24 +25,24 @@ struct QuickRepliesTests {
 
     @Test("The latest finished turn shows them under its to-do; an earlier turn and a running one do not")
     func onlyTheLatestSettledTurn() {
-        let rows = ChatRow.rows(items: [turn("a"), turn("b")], draft: [], isGenerating: false, next: next)
+        let rows = ChatRow.rows(items: [turn("a"), turn("b")], next: next)
         #expect(rows[0].quickReplies == nil)
         #expect(rows[1].quickReplies == next)
         let shown = buttons(rows[1])
         #expect(shown.map(\.0) == ["继续 P1", "先停一下"])
         #expect(shown.first?.1 == .quickReply(callId: "call-9", label: "继续 P1"))
         #expect(
-            ChatRow.rows(items: [turn("a")], draft: [], isGenerating: true, next: next).allSatisfy {
+            ChatRow.rows(items: [turn("a")], live: .at(), next: next).allSatisfy {
                 $0.quickReplies == nil
             })
         #expect(
-            ChatRow.rows(items: [turn("a")], draft: [], isGenerating: false, atLatest: false, next: next)[0]
+            ChatRow.rows(items: [turn("a")], atLatest: false, next: next)[0]
                 .quickReplies == nil)
     }
 
     @Test("Replies stand in for the to-do line, also after a tap; the recommended one is solid, the other outlined")
     func repliesReplaceTheTodoLine() {
-        let offered = ChatRow.rows(items: [turn("a")], draft: [], isGenerating: false, next: next)[0]
+        let offered = ChatRow.rows(items: [turn("a")], next: next)[0]
         #expect(offered.ownerTodo == nil)
         let layout = ChatRowLayoutEngine.layout(
             offered, context: ChatLayoutContext(width: 393, palette: palette, expanded: []))
@@ -50,15 +50,15 @@ struct QuickRepliesTests {
             if case .button(_, _, _, let style) = $0 { style } else { nil }
         }
         #expect(styles == [.primary, .outline])
-        let tapped = ChatRow.rows(items: [turn("a")], draft: [], isGenerating: false, next: next, replySent: true)[0]
+        let tapped = ChatRow.rows(items: [turn("a")], next: next, replySent: true)[0]
         #expect(tapped.ownerTodo == nil)
         #expect(tapped.quickReplies == nil)
-        #expect(ChatRow.rows(items: [turn("a")], draft: [], isGenerating: false)[0].ownerTodo == "看看 PR")
+        #expect(ChatRow.rows(items: [turn("a")])[0].ownerTodo == "看看 PR")
     }
 
     @Test("Buttons without a to-do line; the dock decodes them and a server without them decodes too")
     func withoutTodoAndDecoding() throws {
-        let rows = ChatRow.rows(items: [turn("a", todo: nil)], draft: [], isGenerating: false, next: next)
+        let rows = ChatRow.rows(items: [turn("a", todo: nil)], next: next)
         #expect(buttons(rows[0]).count == 2)
         let dock = try JSONDecoder().decode(
             Dock.self,

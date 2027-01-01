@@ -89,6 +89,11 @@ public enum JSONValue: Sendable, Equatable, Codable {
         return nil
     }
 
+    public var doubleValue: Double? {
+        if case .number(let n) = self { return n }
+        return nil
+    }
+
     public var arrayValue: [JSONValue]? {
         if case .array(let a) = self { return a }
         return nil
@@ -318,47 +323,25 @@ public struct OnlineDeviceInfo: Codable, Sendable, Equatable, Identifiable {
     public let lastActiveAt: Double
 }
 
+/// What a conversation is set to, and how it stands beside its turns. What it does is in `LiveTurn` alone.
 public struct ConversationState: Codable, Sendable, Equatable {
-    public let running: Bool
-    public let streaming: Bool
-    /// When the turn going on began (ms, the server's clock); nil when none is.
-    public let turnStartedAt: Double?
-    /// What was sent waits until the host has room for one more process: it goes on by itself.
-    public let queued: Bool?
-    public let compacting: Bool?
-    public let compactionReason: String?
-    public let retry: RetryStatus?
+    /// The last try to organize its memory failed, and why; gone once another begins or a turn does.
+    public struct OrganizeFailure: Codable, Sendable, Equatable {
+        public let at: Double
+        public let message: String
+    }
+
+    public let organizeFailed: OrganizeFailure?
     public let model: String?
     public let thinkingLevel: String?
 
-    public var isCompacting: Bool { compacting == true }
-    public var isQueued: Bool { queued == true }
-    /// A turn is going on: from the message being taken until the reply is done. `running` is only its process.
-    public var isTurnGoing: Bool { turnStartedAt != nil || streaming }
-
-    public init(
-        running: Bool,
-        streaming: Bool,
-        turnStartedAt: Double? = nil,
-        queued: Bool? = nil,
-        compacting: Bool? = nil,
-        compactionReason: String? = nil,
-        retry: RetryStatus? = nil,
-        model: String?,
-        thinkingLevel: String?
-    ) {
-        self.running = running
-        self.streaming = streaming
-        self.turnStartedAt = turnStartedAt
-        self.queued = queued
-        self.compacting = compacting
-        self.compactionReason = compactionReason
-        self.retry = retry
+    public init(organizeFailed: OrganizeFailure? = nil, model: String? = nil, thinkingLevel: String? = nil) {
+        self.organizeFailed = organizeFailed
         self.model = model
         self.thinkingLevel = thinkingLevel
     }
 
-    public static let idle = ConversationState(running: false, streaming: false, model: nil, thinkingLevel: nil)
+    public static let idle = ConversationState()
 }
 
 public struct QueuedSender: Codable, Sendable, Equatable {
@@ -486,7 +469,8 @@ public enum ClientMessage: Sendable, Encodable {
     case request(key: String, method: RpcMethod, params: [String: JSONValue])
 
     private enum CodingKeys: String, CodingKey {
-        case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, beforeSeq, limit,
+        case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, turn, beforeSeq,
+            limit,
             key, command, method, params, language, timeZone, sid, share, proof
         case protocolVersion = "protocol"
     }
@@ -521,6 +505,8 @@ public enum ClientMessage: Sendable, Encodable {
         case .subscribe(let conversation, let since):
             try c.encode("subscribe", forKey: .t)
             try c.encode(conversation, forKey: .conversation)
+            // What goes on comes as one value, until protocol 22, when there is nothing else.
+            try c.encode(true, forKey: .turn)
             try c.encodeIfPresent(since, forKey: .since)
         case .unsubscribe(let conversation):
             try c.encode("unsubscribe", forKey: .t)
@@ -590,7 +576,12 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
     public let entries: [ProjectedEntry]
     public let total: Int
     public let state: ConversationState
-    public let draft: LiveDraft
+    /// The turn that goes on, as the server told it: `turn` frames change it in place.
+    public let turn: JSONValue?
+    /// What stands over the composer.
+    public let dock: Dock?
+    /// The server's clock, which every time in `turn` is by.
+    public let now: Double?
     /// The person's own messages no agent got, until a device takes them back or dismisses them (`id`: the sending
     /// command's key).
     public let unsent: [QueuedMessage]?
@@ -607,8 +598,10 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
         seq: Int,
         entries: [ProjectedEntry],
         total: Int,
-        state: ConversationState,
-        draft: LiveDraft,
+        state: ConversationState = .idle,
+        turn: JSONValue? = nil,
+        dock: Dock? = nil,
+        now: Double? = nil,
         unsent: [QueuedMessage]? = nil,
         delta: Bool? = nil,
         baseSeq: Int? = nil,
@@ -621,12 +614,38 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
         self.entries = entries
         self.total = total
         self.state = state
-        self.draft = draft
+        self.turn = turn
+        self.dock = dock
+        self.now = now
         self.unsent = unsent
         self.delta = delta
         self.baseSeq = baseSeq
         self.mediaRev = mediaRev
         self.info = info
+    }
+}
+
+/// A `turn` frame: both show in the same moment.
+public struct TurnChange: Sendable, Equatable, Decodable {
+    /// The server's clock.
+    public let now: Double
+    public let entries: [ProjectedEntry]?
+    public let ops: [JSONValue]?
+
+    public init(now: Double, entries: [ProjectedEntry]? = nil, ops: [JSONValue]? = nil) {
+        self.now = now
+        self.entries = entries
+        self.ops = ops
+    }
+
+    /// It only goes on writing: the next of many such, which may be drawn together.
+    public var onlyWrites: Bool {
+        (entries ?? []).isEmpty
+            && (ops ?? []).allSatisfy { op in
+                let args = op.arrayValue
+                return args?.first?.stringValue == "a"
+                    && args?.dropFirst().first?.arrayValue?.first?.stringValue == "answer"
+            }
     }
 }
 
@@ -651,9 +670,10 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     case pairFailed(reason: String)
     case pairShare(offers: [PairingOffer])
     case snapshot(SnapshotPayload)
-    case entry(conversation: String, epoch: Int, seq: Int, entry: ProjectedEntry)
+    /// What changed in the turn that goes on, and what the same moment stored.
+    case turn(conversation: String, epoch: Int, seq: Int, TurnChange)
+    case dock(conversation: String, epoch: Int, seq: Int, dock: Dock)
     case entryUpdated(conversation: String, epoch: Int, seq: Int, mediaRev: Int, entry: ProjectedEntry)
-    case live(conversation: String, epoch: Int, seq: Int, event: JSONValue)
     case state(conversation: String, epoch: Int, seq: Int, state: ConversationState)
     case history(conversation: String, entries: [ProjectedEntry])
     /// `dropped`: a Stop's answer, the person's own messages that were still waiting and went with it.
@@ -662,7 +682,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
 
     private enum CodingKeys: String, CodingKey {
         case t, onlineDevices, conversations, projects, assistants, tasks, suggestions, key, result, error, message
-        case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, event, state, entries, status, dropped,
+        case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, state, entries, status, dropped, dock,
             taskCounts, badge, offers, mode
     }
 
@@ -715,12 +735,19 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
             self = .pairShare(offers: try c.decode([PairingOffer].self, forKey: .offers))
         case "snapshot":
             self = .snapshot(try SnapshotPayload(from: decoder))
-        case "entry":
-            self = .entry(
+        case "turn":
+            self = .turn(
                 conversation: try c.decode(String.self, forKey: .conversation),
                 epoch: try c.decode(Int.self, forKey: .epoch),
                 seq: try c.decode(Int.self, forKey: .seq),
-                entry: try c.decode(ProjectedEntry.self, forKey: .entry)
+                try TurnChange(from: decoder)
+            )
+        case "dock":
+            self = .dock(
+                conversation: try c.decode(String.self, forKey: .conversation),
+                epoch: try c.decode(Int.self, forKey: .epoch),
+                seq: try c.decode(Int.self, forKey: .seq),
+                dock: try c.decode(Dock.self, forKey: .dock)
             )
         case "entry_updated":
             self = .entryUpdated(
@@ -729,13 +756,6 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
                 seq: try c.decode(Int.self, forKey: .seq),
                 mediaRev: try c.decodeIfPresent(Int.self, forKey: .mediaRev) ?? 0,
                 entry: try c.decode(ProjectedEntry.self, forKey: .entry)
-            )
-        case "live":
-            self = .live(
-                conversation: try c.decode(String.self, forKey: .conversation),
-                epoch: try c.decode(Int.self, forKey: .epoch),
-                seq: try c.decode(Int.self, forKey: .seq),
-                event: try c.decode(JSONValue.self, forKey: .event)
             )
         case "state":
             self = .state(
