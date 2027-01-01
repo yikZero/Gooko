@@ -6,6 +6,12 @@ struct RetryKey {
     /// The answer to one was lost, and it may be sent again.
     var hasLost: Bool { lost != nil }
 
+    /// The key of the one in doubt.
+    var inDoubt: String? { lost?.key }
+
+    /// What became of it is known now: the same words again are a new message.
+    mutating func resolve() { lost = nil }
+
     /// The key `message` may already have arrived under.
     func key(for message: @autoclosure () -> String, after seq: Int? = nil) -> String? {
         guard let lost, lost.seq == seq, lost.message == message() else { return nil }

@@ -78,6 +78,7 @@ extension ConversationViewModel {
         key: String, text: String, files: [FileObject], quote: MessageQuote? = nil, answers: [AnsweredItem] = [],
         midTurn: String = "steer"
     ) {
+        guard !sending.contains(where: { $0.key == key }) else { return }
         sending.append(
             SendingMessage(
                 key: key, mode: sendStartsTurn ? "prompt" : midTurn, text: text, files: files, answers: answers,
@@ -158,5 +159,6 @@ extension ConversationViewModel {
         storedKeys.union(queuedMessages.map(\.id))
     }
 
-    private var storedKeys: Set<String> { Set(rawState.entries.compactMap(\.commandKey)) }
+    /// The commands that sent what is in the conversation.
+    var storedKeys: Set<String> { Set(rawState.entries.compactMap(\.commandKey)) }
 }

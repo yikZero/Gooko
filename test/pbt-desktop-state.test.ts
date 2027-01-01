@@ -1,14 +1,16 @@
-// Property-based tests for desktop pure state modules: historyMerge, clientLive, and commandRetry.
+// Property-based tests for desktop pure state modules: historyMerge, clientLive, and commands.
 import assert from "node:assert/strict";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/node";
 import { diffRevisions } from "@earendil-works/chord/delta";
 import { takeTurn } from "../apps/desktop/src/clientLive.ts";
-import type { ConversationView } from "../apps/desktop/src/clientTypes.ts";
-import { type Attempt, whileRestarting } from "../apps/desktop/src/commandRetry.ts";
+import type { CommandResult, ConversationView } from "../apps/desktop/src/clientTypes.ts";
+import { Commands } from "../apps/desktop/src/commands.ts";
 import { mergeSnapshotEntries } from "../apps/desktop/src/historyMerge.ts";
 import type { ProjectedEntry } from "../src/protocol.ts";
 import type { LiveTurn } from "../src/shared/live-turn.ts";
+
+Object.assign(globalThis, { localStorage: { getItem: () => "en" } });
 
 const makeEntry = (seq: number): ProjectedEntry => ({
   seq,
@@ -105,27 +107,41 @@ propTest(
 );
 
 propTest(
-  "whileRestarting retries through restarting/unsent after held, stops immediately on failure or acceptance, and respects deadline",
-  property(gen.int(0, 4), gen.constantFrom<"accepted" | "duplicate" | "failed">("accepted", "duplicate", "failed"), async (restarts, terminal) => {
-    let calls = 0;
-    let t = 0;
-    const result = await whileRestarting(
-      async (): Promise<Attempt> => {
-        calls += 1;
-        if (calls <= restarts) return calls % 2 === 1 ? { status: "restarting", error: "restarting" } : { status: "unsent", error: "offline" };
-        if (terminal === "failed") return { status: "failed", error: "refused" };
-        return { status: terminal };
+  "whatever the connection does, the server takes each message once and in order, and every one of them is answered",
+  property(gen.array(gen.constantFrom("send", "lose what is said", "lose the answers", "drop", "connect"), { maxLength: 24 }), async (steps) => {
+    const line = { up: true, arrives: true, answers: true };
+    const taken: string[] = [];
+    const results: Promise<CommandResult>[] = [];
+    const commands: Commands = new Commands(
+      async (message) => {
+        if (!line.up || message.t !== "command") return false;
+        if (!line.arrives) return true;
+        const again = taken.includes(message.key);
+        if (!again) taken.push(message.key);
+        if (line.answers) queueMicrotask(() => commands.ack({ t: "ack", key: message.key, status: again ? "duplicate" : "accepted" }));
+        return true;
       },
-      {
-        waitMs: 0,
-        limitMs: 100,
-        now: () => {
-          t += 1;
-          return t;
-        },
-      },
+      async (_conversation, key) => ({ received: taken.includes(key) }),
     );
-    assert.equal(calls, restarts + 1);
-    assert.equal(result.status, terminal);
+    const connect = () => {
+      Object.assign(line, { up: true, arrives: true, answers: true });
+      commands.connected();
+    };
+    connect();
+    const sent: string[] = [];
+    for (const step of [...steps, "drop", "connect"]) {
+      if (step === "send" && line.up) {
+        sent.push(`k${sent.length}`);
+        results.push(commands.send("c", { type: "prompt", message: "hi" }, sent.at(-1)!));
+      } else if (step === "lose what is said") line.arrives = false;
+      else if (step === "lose the answers") line.answers = false;
+      else if (step === "drop") {
+        line.up = false;
+        commands.disconnected(false);
+      } else if (step === "connect" && !line.up) connect();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.ok((await Promise.all(results)).every(({ status }) => status === "accepted" || status === "duplicate"));
+    assert.deepEqual(taken, sent);
   }),
 );

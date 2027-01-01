@@ -1,7 +1,7 @@
 // What the message being written replies to: one quiet line at the top of the composer card, removed with its cross.
 
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { IconCrossMedium, IconTextQuote } from "@/icons/central";
 import { colors, controlHeight, fontSize, layout, lineHeight, motion } from "@/theme/tokens.stylex";
@@ -10,13 +10,11 @@ import { draftStore } from "../drafts.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 
-/** The draft's quote (`draftStore`), out of sight once its message is on its way (`setSendingQuote`), as its words are. */
 export function useDraftQuote(draftKey: string | undefined) {
   const subscribe = useCallback((listener: () => void) => (draftKey ? draftStore.subscribe(listener) : () => undefined), [draftKey]);
-  const stored = useSyncExternalStore(subscribe, () => (draftKey ? draftStore.getQuote(draftKey) : undefined));
-  const [sending, setSendingQuote] = useState<MessageQuote>();
+  const draftQuote = useSyncExternalStore(subscribe, () => (draftKey ? draftStore.getQuote(draftKey) : undefined));
   const setQuote = useCallback((quote: MessageQuote | undefined) => draftKey && draftStore.setQuote(draftKey, quote), [draftKey]);
-  return { draftQuote: stored === sending ? undefined : stored, setQuote, setSendingQuote };
+  return { draftQuote, setQuote };
 }
 
 export function ComposerQuote({ quote, onRemove }: { quote?: MessageQuote; onRemove: () => void }) {

@@ -555,6 +555,45 @@ test("a message answered while it waited for a compaction and then refused shows
   }
 });
 
+test("a message whose sender lost the answer and asked again is not lost when its hand-off then fails", async () => {
+  const { host, store, frames } = fakeHost("host-asked-again", { env: { FAKE_AGENT_STATE_MS: "400" } });
+  const ask = () => host.command("k1", "c1", { type: "prompt", message: "refuse this" }, device, undefined, true);
+  try {
+    assert.deepEqual(host.received("k1", "c1"), { received: false });
+    const first = ask(); // its answer goes to a connection that is gone by then
+    assert.deepEqual(await ask(), { t: "ack", key: "k1", status: "duplicate" });
+    const lost = await first;
+    assert.equal(lost.t === "ack" && lost.status, "failed");
+    // Told "duplicate", the sender let go of the message: it is there as unsent, and asking again does not bring a second one.
+    assert.deepEqual(unsentFrames(frames).at(-1), ["refuse this"]);
+    assert.deepEqual(await ask(), { t: "ack", key: "k1", status: "duplicate" });
+    assert.deepEqual(host.received("k1", "c1"), { received: true });
+    host.dismissInterrupted("c1", ["k1"]);
+    assert.deepEqual(await ask(), { t: "ack", key: "k1", status: "duplicate" });
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("asked what became of a message, the host says why it was refused, and nothing of another conversation's", async () => {
+  const { host, store } = fakeHost("host-received");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "refuse this" }, device, undefined, true);
+    const { received, error } = host.received("k1", "c1");
+    assert.equal(received, false);
+    assert.match(error ?? "", /No API key/);
+    await host.command("k2", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    assert.deepEqual(host.received("k2", "c1"), { received: true });
+    assert.deepEqual(host.received("k2", "c2"), { received: false });
+    const elsewhere = await host.command("k1", "c2", { type: "prompt", message: "refuse this" }, device, undefined, true);
+    assert.ok(elsewhere.t === "ack" && elsewhere.status === "failed" && !/No API key/.test(elsewhere.error ?? ""));
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 test("Gooko's own sends during a compaction wait for the hand-off's answer", async () => {
   const { host, store, frames } = fakeHost("host-compaction-internal");
   try {

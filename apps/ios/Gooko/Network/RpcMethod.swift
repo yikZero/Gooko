@@ -11,6 +11,7 @@ public struct WireError: Decodable, Sendable, Equatable {
 public enum RpcMethod: String, Codable, Sendable {
     case clientSetState = "client.setState"
 
+    case conversationsCommandsGet = "conversations.commands.get"
     case conversationsDraftSave = "conversations.draft.save"
     case conversationsHistoryGetAround = "conversations.history.getAround"
     case conversationsMarkRead = "conversations.markRead"

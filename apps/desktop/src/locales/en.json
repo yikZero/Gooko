@@ -1675,6 +1675,7 @@
   "error.noAnswer": "The server didn’t respond. Try again later.",
   "error.noAnswerChange": "The server didn’t respond. Check whether it took effect.",
   "error.disconnected": "Connection lost. Check whether it took effect once reconnected.",
+  "error.notSentInTime": "Connection was lost while sending",
   "error.generic": "Something went wrong. Try again.",
   "common.close": "Close",
   "common.cancel": "Cancel",

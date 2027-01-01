@@ -51,7 +51,7 @@ export function endsAnswer(steers: readonly QueuedMessage[]): boolean {
 const NONE: readonly QueuedMessage[] = [];
 
 /** The commands in the queue or the conversation by now: what sent them is not on its way any more. */
-function arrivedKeys(entries: readonly ProjectedEntry[], queue: readonly QueuedMessage[]): Set<string> {
+export function arrivedKeys(entries: readonly ProjectedEntry[], queue: readonly QueuedMessage[]): Set<string> {
   const keys = new Set(queue.map((item) => item.id));
   for (const entry of entries) if ((entry.kind === "user" || entry.kind === "trigger") && entry.key) keys.add(entry.key);
   return keys;

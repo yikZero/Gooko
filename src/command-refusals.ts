@@ -4,7 +4,7 @@ import type { ServerMessage } from "./protocol.ts";
 import type { ErrorCode } from "./shared/error-codes.ts";
 
 /** A command's answer when it was not handed over. */
-export const failedAck = (key: string, error: string, extra?: { readonly restarting?: true }): ServerMessage => ({
+export const failedAck = (key: string, error: string, extra?: { readonly restarting?: true }): Extract<ServerMessage, { readonly t: "ack" }> => ({
   t: "ack",
   key,
   status: "failed",

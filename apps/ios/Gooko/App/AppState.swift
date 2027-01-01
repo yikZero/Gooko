@@ -10,7 +10,7 @@ public final class AppState {
     public private(set) var connectionStatus: ConnectionStatus = .unpaired {
         didSet { shownConnection.follow(connectionStatus) }
     }
-    @ObservationIgnored private let shownConnection = ShownConnection()
+    @ObservationIgnored private let shownConnection: ShownConnection
     /// The status the UI shows.
     public var presentedStatus: ConnectionStatus { shownConnection.status }
     public private(set) var activeURL: String?
@@ -54,14 +54,6 @@ public final class AppState {
         let timeoutTask: Task<Void, Never>
     }
 
-    private struct PendingCommand {
-        let continuation: CheckedContinuation<CommandAckResult, Never>
-        let timeoutTask: Task<Void, Never>
-        let message: ClientMessage
-        /// Refused only because the server is restarting: sent again, same key, once it answers.
-        var held = false
-    }
-
     private let storage: any PairingStorage
     let connection: GookoConnection
     let backgroundTasks: any BackgroundTaskController
@@ -81,11 +73,20 @@ public final class AppState {
     /// Every request for older history, kept until it is answered or the history it was for changes.
     @ObservationIgnored lazy var earlierHistory: EarlierHistory = makeEarlierHistory()
     @ObservationIgnored private var pendingRequests: [String: PendingRequest] = [:]
-    @ObservationIgnored private var pendingCommands: [String: PendingCommand] = [:]
+    @ObservationIgnored var pendingCommands: [String: PendingCommand] = [:]
+    @ObservationIgnored var commandCount = 0
+    /// Asks the host on this connection, one command after the other.
+    @ObservationIgnored var asking: Task<Void, Never>?
+    @ObservationIgnored var givingUp: Task<Void, Never>?
+    /// How long after it was sent a command still goes by itself; tests shorten it.
+    @ObservationIgnored var goesAgainFor = AppState.goesAgainFor
+    let outbox: Outbox
+    /// Those of `outbox` that `send` sees to.
+    @ObservationIgnored var sendingMessages: Set<String> = []
     /// What a Stop took out of the queue, by the Stop's key, until the view that stopped puts it back in the composer.
     @ObservationIgnored private var droppedByStop: [String: [QueuedMessage]] = [:]
     /// Bumped on every transition to `.connected`, so a waiter can tell a new connection from the one it doubted.
-    @ObservationIgnored private var connectedGeneration: UInt64 = 0
+    @ObservationIgnored private(set) var connectedGeneration: UInt64 = 0
     /// Set while this device unpairs itself: the server answers its own `devices.revoke` by closing with "revoked",
     /// which is not an error to show. A new pairing clears it.
     @ObservationIgnored private var unpairing = false
@@ -120,18 +121,26 @@ public final class AppState {
     /// Away this long, the host has dropped the silent socket (it pings every 25 s): reconnect instead of probing.
     static let assumeDeadAfterBackground: TimeInterval = 30
 
-    public init(
+    init(
         storage: any PairingStorage = KeychainStore(),
         connection: GookoConnection = GookoConnection(),
         historyCache: HistoryCacheStore = HistoryCacheStore(),
         draftStore: ComposerDraftStore = ComposerDraftStore(),
+        outbox: Outbox = Outbox(),
+        shownConnection: ShownConnection = ShownConnection(),
         backgroundTasks: any BackgroundTaskController = ApplicationBackgroundTaskController()
     ) {
         self.storage = storage
         self.connection = connection
         self.historyCache = historyCache
         self.draftStore = draftStore
+        self.outbox = outbox
+        self.shownConnection = shownConnection
         self.backgroundTasks = backgroundTasks
+        shownConnection.onChange = { [weak self] in self?.giveUpOnOld() }
+        outbox.onLeft = { [weak self] in
+            if self?.started == true { self?.sendLeftMessages() }
+        }
         self.draftStore.cloudPusher = { [weak self] conversation, draft in
             guard let self, self.connectionStatus == .connected else { return false }
             let fileIds: [JSONValue] = (draft.files ?? []).map { file in
@@ -173,6 +182,7 @@ public final class AppState {
                 collectShares()
                 shownConnection.launched()
                 self.connectionStatus = .connecting
+                sendLeftMessages()
             } else {
                 self.connectionStatus = .unpaired
             }
@@ -251,7 +261,10 @@ public final class AppState {
                 guard self.pairingGeneration == gen else { return }
                 try self.storage.save(stored)
                 // What waits in the composers goes up by itself: not to another computer than it was meant for.
-                if let old = self.pairing, old.fp != stored.fp { self.draftStore.clearAll() }
+                if let old = self.pairing, old.fp != stored.fp {
+                    self.dropCommands()
+                    self.draftStore.clearAll()
+                }
                 self.unpairing = false
                 self.pairing = stored
                 self.pendingPairLink = nil
@@ -323,7 +336,8 @@ public final class AppState {
             try? await Task.sleep(for: .milliseconds(150))
         }
         await connection.stop(finalStatus: .unpaired)
-        failAllPendingOperations(reason: L10n.t("error.transport.disconnected"))
+        failPendingRequests()
+        dropCommands()
         try? storage.delete()
         pushManager.clearLocalState()
         iconBadge = nil
@@ -548,58 +562,6 @@ public final class AppState {
         droppedByStop.removeValue(forKey: key) ?? []
     }
 
-    public func sendCommand(
-        conversation id: String,
-        command: Command,
-        key: String = UUID().uuidString
-    ) async -> CommandAckResult {
-        guard connectionStatus == .connected else {
-            return .notSent(L10n.t("error.notConnected"))
-        }
-
-        let result = await withTaskCancellationHandler {
-            await withCheckedContinuation { cont in
-                if let existing = pendingCommands.removeValue(forKey: key) {
-                    existing.timeoutTask.cancel()
-                    existing.continuation.resume(returning: .unknown(L10n.t("error.supersededByRetry")))
-                }
-
-                let timeoutTask = Task { [weak self] in
-                    do {
-                        try await Task.sleep(for: .seconds(16 * 60))
-                    } catch {
-                        return
-                    }
-                    guard let self, let pending = self.pendingCommands.removeValue(forKey: key) else { return }
-                    pending.continuation.resume(returning: .unknown(L10n.t("error.ackTimeout")))
-                }
-
-                let message = ClientMessage.command(key: key, conversation: id, command: command)
-                pendingCommands[key] = PendingCommand(continuation: cont, timeoutTask: timeoutTask, message: message)
-
-                Task { [weak self] in
-                    guard let self else { return }
-                    let sent = await self.connection.send(message)
-                    if !sent, let pending = self.pendingCommands.removeValue(forKey: key) {
-                        pending.timeoutTask.cancel()
-                        pending.continuation.resume(returning: .notSent(L10n.t("error.sendFailed")))
-                    }
-                }
-            }
-        } onCancel: {
-            Task { @MainActor [weak self] in
-                guard let self, let pending = self.pendingCommands.removeValue(forKey: key) else { return }
-                pending.timeoutTask.cancel()
-                pending.continuation.resume(returning: .unknown(L10n.t("error.waitCancelled")))
-            }
-        }
-        switch result {
-        case .accepted, .duplicate: noteAccepted(command, in: id)
-        case .failed, .notSent, .unknown: break
-        }
-        return result
-    }
-
     public func request(
         method: RpcMethod,
         params: [String: JSONValue] = [:],
@@ -682,20 +644,19 @@ public final class AppState {
                 AvatarImages.shared.clearAll()
                 PinnedHTTPSClient.resetSessions()
             }
-            if status == .connected {
-                connectedGeneration &+= 1
-                for (key, pending) in pendingCommands where pending.held { resendHeld(key, after: .zero) }
-            }
+            if status == .connected { connectedGeneration &+= 1 }
             self.connectionStatus = status
-            // What waits for a snapshot moves on with it.
-            if status == .connected { earlierHistory.advanceAll() }
+            if status == .connected {
+                commandsConnected()
+                // What waits for a snapshot moves on with it.
+                earlierHistory.advanceAll()
+            }
             if status != .connected {
                 self.rttMs = nil
                 self.pendingPiggybackedSubscribeId = nil
                 resetPendingMarkReads()
-                if !pendingRequests.isEmpty || !pendingCommands.isEmpty {
-                    failAllPendingOperations(reason: L10n.t("error.transport.disconnected"), keepHeld: true)
-                }
+                failPendingRequests()
+                commandsDisconnected(forGood: status == .unpaired || status.isTerminalError)
                 // Their answers will never come: asked again once connected and the fresh snapshot is in.
                 earlierHistory.disconnected()
                 awaitingSnapshot.formUnion(subscribed)
@@ -817,21 +778,8 @@ public final class AppState {
             }
 
         case .ack(let key, let status, let error, let dropped):
-            if status == "restarting" {
-                guard pendingCommands[key] != nil else { return }
-                pendingCommands[key]?.held = true
-                // Still the old server (an update holds it before it restarts): ask again shortly.
-                resendHeld(key, after: .seconds(2))
-                return
-            }
-            guard let pending = pendingCommands.removeValue(forKey: key) else { return }
-            pending.timeoutTask.cancel()
-            if !dropped.isEmpty { droppedByStop[key] = dropped }
-            switch status {
-            case "accepted": pending.continuation.resume(returning: .accepted)
-            case "duplicate": pending.continuation.resume(returning: .duplicate)
-            default: pending.continuation.resume(returning: .failed(error ?? L10n.t("error.commandFailed")))
-            }
+            if !dropped.isEmpty, pendingCommands[key] != nil { droppedByStop[key] = dropped }
+            answered(key, status: status, error: error)
 
         case .snapshot(let payload):
             awaitingSnapshot.remove(payload.conversation)
@@ -853,6 +801,7 @@ public final class AppState {
             if !(await vm.applySnapshotOffMain(payload)), subscribed.contains(payload.conversation) {
                 sendSubscribe(payload.conversation, forceFull: true)
             }
+            settleStored(in: vm)
             // A request for older history that waited for this snapshot moves on, or ends if the history changed.
             earlierHistory.advance(payload.conversation)
 
@@ -872,6 +821,7 @@ public final class AppState {
             guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
             let vm = viewModel(for: conversation)
             vm.applyEntry(entry)
+            settleStored(in: vm)
             let total = vm.total
             let cache = historyCache
             enqueueHistoryCacheIO {
@@ -918,27 +868,12 @@ public final class AppState {
         return true
     }
 
-    private func resendHeld(_ key: String, after delay: Duration) {
-        Task { [weak self] in
-            try? await Task.sleep(for: delay)
-            guard let self, self.connectionStatus == .connected, let pending = self.pendingCommands[key], pending.held
-            else { return }
-            _ = await self.connection.send(pending.message)
-        }
-    }
-
-    private func failAllPendingOperations(reason: String, keepHeld: Bool = false) {
-        let reqs = pendingRequests
+    private func failPendingRequests() {
+        let requests = pendingRequests
         pendingRequests.removeAll()
-        for (_, pending) in reqs {
+        for (_, pending) in requests {
             pending.timeoutTask.cancel()
             pending.continuation.resume(throwing: TransportError.disconnected)
-        }
-        let cmds = pendingCommands.filter { !(keepHeld && $0.value.held) }
-        pendingCommands = pendingCommands.filter { keepHeld && $0.value.held }
-        for (_, pending) in cmds {
-            pending.timeoutTask.cancel()
-            pending.continuation.resume(returning: .unknown(reason))
         }
         awaitingSnapshot.removeAll()
     }

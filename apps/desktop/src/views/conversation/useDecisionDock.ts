@@ -15,7 +15,7 @@ export function useDecisionDock({
   pendingDecision: PendingDecision | undefined;
   running: boolean;
   canAttach: boolean;
-  sendAnswer: (request: string, answers: readonly AnswerItem[], key: string, repeated: boolean) => Promise<Sent>;
+  sendAnswer: (request: string, answers: readonly AnswerItem[], key: string) => Promise<Sent>;
   /** The owner's confirmation of a `request_update` card: starts the server update. */
   confirmUpdate: (request: string) => Promise<Sent>;
 }) {
@@ -55,7 +55,7 @@ export function useDecisionDock({
   }, []);
 
   const send = useCallback<SendAnswers>(
-    (answers, key, repeated) => {
+    (answers, key) => {
       if (!pendingBatch) return Promise.resolve({});
       const { questions, updateRequest } = pendingBatch;
       // Approving an update card starts the server update itself, which also closes the card.
@@ -64,7 +64,7 @@ export function useDecisionDock({
         questions.map((q) => ({ question: q, answer: answers[q.id]! })),
         { approve: t("decision.approve"), decline: t("decision.decline"), skip: t("decision.skipped"), join: t("common.listJoin") },
       );
-      return sendAnswer(pendingBatch.callId, items, key, repeated);
+      return sendAnswer(pendingBatch.callId, items, key);
     },
     [pendingBatch, sendAnswer, confirmUpdate, t],
   );

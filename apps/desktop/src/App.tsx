@@ -38,6 +38,7 @@ import { lazyView, useViewsAhead } from "./lazyView.ts";
 import { usePendingSelect } from "./linkHooks.ts";
 import { useLocalPaused } from "./localService.ts";
 import { mentionTargets } from "./mentions.ts";
+import { messageSends } from "./messageSends.ts";
 import { resetModels, useModels } from "./models.ts";
 import { ASSISTANT_DETAILS_KEY } from "./views/conversation/detailsPanel.ts";
 import { LocalPausedCard } from "./views/LocalPausedCard.tsx";
@@ -109,7 +110,9 @@ export function App() {
       },
       (msg) => draftStore.applyRemoteDraft(msg.conversation, msg.text, msg.updatedAt, msg.files, msg.quote),
     );
+    const stopSending = messageSends.start(client);
     return () => {
+      stopSending();
       replies.stop();
       draftStore.setCloudPusher(undefined);
       client.setDraftHandlers(undefined, undefined);
