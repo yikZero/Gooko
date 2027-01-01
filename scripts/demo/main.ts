@@ -381,7 +381,7 @@ if (simulator) {
       "--time",
       "9:41",
       "--batteryState",
-      "charged",
+      "discharging",
       "--batteryLevel",
       "100",
       "--cellularBars",

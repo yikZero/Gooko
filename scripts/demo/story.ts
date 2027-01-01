@@ -26,8 +26,10 @@ export type Line = { readonly minutesAgo?: number; readonly tag?: string } & (
       readonly todo?: string;
       readonly next?: readonly string[];
     }
+  /** A step; `says` is what was said before it, in the same turn. */
   | {
       readonly tool: string;
+      readonly says?: string;
       readonly args: Readonly<Record<string, unknown>>;
       readonly result: string;
       readonly seconds?: number;
@@ -51,6 +53,8 @@ export interface DemoMemoryNote {
 }
 
 export interface DemoTask {
+  /** Where the work stands, in a line: what its row in the inbox says of a new reply. */
+  readonly summary?: string;
   readonly needsText?: string;
   readonly doneMinutesAgo?: number;
   readonly doneNote?: string;
@@ -104,6 +108,8 @@ export interface DemoSession {
   /** What its branch changed: the whole new text of each file. */
   readonly changes?: Readonly<Record<string, string>>;
   readonly commit?: string;
+  /** What it committed after that: only the messages, as `changes` are all in the first. */
+  readonly laterCommits?: readonly string[];
   readonly prs?: readonly DemoPr[];
   readonly task?: DemoTask;
   readonly unread?: boolean;
@@ -253,6 +259,19 @@ export async function exportTrip(trip: Trip) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
+`;
+
+/** As it was first: the link is gone at once. */
+const EXPORT_FIRST = EXPORT_AFTER.replace("setTimeout(() => URL.revokeObjectURL(link.href), 60_000);", "URL.revokeObjectURL(link.href);");
+
+const EXPORT_TEST = `import { expect, test } from "vitest";
+import { exportTrip } from "../src/export";
+
+test("downloads the trip under its name", async () => {
+  const clicked = spyOnDownloads();
+  await exportTrip({ id: "1", name: "Kyoto", stops: [], tickets: [], updatedAt: 0 });
+  expect(clicked).toEqual(["Kyoto.pdf"]);
+});
 `;
 
 const SEARCH = `import type { Trip } from "./trip";
@@ -726,10 +745,10 @@ $$
       // thing to decide, and then an errand.
       {
         minutesAgo: 602,
-        user: l("Export does nothing in Safari. Can you fix it tonight?", "Safari 里点导出没反应，今晚帮我修一下"),
+        user: l("Can you fix Safari export tonight?", "Safari 导出没反应，今晚修一下"),
       },
       {
-        reply: l("On it. I’ll open a pull request and tell you in the morning how it went.", "好，已经开始了。\n\n修好会提 PR，明早告诉你结果。"),
+        reply: l("On it. A pull request by morning.", "好，修好会提 PR，明早告诉你结果。"),
       },
       { minutesAgo: 45, routine: MORNING_BRIEF, says: l("Safari export is fixed, one thing to decide", "Safari 导出修好了，有一件事等你定") },
       {
@@ -742,8 +761,8 @@ $$
       },
       {
         reply: l(
-          "Good morning. Every check passed on [Fix Safari export](gooko://tasks/fix-safari-export-3f9a1c), so it’s ready to merge.\n\nOne thing to decide: how much map should [Offline maps](gooko://tasks/offline-maps-7b20de) keep? I’d say 1 km around each stop. That is about 40 MB, and enough to walk by.",
-          "早。Safari 的导出昨晚修好了，检查全部通过，[修复 Safari 导出](gooko://tasks/fix-safari-export-3f9a1c)可以合并了。\n\n有一件事要你定：[离线地图](gooko://tasks/offline-maps-7b20de)保存多大范围？我建议每个地点周边 1 公里，约 40 MB，走路够用。",
+          "Good morning. Every check passed on [Fix Safari export](gooko://tasks/fix-safari-export-3f9a1c), so it’s ready to merge.\n\nOne thing to decide: how much map should [Offline maps](gooko://tasks/offline-maps-7b20de) keep? I’d say 1 km per stop.",
+          "早。Safari 的导出昨晚修好了，检查全部通过，[修复 Safari 导出](gooko://tasks/fix-safari-export-3f9a1c)可以合并了。\n\n有一件事要你定：[离线地图](gooko://tasks/offline-maps-7b20de)保存多大范围？我建议每个地点周边 1 公里。",
         ),
       },
       {
@@ -764,8 +783,8 @@ $$
       },
       {
         reply: l(
-          "Clover found one: the chestnut sponge at Mugi Bakery, $38, five minutes from your station.\n\nOrder by Thursday noon and it’s ready on Friday at 6 pm. Shall I order it?",
-          "Clover 找到了：麦芽面包房的栗子海绵蛋糕，188 元，从地铁站走五分钟。\n\n周四中午前订，周五 18:00 就能取。现在帮你订吗？",
+          "Clover found one: the chestnut sponge at Mugi Bakery, $38, five minutes from your station.\n\nOrder by Thursday, pick up Friday. Shall I?",
+          "Clover 找到了：麦芽面包房的栗子海绵蛋糕，188 元，从地铁站走五分钟。\n\n周四中午前订，周五 18:00 就能取。要订吗？",
         ),
         next: [l("Yes, order it", "订吧"), l("Show me the other one", "看看另一家")],
       },
@@ -825,6 +844,7 @@ $$
           },
           {
             tool: "read",
+            says: l("I’ll start with how the export saves its file.", "先看导出是怎么保存文件的。"),
             thinking: l(
               "Start with src/export.ts to see how the PDF blob is handed to the browser. Safari silently blocks popups opened after an async call.",
               "先看 src/export.ts 里 PDF 生成后怎么交给浏览器。Safari 会静默拦截在异步 await 之后触发的 window.open。",
@@ -836,44 +856,85 @@ $$
           },
           {
             tool: "bash",
-            args: { command: 'grep -rn "window.open" src' },
+            args: { command: 'grep -rn "window.open" src', description: l("Find what else opens a window", "查找还有哪里会打开窗口") },
             result: "src/export.ts:6:  window.open(URL.createObjectURL(file));",
             seconds: 2,
           },
           {
             tool: "write",
+            says: l(
+              "Found it: Safari blocks a window that opens after the PDF is ready. I’ll download the file instead.",
+              "找到了：PDF 生成后才打开窗口，被 Safari 拦掉了。改成直接下载文件。",
+            ),
             thinking: l(
-              "Switch to a synthetic anchor click with the trip name as filename, and revoke the object URL after 60 seconds so Safari finishes starting the download.",
-              "改成创建隐藏下载链接并用行程名作文件名，60 秒后回收 Object URL，保证 Safari 能顺利拉起下载。",
+              "Switch to a synthetic anchor click with the trip name as filename, and add a test for the name.",
+              "改成创建隐藏下载链接并用行程名作文件名，再补一个检查文件名的测试。",
             ),
             thinkSeconds: 5,
-            args: { path: "src/export.ts", content: EXPORT_AFTER },
+            args: { path: "src/export.ts", content: EXPORT_FIRST },
             result: "Wrote src/export.ts",
             seconds: 9,
           },
-          { tool: "bash", args: { command: "pnpm test" }, result: "Test Files  6 passed (6)\n     Tests  41 passed (41)", seconds: 38 },
+          { tool: "write", args: { path: "test/export.test.ts", content: EXPORT_TEST }, result: "Wrote test/export.test.ts", seconds: 6 },
           {
             tool: "bash",
-            args: { command: "git push -u origin alice/fix-safari-export && gh pr create --fill" },
+            args: { command: "pnpm test", description: l("Run the tests", "跑测试") },
+            result: "Test Files  6 passed (6)\n     Tests  41 passed (41)",
+            seconds: 38,
+          },
+          {
+            tool: "bash",
+            args: {
+              command: "git add -A && git commit -qm 'fix: download the export instead of opening a window' && git push -u origin HEAD && gh pr create --fill",
+              description: l("Push the branch and open the pull request", "推送分支并提 PR"),
+            },
             result: "https://github.com/acme/paperboat/pull/128",
             seconds: 7,
           },
           {
+            minutesAgo: 571,
+            tool: "bash",
+            args: { command: "gh pr checks 128 --watch || gh run view --log-failed", description: l("Wait for the checks", "等检查跑完") },
+            result: "test / browsers  firefox  download of Kyoto.pdf was interrupted",
+            seconds: 4,
+          },
+          {
+            tool: "edit",
+            says: l(
+              "The pull request is open, and one check failed: Firefox lost the link before the download was done. I’ll keep the link for a minute.",
+              "PR 提好了，有一项检查没过：Firefox 还没下载完，链接就失效了。改成一分钟后再清理。",
+            ),
+            args: {
+              path: "src/export.ts",
+              edits: [{ oldText: "  URL.revokeObjectURL(link.href);", newText: "  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);" }],
+            },
+            result: "Edited src/export.ts",
+            seconds: 3,
+          },
+          {
+            tool: "bash",
+            args: {
+              command: "pnpm test && git commit -qam 'fix: keep the link until the download is done' && git push",
+              description: l("Test and push the fix", "测试并推送修复"),
+            },
+            result: "alice/fix-safari-export -> alice/fix-safari-export",
+            seconds: 5,
+          },
+          {
             minutesAgo: 564,
             reply: l(
-              "The export works in Safari again: [PR #128](https://github.com/acme/paperboat/pull/128).\n\n**Cause.** The PDF is built first and the window opened after it. Safari only lets a page open a window right on the click, so it blocked this one without saying so.\n\n**Fix.** The file is now downloaded under the trip’s name:\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\nAll 41 tests pass, one of them new. Chrome and Firefox behave as before.",
-              "Safari 里又能导出了：[PR #128](https://github.com/acme/paperboat/pull/128)。\n\n**原因**：代码先生成 PDF，再打开窗口。Safari 只允许在点击的当下打开窗口，所以悄悄拦掉了。\n\n**改法**：现在直接下载文件，并用行程名命名：\n\n```ts\nlink.download = `${trip.name}.pdf`;\nlink.click();\n```\n\n41 个测试全部通过，其中一个是新加的。Chrome 和 Firefox 的表现不变。",
+              "The export works in Safari again, and every check passed on [PR #128](https://github.com/acme/paperboat/pull/128).\n\nOne click now downloads the file, named after the trip. It works the same in Chrome and Firefox.",
+              "Safari 里又能导出了，[PR #128](https://github.com/acme/paperboat/pull/128) 的检查全部通过。\n\n现在点一下就直接下载，文件用行程名命名。Chrome 和 Firefox 里也一样。",
             ),
             todo: l("Review and merge PR #128", "审阅并合并 PR #128"),
-            next: [l("Merge it", "合并"), l("Show me the diff", "看看改动")],
           },
         ],
         changes: {
           "src/export.ts": EXPORT_AFTER,
-          "test/export.test.ts":
-            'import { expect, test } from "vitest";\nimport { exportTrip } from "../src/export";\n\ntest("downloads the trip under its name", async () => {\n  const clicked = spyOnDownloads();\n  await exportTrip({ id: "1", name: "Kyoto", stops: [], updatedAt: 0 });\n  expect(clicked).toEqual(["Kyoto.pdf"]);\n});\n',
+          "test/export.test.ts": EXPORT_TEST,
         },
         commit: "fix: download the export instead of opening a window",
+        laterCommits: ["fix: keep the link until the download is done"],
         prs: [{ number: 128, checks: { "test / unit": "pass", "test / browsers": "pass", lint: "pass", build: "pass" } }],
         task: { needsText: l("Review and merge PR #128", "审阅并合并 PR #128") },
       },
@@ -959,6 +1020,7 @@ $$
             next: [l("Build B", "做 B"), l("Mix the two", "两版结合")],
           },
         ],
+        task: { summary: l("Two directions are ready, with B recommended", "两个方向都画好了，建议做 B") },
         unread: true,
       },
       {
@@ -1056,6 +1118,7 @@ $$
             ),
           },
         ],
+        task: { summary: l("All 1,284 notes sorted, 17 without a tag", "1,284 条笔记都整理好了，17 条没有合适的标签") },
         unread: true,
       },
     ],

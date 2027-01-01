@@ -170,6 +170,9 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     assistantsByKey.set(spec.key, { id: made.id, conversationId: made.conversationId, dir });
   }
 
+  // Until a person puts them in an order, the iPhone lists them by who wrote last and the Mac does not.
+  savePersonSettings(home, owner, { assistantOrder: [main, ...[...assistantsByKey.values()].map(({ conversationId }) => conversationId)] });
+
   const brief = BUILTIN_SCHEDULES.find((routine) => routine.id === MORNING_BRIEF)!;
   const routines = [
     {
@@ -287,6 +290,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
         toolDurations.set(call, durMs);
         const content: unknown[] = [
           ...(line.thinking ? [{ type: "thinking", thinking: line.thinking }] : []),
+          ...(line.says ? [{ type: "text", text: line.says }] : []),
           { type: "toolCall", id: call, name: line.tool, arguments: line.args },
         ];
         batch = [assistant(started, content, "toolUse"), result(at, call, line.tool, line.result, line.changes)];
@@ -331,6 +335,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
       if (session.commit) {
         git(cwd, "add", "-A");
         git(cwd, "commit", "-qm", session.commit);
+        for (const message of session.laterCommits ?? []) git(cwd, "commit", "-q", "--allow-empty", "-m", message);
       }
     }
     store.upsertConversation({
@@ -360,7 +365,8 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     );
     store.setUnread(session.id, session.unread ?? false);
     const repliedAt = now - (session.lines?.findLast((line) => line.minutesAgo !== undefined)?.minutesAgo ?? 0) * MINUTE;
-    const { needsText, doneMinutesAgo, doneNote, laterDays, laterNote } = session.task ?? {};
+    const { summary, needsText, doneMinutesAgo, doneNote, laterDays, laterNote } = session.task ?? {};
+    if (summary) tasks.update(session.id, { summary }, repliedAt);
     if (needsText) tasks.update(session.id, { needsKind: "review", needsText, markedBy: "session" }, repliedAt);
     if (doneMinutesAgo) tasks.update(session.id, { doneAt: now - doneMinutesAgo * MINUTE, doneBy: "person", doneNote: doneNote ?? null }, now);
     if (laterDays) tasks.update(session.id, { parkedAt: now, parkUntil: now + laterDays * 24 * 60 * MINUTE, parkNote: laterNote ?? null }, now);

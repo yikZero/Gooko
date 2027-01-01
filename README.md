@@ -40,7 +40,7 @@ checks that fail and answers review comments. You decide when to merge.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/coding-dark.webp">
-    <img src=".github/readme/en/coding-light.webp" alt="A finished task: what was wrong in Safari and how it was fixed, with the changed files beside it and a button to merge the pull request" width="880">
+    <img src=".github/readme/en/coding-light.webp" alt="A finished task: what was wrong in Safari, how it was fixed and a check that failed on the way, with the changed files beside it and a button to merge the pull request" width="880">
   </picture>
 </p>
 
@@ -64,7 +64,7 @@ another app. The iPhone app is not in the App Store yet, so for now you [build i
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/ios-dark.webp">
-    <img src=".github/readme/en/ios-light.webp" alt="Two iPhones: Home with the assistants and projects, and the same conversation with Gooko as on the Mac" width="880">
+    <img src=".github/readme/en/ios-light.webp" alt="Three iPhones: the assistants, the same conversation with Gooko as on the Mac, and the open tasks with those waiting on you first" width="880">
   </picture>
 </p>
 
