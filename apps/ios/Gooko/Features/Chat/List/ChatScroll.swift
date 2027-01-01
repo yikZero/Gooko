@@ -245,9 +245,9 @@ final class ChatScroll {
         }
         // The composer goes with the keyboard, and the messages with the composer. A bar that comes or goes meanwhile moves
         // them by its height on top of that: UIKit adds its animations up. By a glide of their own they would fall behind.
-        let bar = glides && sticks && flight == nil
+        let bar = glides && sticks && flight == nil && !UIAccessibility.isReduceMotionEnabled
         let joins = bar && (pace?.remaining() ?? 0) > 0.002
-        let begins = bar && !joins && !UIAccessibility.isReduceMotionEnabled
+        let begins = bar && !joins
         if slide != nil, flight?.isBar == true { stop() }
         if begins { endAnimations() }
         // Before the insets change: with them UIKit takes a list that is past its new end back to it at once, part of the

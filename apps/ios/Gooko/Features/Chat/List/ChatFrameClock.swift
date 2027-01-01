@@ -38,12 +38,14 @@ final class DisplayFrameClock: ChatFrameClock {
             runner.removeFromSuperview()
         }
         return { [weak self, weak runner] in
-            guard let layer = runner?.layer else { return 0 }
+            // Over, and taken away.
+            guard let runner, runner.superview != nil else { return 0 }
+            let layer = runner.layer
             let hasBegun = layer.animationKeys()?.contains { (layer.animation(forKey: $0)?.beginTime ?? 0) > 0 }
             // Not on screen yet.
             guard hasBegun == true else { return 1 }
             // A frame ahead: what is set by it now is on screen with the next frame, when the keyboard is there.
-            if layer.timeOffset == 0 { layer.timeOffset = self?.frame ?? 0 }
+            if let frame = self?.frame, layer.timeOffset != frame { layer.timeOffset = frame }
             return min(1, max(0, layer.presentation()?.frame.minX ?? 1))
         }
     }

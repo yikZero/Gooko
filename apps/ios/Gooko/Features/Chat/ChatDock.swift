@@ -17,6 +17,7 @@ extension View {
         .overlay(alignment: .bottom) {
             composer()
                 .onHeight { heights.wrappedValue.composer = $0 }
+                .frame(maxWidth: .infinity)
                 .overlay(alignment: .top) {
                     bars()
                         // With the last bar gone it has no width: in the middle, the bar that fades would be half a page aside.

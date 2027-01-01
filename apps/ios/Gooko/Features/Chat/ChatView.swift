@@ -138,10 +138,10 @@ public struct ChatView: View {
 
     private var runningJobs: Int { isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0 }
 
-    /// Not while the person types: the keyboard leaves no room to spare. It goes with the keyboard, not with the focus, which
-    /// is there first: the messages would start down for it, and then up. Kept while its sheet is open: the last command may
-    /// end under it.
-    private var showsJobsPill: Bool { (runningJobs > 0 && !(isInputFocused && isKeyboardUp)) || showJobs }
+    /// Not while the person types: the keyboard leaves no room to spare. It goes and comes with the keyboard, not with the
+    /// focus, which changes first: the messages would start the other way for it. Kept while its sheet is open: the last
+    /// command may end under it.
+    private var showsJobsPill: Bool { (runningJobs > 0 && !isKeyboardUp) || showJobs }
 
     /// What stands over the composer now: its coming and going is animated, not what changes inside.
     private var barsOverComposer: [String] {
@@ -169,7 +169,9 @@ public struct ChatView: View {
 
     /// What the bars, the composer and the keyboard cover of the full-screen list.
     private var listCover: ChatListCover {
-        guard safeFrame.height > 0, listFrame.height > 0, dockHeights.composer > 0 else { return ChatListCover() }
+        guard safeFrame.width > 0, listFrame.height > 0, dockHeights.composer > 0, dockHeights.bottom > 0 else {
+            return ChatListCover()
+        }
         return ChatListCover(
             top: max(0, safeFrame.minY - listFrame.minY),
             bottom: max(0, listFrame.maxY - dockHeights.bottom) + dockHeights.dock,

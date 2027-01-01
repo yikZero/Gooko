@@ -20,6 +20,7 @@ private final class DockLab {
         let messages: CGFloat
     }
 
+    private let suite = "gooko.tests.dock.\(UUID().uuidString)"
     let app: AppState
     let window: UIWindow
     private let page: UIViewController
@@ -32,7 +33,7 @@ private final class DockLab {
     var chat: ConversationViewModel { app.viewModel(for: "s-1") }
 
     init(jobs: Int, size: UIContentSizeCategory = .large) async throws {
-        let defaults = try #require(UserDefaults(suiteName: "gooko.tests.dock.\(UUID().uuidString)"))
+        let defaults = try #require(UserDefaults(suiteName: suite))
         app = AppState(
             storage: InMemoryPairingStorage(pairing: nil), historyCache: HistoryCacheStore(databaseURL: nil),
             draftStore: ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0))
@@ -85,6 +86,7 @@ private final class DockLab {
     func close() {
         window.isHidden = true
         window.rootViewController = nil
+        UserDefaults.standard.removePersistentDomain(forName: suite)
     }
 
     private static func conversation(jobs: Int) -> ConversationInfo {
@@ -111,8 +113,6 @@ private final class DockLab {
         CATransaction.flush()
     }
 
-    func setJobs(_ count: Int) { app.conversations = [Self.conversation(jobs: count)] }
-
     private var isUp: Bool { keyboard.frame.minY < window.bounds.height - 100 }
     private var coordinator: PasteableComposerTextView.Coordinator? {
         field.delegate as? PasteableComposerTextView.Coordinator
@@ -121,7 +121,7 @@ private final class DockLab {
     /// The keyboard is on its way up or down when this returns, and the page knows. None of it is on screen before `pass`.
     /// `pageAsks`: not a finger on the field, but the page, as it does for a reply to a quote.
     func type(_ on: Bool, pageAsks: Bool = false) async {
-        await waitUntil { [self] in
+        let isOnItsWay = { [self] in
             if on, !window.isKeyWindow { window.makeKey() }
             if pageAsks {
                 if coordinator?.parent.isFocused != on { coordinator?.parent.isFocused = on }
@@ -130,6 +130,9 @@ private final class DockLab {
             }
             return field.isFirstResponder == on && isUp == on && coordinator?.parent.isFocused == on
         }
+        // Without a pause: what SwiftUI animates is on its way by the time of the Mac.
+        for _ in 0..<50 where !isOnItsWay() { await Task.yield() }
+        await waitUntil { isOnItsWay() }
     }
 
     /// The keyboard is up, or away, and nothing moves. Another test's window can become the key one meanwhile.
@@ -234,24 +237,24 @@ struct ChatDockTests {
     enum Order: CaseIterable { case barFirst, together, keyboardFirst }
 
     @Test(
-        "A command ends as the keyboard comes up, and one begins as it goes down: its bar is on its way with the composer",
+        "A line that says why nothing was sent goes as the keyboard comes up, and one comes as it goes down",
         arguments: Order.allCases)
     func barChangesWithTheKeyboard(_ order: Order) async throws {
-        let lab = try await DockLab(jobs: 1)
+        let lab = try await DockLab(jobs: 0)
         defer { lab.close() }
+        lab.chat.sends.error = "No room"
         for up in [true, false] {
             await lab.rest(typing: !up)
             lab.record()
-            if order != .keyboardFirst { lab.setJobs(up ? 0 : 1) }
+            if order != .keyboardFirst { lab.chat.sends.error = up ? nil : "No room" }
             if order == .barFirst { lab.pass(1) }
             await lab.type(up)
             if order == .keyboardFirst {
                 lab.pass(1)
-                lab.setJobs(up ? 0 : 1)
+                lab.chat.sends.error = up ? nil : "No room"
             }
             lab.pass(30)
             try expectTogether(lab, "\(order), \(up ? "up" : "down")", barChanges: true)
-            try expectBarStays(lab, "\(order), \(up ? "up" : "down")")
         }
     }
 
@@ -271,16 +274,18 @@ struct ChatDockTests {
 
     // In the middle of an update of SwiftUI's, the keyboard had the page laid out without the animations of that update: the
     // composer began lower, by the height of the bar that went.
-    @Test("The page asks for the keyboard itself: the composer goes up from where it is")
+    @Test("The page asks for the keyboard itself, and sends it away: the composer goes from where it is")
     func pageAsks() async throws {
         let lab = try await DockLab(jobs: 1)
         defer { lab.close() }
-        await lab.rest(typing: false)
-        lab.record()
-        await lab.type(true, pageAsks: true)
-        lab.pass(30)
-        try expectTogether(lab, "asked for", barChanges: true)
-        try expectBarStays(lab, "asked for")
+        for up in [true, false] {
+            await lab.rest(typing: !up)
+            lab.record()
+            await lab.type(up, pageAsks: true)
+            lab.pass(30)
+            try expectTogether(lab, "asked for, \(up ? "up" : "down")", barChanges: true)
+            try expectBarStays(lab, "asked for, \(up ? "up" : "down")")
+        }
     }
 
     @Test("Reading further up, the page goes with the keyboard; a bar that goes meanwhile moves nothing")
@@ -297,17 +302,20 @@ struct ChatDockTests {
         }
     }
 
-    @Test(
-        "A line that says why nothing was sent goes as the keyboard comes up: the composer does not jump by its height")
-    func otherBarGoes() async throws {
-        let lab = try await DockLab(jobs: 1)
-        defer { lab.close() }
-        lab.chat.sends.error = "No room"
-        await lab.rest(typing: false)
-        lab.record()
-        lab.chat.sends.error = nil
-        await lab.type(true)
-        lab.pass(30)
-        try expectTogether(lab, "a refusal goes", barChanges: true)
+    @Test("A bar is as wide as the page, also over a composer that is not: a chat that is only read")
+    func barOverNarrowComposer() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        var width: CGFloat = 0
+        window.rootViewController = UIHostingController(
+            rootView: Color.clear.chatDock(.constant(ChatDockHeights())) {
+                Color.clear.frame(height: 30).onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+            } composer: {
+                Color.clear.frame(width: 80, height: 40)
+            })
+        window.isHidden = false
+        defer { window.isHidden = true }
+        await waitUntil { width > 0 }
+        #expect(width == window.bounds.width)
     }
 }
