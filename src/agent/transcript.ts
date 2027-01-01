@@ -46,10 +46,13 @@ export const plain = <T>(value: T): T => (value === undefined ? value : JSON.par
 export const toStored = (record: object): JsonObject => JSON.parse(JSON.stringify(record));
 export const fromStored = <T>(data: unknown): T => data as T;
 
-/** Details as they are stored: `extras` beside the tool's own. */
+/**
+ * Details as they are stored: `extras` beside the tool's own. Never nothing: Durable would store what the call said of
+ * itself while it ran (`ToolExecutionApi.details`) in their place.
+ */
 export function packDetails(details: unknown, extras: ToolExtras): unknown {
   const { nestedCalls, hidden, ended } = extras;
-  if (!nestedCalls && !hidden && !ended) return plain(details);
+  if (details !== undefined && !nestedCalls && !hidden && !ended) return plain(details);
   return plain({ [EXTRAS]: { nestedCalls, hidden, ended }, details });
 }
 

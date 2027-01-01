@@ -161,24 +161,33 @@ export class TurnTeller {
     return true;
   }
 
-  /** Entries that were stored are told, and what the agent said up to them in the same frame. */
-  stored(runtime: rt.Runtime, entries: readonly ProjectedEntry[], to: SyncedTo): void {
-    const hearing = this.#hearing(runtime);
-    hearing?.synced(to);
+  /**
+   * Entries that were stored are told, and what the agent said up to them in the same frame. `to`: how far the agent at
+   * work got, and nothing when they are of one that was replaced meanwhile, which counted what it said on its own.
+   */
+  stored(runtime: rt.Runtime, entries: readonly ProjectedEntry[], to: SyncedTo | undefined): void {
+    const hearing = to && this.#hearing(runtime);
+    if (to) hearing?.synced(to);
     runtime.turnFeed.untold = undefined;
     this.say(runtime, entries);
     if (hearing?.asks()) this.#sync(runtime.id);
   }
 
-  /** True when entries were stored that nobody was told of: who watches needs the conversation anew. */
-  failed(runtime: rt.Runtime): boolean {
-    const hearing = this.#hearing(runtime);
+  /**
+   * A sync broke off. `to`: how far it had got, when its entries were stored before it did; `isCurrent`: it was of the
+   * agent at work. True when nobody was told of what was stored: who watches needs the conversation anew, with what the
+   * agent said up to there.
+   */
+  failed(runtime: rt.Runtime, isCurrent: boolean, to: SyncedTo | undefined): boolean {
+    const hearing = isCurrent ? this.#hearing(runtime) : undefined;
     const isUntold = runtime.turnFeed.untold !== undefined;
     runtime.turnFeed.untold = undefined;
-    if (hearing?.failed() === "gaveUp") {
+    if (to) hearing?.synced(to);
+    else if (hearing?.failed() === "gaveUp") {
       log.error("conversation", "what its turn does is shown without its entries: they could not be stored twice in a row", { conversation: runtime.id });
       this.say(runtime);
     }
+    if (isUntold) runtime.turnFeed.turn = this.#now(runtime);
     if (hearing?.asks()) this.#sync(runtime.id);
     return isUntold;
   }

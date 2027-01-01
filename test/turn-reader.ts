@@ -142,9 +142,12 @@ export class TurnWatch {
   /** What the clock of the turn that goes on showed last. */
   #clock: { readonly turn: string | null; readonly ms: number } | undefined;
 
-  /** `fresh`: what an app gets that opens the conversation at this moment. */
-  constructor(fresh: () => ServerMessage) {
+  readonly #clockMs: number;
+
+  /** `fresh`: what an app gets that opens the conversation at this moment. `late`: how long it is kept from hearing of a thing (ms). */
+  constructor(fresh: () => ServerMessage, late = 0) {
     this.#fresh = fresh;
+    this.#clockMs = CLOCK_MS + late;
   }
 
   take(frame: ServerMessage): Facts {
@@ -183,12 +186,12 @@ export class TurnWatch {
     this.#clock = clock ? { turn, ms: "ms" in clock ? clock.ms : at - clock.since } : undefined;
     if (!before) return;
     if (this.#clock) {
-      if ((before.turn === null || before.turn === turn) && this.#clock.ms < before.ms - CLOCK_MS)
+      if ((before.turn === null || before.turn === turn) && this.#clock.ms < before.ms - this.#clockMs)
         this.#say(`its clock went back from ${before.ms} to ${this.#clock.ms}`);
       return;
     }
     const took = turns.find(({ id }) => id === before.turn)?.ms;
-    if (took !== undefined && Math.abs(took - before.ms) > CLOCK_MS) this.#say(`it took ${took} ms, and its clock stood at ${before.ms}`);
+    if (took !== undefined && Math.abs(took - before.ms) > this.#clockMs) this.#say(`it took ${took} ms, and its clock stood at ${before.ms}`);
   }
 
   #hasResult(id: string): boolean {

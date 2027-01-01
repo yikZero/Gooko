@@ -131,6 +131,13 @@ test("a page that ends inside a long turn ends after the results of its calls, a
     const { entries, hasNewer } = host.historyAround("c1", 152, 3, after);
     assert.deepEqual([callsWithoutResult(entries), hasNewer], [[], true], `${after} after`);
   }
+  // What is noted while the calls run stands between their results.
+  store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "c3", kind: "session", cwd: "/", title: "S" });
+  const note = () => ({ id: `n${++n}`, type: "custom", customType: "note", data: {} }) as Raw;
+  store.appendEntries("c3", [user("task"), ...Array.from({ length: 40 }, () => round(3).flatMap((entry) => [entry, note()])).flat()]);
+  for (const after of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    assert.deepEqual(callsWithoutResult(host.historyAround("c3", 50, 3, after).entries), [], `${after} after, with notes`);
+  }
   // Results of 30 KB and a page of 4 MiB: about 140 of the 180 that the turn reaches to.
   store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "c2", kind: "session", cwd: "/", title: "S" });
   store.appendEntries("c2", [user("task"), ...Array.from({ length: 30 }, () => round(5, "x".repeat(31_000))).flat(), user("next")]);

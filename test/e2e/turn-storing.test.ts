@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { describe, type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { AgentProcess } from "../../src/agent/process.ts";
+import { FileProjectionScanner } from "../../src/files/projection.ts";
+import type { RealPi } from "./harness.ts";
 import { type Played, playScene, SCENES } from "./turn-scenes.ts";
 
 type Answer = { readonly entries: readonly { readonly id: string; readonly type: string; readonly message?: { readonly role: string } }[] };
@@ -30,7 +32,7 @@ describe("a turn whose entries are slow, or are never stored", () => {
         await sleep(200 + ((nth * 97) % 250));
         return answer;
       });
-      const played = await playScene(scene(name));
+      const played = await playScene(scene(name), { late: 2 * 450 });
       assert.equal(played.watch.problems.join("\n"), "");
       assert.equal(played.watch.nows.at(-1), "-");
     });
@@ -43,7 +45,7 @@ describe("a turn whose entries are slow, or are never stored", () => {
   ] as const) {
     test(`the disk is full ${title}`, { timeout: 60_000 }, async (t) => {
       const count = syncs(t);
-      const played = await playScene(scene("usual"), ({ store }) => {
+      const first = ({ store }: RealPi) => {
         const append = store.appendEntries.bind(store);
         let calls = 0;
         t.mock.method(store, "appendEntries", (...args: Parameters<typeof append>) => {
@@ -52,7 +54,8 @@ describe("a turn whose entries are slow, or are never stored", () => {
           if (calls > 1 && calls <= 1 + times) throw new Error("database or disk is full");
           return append(...args);
         });
-      });
+      };
+      const played = await playScene(scene("usual"), { first });
       assert.deepEqual(played.watch.nows.slice(1), scene("usual").goes);
       assert.deepEqual(
         last(played)
@@ -64,6 +67,32 @@ describe("a turn whose entries are slow, or are never stored", () => {
       assert.ok(count.asked < 30, `${count.asked} times asked`);
     });
   }
+
+  for (const name of ["usual", "died", "died-writing"]) {
+    test(`${name}, each time with files to look for before it is told: what the next agent says waits for entries of its own`, {
+      timeout: 60_000,
+    }, async (t) => {
+      const prescan = FileProjectionScanner.prototype.prescan;
+      t.mock.method(FileProjectionScanner.prototype, "prescan", async function (this: FileProjectionScanner, ...args: Parameters<typeof prescan>) {
+        await prescan.apply(this, args);
+        await sleep(600);
+      });
+      const played = await playScene(scene(name), { late: 2 * 600 });
+      assert.equal(played.watch.problems.join("\n"), "");
+      assert.equal(played.watch.nows.at(-1), "-");
+    });
+  }
+
+  test("what is stored cannot be told: who watches gets the conversation anew, and the turn goes on", { timeout: 60_000 }, async (t) => {
+    let calls = 0;
+    t.mock.method(FileProjectionScanner.prototype, "prescan", async () => {
+      calls += 1;
+      if (calls % 2 === 0) throw new Error("no such folder");
+    });
+    const played = await playScene(scene("died"));
+    assert.equal(played.watch.problems.join("\n"), "");
+    assert.equal(played.watch.nows.at(-1), "-");
+  });
 
   test("an entry of its never comes: the turn goes on, and asks no more often than with it", { timeout: 60_000 }, async (t) => {
     const usual = syncs(t);

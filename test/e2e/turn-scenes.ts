@@ -299,10 +299,12 @@ export interface Played {
   readonly watch: TurnWatch;
   /** Every frame the app got, each with when it came (ms from the first), and what it then had to show. */
   readonly frames: readonly { readonly at: number; readonly frame: ServerMessage; readonly facts: Facts }[];
+  /** What is kept of it. */
+  readonly stored: readonly unknown[];
 }
 
-/** Plays a scene, with an app that has the conversation open all the time. `first`: what is done to its server before. */
-export async function playScene(scene: Scene, first?: (pi: RealPi) => void): Promise<Played> {
+/** Plays a scene, with an app that has the conversation open all the time. `first`: what is done to its server before; `late`: by how much the test holds up what it is told (ms). */
+export async function playScene(scene: Scene, { first, late }: { readonly first?: (pi: RealPi) => void; readonly late?: number } = {}): Promise<Played> {
   const pi = await realPi(`turn-${scene.name}`, ["scripted-turn-ext.ts", ...(scene.extensions ?? [])], {
     ...(scene.askWaitMs ? { options: { askWaitMs: scene.askWaitMs } } : {}),
     hooks: (host, store) => ({
@@ -316,7 +318,7 @@ export async function playScene(scene: Scene, first?: (pi: RealPi) => void): Pro
   }
   first?.(pi);
   const fresh = () => pi.host.snapshot(pi.conv, undefined, true);
-  const watch = new TurnWatch(fresh);
+  const watch = new TurnWatch(fresh, late);
   const begun = Date.now();
   const frames: { at: number; frame: ServerMessage; facts: Facts }[] = [];
   const hear = (frame: ServerMessage) => {
@@ -344,7 +346,7 @@ export async function playScene(scene: Scene, first?: (pi: RealPi) => void): Pro
   try {
     await scene.play(player);
     watch.reopened();
-    return { watch, frames };
+    return { watch, frames, stored: pi.store.entries(pi.conv, 500).map(({ entry }) => entry) };
   } finally {
     unwatch();
     await pi.close();

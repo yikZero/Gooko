@@ -76,9 +76,21 @@ export function projectEntries(
 
 /** What follows `seq` up to the message that says how its steps ended: the next that makes calls, or is the last of its turn. */
 function restOfRound(scope: ProjectionScope, seq: number): ProjectedEntry[] {
-  const next = projectRows(scope, scope.store.entriesAfter(scope.conversationId, seq, FIRST_LOOKBACK), undefined, false);
-  const end = next.findIndex((entry) => entry.kind === "user" || (entry.kind === "assistant" && (entry.stop !== undefined || entry.expectingTools)));
-  return end < 0 ? next : next.slice(0, end + 1);
+  const rest: ProjectedEntry[] = [];
+  for (let size = FIRST_LOOKBACK, from = seq; ; size *= 2) {
+    const rows = scope.store.entriesAfter(scope.conversationId, from, size);
+    const next = projectRows(scope, rows, undefined, false);
+    const end = next.findIndex(endsRound);
+    rest.push(...(end < 0 ? next : next.slice(0, end + 1)));
+    const last = rows.at(-1);
+    if (end >= 0 || !last || rows.length < size) return rest;
+    from = last.seq;
+  }
+}
+
+function endsRound(entry: ProjectedEntry): boolean {
+  if (entry.kind === "assistant") return entry.stop !== undefined || entry.expectingTools === true;
+  return entry.kind === "user" || entry.kind === "trigger" || entry.kind === "notice";
 }
 
 interface TallyAt {

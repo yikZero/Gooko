@@ -51,7 +51,7 @@ function wholeTurns(
   if (next) return { from, to: next.seq - 1, end };
   if (end < first + reach) return { from, to: end, end };
   const other = prepare(
-    "SELECT seq FROM entries WHERE conversation_id = ? AND seq > ? AND NOT (entry_type = 'message' AND role = 'toolResult') ORDER BY seq LIMIT 1",
+    "SELECT seq FROM entries WHERE conversation_id = ? AND seq > ? AND entry_type = 'message' AND role IN ('user', 'assistant') ORDER BY seq LIMIT 1",
   ).get(conversationId, last) as { seq: number } | undefined;
   return { from, to: other ? other.seq - 1 : end, end };
 }

@@ -470,6 +470,23 @@ test("a stop in an old conversation names the calls it broke off: the last one, 
   assert.deepEqual(assistantOf(page.get("a2")).stop, { kind: "aborted", brokenOff: ["quiet", "last"] });
 });
 
+test("a call a stop broke off says so alone as it does on its page, however many others its message made", (t) => {
+  const ids = Array.from({ length: 80 }, (_, i) => `c${i}`);
+  const page = everyWay(
+    t,
+    "tally-stop-many",
+    TEST_MAIN,
+    [
+      user("u1", 0, "Check them all"),
+      call("a1", ...ids)(1000),
+      ...ids.map((id, i) => result(`r-${id}`, 1100 + i, id, "bash", i === 0 ? "" : "ok", i === 0)),
+      assistant("a2", 2000, [], "aborted"),
+    ],
+    true,
+  );
+  assert.equal(resultOf(page.get("r-c0")).ended, "stopped");
+});
+
 test("a turn's time and its broken-off calls survive an entry too large to send", (t) => {
   const { store, project } = setup(t, "tally-large");
   store.appendEntries(TEST_MAIN, [user("u1", 0, "Go."), call("a1", "c1")(4000), result("r1", 9000, "c1", "bash")]);

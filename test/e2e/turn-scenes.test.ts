@@ -63,6 +63,7 @@ describe("a turn as an app is told of it", { concurrency: 4 }, () => {
       assert.equal(played.watch.problems.join("\n"), "");
       assert.deepEqual(played.watch.nows.slice(1), scene.goes);
       assert.deepEqual(flickers(played), []);
+      assert.ok(!JSON.stringify(played.stored).includes('"tail":'), "what a step showed while it ran is stored with its result");
       now.push(recorded(scene.name, scene.about, played));
     });
   }

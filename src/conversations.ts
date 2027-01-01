@@ -72,7 +72,7 @@ import { runningParts } from "./shared/draft-parts.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
 import { opensTurn } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Kind, Store } from "./store.ts";
-import { TurnTeller } from "./turn-live.ts";
+import { type SyncedTo, TurnTeller } from "./turn-live.ts";
 
 export type { CommandActor, SettledRun } from "./conversation-fit.ts";
 export type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
@@ -1359,18 +1359,16 @@ export class ConversationHost {
   #queueSync(id: string): Promise<Set<string> | null> {
     const runtime = this.#runtime(id);
     const agent = runtime.agent;
+    let reached: SyncedTo | undefined;
     const job = runtime.sync
       .then(async () => {
         if (!agent?.running || runtime.agent !== agent) return null;
         const { entries, ...to } = await agent.call({ type: "get_entries", since: this.#store.lastPiEntryId(id) });
         if (runtime.agent !== agent) return null;
-        const known = this.#store.knownEntryIds(
-          id,
-          entries.map((entry) => entry.id),
-        );
-        const { fresh, inlineFiles } = rt.externalizeFreshEntries(this.#home, entries, known);
-        if (fresh.length > 0) runtime.turnFeed.untold = this.#store.lastSeq(id) + 1;
+        const { fresh, inlineFiles } = rt.externalizeFreshEntries(this.#home, this.#store, id, entries);
         const added = this.#store.appendEntries(id, fresh, inlineFiles, runtime.pendingToolDurations);
+        runtime.turnFeed.untold = added[0]?.seq;
+        reached = to;
         rt.trackPersistedToolResults(runtime, added);
         // Effective moment #2: queued inputs that bypassed idle handoff take effect once when their entry lands.
         applyPersistedEntriesToAttention(this.#store.attention, id, added, runtime.appliedAttentionKeys, (keys) => this.#store.commandMetaBatch(keys));
@@ -1386,7 +1384,7 @@ export class ConversationHost {
           }
           this.#broadcast(id, (epoch, seq) => ({ t: "entry", conversation: id, epoch, seq, entry }));
         }
-        this.#turns.stored(runtime, projected, to);
+        this.#turns.stored(runtime, projected, runtime.agent === agent ? to : undefined);
         // The turn that is going on counts from the message that began it.
         if (projected.some(opensTurn)) this.#sayState(runtime);
         if (runtime.agent === agent && runtime.handoff.landed(added.flatMap(({ commandKey }) => commandKey ?? []))) this.broadcastDock(id);
@@ -1400,7 +1398,7 @@ export class ConversationHost {
       })
       .catch((error) => {
         log.error("conversation", "storing its entries failed", { conversation: id, error });
-        if (runtime.agent === agent && this.#turns.failed(runtime)) this.#sendSnapshot(id);
+        if (this.#turns.failed(runtime, runtime.agent === agent, reached)) this.#sendSnapshot(id);
         return null;
       });
     runtime.sync = job.then(() => undefined);

@@ -618,12 +618,17 @@ export function recordToolDuration(runtime: Runtime, store: Store, id: string, c
 /** Externalizes inline base64 images on unseen entries into the content-addressed files store before persisting. */
 export function externalizeFreshEntries(
   home: GookoHome,
+  store: Store,
+  conversationId: string,
   entries: readonly { id: string }[],
-  known: ReadonlySet<string>,
 ): {
   readonly fresh: { id: string }[];
   readonly inlineFiles: Map<string, readonly { readonly index: number; readonly file: FileObject }[]>;
 } {
+  const known = store.knownEntryIds(
+    conversationId,
+    entries.map((entry) => entry.id),
+  );
   const fresh: { id: string }[] = [];
   const inlineFiles = new Map<string, readonly { readonly index: number; readonly file: FileObject }[]>();
   for (const entry of entries) {

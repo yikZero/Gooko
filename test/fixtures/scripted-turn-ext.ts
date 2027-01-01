@@ -6,14 +6,15 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { WAITS_FOR_ROOM } from "../../src/shared/room-wait.ts";
 
-/** One part of an answer. `error`: it fails there, the first time. `tokens`: what the request is said to have had. `ms`: between two pieces. */
+/** One part of an answer. `error`: it fails there, the first time. `tokens`: what the request is said to have had. `ms`: between two pieces. `deaf`: how long it takes to hear of a Stop. */
 export type ScriptPart =
   | { readonly think: string }
   | { readonly say: string }
   | { readonly call: readonly [name: string, args: JsonObject] }
   | { readonly error: string }
   | { readonly tokens: number }
-  | { readonly ms: number };
+  | { readonly ms: number }
+  | { readonly deaf: number };
 
 /** The message that has the model answer so. */
 export const script = (...answers: readonly (readonly ScriptPart[])[]): string => `SCRIPT ${JSON.stringify(answers)}`;
@@ -52,6 +53,7 @@ async function answer(stream: Stream, { model, messages, signal }: Asked): Promi
   const parts = answers[nth] ?? [{ say: "done" }];
   const startedAt = Date.now();
   const input = parts.find((part) => "tokens" in part)?.tokens ?? 10;
+  const deaf = parts.find((part) => "deaf" in part)?.deaf ?? 0;
   const pace = parts.find((part) => "ms" in part)?.ms ?? 30;
   const content: Block[] = [];
   const message = (extra: Partial<Answer> = {}): Answer =>
@@ -92,7 +94,10 @@ async function answer(stream: Stream, { model, messages, signal }: Asked): Promi
     let written = "";
     for (const delta of whole.match(/[\s\S]{1,8}/g) ?? []) {
       await sleep(pace, signal);
-      if (signal?.aborted) return void broke("aborted", "Request was aborted");
+      if (signal?.aborted) {
+        await sleep(deaf);
+        return void broke("aborted", "Request was aborted");
+      }
       written += delta;
       content[contentIndex] = grow(written);
       stream.push({ type: `${kind}_delta`, contentIndex, delta, partial: message() } as Told);
