@@ -398,7 +398,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
   const timestamp = parseTimestampMs(raw?.timestamp);
   const base = { seq: row.seq, id, ...(timestamp !== undefined ? { timestamp } : {}) };
   const sent = row.commandKey ? { key: row.commandKey } : {};
-  const hidden = (): ProjectedEntry => ({ ...base, kind: "hidden" });
+  const hidden = (): ProjectedEntry => ({ ...base, kind: "hidden", ...(raw?.begins === true ? { begins: true as const } : {}) });
 
   const type = strField(raw, "type");
   if (!type) return hidden();

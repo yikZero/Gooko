@@ -18,6 +18,10 @@ what changed in it, and they also bring the entries stored by then. There is no 
   the turn goes on without them, and the log says so. There is no timer in this, and one sync at a time is asked for.
 - **The agent says where a turn begins** (`agent_start.after`, `Run.fromSeq`), never what is stored by then: a sync can
   have brought the turn's own message already, and a turn that seems to have none is not gone on with when its agent dies.
+  Before it has, nothing that is stored is of that run: a summary made so that the message fits is a step of the turn before.
+- **What wakes the agent begins a turn, shown or not** (`begins` on a hidden entry, written by `Session.#sendCustom`). Without
+  it an answer given hours later counted from the turn before. The apps tell turns apart by `turn`, never by what stands
+  between them.
 - **What is of the run that goes on, the server says** (`LiveTurn.after`): a turn stored after that entry, without its
   answer (`reply.done`), goes on in the one its person wrote next. An answer that gave way to them (`gaveWay`) is none.
 - **Ids last.** A part of a message has the same `id` while it is written and once it is stored.

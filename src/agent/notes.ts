@@ -15,12 +15,13 @@ export const noteOf = (message: Omit<CustomMessage, "role" | "content" | "timest
   timestamp: Date.now(),
 });
 
-export const customEntry = ({ customType, content, display, details }: CustomMessage): NewEntry => ({
+export const customEntry = ({ customType, content, display, details, begins }: CustomMessage): NewEntry & { begins?: true } => ({
   type: "custom_message",
   customType,
   content,
   display,
   ...(details === undefined ? {} : { details }),
+  ...(begins ? { begins } : {}),
 });
 
 /** It as the entry it becomes, for one that starts nothing any more. */

@@ -231,6 +231,8 @@ export interface TurnReply {
 export type ProjectedEntry =
   | (ProjectedEntryBase & {
       readonly kind: "hidden";
+      /** It woke the agent, so what comes after it is a turn of its own (`turn` is then this entry), though nothing is shown of it. */
+      readonly begins?: true;
     })
   | (ProjectedEntryBase & {
       readonly kind: "user";

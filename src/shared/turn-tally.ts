@@ -4,7 +4,7 @@
 // which of its words are its answer (`reply`), which calls a stop broke off (`EntryStop.brokenOff`, and `ended` of the
 // results that do not say so themselves), which turn it is, which thoughts led to a step, and what the wake-ups that began it say together
 // (`lines` of a trigger or of results handed back). A turn here is what the apps show as one: the messages and results after the last thing shown that
-// is neither (a message, a wake-up, a notice, a compaction its person asked for). One that came by itself is a step of the
+// is neither (a message, a wake-up, a notice, a compaction its person asked for), or after a wake-up nothing is shown of. One that came by itself is a step of the
 // turn it came in, as the conversation may outgrow its model several times before the turn is over.
 
 import type { AssistantPart, ProjectedEntry, ToolEnd, TurnReply } from "../protocol.ts";
@@ -18,7 +18,7 @@ const MAX_ASKED_GAP_MS = 15 * 60 * 1000;
 export interface TurnTally {
   /** The entry that began it; none before its first. */
   readonly turn?: string;
-  /** Its newest entry. One that is hidden is of no turn. */
+  /** Its newest entry. One that is hidden is of no turn, unless it began it. */
   readonly upTo?: number;
   /** Thoughts no step came of yet, by id. */
   readonly thoughts?: readonly string[];
@@ -127,7 +127,7 @@ function withLines(entry: ProjectedEntry, lines: readonly TriggerLine[]): Projec
 function tallyEntry(before: TurnTally, given: ProjectedEntry): { readonly tally: TurnTally; readonly entry: ProjectedEntry } {
   const counted = countEntry(before, given);
   const { entry } = counted;
-  if (entry.kind === "hidden") return counted;
+  if (entry.kind === "hidden" && !entry.begins) return counted;
   const tally = { ...counted.tally, upTo: entry.seq };
   const begins = tally.turn === undefined && !(entry.kind === "compaction" && entry.asked);
   const turn = tally.turn ?? (begins ? entry.id : undefined);
@@ -172,7 +172,9 @@ const replyOf = ({ reply }: TurnTally): { readonly reply?: TurnReply } => (reply
 function countEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: TurnTally; readonly entry: ProjectedEntry } {
   switch (entry.kind) {
     case "hidden":
-      return { tally, entry };
+      // Right after a wake-up that is shown it is of the turn that one began.
+      if (!entry.begins || tally.said) return { tally, entry };
+      return { tally: { ...NEW_TURN, ...(isTime(entry.timestamp) ? { askedAt: entry.timestamp } : {}) }, entry };
     case "trigger":
     case "user":
     case "notice": {
@@ -254,13 +256,13 @@ export function tallyEntries(
 
 /**
  * Where the last turn of a run of entries begins, when that is certain without the entries before the run: at a message
- * or a notice of its own, or at the first of the wake-ups and compactions asked for right after a turn's work.
+ * or a notice of its own, or at the first of the wake-ups (shown or not) and compactions asked for right after a turn's work.
  */
 export function lastTurnStart(entries: readonly ProjectedEntry[]): number | undefined {
   let opening: number | undefined;
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i]!;
-    if (wakeUpLine(entry) || (entry.kind === "compaction" && entry.asked)) opening = i;
+    if (wakeUpLine(entry) || (entry.kind === "compaction" && entry.asked) || (entry.kind === "hidden" && entry.begins)) opening = i;
     else if (entry.kind === "user" || entry.kind === "notice" || entry.kind === "trigger") return i;
     else if (entry.kind !== "hidden" && entry.kind !== "compaction" && opening !== undefined) return opening;
   }
