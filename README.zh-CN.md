@@ -36,7 +36,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/coding-dark.webp">
-    <img src=".github/readme/zh-CN/coding-light.webp" alt="一个做完的任务：Safari 导出为什么没反应、怎么修的，旁边是改动的文件和合并 PR 的按钮" width="880">
+    <img src=".github/readme/zh-CN/coding-light.webp" alt="一个做完的任务：Safari 导出为什么没反应、怎么修的、中途哪项检查没过，旁边是改动的文件和合并 PR 的按钮" width="880">
   </picture>
 </p>
 
@@ -58,7 +58,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/ios-dark.webp">
-    <img src=".github/readme/zh-CN/ios-light.webp" alt="两台 iPhone：一台是首页的助手和项目，另一台是和 Mac 上同一段的 Gooko 对话" width="880">
+    <img src=".github/readme/zh-CN/ios-light.webp" alt="三台 iPhone：助手列表，和 Mac 上同一段的 Gooko 对话，还有未完成的任务，等你处理的排在最前" width="880">
   </picture>
 </p>
 
