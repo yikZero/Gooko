@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/node";
-import { type ClientLiveEvent, dockDecisionOf, dockMcpSignInsOf, reduceClientLiveEvent } from "../apps/desktop/src/clientLive.ts";
+import { diffRevisions } from "@earendil-works/chord/delta";
+import { takeTurn } from "../apps/desktop/src/clientLive.ts";
 import type { ConversationView } from "../apps/desktop/src/clientTypes.ts";
 import { type Attempt, whileRestarting } from "../apps/desktop/src/commandRetry.ts";
 import { mergeSnapshotEntries } from "../apps/desktop/src/historyMerge.ts";
 import type { ProjectedEntry } from "../src/protocol.ts";
-import { toolStepOf } from "../src/shared/tool-step.ts";
+import type { LiveTurn } from "../src/shared/live-turn.ts";
 
 const makeEntry = (seq: number): ProjectedEntry => ({
   seq,
@@ -21,9 +22,16 @@ const emptyView = (): ConversationView => ({
   entries: [],
   total: 0,
   state: { running: true, streaming: true },
-  draft: { parts: [] },
   unsent: [],
   loadingHistory: false,
+});
+
+const turnOf = (text: string): LiveTurn => ({
+  id: "e-1",
+  clock: { since: 1 },
+  now: { is: "saying", part: "1:0", since: 1 },
+  answer: { at: 1, parts: [{ type: "text", id: "1:0", text }] },
+  steps: {},
 });
 
 propTest(
@@ -60,75 +68,38 @@ propTest(
 );
 
 propTest(
-  "reduceClientLiveEvent preserves docked notices and satisfies tool start/end and text_end authoritative invariants",
+  "takeTurn has what the server has after every frame, whatever was written and stored in it, and no entry twice",
   property(
-    gen.array(gen.string({ minLength: 1, maxLength: 16, charset: "unicode" }), { minLength: 1, maxLength: 6 }),
-    gen.string({ minLength: 1, maxLength: 24, charset: "unicode" }),
-    gen.string({ minLength: 1, maxLength: 12, charset: "alphanumeric" }),
-    (deltas, finalText, toolCallId) => {
-      const baseDock = {
-        queue: [],
-        handoff: [],
-        notes: [],
-        attention: [],
-        notices: [{ kind: "mcp_signin" as const, server: "github", at: 1 }],
-      };
-      let view: ConversationView = {
-        ...emptyView(),
-        draft: {
-          parts: [],
-          dock: baseDock,
-        },
-      };
-      for (const delta of deltas) {
-        view = reduceClientLiveEvent(view, {
-          type: "message_update",
-          assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta },
-        });
+    gen.array(
+      gen.record({
+        text: gen.string({ minLength: 1, maxLength: 16, charset: "unicode" }),
+        does: gen.constantFrom("writes", "writes anew", "stores", "stores again", "ends"),
+      }),
+      { minLength: 1, maxLength: 24 },
+    ),
+    (moves) => {
+      let view: ConversationView = { ...emptyView(), entries: [makeEntry(1)], total: 1 };
+      let server: LiveTurn | undefined;
+      const stored = [makeEntry(1)];
+      for (const { text, does } of moves) {
+        const before = server;
+        const entries: ProjectedEntry[] = [];
+        const written = server?.answer?.parts[0]?.text ?? "";
+        if (does === "writes") server = turnOf(written + text);
+        else if (does === "writes anew") server = turnOf(text);
+        else if (does === "ends") server = undefined;
+        else {
+          const seq = does === "stores" ? stored.length + 1 : stored.length;
+          entries.push({ ...makeEntry(seq), ...(does === "stores again" ? { text } : {}) } as ProjectedEntry);
+          stored[seq - 1] = entries[0]!;
+          if (server) server = { id: server.id!, clock: server.clock, now: { is: "thinking", since: 2 }, steps: {} };
+        }
+        const ops = diffRevisions((before ?? null) as never, (server ?? null) as never);
+        view = takeTurn(view, { t: "turn", conversation: "c", epoch: 1, seq: 1, now: 0, ops, ...(entries.length > 0 ? { entries } : {}) } as never);
+        assert.deepEqual(view.turn, server);
+        assert.deepEqual(view.entries, stored);
+        assert.equal(view.total, stored.length);
       }
-      assert.deepEqual(view.draft.parts[0], { type: "text", text: deltas.join("") });
-
-      view = reduceClientLiveEvent(view, {
-        type: "message_update",
-        assistantMessageEvent: { type: "text_end", contentIndex: 0, content: finalText },
-      });
-      assert.deepEqual(view.draft.parts[0], { type: "text", text: finalText, done: true });
-      assert.equal(view.draft.parts.length, 1);
-
-      // Tool start -> update -> end removes tool cleanly while preserving unified dock notices and attention.
-      const attentionItem = {
-        id: "pd-pbt",
-        kind: "question" as const,
-        createdAt: 1,
-        payload: {
-          callId: "pd-pbt",
-          questions: [
-            {
-              id: "pd-pbt:0",
-              callId: "pd-pbt",
-              index: 0,
-              question: "Proceed?",
-              kind: "approval" as const,
-              multiSelect: false,
-              options: [],
-            },
-          ],
-        },
-      };
-      const events: ClientLiveEvent[] = [
-        { type: "gooko_dock", dock: { ...baseDock, attention: [attentionItem] } },
-        { type: "tool_execution_start", toolCallId, toolName: "bash", args: { command: "pwd" }, step: toolStepOf("bash", { command: "pwd" }) },
-        { type: "tool_execution_update", toolCallId, tail: "/tmp" },
-        { type: "tool_execution_end", toolCallId, durationMs: 42 },
-      ];
-      for (const ev of events) view = reduceClientLiveEvent(view, ev);
-      assert.deepEqual(view.draft.parts, [{ type: "text", text: finalText, done: true }]);
-      assert.equal(dockMcpSignInsOf(view.draft.dock).length, 1);
-      assert.equal(dockDecisionOf(view.draft.dock)?.callId, "pd-pbt");
-
-      view = reduceClientLiveEvent(view, { type: "gooko_dock", dock: baseDock });
-      assert.equal(dockDecisionOf(view.draft.dock), undefined);
-      assert.equal(dockMcpSignInsOf(view.draft.dock).length, 1);
     },
   ),
 );

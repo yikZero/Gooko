@@ -1,14 +1,14 @@
 // The scroll lab's scenarios about a step while its command runs: nothing it prints, nor a wait before it starts, moves
 // what is around it.
-import type { LiveEvent, ProjectedEntry } from "../../../../src/protocol.ts";
-import { reduceClientLiveEvent } from "../clientLive.ts";
+import type { ProjectedEntry } from "../../../../src/protocol.ts";
+import type { LiveStep } from "../../../../src/shared/live-turn.ts";
 import type { ConversationView } from "../clientTypes.ts";
+import { liveTurn, stores } from "./turnSteps.ts";
 
 interface Lab {
   readonly history: ProjectedEntry[];
   /** A person's message, and the turn it begins. */
   readonly turn: ProjectedEntry[];
-  readonly working: ConversationView["state"];
   readonly mount: (entries: ProjectedEntry[]) => Promise<void>;
   readonly apply: (change: (view: ConversationView) => ConversationView) => Promise<unknown>;
   readonly snap: (name: string) => Promise<void>;
@@ -32,10 +32,11 @@ export const stepOutputScenarios = (lab: Lab): Record<string, () => Promise<unkn
     if (!asked || !message || !result || !call) throw new Error("the turn begins with a call");
     const toolCallId = call.callId;
     await lab.mount(lab.history);
-    const send = (event: LiveEvent) => lab.apply((view) => reduceClientLiveEvent(view, event));
-    const told = (tail: string, waits = false) => send({ type: "tool_execution_update", toolCallId, tail, ...(waits ? { waitsForRoom: true as const } : {}) });
-    await lab.apply((v) => ({ ...v, entries: [...v.entries, asked, message], total: v.total + 2, state: lab.working }));
-    await send({ type: "tool_execution_start", toolCallId, toolName: call.name, args: call.args, step: call.step });
+    const startedAt = Date.now();
+    const at = (step: Partial<LiveStep>) =>
+      liveTurn({ is: "working", calls: [toolCallId] }, { id: asked.id, steps: { [toolCallId]: { is: "runs", startedAt, ...step } } });
+    const told = (tail: string, waits = false) => lab.apply((v) => ({ ...v, turn: at({ tail, ...(waits ? { waitsForRoom: true as const } : {}) }) }));
+    await lab.apply(stores([asked, message], at({})));
     await lab.sleep(500);
     const steps = () => lab.box().querySelector<HTMLElement>('[data-active="true"]')!;
     const height = () => steps().getBoundingClientRect().height;
@@ -55,8 +56,7 @@ export const stepOutputScenarios = (lab: Lab): Record<string, () => Promise<unkn
     }
     await lab.snap("step-prints");
     lab.atMost("output takes no room", Math.max(...moved), 0);
-    await send({ type: "tool_execution_end", toolCallId, durationMs: 4000 });
-    await lab.apply((v) => ({ ...v, entries: [...v.entries, result], total: v.total + 1 }));
+    await lab.apply(stores([result], liveTurn({ is: "thinking" }, { id: asked.id })));
     await lab.sleep(500);
     lab.atMost("nor does its end", Math.abs(height() - was), 0);
   },

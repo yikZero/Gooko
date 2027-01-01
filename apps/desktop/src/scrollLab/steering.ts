@@ -3,9 +3,12 @@ import { flushSync } from "react-dom";
 import type { ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
 import { toolStepOf } from "../../../../src/shared/tool-step.ts";
 import type { ConversationView } from "../clientTypes.ts";
+import { asServed } from "./fixture.ts";
+import { liveTurn, stores } from "./turnSteps.ts";
 
-/** The live turn's head while there is nothing more to say, in the language of the machine. */
-export const SAYS_THINKING = /^(Thinking|思考中)$/;
+/** The live turn's head in its first second, and the line of what it is at, in the language of the machine. */
+export const SAYS_WORKING = /^(Working|处理中)$/;
+const SAYS_THINKING = /^(Thinking|思考中)$/;
 
 /** The line about the conversation's memory, while it is organized and after. */
 const SAYS_ORGANIZING = /^(Organizing conversation memory…|Conversation memory organized|正在整理对话记忆…|已整理对话记忆)$/;
@@ -15,7 +18,6 @@ interface Lab {
   readonly history: ProjectedEntry[];
   /** A person's message, and the turn it begins. */
   readonly turn: ProjectedEntry[];
-  readonly working: ConversationView["state"];
   readonly mount: (entries: ProjectedEntry[]) => Promise<void>;
   readonly sendEcho: (turn: ProjectedEntry[]) => Promise<void>;
   readonly apply: (change: Change) => Promise<unknown>;
@@ -40,48 +42,48 @@ interface Lab {
  * the line saying so becomes the line of what was done without moving, nor the message under it. A turn that has done
  * nothing yet leaves no line above a message that `waits`: that case goes without one.
  */
-async function organizing(lab: Lab, stored: readonly ProjectedEntry[], waits = true): Promise<void> {
+async function organizing(lab: Lab, done: readonly ProjectedEntry[], waits = true): Promise<void> {
   const text = "Also check the settings page.";
   const leaf = (is: (words: string) => boolean) => [...lab.box().querySelectorAll("*")].findLast((el) => el.children.length === 0 && is(el.textContent))!;
   const marks = () => [...lab.box().querySelectorAll('[aria-hidden="true"]')].filter((el) => el.querySelectorAll(":scope > i").length === 9).length;
   await lab.mount(lab.history);
-  await lab.apply((v) => ({ ...v, entries: [...v.entries, ...stored], total: v.total + stored.length, state: { ...lab.working, compacting: true } }));
+  const { id } = done[0]!;
+  const all = asServed([...done, { seq: done.at(-1)!.seq + 1, id: "organized", kind: "compaction", summary: "What was said before." }]);
+  const [stored, entry] = [all.slice(0, -1), all.at(-1)!];
+  await lab.apply(stores(stored, liveTurn({ is: "organizing", reason: "threshold" }, { id })));
   if (waits) flushSync(() => lab.setSteers([{ id: "q1", mode: "steer", text, ownWords: true, createdAt: Date.now() }]));
   lab.scrollToBottom();
   await lab.sleep(1000);
   await lab.snap("organizing");
   lab.truthy("one working mark", marks() === 1, String(marks()));
-  const above = lab.row(stored.find((e) => e.kind === "assistant")?.id ?? stored[0]!.id)!;
-  const line = () => leaf((words) => SAYS_ORGANIZING.test(words)).getBoundingClientRect().top;
+  const above = lab.row(stored.some((e) => e.kind === "assistant") ? `turn:${id}` : id)!;
+  const line = () => [...lab.box().querySelectorAll("[data-step-line]")].at(-1)!.getBoundingClientRect().top;
+  lab.truthy("the line says it", leaf((words) => SAYS_ORGANIZING.test(words)) !== undefined);
   const message = () => leaf((words) => words === text).getBoundingClientRect().top;
   const room = () => [line() - above.getBoundingClientRect().bottom, waits ? message() - line() : 0];
   const was = room();
   const moved = () => Math.max(...room().map((px, i) => Math.abs(px - was[i]!)));
-  // Stored first, over a moment later.
-  const entry: ProjectedEntry = { seq: stored.at(-1)!.seq + 1, id: "organized", kind: "compaction", summary: "What was said before." };
-  await lab.apply((v) => ({ ...v, entries: [...v.entries, entry], total: v.total + 1 }));
-  lab.atMost("the line and the message stay as it is stored", moved(), lab.hold);
-  lab.truthy("one working mark as it is stored", marks() === 1, String(marks()));
-  await lab.apply((v) => ({ ...v, state: lab.working }));
+  await lab.apply(stores([entry], liveTurn({ is: "starting" }, { id })));
   await lab.sleep(300);
   await lab.snap("organized");
-  lab.atMost("and once it is over", moved(), lab.hold);
+  lab.atMost("the line and the message stay as it is stored", moved(), lab.hold);
   lab.truthy("still one working mark", marks() === 1, String(marks()));
 }
 
 export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknown>> => ({
   /**
    * A message sent while the model thinks: the answer gives way to it. The message landing changes nothing on screen,
-   * and the steps above it stay open, also once the turn is over.
+   * and the steps above it stay open until the run is over, when they fold with the rest of it.
    */
   async sendWhileThinking() {
     await lab.mount(lab.history);
     const answerAt = lab.turn.findLastIndex((e) => e.kind === "assistant");
     const [answer, before] = [lab.turn[answerAt] as Extract<ProjectedEntry, { kind: "assistant" }>, lab.turn.slice(0, answerAt)];
-    const thinks: ConversationView["draft"] = { parts: [{ type: "thinking", text: "Which of the two is better? ".repeat(8), done: false }] };
-    await lab.apply((v) => ({ ...v, entries: [...v.entries, ...before], total: v.total + before.length, state: lab.working, draft: thinks }));
+    const { id } = before[0]!;
+    const thought = { type: "thinking" as const, id: "better", text: "Which of the two is better? ".repeat(8) };
+    await lab.apply(stores(before, liveTurn({ is: "thinking", part: thought.id }, { id, answer: { at: answer.seq, parts: [thought] } })));
     await lab.sleep(500);
-    const above = lab.turn.find((e) => e.kind === "assistant")!.id;
+    const above = `turn:${id}`;
     const text = "Also check the settings page.";
     flushSync(() => lab.setSteers([{ id: "q1", mode: "steer", text, ownWords: true, createdAt: Date.now() }]));
     lab.scrollToBottom();
@@ -99,9 +101,9 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
         await lab.frame();
       }
     })();
-    const entry: ProjectedEntry = { seq: answer.seq, id: "steered", kind: "user", text, key: "q1" };
+    const entry: ProjectedEntry = { seq: answer.seq, id: "steered", turn: "steered", kind: "user", text, key: "q1" };
     flushSync(() => {
-      lab.setView((v) => ({ ...v, entries: [...v.entries, entry], total: v.total + 1, draft: { parts: [] } }));
+      lab.setView(stores([entry], liveTurn({ is: "thinking" }, { id: entry.id })));
       lab.setSteers([]);
     });
     for (let i = 0; i < 10; i++) await lab.frame();
@@ -109,15 +111,21 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     await watch;
     lab.truthy("one message in every frame", seen.length > 0 && seen.every(({ bubbles }) => bubbles === 1), JSON.stringify(seen.map(({ bubbles }) => bubbles)));
     lab.atMost("it stays where it is as it lands", Math.max(...seen.map(({ moved }) => moved)), lab.hold);
-    const asked = { ...lab.working, turnStartedAt: Date.now() };
-    await lab.apply((v) => ({ ...v, state: asked, draft: { parts: [{ type: "thinking", text: "Which", done: false }] } }));
     const thinking = [...lab.box().querySelectorAll("*")].filter((el) => el.children.length === 0 && SAYS_THINKING.test(el.textContent)).length;
     lab.truthy("that it thinks is said once", thinking === 1, String(thinking));
-    const next: ProjectedEntry = { ...answer, seq: answer.seq + 1, id: "answer-to-it" };
-    await lab.apply((v) => ({ ...v, entries: [...v.entries, next], total: v.total + 1, state: { running: false, streaming: false }, draft: { parts: [] } }));
+    lab.atMost("the steps above stay open", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
+    const [, next] = asServed([entry, { ...answer, seq: answer.seq + 1, id: "answer-to-it" }]);
+    await lab.apply(stores([next!], liveTurn({ is: "closing" }, { id: entry.id })));
     await lab.sleep(500);
+    lab.atMost("also as the next is answered", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
+    await lab.apply((v) => ({ ...v, turn: undefined }));
+    await lab.sleep(800);
     await lab.snap("answered");
-    lab.atMost("the steps above stay open when the turn is over", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
+    lab.truthy(
+      "they fold once the run is over",
+      lab.row(above)!.getBoundingClientRect().height < kept - 24,
+      String(lab.row(above)!.getBoundingClientRect().height),
+    );
   },
 
   /** The memory is organized mid-turn: after its steps, after words (such a turn shows no mark), and before it stored anything. */
@@ -162,13 +170,13 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     const apart = () => lab.topOf(second())! - lab.topOf(first())!;
     const was = apart();
     lab.truthy("nothing between the two", was > 0 && was < 200, String(was));
-    await lab.apply((v) => ({ ...v, state: lab.working }));
+    await lab.apply((v) => ({ ...v, turn: liveTurn({ is: "starting" }) }));
     await lab.sleep(200);
     lab.atMost("as the turn begins", Math.abs(apart() - was), lab.hold);
-    const entry: ProjectedEntry = { seq: lab.turn[0]!.seq + 1, id: "steered", kind: "user", text, key: "q1" };
+    const entry: ProjectedEntry = { seq: lab.turn[0]!.seq + 1, id: "steered", turn: "steered", kind: "user", text, key: "q1" };
     flushSync(() => {
       lab.clearSending();
-      lab.setView((v) => ({ ...v, entries: [...v.entries, lab.turn[0]!, entry], total: v.total + 2 }));
+      lab.setView(stores([lab.turn[0]!, entry], liveTurn({ is: "thinking" }, { id: entry.id })));
       lab.setSteers([]);
     });
     await lab.sleep(300);

@@ -4,10 +4,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, type Choice, choice, expect, host, test } from "@anomaly/tear/mbt";
+import { diffRevisions } from "@earendil-works/chord/delta";
 import type { ConnectionStatus } from "../../apps/desktop/src/client.ts";
 import { ConversationHost } from "../../src/conversations.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
 import type { ClientMessage, ProjectedEntry, ServerMessage } from "../../src/protocol.ts";
+import type { LiveTurn } from "../../src/shared/live-turn.ts";
 import { Store } from "../../src/store.ts";
 
 export const BUG = "skip-gap-resubscribe";
@@ -31,14 +33,15 @@ interface ClientSnap {
   readonly epoch: number | null;
   readonly seqs: readonly number[];
   readonly entryIds: readonly string[];
-  readonly streaming: boolean;
-  readonly draftBlockCount: number;
+  readonly isWorking: boolean;
+  readonly writtenParts: number;
 }
 
 interface Snap {
   readonly serverEpoch: number;
   readonly serverEntryIds: readonly string[];
   readonly serverSeqs: readonly number[];
+  readonly serverTurn: { readonly isWorking: boolean; readonly writtenParts: number };
   readonly a: ClientSnap;
   readonly b: ClientSnap;
 }
@@ -53,6 +56,8 @@ interface HarnessClient {
   readonly id: ClientId;
   connected: boolean;
   dropNext: boolean;
+  /** A frame was lost, and no other has come since to say so. */
+  isBehind: boolean;
   onStatus: (s: ConnectionStatus) => void;
   onMessage: (m: ServerMessage) => void;
   client: InstanceType<typeof import("../../apps/desktop/src/client.ts")["GookoClient"]>;
@@ -77,7 +82,7 @@ class ProtocolSyncHarness {
   readonly clients: Record<ClientId, HarnessClient>;
   epoch = 1;
   seq = 0;
-  streaming = false;
+  turn: LiveTurn | undefined;
   nextEntryNum = 0;
 
   constructor(bug?: string) {
@@ -103,6 +108,7 @@ class ProtocolSyncHarness {
       id,
       connected: false,
       dropNext: false,
+      isBehind: false,
       onStatus: () => undefined,
       onMessage: () => undefined,
       client: undefined as never,
@@ -133,6 +139,7 @@ class ProtocolSyncHarness {
     if (!rec.connected) return;
     if (rec.dropNext && message.t !== "snapshot") {
       rec.dropNext = false;
+      rec.isBehind = true;
       if (this.bug === BUG) {
         // Planted bug: silently swallow frame without letting client notice the gap.
         return;
@@ -140,6 +147,7 @@ class ProtocolSyncHarness {
       // Drop this frame so the next frame has seq = cursor.seq + 2, triggering real GookoClient gap recovery.
       return;
     }
+    rec.isBehind = false;
     rec.onMessage(message);
   }
 
@@ -154,12 +162,8 @@ class ProtocolSyncHarness {
   #snapshotMessage(since?: { readonly seq: number; readonly entryId: string }): ServerMessage {
     const raw = this.host.snapshot(CONV, since);
     if (raw.t !== "snapshot") return raw;
-    return {
-      ...raw,
-      epoch: this.epoch,
-      seq: this.seq,
-      state: { ...raw.state, running: this.streaming, streaming: this.streaming },
-    };
+    const { turn: _, ...rest } = raw;
+    return { ...rest, epoch: this.epoch, seq: this.seq, ...(this.turn ? { turn: this.turn } : {}) };
   }
 
   #handleClientMessage(rec: HarnessClient, message: ClientMessage): void {
@@ -179,6 +183,7 @@ class ProtocolSyncHarness {
 
   connectClient(id: ClientId, withSince: boolean): void {
     const rec = this.clients[id];
+    rec.isBehind = false;
     rec.connected = true;
     rec.onStatus("connected");
     const view = rec.client.views.get(CONV);
@@ -213,37 +218,32 @@ class ProtocolSyncHarness {
     const row = this.store.appendEntries(CONV, [raw])[0]!;
     const projected: ProjectedEntry =
       role === "user" ? { seq: row.seq, id, kind: "user", text } : { seq: row.seq, id, kind: "assistant", parts: [{ type: "text", text }] };
-    if (role === "user") {
-      this.streaming = true;
-      this.#broadcast((epoch, seq) => ({ t: "state", conversation: CONV, epoch, seq, state: { running: true, streaming: true } }));
-    }
-    this.#broadcast((epoch, seq) => ({ t: "entry", conversation: CONV, epoch, seq, entry: projected }));
+    // What is stored and what goes on from then on, in one frame.
+    this.#turnIs(role === "user" ? { id, clock: { since: 1 }, now: { is: "thinking", since: 1 }, steps: {} } : undefined, [projected]);
     return projected;
   }
 
+  #turnIs(turn: LiveTurn | undefined, entries: readonly ProjectedEntry[] = []): void {
+    const ops = diffRevisions((this.turn ?? null) as never, (turn ?? null) as never);
+    this.turn = turn;
+    this.#broadcast((epoch, seq) => ({ t: "turn", conversation: CONV, epoch, seq, now: 1, ops, ...(entries.length > 0 ? { entries: [...entries] } : {}) }));
+  }
+
   emitDelta(delta: string): void {
-    if (!this.streaming) {
-      this.streaming = true;
-      this.#broadcast((epoch, seq) => ({ t: "state", conversation: CONV, epoch, seq, state: { running: true, streaming: true } }));
-    }
-    this.#broadcast((epoch, seq) => ({
-      t: "live",
-      conversation: CONV,
-      epoch,
-      seq,
-      event: { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta } },
-    }));
+    const written = this.turn?.answer?.parts[0]?.text ?? "";
+    this.#turnIs({
+      ...(this.turn ?? { clock: { since: 1 }, steps: {} }),
+      now: { is: "saying", part: "1:0", since: 1 },
+      answer: { at: 1, parts: [{ type: "text", id: "1:0", text: written + delta }] },
+    });
   }
 
   settle(): void {
-    if (!this.streaming) return;
-    this.appendEntry("assistant", `reply-${this.nextEntryNum}`);
-    this.streaming = false;
-    this.#broadcast((epoch, seq) => ({ t: "state", conversation: CONV, epoch, seq, state: { running: false, streaming: false } }));
+    if (this.turn) this.appendEntry("assistant", `reply-${this.nextEntryNum}`);
   }
 
   crashRestart(): void {
-    this.streaming = false;
+    this.turn = undefined;
     this.epoch += 1;
     this.seq = 0;
     for (const c of [this.clients.a, this.clients.b]) {
@@ -269,14 +269,15 @@ class ProtocolSyncHarness {
         epoch: view?.epoch ?? null,
         seqs: entries.map((e) => e.seq),
         entryIds: entries.map((e) => e.id),
-        streaming: Boolean(view?.state.streaming),
-        draftBlockCount: view?.draft.parts.filter((part) => part.type !== "tool_call").length ?? 0,
+        writtenParts: view?.turn?.answer?.parts.length ?? 0,
+        isWorking: view?.turn !== undefined,
       };
     };
     return {
       serverEpoch: this.epoch,
       serverEntryIds: serverEntries.map((r) => r.entryId),
       serverSeqs: serverEntries.map((r) => r.seq),
+      serverTurn: { isWorking: this.turn !== undefined, writtenParts: this.turn?.answer?.parts.length ?? 0 },
       a: snapOf(this.clients.a),
       b: snapOf(this.clients.b),
     };
@@ -392,17 +393,20 @@ export default test<Act, RefState, { sync: typeof syncHost }>({
         assert(c.seqs[i]! > c.seqs[i - 1]!, `strictly-monotonic-seq-${id}`, `client ${id} seqs out of order: ${c.seqs.join(",")}`);
       }
       if (!c.connected) continue;
-      // If client did not just arm drop_next_frame without a subsequent frame, check epoch/entries convergence once a frame lands.
-      if (!w.apps.sync.clients[id].dropNext) {
+      const knows = !w.apps.sync.clients[id].dropNext && !w.apps.sync.clients[id].isBehind;
+      if (knows) {
         expect(c.epoch, `epoch-converges-${id}`).toEqual(snap.serverEpoch);
         expect(c.entryIds, `entries-converge-${id}`).toEqual(snap.serverEntryIds);
       }
-      if (!c.streaming) {
-        expect(c.draftBlockCount, `no-stale-draft-${id}`).toEqual(0);
+      // What was being written is what the server has of it: gone once it is stored, or its agent is.
+      if (knows) {
+        expect(c.isWorking, `turn-converges-${id}`).toEqual(snap.serverTurn.isWorking);
+        expect(c.writtenParts, `no-stale-words-${id}`).toEqual(snap.serverTurn.writtenParts);
       }
     }
-    // Both connected clients (when neither has an unconsumed drop armed) must agree with each other.
-    if (snap.a.connected && snap.b.connected && !w.apps.sync.clients.a.dropNext && !w.apps.sync.clients.b.dropNext) {
+    // Both connected clients (when neither has lost a frame it does not know of) must agree with each other.
+    const { a, b } = w.apps.sync.clients;
+    if (snap.a.connected && snap.b.connected && ![a, b].some((rec) => rec.dropNext || rec.isBehind)) {
       expect(snap.a.entryIds, "cross-client-convergence").toEqual(snap.b.entryIds);
     }
   },

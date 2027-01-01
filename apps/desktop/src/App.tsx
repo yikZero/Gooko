@@ -56,7 +56,6 @@ import { ConnectionBadge } from "./views/ConnectionBadge.tsx";
 import { ConversationPage, clearLostSends } from "./views/ConversationPage.tsx";
 import { clearExpandStore } from "./views/conversation/expandState.tsx";
 import { clearScrollMemory, showLatest } from "./views/conversation/scrollMemory.ts";
-import { clearTurnIdMemory } from "./views/conversation/turnMemo.ts";
 import { askSessionAhead } from "./views/conversation/useSessionInfo.ts";
 import { type Page, projectSectionId, Sidebar } from "./views/Sidebar.tsx";
 import { snapshotQuery } from "./views/settings/queries.ts";
@@ -132,7 +131,6 @@ export function App() {
       clearLostSends();
       clearExpandStore();
       clearScrollMemory();
-      clearTurnIdMemory();
       soulDrafts.clear();
       draftStore.clearAll();
       queryClient.clear();

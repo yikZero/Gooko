@@ -1,21 +1,20 @@
-// What a turn did, as the desktop app shows it: what was said, the steps that came of each, and what of it stands in the
-// open (apps/desktop/src/turnWork.ts).
+// What a turn did, as the desktop app shows it: what was said, one line under each thing said for the steps that came of
+// it, and what of it stands once the turn is over (apps/desktop/src/turnWork.ts).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ProcessStep, TurnSegment } from "../apps/desktop/src/turnAssembly.ts";
-import { foldedWhileLive } from "../apps/desktop/src/turnFolding.ts";
 import {
-  answeredGroups,
-  lineIds,
-  nowAt,
-  runRows,
-  standingAtWork,
+  answerLast,
+  asBefore,
+  foldedTurn,
+  nowLine,
+  standingSteps,
   type ToolStep,
-  thoughtLine,
   type WorkGroup,
+  withoutOpenThought,
   workGroups,
-  workItems,
 } from "../apps/desktop/src/turnWork.ts";
+import type { LiveTurn, NowIs } from "../src/shared/live-turn.ts";
 
 const T0 = 1_700_000_000_000;
 const tool = (key: string, over: Partial<ToolStep> = {}): ToolStep => ({
@@ -28,28 +27,17 @@ const tool = (key: string, over: Partial<ToolStep> = {}): ToolStep => ({
   status: "success",
   ...over,
 });
-const thinking = (text: string, over: { streaming?: boolean; startedAt?: number; duration?: number } = {}): ProcessStep => ({
-  kind: "thinking",
-  key: `th-${text}`,
-  text,
-  ...over,
-});
-/** Segments keyed as `turnAssembly.ts` keys them: a string is something said. */
+const thinking = (text: string): ProcessStep => ({ kind: "thinking", key: `th-${text}`, text });
+/** A string is something said. */
 const turn = (...parts: readonly (string | ProcessStep[])[]): TurnSegment[] =>
   parts.map((part, at) => (typeof part === "string" ? { kind: "text", key: `txt-${at}`, text: part } : { kind: "process", key: `proc-${at}`, steps: part }));
 const outline = (groups: readonly WorkGroup[]) => groups.map(({ words, steps }) => [words?.text, ...steps.map((step) => step.key)]);
+const keys = (steps: readonly ProcessStep[]) => steps.map((step) => step.key);
 
 describe("a turn as what was said and what was done for it", () => {
   it("puts the steps under the words before them; the first have none", () => {
     const groups = workGroups(turn([tool("a")], "Looking.", [tool("b"), tool("c")], "Done."));
     assert.deepEqual(outline(groups), [[undefined, "a"], ["Looking.", "b", "c"], ["Done."]]);
-  });
-
-  it("hands a thought to the step it led to, also across what was said in between", () => {
-    const groups = workGroups(turn([thinking("Look first", { duration: 2000 })], "Looking.", [thinking("In here", { duration: 1000 }), tool("a")]));
-    assert.deepEqual(outline(groups), [["Looking.", "a"]], "nothing is left of what was only the thought");
-    const step = groups[0]!.steps[0] as ToolStep;
-    assert.deepEqual(step.thought, { text: "Look first\n\nIn here", duration: 3000 });
   });
 
   it("begins another group after an answered card, so that it stands between what was asked and what came of it", () => {
@@ -68,101 +56,67 @@ describe("a turn as what was said and what was done for it", () => {
     ]);
   });
 
-  it("keeps the answer last when the memory was organized after it", () => {
+  it("gives what has not changed as the very same objects: only the rest is drawn again with each letter", () => {
+    const at = (text: string) => workGroups(turn([tool("a")], "Looking.", [tool("b")], text));
+    const before = at("Do");
+    const next = asBefore(before, at("Done."));
+    assert.deepEqual([next[0] === before[0], next[1] === before[1], next[2] === before[2]], [true, true, false]);
+    assert.equal(next[2]!.words?.text, "Done.");
+  });
+});
+
+describe("what stands of a turn", () => {
+  it("has no line for a thought that led to nothing, unless it is the last there is", () => {
+    const [first, last] = workGroups(turn("One.", [thinking("so")], "Two.", [thinking("and")]));
+    assert.deepEqual(keys(standingSteps(first!, false)), []);
+    assert.deepEqual(keys(standingSteps(last!, true)), ["th-and"]);
+  });
+
+  it("leaves what is thought now to the line of what the turn is at, which has it until a step comes of it", () => {
+    const [group] = workGroups(turn([tool("a"), thinking("next")]));
+    assert.deepEqual(keys(withoutOpenThought(group!).steps), ["a"]);
+  });
+
+  it("keeps the answer once it is over, and the last words of one that gave way; of one that was stopped the head says it", () => {
+    const groups = workGroups(turn([tool("a")], "Looking.", [tool("b")], "Done."));
+    assert.deepEqual(foldedTurn(groups, { from: "txt-3", done: true }, false), { hasWork: true, kept: "txt-3", answered: true });
+    assert.deepEqual(foldedTurn(groups, { from: "txt-1", done: false }, false), { hasWork: true, kept: "txt-1", answered: false });
+    assert.deepEqual(foldedTurn(groups, { from: "txt-1", done: false }, true), { hasWork: true, answered: false });
+  });
+
+  it("has no head for words alone, nor for that the memory was organized after them, which goes before the answer", () => {
     const organized: ProcessStep = { kind: "organized", key: "o", summary: "" };
-    const groups = answeredGroups(workGroups(turn([tool("a")], "All green.", [organized])), "txt-1");
-    assert.deepEqual(outline(groups), [[undefined, "a"], [undefined, "o"], ["All green."]]);
+    const groups = workGroups(turn("All green.", [organized]));
+    assert.equal(foldedTurn(groups, { from: "txt-0", done: true }, false).hasWork, false);
+    assert.deepEqual(outline(answerLast(groups, "txt-0")), [[undefined, "o"], ["All green."]]);
   });
 });
 
-describe("what of a turn at work stands in the open", () => {
-  const standing = (segments: TurnSegment[], writes: boolean) =>
-    standingAtWork(workGroups(segments), foldedWhileLive(segments, writes)).map(({ words, line }) => `${words ? "words" : ""}${line ? "+line" : ""}`);
+describe("the line of what a turn is at", () => {
+  const live = (now: NowIs): LiveTurn => ({ clock: { since: T0 }, now: { ...now, since: T0 }, steps: {} });
+  const group = (...steps: ProcessStep[]) => workGroups(turn(steps))[0];
+  const at = (now: NowIs, ms: number, ...steps: ProcessStep[]) => nowLine(live(now), group(...steps), T0 + ms);
 
-  it("has the latest thing said and the step it is on", () => {
-    assert.deepEqual(standing(turn([tool("a")]), false), ["+line"]);
-    assert.deepEqual(standing(turn([tool("a")], "Looking.", [tool("b")]), false), ["", "words+line"]);
+  it("is the last of the steps that run, and how many more do", () => {
+    const line = at({ is: "working", calls: ["a", "b"] }, 0, tool("a", { status: "running" }), tool("b", { status: "running" }), tool("c")).line;
+    assert.deepEqual(line?.is === "step" && [line.step.key, line.others], ["b", 1]);
   });
 
-  it("keeps the words before while new ones are written, without the step under them", () => {
-    assert.deepEqual(standing(turn("Looking.", [tool("a")], "Now"), true), ["words", "words+line"]);
-    assert.deepEqual(standing(turn("Looking.", [tool("a")], "Now the tests.", [tool("b")]), false), ["", "words+line"]);
+  it("stays the step before for a moment, then is that it thinks", () => {
+    const soon = at({ is: "thinking" }, 100, tool("a"));
+    assert.deepEqual([soon.line?.is, soon.changesIn], ["step", 400]);
+    assert.deepEqual(at({ is: "thinking" }, 500, tool("a")), { line: { is: "thinking" } });
+    assert.equal(at({ is: "thinking" }, 0).line?.is, "thinking", "nothing was done before");
   });
 
-  it("leaves what a reader looks at, its step too, until it may go", () => {
-    const groups = workGroups(turn("Looking.", [tool("a")], "Now the tests.", [tool("b")]));
-    assert.deepEqual(
-      standingAtWork(groups, new Set()).map(({ words, line }) => [words, line]),
-      [
-        [true, true],
-        [true, true],
-      ],
-    );
-  });
-});
-
-describe("the lines of what was done for one thing said", () => {
-  it("makes one of finished steps in a row; what runs or was opened has its own, in its place", () => {
-    const steps = [tool("a"), tool("b"), tool("c"), tool("d"), tool("e", { status: "running" })];
-    const shape = (own?: (step: ProcessStep) => boolean) =>
-      workItems(steps, own).map((item) => (item.kind === "run" ? item.steps.map((step) => step.key) : item.step.key));
-    assert.deepEqual(shape(), [["a", "b", "c", "d"], "e"]);
-    assert.deepEqual(
-      shape((step) => step.key === "b"),
-      [["a"], "b", ["c", "d"], "e"],
-    );
+  it("names a step as soon as what is written of it says which", () => {
+    const step = { verb: "say", target: "run the tests", activity: "test" } as const;
+    assert.deepEqual(at({ is: "writing", callId: "b", name: "bash", step }, 0, tool("a")).line, { is: "writing", step });
+    assert.equal(at({ is: "writing", callId: "b", name: "bash" }, 100, tool("a")).line?.is, "step");
   });
 
-  it("opens on a line for each, and on one for the same kind in a row; one that failed has its own", () => {
-    const read = (key: string, over: Partial<ToolStep> = {}) => tool(key, { label: { verb: "read", group: "read", activity: "read" }, ...over });
-    const rows = runRows([read("a"), read("b"), read("c", { status: "error" }), tool("d")]).map((row) => row.map((step) => step.key));
-    assert.deepEqual(rows, [["a", "b"], ["c"], ["d"]]);
-  });
-});
-
-describe("the step a turn is on", () => {
-  const groupOf = (...steps: ProcessStep[]) => workGroups(turn(steps))[0];
-
-  it("is the one that runs, and says how many more do", () => {
-    const at = nowAt(groupOf(tool("a", { status: "running" }), tool("b", { status: "running" }), tool("c")), T0);
-    assert.deepEqual([at.step?.key, at.others.map((step) => step.key)], ["b", ["a"]]);
-  });
-
-  it("stays the last one for a moment, then is that it thinks", () => {
-    const group = groupOf(tool("a", { startedAt: T0, duration: 500 }), thinking("Which first", { streaming: true, startedAt: T0 + 500 }));
-    assert.equal(nowAt(group, T0 + 1500).step?.key, "a");
-    assert.equal(nowAt(group, T0 + 1500).thinks, undefined);
-    assert.deepEqual(nowAt(group, T0 + 3000), { others: [], thinks: { since: T0 + 500, text: "Which first" } });
-  });
-
-  it("is that it thinks from the start when nothing was done yet", () => {
-    assert.ok(nowAt(groupOf(thinking("Which first", { streaming: true, startedAt: T0 })), T0 + 100).thinks);
-  });
-
-  it("is the last one where the turn broke off, also in the middle of a thought", () => {
-    assert.equal(nowAt(groupOf(tool("a"), thinking("And then"))).step?.key, "a");
-  });
-
-  it("is not what woke the turn: the head says that", () => {
-    const trigger: ProcessStep = { kind: "trigger", key: "t", trigger: { line: { label: "named", name: "Nightly" }, body: "" } };
-    assert.equal(nowAt(groupOf(trigger), T0).step, undefined);
-  });
-});
-
-describe("a thought opened while it was thought", () => {
-  it("is found again as the step it led to", () => {
-    const text = `Which first. ${"Then the other. ".repeat(20)}`;
-    const live = workGroups(turn([tool("a"), thinking(text, { streaming: true })]));
-    const stored = workGroups(turn([tool("a"), thinking(text), tool("b")]));
-    const id = thoughtLine(live, text.slice(0, 200));
-    assert.ok(id);
-    assert.equal(thoughtLine(stored, text.slice(0, 200)), id);
-    assert.ok(lineIds(stored[0]!.steps.at(-1)!).includes(id));
-  });
-
-  it("one that was thrown away opens no other step's", () => {
-    const groups = workGroups(turn([thinking("An older thought."), tool("a"), tool("b")]));
-    assert.equal(thoughtLine(groups, "What came to nothing."), undefined);
-    assert.equal(thoughtLine(groups, ""), undefined);
+  it("is none where the words themselves or the head say it", () => {
+    for (const now of [{ is: "saying", part: "x" }, { is: "asking", callId: "a" }, { is: "stopping" }, { is: "closing" }, { is: "starting" }] as const)
+      assert.equal(at(now, 1000, tool("a")).line, undefined, now.is);
   });
 });

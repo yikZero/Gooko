@@ -14,7 +14,7 @@ import { Conversation, type ConversationHandle } from "../views/Conversation.tsx
 import type { SendingMessage } from "../views/conversation/sendingEcho.ts";
 import { controlScenarios } from "./controls.tsx";
 import { type FilmRequest, filmed } from "./film.ts";
-import { labConversation } from "./fixture.ts";
+import { asServed, labConversation } from "./fixture.ts";
 import "./pictures.ts";
 import { foldingScenarios } from "./folding.ts";
 import { glidingScenarios } from "./gliding.ts";
@@ -22,10 +22,10 @@ import { leavingScenarios, replyIn } from "./leaving.ts";
 import { rhythmScenarios } from "./rhythm.ts";
 import { selectionScenarios } from "./selection.tsx";
 import { sendingScenarios } from "./sending.ts";
-import { SAYS_THINKING, steeringScenarios } from "./steering.ts";
+import { SAYS_WORKING, steeringScenarios } from "./steering.ts";
 import { stepOutputScenarios } from "./stepOutput.ts";
 import { thoughtScenarios } from "./thoughts.tsx";
-import { turnSteps, WORKING } from "./turnSteps.ts";
+import { liveTurn, stores, turnSteps } from "./turnSteps.ts";
 import { workingScenarios } from "./working.ts";
 
 type Entry = ProjectedEntry;
@@ -151,7 +151,6 @@ const viewOf = (entries: Entry[], total = entries.length): V => ({
   entries,
   total,
   state: { running: false, streaming: false },
-  draft: { parts: [] },
   unsent: [],
   loadingHistory: false,
 });
@@ -359,7 +358,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await mount(LAB.history);
     await sendEcho(LAB.turn);
     await sleep(1000);
-    const turnId = LAB.turn.find((e) => e.kind === "assistant")!.id;
+    const turnId = `turn:${LAB.turn[0]!.id}`;
     const inTurn: boolean[] = [];
     const log = await replay(LAB.turn, {
       "result:2": async () => {
@@ -380,7 +379,8 @@ const scenarios: Record<string, () => Promise<unknown>> = {
   async newTurnBeforeMessageLands() {
     await mount(LAB.history);
     await sendEcho(LAB.turn);
-    await apply((v) => ({ ...v, state: WORKING, draft: { parts: [{ type: "text", text: "Starting on it now." }] } }));
+    const part = { type: "text" as const, id: "first", text: "Starting on it now." };
+    await apply((v) => ({ ...v, turn: liveTurn({ is: "saying", part: part.id }, { answer: { at: 0, parts: [part] } }) }));
     await sleep(200);
     await snap("stream-below-message");
     const bubble = [...box().querySelectorAll("*")].find((el) => el.children.length === 0 && el.textContent === (LAB.turn[0] as { text: string }).text);
@@ -404,7 +404,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       await sleep(300);
       if (reading) await readerScroll(-700);
       const was = reading ? firstVisible() : undefined;
-      await apply((v) => ({ ...v, state: { running: false, streaming: false }, draft: { parts: [] } }));
+      await apply((v) => ({ ...v, turn: undefined }));
       await sleep(500);
       if (was) atMost("reading: nothing moves", driftOf(was), HOLD);
       else atMost("at the bottom: stays there", dist(), BOTTOM);
@@ -475,8 +475,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       notices: [],
       next: { callId: "wrap-1", replies: ["The steadier one", "The cheaper one"] },
     };
-    // The agent's Pi stays up between turns: `running` says so, not that a turn runs.
-    flushSync(() => root.render(<Harness initial={{ ...viewOf(history), state: { running: true, streaming: false }, draft: { parts: [], dock } }} />));
+    flushSync(() => root.render(<Harness initial={{ ...viewOf(asServed(history)), dock }} />));
     await frames(2);
     await sleep(1200);
     const lastId = rows().at(-1)!.getAttribute("data-row-id")!;
@@ -484,7 +483,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     truthy("the replies are offered", buttons() === 2, `${buttons()}`);
     const text = "Neither, tell me more.";
     const message = () => [...box().querySelectorAll("*")].find((el) => el.children.length === 0 && el.textContent === text);
-    const live = () => [...box().querySelectorAll("*")].some((el) => el.children.length === 0 && SAYS_THINKING.test(el.textContent));
+    const live = () => [...box().querySelectorAll("*")].some((el) => el.children.length === 0 && SAYS_WORKING.test(el.textContent));
     flushSync(() => setSending([{ key: "k-typed", conversation: "lab", text }]));
     convRef.current?.scrollToBottom();
     truthy("the buttons go as the message is drawn", buttons() === 0, `${buttons()}`);
@@ -493,12 +492,13 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await snap("sent");
     const drawn = topOf(message());
     // The host: the run starts (the dock drops its replies), then the message is stored.
-    await apply((v) => ({ ...v, state: WORKING, draft: { parts: [], dock: { ...dock, next: undefined } } }));
+    await apply((v) => ({ ...v, turn: liveTurn({ is: "starting" }), dock: { ...dock, next: undefined } }));
     await sleep(200);
     const started = topOf(message());
     const seq = current.entries.at(-1)!.seq + 1;
     flushSync(() => setSending([]));
-    await apply((v) => ({ ...v, entries: [...v.entries, { seq, id: `lab-${seq}`, timestamp: Date.now(), kind: "user", text }], total: v.total + 1 }));
+    const stored: Entry = { seq, id: `lab-${seq}`, turn: `lab-${seq}`, timestamp: Date.now(), kind: "user", text };
+    await apply(stores([stored], liveTurn({ is: "starting" }, { id: stored.id })));
     await sleep(200);
     atMost("the run starting does not move the message", Math.abs((started ?? 1e9) - (drawn ?? 0)), HOLD);
     atMost("the message landing does not move it", Math.abs((topOf(message()) ?? 1e9) - (drawn ?? 0)), HOLD);
@@ -645,7 +645,6 @@ const scenarios: Record<string, () => Promise<unknown>> = {
   ...steeringScenarios({
     history: LAB.history,
     turn: LAB.turn,
-    working: WORKING,
     mount,
     sendEcho,
     apply,
@@ -663,20 +662,14 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     atMost,
     hold: HOLD,
   }),
-  ...stepOutputScenarios({ history: LAB.history, turn: LAB.turn, working: WORKING, mount, apply, snap, sleep, box, truthy, atMost }),
+  ...stepOutputScenarios({ history: LAB.history, turn: LAB.turn, mount, apply, snap, sleep, box, truthy, atMost }),
   ...workingScenarios({
     history: LAB.history,
-    watch: async (at) => {
-      await mount(LAB.history);
-      await sendEcho(LAB.turn);
-      await sleep(1000);
-      await replay(LAB.turn, at);
-    },
     mount,
     unmount,
     apply,
     entries: () => current.entries,
-    ...{ readerScroll, rows, topOf, driftOf, snap, sleep, frame: raf, box, truthy, atMost, hold: HOLD },
+    ...{ readerScroll, snap, sleep, frame: raf, box, dist, note, truthy, atMost, hold: HOLD },
   }),
   ...leavingScenarios({
     open: () => mount(LAB.history),
@@ -731,8 +724,9 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     send: () => sendEcho(LAB.turn),
     replay: () => replay(LAB.turn),
     jump() {
+      // One it glides to: from further up the list is there at once.
       const at = (e: Entry) => topOf(box().querySelector(`[data-item-id="${e.id}"]`)) ?? Number.NEGATIVE_INFINITY;
-      const target = LAB.history.filter((e) => e.kind === "user" && at(e) > -300 && at(e) < 200).at(-1)!;
+      const target = LAB.history.filter((e) => e.kind === "user" && at(e) > 200 - box().clientHeight && at(e) < 200).at(-1)!;
       flushSync(() => setJump({ seq: target.seq, nonce: 1 }));
       return target.id;
     },

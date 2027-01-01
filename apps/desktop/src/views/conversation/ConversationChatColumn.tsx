@@ -14,6 +14,8 @@ import {
   type FileObject,
   type GookoClient,
   type HandoffMessage,
+  isAtWork,
+  isOrganizing,
   isStopping,
   type McpSignInNotice,
   type MessageQuote,
@@ -146,8 +148,10 @@ export function ConversationChatColumn({
 
   const uploadFile = useCallback((file: File, options: UploadOptions) => client.uploadFile(id, file, options), [client, id]);
   const canAttach = !readOnly && info?.setup !== "preparing" && info?.setup !== "failed";
-  const running = !readOnly && view.state.turnStartedAt !== undefined;
-  const dock = view.draft.dock;
+  const running = !readOnly && isAtWork(view);
+  const { dock } = view;
+  const isCompacting = isOrganizing(view);
+  const isQueued = view.turn?.now.is === "starting" && view.turn.now.queued === true;
   const queuedItems = useMemo(() => notStored(dock?.queue ?? EMPTY_QUEUE, view.entries), [dock?.queue, view.entries]);
   // Taken by the host, not by the agent yet (`HandoffMessage`): each shows where it will be, waiting.
   const handoff = dock?.handoff ?? EMPTY_HANDOFF;
@@ -158,7 +162,7 @@ export function ConversationChatColumn({
   // Stop also ends a compaction and drops what waits on the way. A compaction that came by itself after a turn shows only
   // while something waits on it, and so does Stop.
   const longTerm = info?.kind ? info.kind === "main" || info.kind === "assistant" : isLongTermId(id);
-  const stoppable = !readOnly && (handoff.length > 0 || compactingShows(view.state, longTerm, false));
+  const stoppable = !readOnly && (handoff.length > 0 || compactingShows(view, longTerm, false));
   // Sent from here or held by the host, and not in the agent's queue yet: each shows where it will be, as on its way.
   const queueing = useMemo(() => queueingMessages(sendingAll, handoff, id, view.entries, queuedItems), [sendingAll, handoff, id, view.entries, queuedItems]);
   const queueingFollowUps = useMemo(() => queueing.filter((item) => item.mode === "follow_up"), [queueing]);
@@ -249,9 +253,9 @@ export function ConversationChatColumn({
         // No confirmation before clearing: the toast puts the messages back in their old order instead.
         const restore = async () => {
           const liveView = client.view(id);
-          const stillRunning = liveView.state.turnStartedAt !== undefined;
+          const stillRunning = isAtWork(liveView);
           // If the turn already settled (or stands still on a decision card), restore to composer draft instead of starting an unintended turn.
-          const decision = dockDecisionOf(liveView.draft.dock);
+          const decision = dockDecisionOf(liveView.dock);
           if (!stillRunning || turnWaitsOn(decision)) {
             draftStore.putBack(id, cleared);
             return;
@@ -327,7 +331,7 @@ export function ConversationChatColumn({
         <QueueDock
           queue={followUps}
           waiting={queueingFollowUps}
-          waitingLabel={view.state.compacting ? t("queue.afterCompaction") : view.state.queued ? t("tasks.state.queued") : t("queue.sending")}
+          waitingLabel={isCompacting ? t("queue.afterCompaction") : isQueued ? t("tasks.state.queued") : t("queue.sending")}
           busyItemId={busyQueueId}
           onSteerNow={handleQueueSteerNow}
           onEdit={takeBackQueued}
@@ -339,8 +343,8 @@ export function ConversationChatColumn({
     [
       followUps,
       queueingFollowUps,
-      view.state.compacting,
-      view.state.queued,
+      isCompacting,
+      isQueued,
       t,
       takeBackQueued,
       busyQueueId,
@@ -604,7 +608,7 @@ export function ConversationChatColumn({
             key={`announcer:${id}`}
             name={assistantName ?? t("search.roleAssistant")}
             known={view.loaded && !view.fromCache}
-            streaming={Boolean(view.state.streaming)}
+            streaming={isAtWork(view)}
             asking={cardShown}
           />
           {drop.dragging && <FileDropOverlay maxFileBytes={client.uploadLimits.maxFileBytes} />}

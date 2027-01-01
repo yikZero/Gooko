@@ -15,7 +15,6 @@ import type {
   FileObject,
   HistoryAroundResponse,
   HostInfo,
-  LiveDraft,
   MessageQuote,
   OnlineDeviceInfo,
   ProjectInfo,
@@ -32,7 +31,6 @@ import type {
   UploadLimits,
 } from "../../../src/protocol.ts";
 import { withChanged } from "../../../src/shared/changed-rows.ts";
-import { runningParts } from "../../../src/shared/draft-parts.ts";
 import type { Exactly, RequestArgs, RpcParams, RpcResult } from "../../../src/shared/rpc-contracts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
 import type { MacAppIcons } from "../electron/mac-app-icons.ts";
@@ -41,7 +39,7 @@ import { NO_LIMITS } from "./attachments.ts";
 import { Answers } from "./clientAnswers.ts";
 import type { Bridge } from "./clientBridge.ts";
 import { EarlierPages } from "./clientEarlier.ts";
-import { reduceClientLiveEvent } from "./clientLive.ts";
+import { takeTurn } from "./clientLive.ts";
 import { offlineSearch } from "./clientOfflineSearch.ts";
 import {
   type CommandResult,
@@ -56,6 +54,7 @@ import {
   type PairByCode,
   type SafePairLink,
   type SearchRequestParams,
+  stoppableIn,
   type UnpairResult,
 } from "./clientTypes.ts";
 import { whileRestarting } from "./commandRetry.ts";
@@ -73,15 +72,11 @@ type Listener = () => void;
 
 const NO_TASKS: TaskCounts = { waiting: 0, news: 0 };
 
-const EMPTY_DRAFT: LiveDraft = { parts: [] };
-/** What the model wrote of the draft so far (its thoughts and text), without the running tools. */
-const writtenParts = (draft: LiveDraft): LiveDraft["parts"] => draft.parts.filter((part) => part.type !== "tool_call");
 const EMPTY: ConversationView = {
   loaded: false,
   entries: [],
   total: 0,
   state: { running: false, streaming: false },
-  draft: EMPTY_DRAFT,
   unsent: [],
   loadingHistory: false,
 };
@@ -102,7 +97,8 @@ export class GookoClient {
   /** Every request for older history, kept until it is answered or the history it was for changes (clientEarlier.ts). */
   readonly #earlier: EarlierPages;
   #cursor = new Map<string, { epoch: number; seq: number }>();
-  #draftClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** How far the server's clock is ahead of the one here (ms), as the frame that took least to get here says. */
+  #clockAhead: number | undefined;
   #liveFields = new Set<"conversations" | "projects" | "assistants" | "tasks" | "host" | "self" | "onlineDevices" | "drafts">();
   #anchorGen = new Map<string, number>();
   #pendingDrafts?: Readonly<Record<string, DraftRecord>>;
@@ -469,7 +465,6 @@ export class GookoClient {
             entries: [...slice.entries],
             total: Math.max(slice.total, slice.entries[slice.entries.length - 1]?.seq ?? slice.entries.length),
             state: { running: false, streaming: false },
-            draft: EMPTY_DRAFT,
             unsent: [],
             loadingHistory: false,
           }));
@@ -496,7 +491,7 @@ export class GookoClient {
         }
       }
     }
-    const message: ClientMessage & { prefetch?: true } = since ? { t: "subscribe", conversation: id, since } : { t: "subscribe", conversation: id };
+    const message: ClientMessage & { prefetch?: true } = { t: "subscribe", conversation: id, turn: true, ...(since ? { since } : {}) };
     if (prefetch) message.prefetch = true;
     const failed = () => {
       this.#awaitingSnapshot.delete(id);
@@ -517,8 +512,6 @@ export class GookoClient {
     }
     this.#dirtyViews.clear();
     this.#earlier.dispose();
-    for (const timer of this.#draftClearTimers.values()) clearTimeout(timer);
-    this.#draftClearTimers.clear();
     this.#answers.disconnected();
     this.#listeners.clear();
     this.#viewListeners.clear();
@@ -532,15 +525,15 @@ export class GookoClient {
     return { ...(await whileRestarting(() => this.#answers.command(conversation, command, key))), key };
   }
 
-  /** Stops what runs. The view says so (`stoppingTurn`) until the turn has ended, which for a slow one is well after the answer. */
+  /** Stops what runs. The view says so (`isStopping`) until the turn has ended, which for a slow one is well after the answer. */
   async stop(conversation: string): Promise<CommandResult> {
-    const mark = (stoppingTurn?: number) => {
-      if (this.views.has(conversation)) this.#update(conversation, (view) => ({ ...view, stoppingTurn }));
+    const mark = (stoppedHere?: string) => {
+      if (this.views.has(conversation)) this.#update(conversation, (view) => ({ ...view, stoppedHere }));
     };
-    const turn = this.view(conversation).state.turnStartedAt ?? 0;
-    mark(turn);
+    const stopped = stoppableIn(this.view(conversation));
+    mark(stopped);
     const result = await this.command(conversation, { type: "abort" });
-    if (turn === 0 || result.status === "failed" || result.status === "unknown") mark();
+    if (stopped === "" || result.status === "failed" || result.status === "unknown") mark();
     return result;
   }
 
@@ -714,12 +707,13 @@ export class GookoClient {
     this.#earlier.ask(id);
   }
 
-  #clearDraftTimer(id: string): void {
-    const timer = this.#draftClearTimers.get(id);
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      this.#draftClearTimers.delete(id);
-    }
+  /** The time on the server, which everything a turn says is told by. */
+  serverNow(): number {
+    return Date.now() + (this.#clockAhead ?? 0);
+  }
+
+  #heardAt(now: number | undefined): void {
+    if (now !== undefined) this.#clockAhead = Math.max(this.#clockAhead ?? Number.NEGATIVE_INFINITY, now - Date.now());
   }
 
   showError(failure: Failure): void {
@@ -840,6 +834,7 @@ export class GookoClient {
     }
     this.#cursor.clear();
     if (status === "connected") {
+      this.#clockAhead = undefined;
       // What was tried without a connection said so; that is over.
       if (this.#failure?.unsent) this.#failure = undefined;
       for (const id of this.#subscribed) this.#sendSubscribe(id);
@@ -986,7 +981,7 @@ export class GookoClient {
           });
         }
         const exitingAnchor = this.#exitingAnchor.delete(message.conversation);
-        this.#clearDraftTimer(message.conversation);
+        this.#heardAt(message.now);
         this.#awaitingSnapshot.delete(message.conversation);
         this.#cursor.set(message.conversation, { epoch: message.epoch, seq: message.seq });
         if (message.delta && !exitingAnchor) {
@@ -1006,7 +1001,8 @@ export class GookoClient {
                 ...(mediaRev !== undefined ? { mediaRev } : {}),
                 total: message.total,
                 state: message.state,
-                draft: message.draft,
+                turn: message.turn,
+                dock: message.dock,
                 unsent: message.unsent ?? [],
                 info: message.info,
               };
@@ -1022,7 +1018,8 @@ export class GookoClient {
               entries: nextEntries,
               total: message.total,
               state: message.state,
-              draft: message.draft,
+              turn: message.turn,
+              dock: message.dock,
               unsent: message.unsent ?? [],
               info: message.info,
               loadingHistory: this.#earlier.askingHostAbove(message.conversation, nextEntries),
@@ -1042,7 +1039,8 @@ export class GookoClient {
               ...(mediaRev !== undefined ? { mediaRev } : {}),
               total: message.total,
               state: message.state,
-              draft: message.draft,
+              turn: message.turn,
+              dock: message.dock,
               unsent: message.unsent ?? [],
               info: message.info,
             };
@@ -1058,7 +1056,8 @@ export class GookoClient {
             entries,
             total: message.total,
             state: message.state,
-            draft: message.draft,
+            turn: message.turn,
+            dock: message.dock,
             unsent: message.unsent ?? [],
             info: message.info,
             loadingHistory: this.#earlier.askingHostAbove(message.conversation, entries),
@@ -1067,9 +1066,9 @@ export class GookoClient {
         this.#earlier.advance(message.conversation);
         return;
       }
-      case "entry":
+      case "turn":
+      case "dock":
       case "entry_updated":
-      case "live":
       case "state": {
         const cursor = this.#cursor.get(message.conversation);
         if (!this.#subscribed.has(message.conversation)) return;
@@ -1079,65 +1078,21 @@ export class GookoClient {
           return;
         }
         cursor.seq = message.seq;
-        if (message.t === "entry_updated") {
-          this.#update(message.conversation, (view) => applyEntryUpdateToView(view, message.entry, message.mediaRev));
-          return;
-        }
-        if (message.t === "entry") {
-          // Only the stored assistant message replaces the streamed answer (a user or tool entry must not erase it).
-          const isAssistant = message.entry.kind === "assistant";
-          if (isAssistant) this.#clearDraftTimer(message.conversation);
-          this.#update(message.conversation, (view) => {
-            const nextDraft = isAssistant ? { ...view.draft, parts: runningParts(view.draft.parts) } : view.draft;
-            if (view.anchorHasNewer) {
-              return { ...view, total: view.total + 1, draft: nextDraft };
-            }
-            // A snapshot taken between `appendEntries` and `#broadcast` (during async prescanMedia) can already carry
-            // this seq; replace in place instead of appending a duplicate bubble.
-            const existingIdx = view.entries.findIndex((e) => e.seq === message.entry.seq);
-            if (existingIdx !== -1) {
-              const entries = [...view.entries];
-              entries[existingIdx] = message.entry;
-              return { ...view, entries, draft: nextDraft };
-            }
-            return {
-              ...view,
-              entries: [...view.entries, message.entry],
-              total: view.total + 1,
-              draft: nextDraft,
-            };
-          });
-        } else if (message.t === "state") {
-          this.#clearDraftTimer(message.conversation);
-          if (message.state.streaming) {
+        switch (message.t) {
+          case "turn":
+            this.#heardAt(message.now);
+            // What is being written comes many times a second: drawn with the next frame.
+            this.#update(message.conversation, (view) => takeTurn(view, message), !message.entries);
+            return;
+          case "dock":
+            this.#update(message.conversation, (view) => ({ ...view, dock: message.dock }));
+            return;
+          case "state":
             this.#update(message.conversation, (view) => ({ ...view, state: message.state }));
-          } else {
-            const current = this.view(message.conversation);
-            const keepMeta = (d: LiveDraft): LiveDraft => ({
-              parts: [],
-              ...(d.dock ? { dock: d.dock } : {}),
-            });
-            if (writtenParts(current.draft).some((part) => part.type !== "tool_call" && part.text.trim())) {
-              // Hold what was streamed briefly if `state(streaming: false)` arrived before the final stored assistant
-              // entry so the message list never flashes empty / snaps to the preceding user bubble.
-              this.#update(message.conversation, (view) => ({
-                ...view,
-                state: message.state,
-                draft: { ...view.draft, parts: writtenParts(view.draft) },
-              }));
-              const convId = message.conversation;
-              this.#draftClearTimers.set(
-                convId,
-                setTimeout(() => {
-                  this.#draftClearTimers.delete(convId);
-                  this.#update(convId, (view) => (!view.state.streaming && view.draft.parts.length > 0 ? { ...view, draft: keepMeta(view.draft) } : view));
-                }, 1200),
-              );
-            } else {
-              this.#update(message.conversation, (view) => ({ ...view, state: message.state, draft: keepMeta(view.draft) }));
-            }
-          }
-        } else this.#update(message.conversation, (view) => reduceClientLiveEvent(view, message.event), true);
+            return;
+          case "entry_updated":
+            this.#update(message.conversation, (view) => applyEntryUpdateToView(view, message.entry, message.mediaRev));
+        }
         return;
       }
       default:

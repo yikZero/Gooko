@@ -1,63 +1,6 @@
-// Pure Codex-style turn-folding and the words of a duration, for finished multi-round assistant turns.
-// Kept DOM- and React-free so Node unit tests can exercise every folding and timing edge case directly.
-import type { EntryStop } from "../../../src/protocol.ts";
+// The words of a duration, and when a long text is cut to its first or last lines.
+// Kept DOM- and React-free so Node unit tests can exercise every edge case directly.
 import { safeSlice } from "../../../src/shared/message-format.ts";
-
-export type RawTurnSegment<TStep, TFiles> =
-  | { readonly kind: "process"; readonly key: string; readonly steps: readonly TStep[] }
-  | { readonly kind: "text"; readonly key: string; readonly text: string; readonly files?: TFiles };
-
-export interface FoldedTurnView<TStep, TFiles> {
-  /** What it did is in its head; `finalText` alone stands under it. */
-  readonly folded: boolean;
-  /** What stays under the head: the answer the turn closed with, else the last thing it said. */
-  readonly finalText?: Extract<RawTurnSegment<TStep, TFiles>, { kind: "text" }>;
-  /** `finalText` is the answer: no steps came after it. */
-  readonly answered?: boolean;
-}
-
-/**
- * What of a turn that is over stands under its head: the answer. All else it said and did is in the head.
- *
- * A turn can be over without an answer: it gave way to its person's next message, or ended on a card for them. The last
- * thing it said then stays out, as nothing else tells what it was doing. Not one that was `stopped`: that is said on the
- * head. iOS: `MessageParser.foldFinishedSegments`.
- *
- * `isAside`: a step that is no work of the turn's (its memory was organized): after the answer it does not make the
- * answer one of the things said on the way, and alone it is nothing to head.
- */
-export function foldTurnSegments<TStep, TFiles>(
-  segments: readonly RawTurnSegment<TStep, TFiles>[],
-  stopped = false,
-  isAside: (step: TStep) => boolean = () => false,
-): FoldedTurnView<TStep, TFiles> {
-  const normalized = segments.filter((seg) => seg.kind === "process" || seg.text.trim().length > 0);
-  const works = (seg: RawTurnSegment<TStep, TFiles>) => seg.kind === "process" && !seg.steps.every(isAside);
-
-  // Pure text answer (no thinking/tool process at all): render as-is.
-  if (!normalized.some(works)) {
-    return { folded: false };
-  }
-
-  const answered = normalized.findLast((seg) => seg.kind === "text" || works(seg))!.kind === "text";
-  const finalText = answered || !stopped ? normalized.findLast((seg) => seg.kind === "text") : undefined;
-  return { folded: true, finalText, answered };
-}
-
-/**
- * What a turn at work has under its head by now, by its segments' keys: all but the latest thing said and the steps
- * since. A new thing said takes the place of the one before it only once it is whole: a step follows it, or it is no
- * longer being written (`writes`: the turn's last words are). The steps between the two go as its first words come, in
- * their room. iOS: `MessageParser.LiveFold`.
- */
-export function foldedWhileLive(segments: readonly { readonly kind: "process" | "text"; readonly key: string }[], writes: boolean): ReadonlySet<string> {
-  const said = segments.flatMap((seg, at) => (seg.kind === "text" ? [at] : []));
-  const last = said.at(-1);
-  if (last === undefined) return new Set();
-  const isWriting = writes && last === segments.length - 1;
-  const shown = isWriting ? (said.at(-2) ?? last) : last;
-  return new Set(segments.filter((seg, at) => at < shown || (at < last && seg.kind === "process")).map((seg) => seg.key));
-}
 
 // `Intl.DurationFormat` is in Chromium since 129 and Node since 23; TypeScript's es2024 lib does not declare it yet.
 type DurationFormat = { format(duration: { hours?: number; minutes?: number; seconds?: number }): string };
@@ -142,51 +85,6 @@ export function shouldCollapseUserMessageHeight(scrollHeight: number): boolean {
   return Number.isFinite(scrollHeight) && scrollHeight > USER_MESSAGE_COLLAPSE_THRESHOLD;
 }
 
-interface FoldableThought {
-  readonly kind: "thinking";
-  readonly key: string;
-  readonly text: string;
-  readonly streaming?: boolean;
-  readonly duration?: number;
-}
-
-/**
- * Joins back-to-back thoughts, then hands a finished thought to the tool step it led to (`thought` on that step), so the
- * steps read as what was done instead of "thought, step, thought, step". One before words or the end, and the one
- * streaming now, stay thoughts.
- */
-export function foldThoughts<T extends { readonly kind: string }>(
-  steps: readonly (T | FoldableThought)[],
-): (T | FoldableThought | (T & { readonly thought: { readonly text: string; readonly duration?: number } }))[] {
-  const joined: (T | FoldableThought)[] = [];
-  for (const step of steps) {
-    const prev = joined[joined.length - 1];
-    if (step.kind === "thinking" && prev?.kind === "thinking" && !(prev as FoldableThought).streaming) {
-      const a = prev as FoldableThought;
-      const b = step as FoldableThought;
-      const duration = a.duration !== undefined || b.duration !== undefined ? (a.duration ?? 0) + (b.duration ?? 0) : undefined;
-      joined[joined.length - 1] = { ...b, text: `${a.text.trim()}\n\n${b.text.trim()}`, ...(duration !== undefined ? { duration } : {}) };
-    } else {
-      joined.push(step);
-    }
-  }
-  const out: (T | FoldableThought | (T & { readonly thought: { readonly text: string; readonly duration?: number } }))[] = [];
-  for (let i = 0; i < joined.length; i++) {
-    const step = joined[i]!;
-    const next = joined[i + 1];
-    if (step.kind === "thinking" && next?.kind === "tool") {
-      const thought = step as FoldableThought;
-      if (!thought.streaming) {
-        out.push({ ...(next as T), thought: { text: thought.text.trim(), ...(thought.duration !== undefined ? { duration: thought.duration } : {}) } });
-        i += 1;
-        continue;
-      }
-    }
-    out.push(step);
-  }
-  return out;
-}
-
 /** What a long tool text shows before it is opened whole. */
 export interface TextPreview {
   readonly text: string;
@@ -212,15 +110,4 @@ export function previewText(text: string, lines: number, chars: number, from: "h
     cut = true;
   }
   return { text: cut ? shown : text.trimEnd(), hiddenLines: all.length - kept, cut };
-}
-
-export type TurnStop = EntryStop | { readonly kind: "cut" };
-
-/**
- * Resolves how a turn's last assistant entry ended: server-projected `EntryStop` (`aborted`/`length`/`error`),
- * or `"cut"` when the entry expected tool results that never arrived after streaming ended.
- */
-export function resolveTurnStop(stop: EntryStop | undefined, expectingTools: boolean | undefined, unanswered: boolean): TurnStop | undefined {
-  if (stop) return stop;
-  return expectingTools && unanswered ? { kind: "cut" } : undefined;
 }

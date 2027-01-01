@@ -645,7 +645,6 @@
     "status.offline": "Short connection indicator: cannot connect and is retrying",
     "status.unauthorized": "Stored device credentials no longer work (not 'expired'); tell the person to pair again",
     "error.disconnected": "The app reconnects automatically; once reconnected, check whether the action took effect",
-    "chat.thought": "Summary chip label for completed thinking beside tool count",
     "chat.step.thought": "Step header label inside the expanded process timeline",
     "chat.step.waitsForRoom": "Small tag after a step's name in the timeline: a build or test run that has not started because the computer is overloaded",
     "chat.leakedToolCall": "Plain-language message when a model writes raw tool syntax into text; avoid parser jargon like 'leaked'",

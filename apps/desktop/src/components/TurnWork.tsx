@@ -1,55 +1,39 @@
 // How a turn works, in three layers that look the same wherever they stand (docs/design-system.md §10):
-//   1. the head: what state the turn is in and for how long; it opens the rest
+//   1. the head: what state the turn is in and for how long
 //   2. what the agent said: at the edge of the reply, in ink
-//   3. its steps: set in and muted; the one it is on is in ink
-// Closed, at work there is the latest thing said and the step it is on, whose line changes its words in place; over, there
-// is the answer. Opened, each thing said has one line of what was done for it, and that line opens on the steps.
-// What stands where is worked out in turnWork.ts.
+//   3. under each thing said, one line for the steps that came of it: set in and muted; the one it is at is in ink
+// At work it only grows: what shows once stays. Over, it folds into its head, and the answer stands under that. Opened
+// again, it is what it was. What stands where is worked out in turnWork.ts.
 import * as stylex from "@stylexjs/stylex";
-import { Fragment, type MouseEvent, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
 import { Facts } from "@/components/ui/Facts";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, fontSize, layout, lineHeight, motion, radii } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
+import type { LiveTurn } from "../../../../src/shared/live-turn.ts";
+import type { GookoClient } from "../client.ts";
 import { language, useT } from "../i18n.ts";
 import type { ProcessStep, TurnSegment } from "../turnAssembly.ts";
 import { formatTurnDuration } from "../turnFolding.ts";
 import {
-  answeredGroups,
-  isTool,
-  lineIds,
-  nowAt,
-  type Standing,
-  standingAtWork,
-  thoughtLine,
+  answerLast,
+  asBefore,
+  type FoldedTurn,
+  type NowLine,
+  nowLine,
+  standingSteps,
+  stepsOf,
   type Words,
   type WorkGroup,
-  type WorkItem,
+  withoutOpenThought,
   workGroups,
-  workItems,
 } from "../turnWork.ts";
 import { ReportPictures } from "../views/conversation/ReportPictures.tsx";
-import { RunReports } from "../views/conversation/RunResultCards.tsx";
-import { TriggerDetailContent } from "../views/conversation/systemTriggers.tsx";
 import { anyFailed, triggerWords, turnLines } from "../views/conversation/triggerWords.ts";
+import { GroupLine } from "./GroupLine.tsx";
 import { Markdown } from "./Markdown.tsx";
-import { ThoughtText } from "./StepDetail.tsx";
-import { type LineOf, OwnStepLine, RunLine, StepLine } from "./StepLine.tsx";
-import { useOpenLines } from "./useOpenLines.ts";
-
-/** What the head of a finished turn says of its steps: how long they took, else what they were. */
-function settledLabel(steps: readonly ProcessStep[], durationMs: number | undefined, t: ReturnType<typeof useT>): string {
-  if (durationMs !== undefined && durationMs >= 1000) return t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) });
-  // What woke it is in the head already.
-  const own = steps.filter((step) => step.kind !== "trigger");
-  if (own.length === 0) return "";
-  // Reading on from the middle of a turn whose memory was organized before its first step.
-  if (own.every((step) => step.kind === "organized")) return t("chat.memoryOrganized");
-  const tools = own.filter((step) => step.kind === "tool").length;
-  if (tools === 0) return t("chat.thought");
-  return t(own.some((step) => step.kind === "thinking") ? "chat.processBoth" : "chat.processTools", { count: tools });
-}
+import { type LineOf, StepBody, StepLine, useLineWords } from "./StepLine.tsx";
 
 /** Gooko's working mark: a 3×3 grid that breathes corner to corner. */
 const PIXEL_DELAYS = [0, 120, 240, 120, 240, 360, 240, 360, 480];
@@ -58,25 +42,24 @@ const PIXEL_DELAYS = [0, 120, 240, 120, 240, 360, 240, 360, 480];
 export function TurnHead({
   facts,
   active = false,
+  still = false,
   failed = false,
   open = false,
-  opensUp = false,
   onToggle,
 }: {
   facts: readonly (string | undefined)[];
   active?: boolean;
+  /** It is at work but does nothing: it waits for its person. */
+  still?: boolean;
   /** It was woken by something that did not end well, and says nothing of it itself. */
   failed?: boolean;
   open?: boolean;
-  /** What it opens is over what shows already, which stays where it is (Conversation.tsx, handleToggleClick). */
-  opensUp?: boolean;
   onToggle?: () => void;
 }) {
   return (
     <button
       type="button"
       data-turn-head=""
-      data-opens-up={opensUp ? "" : undefined}
       {...stylex.props(styles.head, !onToggle && styles.headStatic, turnHeadMarker)}
       aria-expanded={onToggle ? open : undefined}
       disabled={!onToggle}
@@ -85,7 +68,7 @@ export function TurnHead({
       {active && (
         <span {...stylex.props(styles.mark)} aria-hidden="true">
           {PIXEL_DELAYS.map((delay, i) => (
-            <i key={i} {...stylex.props(styles.pixel, styles.pixelDelay(delay))} />
+            <i key={i} {...stylex.props(styles.pixel, still ? styles.pixelStill : styles.pixelDelay(delay))} />
           ))}
         </span>
       )}
@@ -98,29 +81,22 @@ export function TurnHead({
   );
 }
 
-/** An answered card, and how many of the turn's segments come before it. It always shows. */
+/** A card its person answered, and how many of the turn's segments come before it. It always shows. */
 export interface TurnCard {
   readonly key: string;
   readonly at: number;
   readonly node: ReactNode;
 }
 
-/** The open thought while it is thought: it has no step yet that it could go by. */
-const LIVE_THOUGHT = "live-thought";
 const NO_CARDS: readonly TurnCard[] = [];
+type TriggerStep = Extract<ProcessStep, { kind: "trigger" }>;
 
 export function TurnWork({
   segments,
   cards = NO_CARDS,
-  hasHead,
-  atWork,
-  answer,
-  active,
-  streaming = false,
-  writesStep = false,
-  activeLabel,
-  note,
-  startedAt,
+  live,
+  isWorking,
+  folded,
   durationMs,
   broken,
   unanswered = false,
@@ -132,361 +108,221 @@ export function TurnWork({
   /** All of the turn, its answer too. */
   segments: readonly TurnSegment[];
   cards?: readonly TurnCard[];
-  /** Words alone need none. */
-  hasHead: boolean;
-  /** It is at work, or where it broke off: its latest words and step show. `underHead`: the segments that do not any more. */
-  atWork?: { readonly underHead: ReadonlySet<string> };
-  /** Over: the words that stand under the head. None: of a turn without a head all do, of one with a head nothing does. */
-  answer?: string;
-  /** It works: the head says so, and for how long. */
-  active: boolean;
-  /** Its last words may be still being written. */
-  streaming?: boolean;
-  /** They are whole and the message goes on: a step is being written. Once it is stored without one, all is said. */
-  writesStep?: boolean;
-  /** What the head says in place of how long it has been at work: that it waits on its person. */
-  activeLabel?: string;
-  /** What is said in place of the step: which retry it is. */
-  note?: string;
-  /** When the live turn began: the head counts up from it. */
-  startedAt?: number;
+  /** The turn as the server has it, while it goes on. */
+  live?: LiveTurn;
+  /** It is at work: its head says so, and its last line what it is at. Not once it only ends its sentence. */
+  isWorking: boolean;
+  /** It is over, and what it did is in its head. None: all of it stands. */
+  folded?: FoldedTurn;
   durationMs?: number;
   /** It did not finish, and nothing else says so. */
   broken?: string;
   /** It ended without a reply: the head then says how the command that woke it went, as nothing else does. */
   unanswered?: boolean;
+  /** Whether what is in the head was opened. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useT();
-  const now = useNow(active);
-  const underHead = atWork?.underHead;
+  const words = useLineWords();
   const cardAts = useMemo(() => cards.map((card) => card.at), [cards]);
-  const groups = useMemo(() => {
-    const all = workGroups(segments, cardAts);
-    return underHead || answer === undefined ? all : answeredGroups(all, answer);
-  }, [segments, cardAts, underHead, answer]);
-  const standing = useMemo<readonly Standing[]>(
-    () =>
-      underHead
-        ? standingAtWork(groups, underHead)
-        : groups.map(({ words }) => ({ words: words !== undefined && (!hasHead || words.key === answer), line: false })),
-    [groups, underHead, hasHead, answer],
-  );
-
-  const waits = activeLabel !== undefined;
-  const lastAt = groups.length - 1;
-  const quietSince = useQuietSince(active && !waits && writesStep, groups[lastAt]);
-  const at = nowAt(groups[lastAt], active && !waits ? now : undefined, quietSince);
-  const elapsed = active && startedAt !== undefined && !waits ? now - startedAt : 0;
-  // In its first second the head itself says that it thinks.
-  const thinks = active && !waits && note === undefined && elapsed >= 1000 ? at.thinks : undefined;
-
-  // A line opened where it stands stays there, whatever comes after it, until it is closed.
-  const ids = useMemo(() => [LIVE_THOUGHT, ...groups.flatMap((group) => group.steps.flatMap(lineIds))], [groups]);
-  const openLines = useOpenLines(scopeKey, ids);
-  const isOpenLine = (step: ProcessStep) => lineIds(step).some((id) => openLines.has(id));
-  const toggleLine = (step: ProcessStep) => {
-    if (isOpenLine(step)) openLines.close(lineIds(step));
-    else openLines.open(lineIds(step)[0]!);
-  };
-  // So does a thought that was open while it was thought: by the step it led to. It may also have come to nothing.
-  const liveThought = useRef("");
-  if (thinks?.text) liveThought.current = thinks.text;
-  const isPaused = active && (waits || note !== undefined);
-  const thoughtIsOver = openLines.has(LIVE_THOUGHT) && !thinks && !isPaused;
-  useLayoutEffect(() => {
-    if (!thoughtIsOver) return;
-    openLines.close([LIVE_THOUGHT]);
-    const line = thoughtLine(groups, liveThought.current);
-    if (line) openLines.open(line);
-  }, [thoughtIsOver, groups, openLines]);
-
-  const placed = groups.map((group, i): Placed => {
-    const isLast = i === lastAt;
-    const on = isLast ? at : nowAt(group);
-    const current = standing[i]!.line && !(isLast && (waits || note !== undefined)) ? on.step : undefined;
-    // What is being thought is said by the line of what it is on, and goes to the step it leads to.
-    const steps = isLast && active && group.steps.at(-1)?.kind === "thinking" ? group.steps.slice(0, -1) : group.steps;
-    const stands = (step: ProcessStep) => step === current || isOpenLine(step);
-    const items = workItems(steps, stands);
-    return {
-      group,
-      items,
-      current,
-      stands,
-      isShown: standing[i]!.words || current !== undefined || steps.some(isOpenLine) || (isLast && (thinks !== undefined || (active && note !== undefined))),
-    };
-  });
-  const hides = placed.some(({ items, stands, isShown }) => !isShown || items.some((item) => item.kind === "run" || !stands(item.step)));
-  const isOpen = open && hides && hasHead;
-  const [everOpened, setEverOpened] = useState(isOpen);
-  if (isOpen && !everOpened) setEverOpened(true);
+  const kept = folded?.kept;
+  const groups = useGroups(segments, cardAts, folded === undefined, kept);
+  const last = groups.at(-1);
+  const said = useNowAt(isWorking ? live : undefined, last, client);
 
   const all = useMemo(() => groups.flatMap((group) => group.steps), [groups]);
-  const triggers = useMemo(() => all.flatMap((step) => (step.kind === "trigger" ? [step.trigger] : [])), [all]);
-  const lines = turnLines(triggers);
-  const reports = useMemo(() => triggers.flatMap((trigger) => trigger.cards ?? []), [triggers]);
-  const label = active
-    ? (activeLabel ?? (elapsed >= 1000 ? t("chat.workingFor", { duration: formatTurnDuration(elapsed, language()) }) : t("chat.working")))
-    : settledLabel(all, durationMs, t);
+  const own = useMemo(() => groups.flatMap(stepsOf), [groups]);
+  const triggers = useMemo(() => all.flatMap((step) => (step.kind === "trigger" ? [step] : [])), [all]);
+  const lines = turnLines(triggers.map((step) => step.trigger));
+  const reports = useMemo(() => triggers.flatMap((step) => step.trigger.cards ?? []), [triggers]);
+
+  const isFolded = folded?.hasWork === true;
+  const hides = isFolded && (triggers.length > 0 || groups.some((group) => group.key !== kept || stepsOf(group).length > 0));
+  const isOpen = isFolded && open && hides;
+  const drawn = useDrawn(!isFolded || isOpen);
+
+  const elapsed = live && said.at !== undefined ? ("ms" in live.clock ? live.clock.ms : said.at - live.clock.since) : 0;
+  const lasted = useRef(0);
+  if (elapsed > 0) lasted.current = elapsed;
+  const isAsking = isWorking && live?.now.is === "asking";
+  const label = isAsking
+    ? t("chat.waitingForAnswer")
+    : isWorking
+      ? elapsed >= 1000
+        ? t("chat.workingFor", { duration: formatTurnDuration(elapsed, language()) })
+        : t("chat.working")
+      : overLabel(durationMs ?? lasted.current, own, t, words);
+  const facts = [triggerWords(lines, t, { outcome: unanswered }), label, broken];
+  // Words alone have none once they are all there is.
+  const hasHead = (folded === undefined || isFolded) && facts.some(Boolean);
 
   const of: LineOf = { client, scopeKey };
-  const lastKey = segments.at(-1)?.key;
-  const lastWords = segments.findLast((seg) => seg.kind === "text")?.key;
   const shownCards = (from: number, to: number) =>
     cards.filter((card) => card.at >= from && card.at <= to).map((card) => <Fragment key={card.key}>{card.node}</Fragment>);
 
-  // What does not show goes into the head together, up to what does.
-  const parts: ReactNode[] = [];
-  let hidden: Placed[] = [];
+  const rows: ReactNode[] = [];
   let hasAbove = false;
-  const fold = (isEnd: boolean) => {
-    if (hidden.length === 0) return;
-    parts.push(
-      <Earlier key={`earlier-${hidden[0]!.group.key}`} open={isOpen} follows={underHead !== undefined} endsWork={isEnd}>
-        {everOpened && hidden.map(({ group }) => <Group key={group.key} {...of} group={group} isLive={active} only={all} />)}
-      </Earlier>,
+  for (const [i, group] of groups.entries()) {
+    const between = shownCards(i === 0 ? 0 : groups[i - 1]!.at + 1, group.at);
+    rows.push(...between);
+    if (between.length > 0) hasAbove = false;
+    const isLast = group === last;
+    const isKept = group.key === kept;
+    const stands = !isFolded || isOpen || isKept;
+    // What a thought led to is told with the step; the one that is thought now is the line's own.
+    const steps = isFolded ? stepsOf(group) : standingSteps(isLast && isWorking ? withoutOpenThought(group) : group, isLast);
+    const hasLine = steps.length > 0 || (isLast && said.line !== undefined);
+    const hasSaid = group.words !== undefined || hasLine;
+    const line = (
+      <div {...stylex.props(styles.steps, group.words !== undefined && hasLine && styles.stepsUnder)}>
+        <GroupLine
+          {...of}
+          name={group.key}
+          steps={steps}
+          now={isLast ? said.line : undefined}
+          at={isLast && said.line ? said.at : undefined}
+          thought={isLast ? said.thought : undefined}
+          isAlone={isFolded && own.length === 1 && own[0]!.kind === "thinking"}
+        />
+      </div>
     );
-    hidden = [];
-  };
-  for (const [i, place] of placed.entries()) {
-    const { group, items, current, stands, isShown } = place;
-    const between = shownCards(i === 0 ? 0 : placed[i - 1]!.group.at + 1, group.at);
-    if (between.length > 0) {
-      fold(false);
-      parts.push(...between);
-      hasAbove = false;
-    }
-    if (!isShown) {
-      hidden.push(place);
-      continue;
-    }
-    fold(!underHead);
-    const isLast = i === lastAt;
-    // What it says in place of a step.
-    const says =
-      isLast && note !== undefined
-        ? { text: note, isNow: true }
-        : isLast && thinks
-          ? {
-              // With nothing said or done yet the head counts the same seconds.
-              text:
-                now - thinks.since >= 1000 && (group.words || group.steps.some(isTool))
-                  ? t("chat.step.thinkingFor", { duration: formatTurnDuration(now - thinks.since, language()) })
-                  : t("chat.step.thinking"),
-              isNow: true,
-              open: openLines.has(LIVE_THOUGHT),
-              onToggle: thinks.text ? () => (openLines.has(LIVE_THOUGHT) ? openLines.close([LIVE_THOUGHT]) : openLines.open(LIVE_THOUGHT)) : undefined,
-              children: <ThoughtText text={thinks.text} client={client} xstyle={styles.thought} />,
-            }
-          : undefined;
-    let lineAt = 0;
-    parts.push(
-      <div key={group.key} {...stylex.props(styles.shown, hasAbove && styles.shownNext)}>
-        {group.words && (
-          <Said
-            words={group.words}
-            client={client}
-            streaming={streaming && group.words.key === lastWords}
-            isAnswer={group.words.key === lastWords && (!atWork || lastKey === lastWords)}
-          />
-        )}
-        {(items.length > 0 || says) && (
-          <div {...stylex.props(group.words && styles.steps, styles.stepsIn)}>
-            {[...items, ...(says ? [says] : [])].map((item) => {
-              // In one list with the steps: it is the same line.
-              if ("text" in item) return <StepLine key={`line-${lineAt}`} {...of} says={item} />;
-              if (item.kind === "run" || !stands(item.step)) {
-                return (
-                  <Fold key={`in-${item.kind === "run" ? item.key : item.step.key}`} open={isOpen}>
-                    {everOpened && <Item {...of} item={item} isLive={active} only={all} />}
-                  </Fold>
-                );
-              }
-              const { step } = item;
-              return (
-                // By its place, not by its step: what the turn is on changes its words, and keeps the focus.
-                <StepLine
-                  key={`line-${lineAt++}`}
-                  {...of}
-                  step={step}
-                  isNow={active && step === current}
-                  now={active && step === current ? now : undefined}
-                  others={isLast && step === current && !isOpen ? at.others.length : 0}
-                  showsImages={isOpen || isOpenLine(step)}
-                  open={isOpenLine(step)}
-                  onToggle={() => toggleLine(step)}
-                />
-              );
-            })}
+    rows.push(
+      <Fold
+        key={group.key}
+        open={stands}
+        clip={!isFolded || isKept ? styles.unclipped : undefined}
+        xstyle={isOpen && !isKept && styles.openedByHand}
+        data-turn-group=""
+      >
+        {isKept && isOpen && <div data-turn-rule="" {...stylex.props(styles.rule)} />}
+        {(stands || drawn) && (
+          <div
+            {...stylex.props(
+              hasSaid && styles.group,
+              hasLine && !group.words && styles.groupWordless,
+              hasSaid && hasAbove && !(isKept && isFolded) && styles.groupNext,
+            )}
+          >
+            {i === 0 && isFolded && triggers.length > 0 && !isKept && <Woken {...of} steps={triggers} isAll={all.length === 1} />}
+            {group.words && <Said words={group.words} client={client} streaming={live !== undefined && isLast} isAnswer={isKept || isLast} />}
+            {isKept && isFolded ? <Fold open={isOpen}>{drawn && line}</Fold> : line}
           </div>
         )}
-      </div>,
+      </Fold>,
     );
-    hasAbove = true;
+    hasAbove ||= hasSaid;
   }
-  fold(!underHead);
-  parts.push(...shownCards(placed.length > 0 ? placed.at(-1)!.group.at + 1 : 0, Number.POSITIVE_INFINITY));
+  rows.push(...shownCards(last ? last.at + 1 : 0, Number.POSITIVE_INFINITY));
 
-  const facts = [triggerWords(lines, t, { outcome: unanswered }), label, broken];
   return (
-    <div {...stylex.props(styles.root)} data-active={active || undefined}>
-      {/* None where there is nothing to say: all it did was to look up a tool, in no time. */}
-      {hasHead && facts.some(Boolean) && (
-        <TurnHead
-          facts={facts}
-          active={active}
-          failed={!active && unanswered && anyFailed(lines)}
-          open={isOpen}
-          opensUp={underHead !== undefined}
-          onToggle={hides ? () => onOpenChange(!isOpen) : undefined}
-        />
-      )}
+    <div {...stylex.props(styles.root)} data-active={isWorking || undefined}>
+      <Fold open={hasHead} clip={styles.unclipped}>
+        {(hasHead || live !== undefined) && (
+          <TurnHead
+            facts={facts}
+            active={isWorking}
+            still={isAsking}
+            failed={live === undefined && unanswered && anyFailed(lines)}
+            open={isOpen}
+            onToggle={hides ? () => onOpenChange(!isOpen) : undefined}
+          />
+        )}
+      </Fold>
       {/* The agent is told that they are seen here. While it works, its steps name what came back without its report. */}
-      {reports.length > 0 && <ReportPictures client={client} cards={reports} hidden={isOpen && !active} onShowAll={() => onOpenChange(true)} />}
-      {parts}
+      {reports.length > 0 && <ReportPictures client={client} cards={reports} hidden={isOpen} onShowAll={() => onOpenChange(true)} />}
+      {rows}
     </div>
   );
 }
 
-interface Placed {
-  readonly group: WorkGroup;
-  readonly items: readonly WorkItem[];
-  /** The step its line says. */
-  readonly current?: ProcessStep;
-  /** Whether a step of it has its line also while the head is closed. */
-  readonly stands: (step: ProcessStep) => boolean;
-  readonly isShown: boolean;
+/** What the head of a turn that is over says: how long it took, else what it did. */
+function overLabel(ms: number, steps: readonly ProcessStep[], t: ReturnType<typeof useT>, words: ReturnType<typeof useLineWords>): string {
+  if (ms >= 1000) return t("chat.workedFor", { duration: formatTurnDuration(ms, language()) });
+  return steps.length > 0 ? words.ofSteps(steps).text : "";
 }
 
-/** The time, each second while it is counted. */
-function useNow(counts: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
+/** The groups, each the same object for as long as it is drawn the same: the turn is put together anew with every letter. */
+function useGroups(segments: readonly TurnSegment[], cards: readonly number[], stands: boolean, kept: string | undefined): readonly WorkGroup[] {
+  const before = useRef<readonly WorkGroup[]>([]);
+  return useMemo(() => {
+    const found = workGroups(segments, cards);
+    const groups = kept === undefined ? found : answerLast(found, kept);
+    before.current = asBefore(before.current, stands && groups[0]?.key !== OPENING.key ? [OPENING, ...groups] : groups);
+    return before.current;
+  }, [segments, cards, stands, kept]);
+}
+/**
+ * What comes before the first words. It has its place from the start, when nothing was said or done yet, and keeps it: a
+ * thought that was opened in it may turn out to be of a step further down.
+ */
+const OPENING: WorkGroup = { key: "after:", at: 0, steps: [] };
+
+interface SaidNow {
+  /** What the turn is at, in the line there is for it. */
+  readonly line?: NowLine;
+  /** The time on the server. */
+  readonly at?: number;
+  /** What is being thought, when it lets it be read. */
+  readonly thought?: string;
+}
+
+/** What the turn is at by now: said again each second, for how long it has been, and once it says something else. */
+function useNowAt(live: LiveTurn | undefined, group: WorkGroup | undefined, client: GookoClient): SaidNow {
+  const [, tick] = useReducer((count: number) => count + 1, 0);
+  const counts = live !== undefined;
+  const at = counts ? client.serverNow() : 0;
+  const { line, changesIn } = live ? nowLine(live, group, at) : {};
   useEffect(() => {
     if (!counts) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [counts]);
-  return now;
+  useEffect(() => {
+    if (changesIn === undefined) return;
+    const timer = setTimeout(tick, changesIn);
+    return () => clearTimeout(timer);
+  });
+  if (!live) return {};
+  const part = live.now.is === "thinking" ? live.now.part : undefined;
+  const thought = part === undefined ? undefined : live.answer?.parts.find(({ id }) => id === part)?.text;
+  return { at, ...(line ? { line } : {}), ...(thought === undefined ? {} : { thought }) };
 }
 
-/** Since when it `isQuiet`, after what it has said and done by now. */
-function useQuietSince(isQuiet: boolean, group: WorkGroup | undefined): number | undefined {
-  const doing = isQuiet && group ? `${group.key}:${group.steps.length}` : undefined;
-  const [quiet, setQuiet] = useState<{ readonly doing: string; readonly since: number }>();
-  useEffect(() => setQuiet(doing === undefined ? undefined : { doing, since: Date.now() }), [doing]);
-  return quiet?.doing === doing ? quiet?.since : undefined;
+/** Whether what is in the head is drawn: a while after it closes it is not, so a long conversation is made of what shows. */
+function useDrawn(shows: boolean): boolean {
+  const [drawn, setDrawn] = useState(shows);
+  useEffect(() => {
+    if (shows) {
+      setDrawn(true);
+      return;
+    }
+    const timer = setTimeout(() => setDrawn(false), CLOSED_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [shows]);
+  return shows || drawn;
+}
+/** Longer than a fold takes to close. */
+const CLOSED_AFTER_MS = 600;
+
+/** What woke the turn, which its head names: what came with it. */
+function Woken({ steps, isAll, ...of }: LineOf & { steps: readonly TriggerStep[]; isAll: boolean }) {
+  return (
+    <div {...stylex.props(styles.woken)}>
+      {/* A run has cards of its own; and with nothing beside it, one more click would be for nothing. */}
+      {steps.map((step) => (step.trigger.cards || isAll ? <StepBody key={step.key} {...of} step={step} /> : <StepLine key={step.key} {...of} step={step} />))}
+    </div>
+  );
 }
 
 /** What the agent said, the same wherever it stands: over its steps, and as the answer. */
-const Said = memo(function Said({
-  words,
-  client,
-  streaming = false,
-  isAnswer = false,
-}: Pick<LineOf, "client"> & { words: Words; streaming?: boolean; isAnswer?: boolean }) {
+const Said = memo(function Said({ words, client, streaming, isAnswer }: Pick<LineOf, "client"> & { words: Words; streaming: boolean; isAnswer: boolean }) {
   return (
     <Markdown client={client} files={words.files} streaming={streaming} reply finalAnswer={isAnswer}>
       {words.text}
     </Markdown>
   );
 });
-
-/** One of the lines the head opens on. `only`: all that the turn did. */
-function Item({ item, isLive, only, ...of }: LineOf & { item: WorkItem; isLive: boolean; only: readonly ProcessStep[] }) {
-  if (item.kind === "run") return <RunLine {...of} steps={item.steps} />;
-  const { step } = item;
-  // One more click for what there is nothing beside: the thought of a turn that only thought, and over, what came back.
-  if (!isLive && step.kind === "thinking" && only.every(({ kind }) => kind === "thinking" || kind === "trigger")) {
-    return <ThoughtText text={step.text.trim()} client={of.client} xstyle={styles.thought} />;
-  }
-  if (!isLive && step.kind === "trigger") {
-    const { cards, body, details } = step.trigger;
-    if (cards) return <RunReports client={of.client} cards={cards} stateKey={step.key} />;
-    if (only.length === 1) return <TriggerDetailContent body={body} details={details} client={of.client} />;
-  }
-  return <OwnStepLine {...of} step={step} />;
-}
-
-const Group = memo(function Group({ group, isLive, only, ...of }: LineOf & { group: WorkGroup; isLive: boolean; only: readonly ProcessStep[] }) {
-  const items = workItems(group.steps);
-  return (
-    <div>
-      {group.words && <Said words={group.words} client={of.client} />}
-      {items.length > 0 && (
-        <div {...stylex.props(group.words && styles.steps, styles.stepsIn)}>
-          {items.map((item) => (
-            <Item key={item.kind === "run" ? item.key : item.step.key} {...of} item={item} isLive={isLive} only={only} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-});
-
-const isAtEnd = (el: HTMLElement) => el.scrollHeight - el.clientHeight - el.scrollTop < 24;
-
-/**
- * What the head opens on, at a height of its own and scrolling in it, so that the head stays in reach. At work (`follows`)
- * it is at its end, beside what the turn is on; over, it opens from its top.
- */
-function Earlier({ open, follows, endsWork, children }: { open: boolean; follows: boolean; endsWork: boolean; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  const sticks = useRef(follows);
-  const [fade, setFade] = useState({ top: false, bottom: false });
-  const place = () => {
-    const el = box.current;
-    if (!el) return;
-    if (follows && sticks.current) el.scrollTop = el.scrollHeight;
-    else sticks.current = isAtEnd(el);
-    const top = el.scrollTop > 1;
-    const bottom = el.scrollHeight - el.clientHeight - el.scrollTop > 1;
-    setFade((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
-  };
-  const placeRef = useRef(place);
-  placeRef.current = place;
-  // While it closes it keeps its place.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens
-  useLayoutEffect(() => {
-    if (!open || !box.current) return;
-    sticks.current = follows;
-    if (!follows) box.current.scrollTop = 0;
-    placeRef.current();
-  }, [open]);
-  // Before each frame is drawn: what is said next, a line that opens, words that wrap again.
-  useLayoutEffect(() => {
-    const sizes = new ResizeObserver(() => placeRef.current());
-    sizes.observe(box.current!);
-    sizes.observe(content.current!);
-    return () => sizes.disconnect();
-  }, []);
-  const onScroll = () => {
-    sticks.current = isAtEnd(box.current!);
-    placeRef.current();
-  };
-  // What a person opens in it grows down from where they pressed: it does not go to its end then.
-  const onClick = (event: MouseEvent) => {
-    if ((event.target as Element).closest("button")) sticks.current = false;
-  };
-  return (
-    <Fold open={open}>
-      <div
-        ref={box}
-        data-turn-steps=""
-        onScroll={onScroll}
-        onClickCapture={onClick}
-        {...stylex.props(styles.earlier, endsWork && styles.earlierEnd, styles.fades(fade.top, fade.bottom))}
-      >
-        <div ref={content} {...stylex.props(styles.groups)}>
-          {children}
-        </div>
-      </div>
-    </Fold>
-  );
-}
 
 const pulse = stylex.keyframes({
   "0%, 100%": { opacity: 1 },
@@ -496,7 +332,7 @@ const pulse = stylex.keyframes({
 const styles = stylex.create({
   root: { display: "flex", flexDirection: "column" },
   head: {
-    display: "inline-flex",
+    display: "flex",
     alignItems: "center",
     gap: 6,
     width: "fit-content",
@@ -526,14 +362,14 @@ const styles = stylex.create({
   headWordsActive: { color: colors.text },
   headChevron: { color: { default: colors.faint, [stylex.when.ancestor(":hover", turnHeadMarker)]: colors.muted } },
   headChevronHidden: { opacity: 0 },
-  // Drawn: nine dots in the box of a letter.
+  // Drawn: nine dots in the box of a letter. With the 6 after it, a step under the words of the head is 20 in.
   mark: {
     display: "grid",
     gridTemplateColumns: "repeat(3, 2.5px)",
     gridAutoRows: "2.5px",
     gap: 1.5,
     placeContent: "center",
-    width: 13,
+    width: 14,
     height: 13,
     flexShrink: 0,
   },
@@ -552,32 +388,23 @@ const styles = stylex.create({
   pixelDelay: (delay: number) => ({
     animationDelay: `${delay}ms`,
   }),
-  earlier: {
-    // Outside of what scrolls, so that it is the same wherever that is.
-    marginTop: 6,
-    marginBottom: 6,
-    maxHeight: "min(400px, 50vh)",
-    overflowY: "auto",
-    scrollbarWidth: "none",
-    overflowAnchor: "none",
+  pixelStill: { animationName: "none" },
+  // What stands as it is, cuts nothing off: a wide table, the ring of what has the focus.
+  unclipped: { overflow: "visible" },
+  // It was not drawn while it was closed: it grows from nothing all the same.
+  openedByHand: {
+    gridTemplateRows: { default: "1fr", "@starting-style": "0fr" },
+    opacity: { default: 1, "@starting-style": 0 },
   },
-  // About twice that before the answer: the work ends there.
-  earlierEnd: { marginBottom: 20 },
-  // The fades grow and shrink (registered lengths in base.css) instead of switching on and off.
-  fades: (top: boolean, bottom: boolean) => ({
-    "--gooko-fade-top": top ? "20px" : "0px",
-    "--gooko-fade-bottom": bottom ? "20px" : "0px",
-    maskImage: "linear-gradient(to bottom, transparent 0, black var(--gooko-fade-top), black calc(100% - var(--gooko-fade-bottom)), transparent 100%)",
-    transitionProperty: "--gooko-fade-top, --gooko-fade-bottom",
-    transitionDuration: motion.panel,
-    transitionTimingFunction: layout.ease,
-  }),
-  // Two things said are 12 apart, here and where they show.
-  groups: { display: "flex", flexDirection: "column", gap: 12 },
-  shown: { paddingTop: 6 },
-  shownNext: { paddingTop: 12 },
-  steps: { paddingTop: 2 },
-  // By its place alone: no line down the side, no mark.
-  stepsIn: { paddingLeft: 16 },
-  thought: { paddingInline: 0, lineHeight: lineHeight.body },
+  group: { paddingTop: 6 },
+  // A line takes as much as words do, which take its place when nothing was done before them.
+  groupWordless: { paddingTop: 4 },
+  // Two things said are 12 apart.
+  groupNext: { paddingTop: 12 },
+  // A step begins where the words of the head do, after its mark.
+  steps: { paddingLeft: 20 },
+  stepsUnder: { paddingTop: 2 },
+  woken: { paddingLeft: 20, paddingBottom: 2 },
+  // Between how it got there and the answer.
+  rule: { height: 1, marginTop: 12, marginBottom: 6, backgroundColor: colors.line },
 });

@@ -338,7 +338,7 @@ export const conversationStyles = stylex.create({
     transitionDuration: motion.fast,
     transitionTimingFunction: "ease",
   },
-  msgAssistantFooterEarlier: {
+  msgAssistantFooter: {
     position: "absolute",
     top: "100%",
     left: -4,
@@ -362,14 +362,8 @@ export const conversationStyles = stylex.create({
     transitionDuration: motion.fast,
     transitionTimingFunction: "ease",
   },
-  msgAssistantFooterLatest: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    marginLeft: -4,
-    width: "fit-content",
-    whiteSpace: "nowrap",
-  },
+  // Under the latest reply it shows by itself. It takes no height either: the reply would move up for it as it ends.
+  msgAssistantFooterLatest: { opacity: 1, pointerEvents: "auto" },
   msgTime: {
     fontSize: fontSize.small,
     // As high as the buttons beside it.

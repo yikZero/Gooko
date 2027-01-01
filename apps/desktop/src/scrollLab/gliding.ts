@@ -120,7 +120,7 @@ export function glidingScenarios(lab: Lab): Record<string, () => Promise<void>> 
       const from = topOf(row)!;
       void lab.send();
       // Until it is on its way, and not yet there.
-      while (Math.abs(topOf(row)! - from) < 45) await frame();
+      while (Math.abs(topOf(row)! - from) < 55) await frame();
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
       await frame();
       atLeast("stopped on the way", lab.dist(), 2);

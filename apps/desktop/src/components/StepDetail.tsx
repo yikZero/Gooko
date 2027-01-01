@@ -25,8 +25,7 @@ const THOUGHT_LONG_PX = 144;
 type T = ReturnType<typeof useT>;
 
 export function scopedPersistKey(scopeKey: string | undefined, kind: string, stepKey: string): string | undefined {
-  if (!scopeKey || stepKey.startsWith("draft-")) return undefined;
-  return `${scopeKey}:${kind}:${stepKey}`;
+  return scopeKey && `${scopeKey}:${kind}:${stepKey}`;
 }
 
 export const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKey }: { step: ToolStep; client?: GookoClient; scopeKey?: string }) {
@@ -37,6 +36,8 @@ export const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKe
   const meta = [
     output ? t("chat.step.lines", { count: output.trimEnd().split("\n").length }) : undefined,
     typeof step.duration === "number" && step.status !== "running" ? formatStepDuration(step.duration, language()) : undefined,
+    // Said only here: the turn says by itself that it was stopped.
+    step.interrupted ? t("chat.step.interrupted") : undefined,
   ].filter((fact) => fact !== undefined);
   const nested = step.nested;
   const persist = (kind: string) => scopedPersistKey(scopeKey, kind, step.key);

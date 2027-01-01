@@ -1,6 +1,7 @@
 // Shared protocol re-exports and renderer-side client interfaces for GookoClient.
-import type { ConversationInfo, ConversationState, LiveDraft, ProjectedEntry, QueuedMessage, SearchResultKind } from "../../../src/protocol.ts";
+import type { ConversationInfo, ConversationState, Dock, ProjectedEntry, QueuedMessage, SearchResultKind } from "../../../src/protocol.ts";
 import type { NewTaskLink } from "../../../src/shared/gooko-uri.ts";
+import type { LiveTurn } from "../../../src/shared/live-turn.ts";
 
 export type {
   AssistantInfo,
@@ -111,17 +112,28 @@ export interface ConversationView {
   readonly entries: ProjectedEntry[];
   readonly total: number;
   readonly state: ConversationState;
-  readonly draft: LiveDraft;
+  /** The turn that goes on, as the server has it. */
+  readonly turn?: LiveTurn;
+  /** What stands over the composer. */
+  readonly dock?: Dock;
   /** The person's own messages no agent got, until taken back or dismissed. */
   readonly unsent: readonly QueuedMessage[];
   readonly loadingHistory: boolean;
-  /** The turn stopped from here, by its `turnStartedAt` (0: something else that Stop ends); see `isStopping`. */
-  readonly stoppingTurn?: number;
-  readonly compactionError?: { readonly id: number; readonly message: string };
+  /** What Stop was pressed on here (`stoppableIn`); see `isStopping`. */
+  readonly stoppedHere?: string;
 }
 
-/** Stop was pressed here and what it ends has not ended yet. */
-export const isStopping = (view: ConversationView): boolean => view.stoppingTurn !== undefined && view.stoppingTurn === (view.state.turnStartedAt ?? 0);
+/** Its memory is being organized, in a turn or without one. */
+export const isOrganizing = ({ turn }: Pick<ConversationView, "turn">): boolean => turn?.now.is === "organizing";
+
+/** A turn goes on, from the moment its message is taken. Organizing the memory without one is none. */
+export const isAtWork = (view: Pick<ConversationView, "turn">): boolean => view.turn !== undefined && !(isOrganizing(view) && view.turn.id === undefined);
+
+/** What Stop would end: that turn, or something that is none. */
+export const stoppableIn = (view: Pick<ConversationView, "turn">): string => (isAtWork(view) ? (view.turn?.id ?? "new") : "");
+
+/** Stop was pressed and what it ends has not ended yet. Said at once where it was pressed, before the server does. */
+export const isStopping = (view: ConversationView): boolean => view.turn?.now.is === "stopping" || view.stoppedHere === stoppableIn(view);
 
 export interface SearchRequestParams {
   readonly query: string;

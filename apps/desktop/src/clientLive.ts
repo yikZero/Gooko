@@ -1,12 +1,17 @@
-// Pure live-event reducer for GookoClient's per-conversation ConversationView.
-import type { Dock, LiveEvent, McpSignInNotice, PendingDecision, PendingSecretRequest, RoutineSecretNotice } from "../../../src/protocol.ts";
-import { endedTool, runningParts, startedTool, streamedParts, updatedTool } from "../../../src/shared/draft-parts.ts";
+// What the server says of a conversation that goes on, taken into the view of it: applied as it is, nothing is concluded
+// here (docs/guardrails/live-turn.md). Pure, for the tests. And what of the dock each card over the composer is.
+import { applyImmutable } from "@earendil-works/chord/delta";
+import type {
+  Dock,
+  McpSignInNotice,
+  PendingDecision,
+  PendingSecretRequest,
+  ProjectedEntry,
+  RoutineSecretNotice,
+  ServerMessage,
+} from "../../../src/protocol.ts";
+import type { LiveTurn } from "../../../src/shared/live-turn.ts";
 import type { ConversationView } from "./clientTypes.ts";
-
-/** What `reduceClientLiveEvent` takes: the protocol's `live` event. */
-export type ClientLiveEvent = LiveEvent;
-
-let nextCompactionErrorId = 0;
 
 /** Whether the running turn stands still until the card is answered: a message goes to it at once, in place of the answer. */
 export const turnWaitsOn = (decision: PendingDecision | undefined): boolean => Boolean(decision?.inTurn && !decision.keepsWorking);
@@ -60,47 +65,16 @@ export function dockMcpSignInsOf(dock: Dock | undefined): McpSignInNotice[] {
   return out;
 }
 
-export function reduceClientLiveEvent(view: ConversationView, event: LiveEvent): ConversationView {
-  const draft = view.draft;
-  if (event.type === "compaction_start") {
-    const reason = event.reason;
-    return {
-      ...view,
-      state: { ...view.state, compacting: true, ...(reason ? { compactionReason: reason } : {}) },
-    };
-  }
-  if (event.type === "compaction_end") {
-    const aborted = Boolean(event.aborted);
-    const errorMessage = typeof event.errorMessage === "string" ? event.errorMessage.trim() : "";
-    const { compacting: _c, compactionReason: _r, ...restState } = view.state;
-    return {
-      ...view,
-      state: restState,
-      ...(!aborted && errorMessage ? { compactionError: { id: ++nextCompactionErrorId, message: errorMessage } } : {}),
-    };
-  }
-  if (event.type === "message_start" && event.message.role === "assistant") return { ...view, draft: { ...draft, parts: runningParts(draft.parts) } };
-  if (event.type === "message_update") {
-    const update = event.assistantMessageEvent;
-    const kind = update.type.startsWith("thinking") ? "thinking" : update.type.startsWith("text") ? "text" : undefined;
-    if (!kind || update.contentIndex === undefined) return view;
-    const parts = streamedParts(draft.parts, update.contentIndex, kind, { delta: update.delta, content: update.content, ended: update.type.endsWith("_end") });
-    return { ...view, draft: { ...draft, parts } };
-  }
-  if (event.type === "tool_execution_start") {
-    const call = { type: "tool_call" as const, callId: event.toolCallId, name: event.toolName, args: event.args, step: event.step, startedAt: Date.now() };
-    return { ...view, draft: { ...draft, parts: startedTool(draft.parts, call) } };
-  }
-  if (event.type === "tool_execution_update") {
-    const parts = updatedTool(draft.parts, event.toolCallId, event);
-    return parts === draft.parts ? view : { ...view, draft: { ...draft, parts } };
-  }
-  if (event.type === "tool_execution_end") {
-    const parts = endedTool(draft.parts, event.toolCallId);
-    return parts === draft.parts ? view : { ...view, draft: { ...draft, parts } };
-  }
-  if (event.type === "gooko_dock" && event.dock) {
-    return { ...view, draft: { ...draft, dock: event.dock } };
-  }
-  return view;
+/** One frame of the turn: what was stored of it, and what changed in it. Both show in the same moment. */
+export function takeTurn(view: ConversationView, { entries = [], ops }: Extract<ServerMessage, { readonly t: "turn" }>): ConversationView {
+  const turn = ops ? ((applyImmutable((view.turn ?? null) as never, ops) as LiveTurn | null) ?? undefined) : view.turn;
+  if (entries.length === 0) return { ...view, turn };
+  const known = new Map(view.entries.map((entry, at) => [entry.seq, at]));
+  const isNew = (entry: ProjectedEntry) => !known.has(entry.seq);
+  const total = view.total + entries.filter(isNew).length;
+  // An older part of the conversation is on screen: what is stored now is not of it.
+  if (view.anchorHasNewer) return { ...view, turn, total };
+  const next = [...view.entries];
+  for (const entry of entries) next[known.get(entry.seq) ?? next.length] = entry;
+  return { ...view, turn, total, entries: next };
 }

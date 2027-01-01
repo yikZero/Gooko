@@ -1,14 +1,15 @@
-// One assistant turn put together from its stored entries, their tool results and what is streaming now: the steps
-// (thoughts, tool calls with their state and time), the answer's text, how it stopped, its to-do line. Pure and
+// One assistant turn put together from its stored entries, their tool results and what the server says of it while it goes
+// on: the steps (thoughts, tool calls with their state and time), what it said, how it stopped, its to-do line. Pure and
 // React-free: AssistantTurnItem (views/Conversation.tsx) only calls it, and test/turn-assembly.test.ts runs it over
 // test/fixtures/turn-assembly.json, the cases every app's turn must match.
 
-import type { AnswerItem, DraftToolCall, FileObject, LiveDraft, ProjectedEntry } from "../../../src/protocol.ts";
+import type { AnswerItem, EntryStop, FileObject, ProjectedEntry, TurnReply } from "../../../src/protocol.ts";
+import type { LivePart, LiveTurn } from "../../../src/shared/live-turn.ts";
 import { latestReceipts, type ToolReceipt } from "../../../src/shared/receipts.ts";
+import type { StepKind } from "../../../src/shared/step-kind.ts";
 import type { ToolStep } from "../../../src/shared/tool-step.ts";
 import type { AskQuestion } from "./decisions.ts";
 import type { NestedCalls } from "./toolSummary.ts";
-import { resolveTurnStop, type TurnStop } from "./turnFolding.ts";
 import { collectCallImages, shownInAnswer } from "./views/conversation/toolImages.ts";
 import type { TriggerTimelineItem } from "./views/conversation/triggerLinking.ts";
 import type { TriggerView } from "./views/conversation/triggerWords.ts";
@@ -24,30 +25,26 @@ export interface ProcessImage {
   readonly source: "inline" | "path";
 }
 
+interface Thought {
+  readonly text: string;
+  /** How long the thinking took, as the server worked it out (`assistant.thinkingMs`). */
+  readonly duration?: number;
+}
+
 export type ProcessStep =
   | {
       kind: "organized";
       key: string;
       /** What was carried forward. */
       summary: string;
-      /** It goes on, and why it could not wait: the conversation no longer fits the model. */
-      running?: { readonly overflow: boolean };
     }
   | {
       kind: "trigger";
       key: string;
       trigger: TriggerView;
     }
-  | {
-      kind: "thinking";
-      key: string;
-      text: string;
-      streaming?: boolean;
-      /** How long the thinking took, as the server worked it out (`assistant.thinkingMs`). */
-      duration?: number;
-      /** When the thought now streaming began. */
-      startedAt?: number;
-    }
+  /** A thought no step came of, or none yet. */
+  | ({ kind: "thinking"; key: string } & Thought)
   | {
       kind: "tool";
       key: string;
@@ -56,15 +53,19 @@ export type ProcessStep =
       args: unknown;
       /** How the row reads, as the server worded it (verb, target, risks…). */
       label: ToolStep;
+      /** What it counts as among others, and the file it is of (`src/shared/step-kind.ts`). */
+      counts?: StepKind;
+      file?: string;
       status: "running" | "success" | "error";
       result?: string;
       error?: string;
+      /** By the server's clock. */
       startedAt?: number;
       duration?: number;
       /** It has not started: the computer has no room for it yet. */
       waitsForRoom?: true;
-      /** The thought that led to this call (folded into its row). */
-      thought?: { text: string; duration?: number };
+      /** What was thought before it, since the step before. */
+      thought?: Thought;
       /** Broken off by a stop or a restart rather than failing on its own. */
       interrupted?: boolean;
       /** The calls it made to other tools (a codemode script's), shown in its details. */
@@ -73,146 +74,75 @@ export type ProcessStep =
       images?: readonly ProcessImage[];
     };
 
+/** Words go by the id of their first part, which the server keeps from their first letter on. */
 export type TurnSegment =
   { kind: "process"; key: string; steps: ProcessStep[] } | { kind: "text"; key: string; text: string; files?: Readonly<Record<string, FileObject>> };
 
-/** The tools running now, by call (`runningToolsOf`). */
-export type RunningTools = ReadonlyMap<string, DraftToolCall>;
-
-const NO_TOOLS: RunningTools = new Map();
-
-/**
- * The tools running among a draft's parts. `previous` comes back itself while they are the same calls in the same
- * state, so the stored part of a turn is not put together again for every streamed character.
- */
-export function runningToolsOf(parts: LiveDraft["parts"] | undefined, previous: RunningTools = NO_TOOLS): RunningTools {
-  let next: Map<string, DraftToolCall> | undefined;
-  let same = true;
-  for (const part of parts ?? []) {
-    if (part.type !== "tool_call") continue;
-    if (previous.get(part.callId) !== part) same = false;
-    next ??= new Map();
-    next.set(part.callId, part);
-  }
-  if (same && (next?.size ?? 0) === previous.size) return previous;
-  return next ?? NO_TOOLS;
-}
-
 /**
  * A turn's segments as its parts come, in order: steps gather until a text closes them, and a text right after a text
- * joins it. The stored parts go through one, then the draft's parts through another that starts where the stored ones
- * ended (`after`) and leaves what they made as it is: the same rule places what is stored and what is streaming.
+ * joins it. The stored parts go through one, then what is being written through another that starts where the stored ones
+ * ended (`after`) and leaves what they made as it is: the same rule places both.
  */
 class TurnSegments {
-  #closed: TurnSegment[];
-  #steps: ProcessStep[];
-  /** Still the stored turn's own arrays: copied before the first change. */
-  #closedShared: boolean;
-  #stepsShared: boolean;
-  /** An answered card stands before the segment of this number: what comes after it does not join what came before. */
+  #segments: TurnSegment[];
+  /** Still the stored turn's own array: copied before the first change. */
+  #isShared: boolean;
+  /** A card stands before the segment of this number: what comes after it does not join what came before. */
   #card: number | undefined;
-  /** The segment that keys count from. */
-  #origin: number;
-  /** What comes next is what they count from. */
-  #originNext = false;
 
-  constructor(after?: Pick<TurnBase, "baseSegments" | "trailingSteps" | "answeredInTurn" | "origin">) {
-    this.#origin = after?.origin ?? 0;
-    this.#closed = after?.baseSegments ?? [];
-    this.#steps = after?.trailingSteps ?? [];
-    this.#closedShared = this.#stepsShared = after !== undefined;
-    this.#card = after?.answeredInTurn.at(-1)?.at;
+  constructor(after?: Pick<TurnBase, "segments" | "cardAt">) {
+    this.#segments = after?.segments ?? [];
+    this.#isShared = after !== undefined;
+    this.#card = after?.cardAt;
   }
 
-  /** The segments closed so far. */
-  get closed(): TurnSegment[] {
-    return this.#closed;
+  get all(): TurnSegment[] {
+    return this.#segments;
   }
 
-  /** The steps after the last text. */
-  get steps(): ProcessStep[] {
-    return this.#steps;
-  }
-
-  get origin(): number {
-    return this.#origin;
-  }
-
-  /**
-   * Keys count from the segment that what comes next goes into: an older page puts more before it, and every segment
-   * that is on screen keeps its key, and with it its elements and whether it is open.
-   */
-  countFromNext(): void {
-    this.#originNext = true;
-  }
-
-  step(step: ProcessStep): void {
-    this.#found(this.#closed.length);
-    if (this.#stepsShared) {
-      this.#steps = [...this.#steps];
-      this.#stepsShared = false;
-    }
-    this.#steps.push(step);
-  }
-
-  text(text: string, files?: Readonly<Record<string, FileObject>>): void {
-    this.#close();
-    const prev = this.#closed[this.#closed.length - 1];
-    // Keys in `files` are content-addressed SHA-256 IDs so consecutive text segments never clash. A blank line between
-    // the pieces: each is a paragraph of its own, and a single line break would run the next into the last one's.
-    if (prev && prev.kind === "text" && this.#card !== this.#closed.length) {
-      this.#found(this.#closed.length - 1);
-      this.#own()[this.#closed.length - 1] = { ...prev, text: `${prev.text}\n\n${text}`, ...(files ? { files: { ...prev.files, ...files } } : {}) };
-    } else {
-      this.#found(this.#closed.length);
-      this.#own().push({ kind: "text", key: `txt-${this.#closed.length}`, text, files });
-    }
-  }
-
-  /** An answered card: how many segments come before it. */
-  card(): number {
-    this.#close();
-    this.#card = this.#closed.length;
+  get cardAt(): number | undefined {
     return this.#card;
   }
 
-  /** Every segment, the steps still open as the last one. */
-  all(): TurnSegment[] {
-    this.#close();
-    if (this.#origin === 0) return this.#closed;
-    return this.#closed.map((seg, at) => ({ ...seg, key: `${seg.kind === "text" ? "txt" : "proc"}-${at - this.#origin}` }));
+  step(step: ProcessStep): void {
+    const last = this.#joined();
+    if (last?.kind === "process") this.#put({ ...last, steps: [...last.steps, step] }, true);
+    else this.#put({ kind: "process", key: `steps:${step.key}`, steps: [step] });
   }
 
-  #found(at: number): void {
-    if (this.#originNext) this.#origin = at;
-    this.#originNext = false;
+  text(key: string, text: string, files?: Readonly<Record<string, FileObject>>): void {
+    const last = this.#joined();
+    // Keys in `files` are content-addressed SHA-256 IDs so consecutive text segments never clash. A blank line between
+    // the pieces: each is a paragraph of its own, and a single line break would run the next into the last one's.
+    if (last?.kind === "text") this.#put({ ...last, text: `${last.text}\n\n${text}`, ...(files ? { files: { ...last.files, ...files } } : {}) }, true);
+    else this.#put({ kind: "text", key, text, files });
   }
 
-  #own(): TurnSegment[] {
-    if (this.#closedShared) {
-      this.#closed = [...this.#closed];
-      this.#closedShared = false;
-    }
-    return this.#closed;
+  /** A card its person is asked with: how many segments come before it. */
+  card(): number {
+    this.#card = this.#segments.length;
+    return this.#card;
   }
 
-  #close(): void {
-    if (this.#steps.length === 0) return;
-    this.#own().push({ kind: "process", key: `proc-${this.#closed.length}`, steps: this.#steps });
-    this.#steps = [];
-    this.#stepsShared = false;
+  /** The segment that what comes next may join. */
+  #joined(): TurnSegment | undefined {
+    return this.#card === this.#segments.length ? undefined : this.#segments.at(-1);
+  }
+
+  #put(segment: TurnSegment, inPlace = false): void {
+    if (this.#isShared) this.#segments = [...this.#segments];
+    this.#isShared = false;
+    if (inPlace) this.#segments[this.#segments.length - 1] = segment;
+    else this.#segments.push(segment);
   }
 }
 
 export interface TurnBaseInput {
-  /** The id the turn goes by: that of the entry it began with when it was first shown. */
-  readonly turnId?: string;
   readonly entries: readonly ProjectedAssistantEntry[];
   readonly results: ReadonlyMap<string, ProjectedToolResultEntry>;
-  /** The tools running now: a stored call among them shows its start and whether it waits for room. */
-  readonly runningTools?: RunningTools;
-  readonly streaming: boolean;
-  /** System wake-ups folded into this turn's first process bar. */
+  /** The turn goes on: what its steps without a result do. One that is in neither does not run (`LiveTurn.steps`). */
+  readonly steps?: LiveTurn["steps"];
+  /** System wake-ups folded into this turn's head. */
   readonly triggers?: readonly TriggerTimelineItem[];
   /** The compactions that came by themselves while it went on, in order. */
   readonly compactions?: readonly TurnCompaction[];
@@ -226,38 +156,35 @@ export interface AnsweredCard {
   readonly answers: readonly AnswerItem[];
 }
 
-/** What the stored entries of a turn come to, before the streamed draft is added. */
+/** How a turn ended that did not come to its end. `cut`: its last steps never got a result. */
+export type TurnStop = EntryStop | { readonly kind: "cut" };
+
+/** What the stored entries of a turn come to, before what is being written is added. */
 export interface TurnBase {
-  readonly baseSegments: TurnSegment[];
+  readonly segments: TurnSegment[];
+  /** Before which of them its last card stands, answered or not. */
+  readonly cardAt: number | undefined;
   /** Files the answer's Markdown embeds itself: the same picture from a tool is hidden. */
   readonly embeddedFileIds: ReadonlySet<string>;
   readonly embeddedSourcePaths: ReadonlySet<string>;
   readonly turnFiles: Readonly<Record<string, FileObject>>;
-  /** The segment keys count from. */
-  readonly origin: number;
-  /** Steps after the last text: the draft's steps join them. */
-  readonly trailingSteps: ProcessStep[];
-  readonly seenToolIds: ReadonlySet<string>;
-  readonly baseText: string;
   /** `ask_user` calls that asked something, shown as cards instead of steps. */
   readonly askedBatches: { callId: string; questions: AskQuestion[] }[];
   /** Those of them that were answered in the turn, in order. */
   readonly answeredInTurn: readonly AnsweredCard[];
-  /** How long the turn waited on them: its live clock leaves it out. */
-  readonly waitedMs: number;
   /** What the turn's calls changed for good, one for each thing changed. */
   readonly receipts: readonly ToolReceipt[];
   readonly stopNote: TurnStop | undefined;
   readonly todo: string | undefined;
   /** How long the turn has taken, as its last message or result says (`turnMs`, worked out by the server). */
   readonly turnMs: number | undefined;
+  /** Which of its words stand for it, as its last message or result says. */
+  readonly reply: TurnReply | undefined;
   /** When its last message was stored. */
   readonly repliedAt: number | undefined;
-  /** When the last stored step ended: a thought streaming now began then. */
-  readonly lastAt: number | undefined;
 }
 
-export function assembleTurnBase({ turnId, entries, results, runningTools, streaming, triggers, compactions = [] }: TurnBaseInput): TurnBase {
+export function assembleTurnBase({ entries, results, steps, triggers, compactions = [] }: TurnBaseInput): TurnBase {
   const run = new TurnSegments();
   // Files embedded via `![](gooko://files/<id>)` in this turn's Markdown: tool images already shown there are hidden.
   const embeddedFileIds = new Set<string>();
@@ -265,20 +192,16 @@ export function assembleTurnBase({ turnId, entries, results, runningTools, strea
   const turnFiles: Record<string, FileObject> = {};
   for (const trig of triggers ?? []) run.step({ kind: "trigger", key: `trig-${trig.id}`, trigger: trig.entry });
   const seenImagePaths = new Set<string>();
-  const callIds = new Set<string>();
   const receipts: ToolReceipt[] = [];
   const askedBatches: { callId: string; questions: AskQuestion[] }[] = [];
   const answeredInTurn: AnsweredCard[] = [];
-  let waitedMs = 0;
-  const textParts: string[] = [];
-  let stopNote: TurnStop | undefined;
-  let lastCalls: ProcessStep[] = [];
-  let todo: string | undefined;
-
+  let stop: EntryStop | undefined;
+  let isCut = false;
   let last: ProjectedAssistantEntry | ProjectedToolResultEntry | undefined;
   let repliedAt: number | undefined;
-  // When the last stored step ended: a thought streaming now began then.
-  let lastAt: number | undefined;
+  /** The thoughts a step came of, which are told with it. */
+  const led = new Set(entries.flatMap(({ parts }) => parts.flatMap((part) => (part.type === "tool_call" ? (part.thoughts ?? []) : []))));
+  const thoughts = new Map<string, Thought>();
 
   let organized = 0;
   const organizedBefore = (seq: number) => {
@@ -290,166 +213,100 @@ export function assembleTurnBase({ turnId, entries, results, runningTools, strea
 
   for (const entry of entries) {
     organizedBefore(entry.seq);
-    if (entry.id === turnId && entry !== entries[0]) run.countFromNext();
     const storedAt = entry.timestamp;
     if (!last || entry.seq > last.seq) last = entry;
     // The message's thinking time is its first thought's.
     let took = entry.thinkingMs;
-    if (storedAt !== undefined && Number.isFinite(storedAt)) {
-      repliedAt = storedAt;
-      lastAt = Math.max(lastAt ?? 0, storedAt);
-    }
-    // The last message of the turn says whose turn it is: one that follows without a line clears the line before it.
-    todo = entry.todo;
-    let unanswered = false;
-    const calls: ProcessStep[] = [];
-    for (let i = 0; i < entry.parts.length; i++) {
-      const part = entry.parts[i]!;
-      if (part.type === "thinking" && part.text.trim()) {
-        run.step({ kind: "thinking", key: `${entry.id}-th-${i}`, text: part.text, ...(took !== undefined ? { duration: took } : {}) });
-        took = undefined;
-      } else if (part.type === "tool_call") {
-        callIds.add(part.callId);
+    if (storedAt !== undefined && Number.isFinite(storedAt)) repliedAt = storedAt;
+    stop = entry.stop;
+    isCut = false;
+    for (const [i, part] of entry.parts.entries()) {
+      if (part.type === "tool_call") {
         const result = results.get(part.callId);
         if (result && result.seq > last.seq) last = result;
         if (result?.receipt) receipts.push(result.receipt);
         if (part.name === "ask_user" && part.questions?.length && !result?.isError) {
           askedBatches.push({ callId: part.callId, questions: [...part.questions] });
-          if (result?.answers?.length) {
-            answeredInTurn.push({ callId: part.callId, at: run.card(), questions: part.questions, answers: result.answers });
-            waitedMs += result.durationMs ?? 0;
-          }
+          const at = run.card();
+          if (result?.answers?.length) answeredInTurn.push({ callId: part.callId, at, questions: part.questions, answers: result.answers });
           continue;
         }
-        if (!result) unanswered = true;
-        if (result?.timestamp !== undefined && Number.isFinite(result.timestamp)) {
-          lastAt = Math.max(lastAt ?? 0, result.timestamp);
-        }
-        const running = runningTools?.get(part.callId);
+        const live = steps?.[part.callId];
+        const isBroken = result ? result.ended === "stopped" || result.ended === "cut" : !live;
+        if (!result && !live) isCut = true;
         const images = collectCallImages(part, results, seenImagePaths);
-        const step: ProcessStep = {
+        const before = (part.thoughts ?? []).flatMap((id) => thoughts.get(id) ?? []);
+        const thoughtMs = before.reduce((ms, { duration = 0 }) => ms + duration, 0);
+        run.step({
           kind: "tool",
           key: part.callId,
           id: part.callId,
           name: part.name,
           args: part.args,
           label: part.step,
-          // No result: still running while the turn streams; once it does not, it never got one.
-          status: result ? (result.isError ? "error" : "success") : running || streaming ? "running" : "error",
-          result: result?.output,
-          startedAt: running?.startedAt ?? storedAt,
+          ...(part.kind ? { counts: part.kind } : {}),
+          ...(part.file ? { file: part.file } : {}),
+          status: result ? (result.isError ? "error" : "success") : live ? "running" : "error",
+          result: result?.output ?? live?.tail,
+          startedAt: live?.startedAt ?? storedAt,
           duration: result?.durationMs,
-          ...(running?.waitsForRoom && !result ? { waitsForRoom: true } : {}),
+          ...(live?.waitsForRoom && !result ? { waitsForRoom: true } : {}),
+          ...(before.length > 0
+            ? { thought: { text: before.map(({ text }) => text.trim()).join("\n\n"), ...(thoughtMs > 0 ? { duration: thoughtMs } : {}) } }
+            : {}),
           nested: result?.nestedCalls,
-          interrupted: result?.aborted || undefined,
+          interrupted: isBroken || undefined,
           ...(images.length > 0 ? { images } : {}),
-        };
-        run.step(step);
-        calls.push(step);
-      } else if (part.type === "text" && part.text.trim()) {
-        const text = part.text;
-        textParts.push(text);
-        if (entry.files) {
-          Object.assign(turnFiles, entry.files);
-        }
-        for (const id of entry.embeddedFileIds ?? []) {
-          embeddedFileIds.add(id);
-          const srcPath = entry.files?.[id]?.sourcePath;
-          if (srcPath) embeddedSourcePaths.add(srcPath);
-        }
-        run.text(text, entry.files);
+        });
+        continue;
       }
+      if (!part.text.trim()) continue;
+      const id = part.id ?? `${entry.id}:${i}`;
+      if (part.type === "thinking") {
+        const thought: Thought = { text: part.text, ...(took !== undefined ? { duration: took } : {}) };
+        took = undefined;
+        if (led.has(id)) thoughts.set(id, thought);
+        else run.step({ kind: "thinking", key: id, ...thought });
+        continue;
+      }
+      if (entry.files) Object.assign(turnFiles, entry.files);
+      for (const fileId of entry.embeddedFileIds ?? []) {
+        embeddedFileIds.add(fileId);
+        const srcPath = entry.files?.[fileId]?.sourcePath;
+        if (srcPath) embeddedSourcePaths.add(srcPath);
+      }
+      run.text(id, part.text, entry.files);
     }
-    // A stop during a tool comes as one more (empty) message after the one that called it.
-    if (calls.length) lastCalls = calls;
-    stopNote = resolveTurnStop(entry.stop, entry.expectingTools, unanswered && !streaming);
   }
-
   organizedBefore(Number.POSITIVE_INFINITY);
 
-  // What the stop or the cut-off broke off is not a failure of its own: the calls left without a result, and those the
-  // server says so of (it knows which one the stop ended).
-  if (stopNote?.kind === "aborted" || stopNote?.kind === "cut") {
-    const stop = entries.at(-1)?.stop;
-    const brokenOff = stop?.kind === "aborted" ? stop.brokenOff : undefined;
-    for (const step of lastCalls)
-      if (step.kind === "tool" && step.status === "error" && (!results.has(step.id) || brokenOff?.includes(step.id))) step.interrupted = true;
-  }
-
   return {
-    baseSegments: run.closed,
+    segments: run.all,
+    cardAt: run.cardAt,
     embeddedFileIds,
     embeddedSourcePaths,
     turnFiles,
-    origin: run.origin,
-    trailingSteps: run.steps,
-    seenToolIds: callIds,
-    baseText: textParts.join("\n"),
     askedBatches,
     answeredInTurn,
-    waitedMs,
     receipts: latestReceipts(receipts),
-    stopNote,
-    todo,
+    stopNote: stop ?? (isCut ? { kind: "cut" } : undefined),
+    // The last message of the turn says whose turn it is: one that follows without a line clears the line before it.
+    todo: entries.at(-1)?.todo,
     turnMs: last?.turnMs,
+    reply: last?.reply,
     repliedAt,
-    lastAt,
   };
 }
 
-export interface TurnDraftInput {
-  readonly streaming: boolean;
-  /** What is streaming now (`LiveDraft.parts`). */
-  readonly draftParts?: LiveDraft["parts"];
-  /** When the live turn began (`ConversationState.turnStartedAt`): a thought streaming now began no earlier. */
-  readonly startedAt?: number;
-  /** Its memory is being organized: the step it is on. */
-  readonly organizing?: { readonly overflow: boolean };
-}
-
-/**
- * The turn's segments with what is streaming now after the stored ones, each draft part where it stands, and the
- * answer's text so far. A running tool the stored entries already hold is shown there (`TurnBaseInput.runningTools`).
- */
-export function mergeTurnDraft(
-  base: TurnBase,
-  { streaming, draftParts, startedAt, organizing }: TurnDraftInput,
-): { segments: TurnSegment[]; assistantText: string } {
+/** The turn's segments with the message that is being written after the stored ones. */
+export function withWritten(base: TurnBase, parts: readonly LivePart[] = []): readonly TurnSegment[] {
+  if (parts.length === 0) return base.segments;
   const run = new TurnSegments(base);
-  const written: string[] = [];
-  // Thoughts are keyed by their place among what the model writes, which a tool starting or ending does not move.
-  let block = 0;
-  // A live turn on top of a stored one (its first message not stored yet) would count the thought from that one's end.
-  const thoughtSince = startedAt === undefined ? undefined : Math.max(base.lastAt ?? 0, startedAt);
-  for (const part of streaming ? (draftParts ?? []) : []) {
-    if (part.type === "tool_call") {
-      if (base.seenToolIds.has(part.callId)) continue;
-      run.step({
-        kind: "tool",
-        key: part.callId,
-        id: part.callId,
-        name: part.name,
-        args: part.args,
-        label: part.step,
-        status: "running",
-        startedAt: part.startedAt,
-        ...(part.waitsForRoom ? { waitsForRoom: true } : {}),
-      });
-      continue;
-    }
-    // Blank so far (a line break between two rounds of tools) is nothing to show, as in a stored message: it would
-    // close the steps before it and open a piece of answer that the stored message then takes away again.
-    if (part.type === "thinking" && part.text.trim()) {
-      run.step({ kind: "thinking", key: `draft-th-${block}`, text: part.text, streaming: !part.done, startedAt: thoughtSince });
-    } else if (part.type === "text" && part.text.trim()) {
-      written.push(part.text);
-      run.text(part.text);
-    }
-    block += 1;
+  for (const { type, id, text } of parts) {
+    if (type === "thinking") run.step({ kind: "thinking", key: id, text });
+    else run.text(id, text);
   }
-  if (organizing) run.step({ kind: "organized", key: "organizing", summary: "", running: organizing });
-  const text = written.length === 0 ? base.baseText : base.baseText ? `${base.baseText}\n${written.join("\n")}` : written.join("\n");
-  return { segments: run.all(), assistantText: text.trim() };
+  return run.all;
 }
 
 /** The segments as shown: each call with only the pictures the answer's Markdown does not embed itself (the same objects when none goes). */
@@ -468,9 +325,4 @@ export function visibleTurnSegments(base: Pick<TurnBase, "embeddedFileIds" | "em
     });
     return changed ? { ...seg, steps } : seg;
   });
-}
-
-/** How the turn stopped. At the end of a history window the next entries (a tool's result) are not loaded: no cut-off is inferred there. */
-export function turnStopNote(base: Pick<TurnBase, "stopNote">, atWindowEdge: boolean): TurnStop | undefined {
-  return atWindowEdge && base.stopNote?.kind === "cut" ? undefined : base.stopNote;
 }

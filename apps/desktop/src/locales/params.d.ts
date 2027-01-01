@@ -15,8 +15,6 @@ export interface MessageParams {
   "nav.projectMenu": { readonly project: string | number };
   "nav.inboxWaiting": { readonly count: string | number };
   "nav.inboxNews": { readonly count: string | number };
-  "chat.processTools": { readonly count: number };
-  "chat.processBoth": { readonly count: number };
   "chat.workedFor": { readonly duration: string | number };
   "chat.workingFor": { readonly duration: string | number };
   "chat.step.running.read": { readonly target: string | number };
@@ -116,17 +114,13 @@ export interface MessageParams {
   "chat.step.quote": { readonly name: string | number };
   "chat.step.named": { readonly name: string | number; readonly subject: string | number };
   "chat.step.thoughtFor": { readonly duration: string | number };
-  "chat.step.thinkingFor": { readonly duration: string | number };
   "chat.step.did.edit": { readonly count: number };
-  "chat.step.did.editTimes": { readonly count: number };
   "chat.step.did.command": { readonly count: number };
   "chat.step.did.browser": { readonly count: number };
   "chat.step.did.computer": { readonly count: number };
   "chat.step.did.integration": { readonly count: number };
   "chat.step.did.read": { readonly count: number };
-  "chat.step.did.readTimes": { readonly count: number };
   "chat.step.did.search": { readonly count: number };
-  "chat.step.did.other": { readonly count: number };
   "chat.step.ofSteps": { readonly count: number };
   "chat.step.othersRunning": { readonly count: number };
   "chat.step.service.searching": { readonly server: string | number };

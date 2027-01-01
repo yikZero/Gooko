@@ -1,44 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ClientMessage, ServerMessage } from "../src/protocol.ts";
+import type { ClientMessage } from "../src/protocol.ts";
+import type { LiveTurn } from "../src/shared/live-turn.ts";
+import { fakeClient } from "./fake-desktop.ts";
 
-test("desktop restores retry from a reconnect snapshot and clears it on the next state update", async (t) => {
-  let receive!: (message: ServerMessage) => void;
-  let status!: (value: string) => void;
+test("what the turn is at comes again with the connection, and goes on from there", async (ctx) => {
   const sent: ClientMessage[] = [];
-  const setGlobal = (name: string, value: unknown) => {
-    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
-    Object.defineProperty(globalThis, name, { configurable: true, value });
-    t.after(() => {
-      if (previous) Object.defineProperty(globalThis, name, previous);
-      else Reflect.deleteProperty(globalThis, name);
-    });
-  };
-  setGlobal("document", { documentElement: { dataset: {} } });
-  setGlobal("localStorage", { getItem: () => "en" });
-  setGlobal("window", {
-    addEventListener: () => {},
-    gooko: {
-      onMessage: (listener: typeof receive) => {
-        receive = listener;
-        return () => {};
-      },
-      onStatus: (listener: typeof status) => {
-        status = listener;
-        return () => {};
-      },
-      state: async () => undefined,
-      send: async (message: ClientMessage) => {
-        sent.push(message);
-        return true;
-      },
-    },
-  });
-  const { GookoClient } = await import("../apps/desktop/src/client.ts");
-  const client = new GookoClient();
-  t.after(() => client.dispose());
-  client.subscribe("main");
-  status("connected");
+  const { client, bridge } = await fakeClient(ctx, (message) => sent.push(message));
+  ctx.after(client.subscribe("main"));
+  bridge.onStatus("connected");
+  const turn: LiveTurn = { id: "prompt", clock: { since: 1 }, now: { is: "thinking", since: 1 }, steps: {} };
   const snapshot = {
     t: "snapshot",
     conversation: "main",
@@ -49,19 +20,22 @@ test("desktop restores retry from a reconnect snapshot and clears it on the next
     draft: { parts: [] },
     unsent: [],
     state: { running: true, streaming: true },
+    turn,
   } as const;
-  receive(snapshot);
-  status("offline");
-  status("connected");
-  assert.deepEqual(sent.at(-1), { t: "subscribe", conversation: "main", since: { seq: 1, entryId: "prompt" } });
+  bridge.onMessage(snapshot);
+  bridge.onStatus("offline");
+  assert.deepEqual(client.view("main").turn, turn, "what was shown stays while there is no connection");
+  bridge.onStatus("connected");
+  assert.deepEqual(sent.at(-1), { t: "subscribe", conversation: "main", turn: true, since: { seq: 1, entryId: "prompt" } });
 
-  const retry = { attempt: 2, maxAttempts: 3, delayMs: 4000, errorMessage: "Service unavailable" };
+  const retrying = { is: "retrying", attempt: 2, of: 3, until: 4000, error: "Service unavailable", since: 2 } as const;
   const warning = { seq: 2, id: "extension", kind: "notice", notice: { kind: "extension_error", body: "Hook failed" } } as const;
-  receive({ ...snapshot, seq: 3, delta: true, baseSeq: 1, entries: [warning], total: 2, state: { ...snapshot.state, retry } });
-  assert.deepEqual(client.view("main").state.retry, retry);
+  bridge.onMessage({ ...snapshot, seq: 3, delta: true, baseSeq: 1, entries: [warning], total: 2, turn: { ...turn, now: retrying } });
+  assert.deepEqual(client.view("main").turn?.now, retrying);
   assert.deepEqual(client.view("main").entries.at(-1), warning);
 
-  receive({ t: "state", conversation: "main", epoch: 1, seq: 4, state: snapshot.state });
-  assert.equal(client.view("main").state.retry, undefined);
+  bridge.onMessage({ t: "turn", conversation: "main", epoch: 1, seq: 4, now: 3, ops: [["s", ["now"], { is: "thinking", since: 3 }]] });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(client.view("main").turn?.now.is, "thinking");
   assert.deepEqual(client.view("main").entries.at(-1), warning);
 });

@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ConnectionStatus, ConversationInfo, SafePairLink } from "../apps/desktop/src/client.ts";
+import type { ConversationInfo, SafePairLink } from "../apps/desktop/src/client.ts";
 import { type ClientMessage, type HostInfo, PROTOCOL_VERSION, type ProjectedEntry, type ServerMessage } from "../src/protocol.ts";
+import type { LiveTurn } from "../src/shared/live-turn.ts";
+import { fakeClient } from "./fake-desktop.ts";
+
+const saying = (text: string, id = "u1"): LiveTurn => ({
+  id,
+  clock: { since: 1 },
+  now: { is: "saying", part: "1:0", since: 1 },
+  answer: { at: 1, parts: [{ type: "text", id: "1:0", text }] },
+  steps: {},
+});
 
 test("entry_updated replaces in place, tracks mediaRev across reconnects, and clears views on unpair", async (ctx) => {
   const subscribes: ClientMessage[] = [];
@@ -26,7 +36,8 @@ test("entry_updated replaces in place, tracks mediaRev across reconnects, and cl
     entries: [initialEntry],
     total: 1,
     state: { running: true, streaming: true },
-    draft: { parts: [{ type: "text", text: "still streaming" }] },
+    draft: { parts: [] },
+    turn: saying("still streaming"),
     unsent: [],
   });
   assert.equal(client.view("s1").mediaRev, 2);
@@ -54,7 +65,7 @@ test("entry_updated replaces in place, tracks mediaRev across reconnects, and cl
   assert.equal(afterUpdate.entries.length, 1);
   assert.equal(afterUpdate.total, 1);
   assert.equal(afterUpdate.mediaRev, 3);
-  assert.equal(afterUpdate.draft.parts.length, 1);
+  assert.equal(afterUpdate.turn?.answer?.parts.length, 1);
   assert.equal(afterUpdate.entries[0]?.kind === "assistant" ? afterUpdate.entries[0].embeddedFileIds?.[0] : undefined, fileId);
 
   bridge.onStatus("offline");
@@ -68,53 +79,6 @@ test("entry_updated replaces in place, tracks mediaRev across reconnects, and cl
   assert.equal(client.view("s1").entries.length, 0);
   stop();
 });
-
-/** A desktop client on a fake bridge: `send` sees what it sends, `onMessage`/`onStatus` play the server. */
-async function fakeClient(
-  ctx: test.TestContext,
-  send: (message: ClientMessage, reply: (message: ServerMessage) => void) => void,
-  bridgeExtra: Record<string, unknown> = {},
-) {
-  const bridge: { onStatus: (status: ConnectionStatus, isLocal?: boolean) => void; onMessage: (message: ServerMessage) => void } = {
-    onStatus: () => {},
-    onMessage: () => {},
-  };
-  const globals = {
-    document: { documentElement: { dataset: {} } },
-    localStorage: { getItem: () => "en" },
-    window: {
-      addEventListener() {},
-      gooko: {
-        state: async () => undefined,
-        onStatus: (listener: (status: ConnectionStatus, isLocal?: boolean) => void) => {
-          bridge.onStatus = listener;
-          return () => undefined;
-        },
-        onMessage: (listener: (message: ServerMessage) => void) => {
-          bridge.onMessage = listener;
-          return () => undefined;
-        },
-        send: async (message: ClientMessage) => {
-          send(message, (reply) => queueMicrotask(() => bridge.onMessage(reply)));
-          return true;
-        },
-        ...bridgeExtra,
-      },
-    },
-  };
-  for (const [key, value] of Object.entries(globals)) {
-    const prior = Object.getOwnPropertyDescriptor(globalThis, key);
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-    ctx.after(() => {
-      if (prior) Object.defineProperty(globalThis, key, prior);
-      else Reflect.deleteProperty(globalThis, key);
-    });
-  }
-  const { GookoClient } = await import("../apps/desktop/src/client.ts");
-  const client = new GookoClient();
-  ctx.after(() => client.dispose());
-  return { client, bridge };
-}
 
 for (const works of [true, false])
   test(`a pairing link opened while this Mac's server is set up waits until that ${works ? "is connected" : "failed"}`, async (ctx) => {
@@ -149,7 +113,7 @@ test("Stop says that it is on its way until the turn has ended, however soon the
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
     if (message.t === "command") reply({ t: "ack", key: message.key, status: answer });
   });
-  const snapshot = (turnStartedAt?: number) =>
+  const snapshot = (turn?: LiveTurn) =>
     bridge.onMessage({
       t: "snapshot",
       conversation: "s1",
@@ -157,19 +121,20 @@ test("Stop says that it is on its way until the turn has ended, however soon the
       seq: 0,
       entries: [],
       total: 0,
-      state: { running: turnStartedAt !== undefined, streaming: false, ...(turnStartedAt ? { turnStartedAt } : {}) },
+      state: { running: turn !== undefined, streaming: false },
       draft: { parts: [] },
+      ...(turn ? { turn } : {}),
       unsent: [],
     });
   bridge.onStatus("connected");
   ctx.after(client.subscribe("s1"));
-  snapshot(5);
+  snapshot(saying("On it"));
   await client.stop("s1");
   assert.equal(isStopping(client.view("s1")), true);
   snapshot();
   assert.equal(isStopping(client.view("s1")), false);
   answer = "failed";
-  snapshot(9);
+  snapshot(saying("On it", "u2"));
   await client.stop("s1");
   assert.equal(isStopping(client.view("s1")), false);
 });

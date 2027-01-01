@@ -42,7 +42,7 @@ const command = (key: string, words: string, thought?: string): ProcessStep => {
 export const thoughtScenarios = ({ root, client, sleep, truthy, atMost }: Lab): Record<string, () => Promise<unknown>> => {
   const draw = (steps: ProcessStep[]) => flushSync(() => root.render(<OverTurn client={client} segments={[{ kind: "process", key: "p", steps }]} />));
   const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")];
-  const turn = () => buttons()[0]!.parentElement!;
+  const turn = () => document.querySelector<HTMLElement>("[data-over-turn]")!;
   const click = async (button: HTMLElement | undefined) => {
     button?.click();
     await sleep(400);

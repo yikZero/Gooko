@@ -1,0 +1,991 @@
+{
+  "place": {
+    "cwd": "/a",
+    "home": "/Users/me"
+  },
+  "cases": [
+    {
+      "about": "an edit without a path is no file",
+      "calls": [
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "edit",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "write",
+            "activity": "generic"
+          },
+          "args": {}
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/y.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/y.ts"
+          },
+          "kind": "edit",
+          "file": "y.ts"
+        }
+      ],
+      "zh": "改了 2 个文件",
+      "en": "Edited 2 files"
+    },
+    {
+      "about": "a described command is a command",
+      "calls": [
+        {
+          "step": {
+            "verb": "say",
+            "target": "跑测试",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "跑测试"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "say",
+            "target": "看日志",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "看日志"
+          },
+          "kind": "command"
+        }
+      ],
+      "zh": "运行 2 条命令",
+      "en": "Ran 2 commands"
+    },
+    {
+      "about": "files read",
+      "calls": [
+        {
+          "step": {
+            "verb": "read",
+            "target": "/a/x.ts",
+            "activity": "read"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "read",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "read",
+            "target": "/a/y.ts",
+            "activity": "read"
+          },
+          "args": {
+            "path": "/a/y.ts"
+          },
+          "kind": "read",
+          "file": "y.ts"
+        }
+      ],
+      "zh": "读取 2 个文件",
+      "en": "Read 2 files"
+    },
+    {
+      "about": "searches, listings and an integration that searched",
+      "calls": [
+        {
+          "step": {
+            "verb": "search",
+            "activity": "generic",
+            "target": "x"
+          },
+          "args": {},
+          "kind": "search"
+        },
+        {
+          "step": {
+            "verb": "list",
+            "activity": "generic",
+            "target": "src"
+          },
+          "args": {},
+          "kind": "search"
+        },
+        {
+          "step": {
+            "verb": "mcp",
+            "activity": "search"
+          },
+          "args": {},
+          "kind": "search"
+        }
+      ],
+      "zh": "查找 3 次",
+      "en": "3 searches"
+    },
+    {
+      "about": "browser actions",
+      "calls": [
+        {
+          "step": {
+            "verb": "browser",
+            "activity": "generic",
+            "target": "open"
+          },
+          "args": {},
+          "kind": "browser"
+        },
+        {
+          "step": {
+            "verb": "browser",
+            "activity": "generic",
+            "target": "click"
+          },
+          "args": {},
+          "kind": "browser"
+        }
+      ],
+      "zh": "操作浏览器 2 次",
+      "en": "2 browser actions"
+    },
+    {
+      "about": "one of each",
+      "calls": [
+        {
+          "step": {
+            "verb": "computer",
+            "activity": "generic",
+            "target": "click"
+          },
+          "args": {},
+          "kind": "computer"
+        },
+        {
+          "step": {
+            "verb": "mcp",
+            "activity": "generic"
+          },
+          "args": {},
+          "kind": "integration"
+        }
+      ],
+      "zh": "操作电脑 1 次，调用集成 1 次",
+      "en": "1 computer action, 1 integration call"
+    },
+    {
+      "about": "worded as the file it reads or changes, a command is still one",
+      "calls": [
+        {
+          "step": {
+            "verb": "read",
+            "activity": "read",
+            "target": "a.ts"
+          },
+          "args": {
+            "command": "cat a.ts"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "activity": "edit",
+            "target": "a.ts"
+          },
+          "args": {
+            "command": "sed -i s/a/b/ a.ts && pnpm test"
+          },
+          "kind": "command"
+        }
+      ],
+      "zh": "运行 2 条命令",
+      "en": "Ran 2 commands"
+    },
+    {
+      "about": "a command only written down and files copied are no commands that ran, and are not counted",
+      "calls": [
+        {
+          "step": {
+            "verb": "say",
+            "target": "看日志",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "看日志"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "saveMcp",
+            "activity": "generic",
+            "target": "maps"
+          },
+          "args": {
+            "command": "npx maps"
+          }
+        },
+        {
+          "step": {
+            "verb": "say",
+            "activity": "generic",
+            "target": "a.ts → Studio: a.ts"
+          },
+          "args": {
+            "source": "/a.ts"
+          }
+        }
+      ],
+      "zh": "运行 1 条命令",
+      "en": "Ran 1 command"
+    },
+    {
+      "about": "a background command is a command, a subagent is not",
+      "calls": [
+        {
+          "step": {
+            "verb": "startJob",
+            "activity": "generic",
+            "target": "跑全部测试"
+          },
+          "args": {
+            "command": "pnpm test"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "startJob",
+            "activity": "generic",
+            "target": "查资料"
+          },
+          "args": {}
+        }
+      ],
+      "zh": "运行 1 条命令",
+      "en": "Ran 1 command"
+    },
+    {
+      "about": "an integration given a command was not one",
+      "calls": [
+        {
+          "step": {
+            "verb": "mcp",
+            "activity": "generic"
+          },
+          "args": {
+            "command": "SELECT 1"
+          },
+          "kind": "integration"
+        },
+        {
+          "step": {
+            "verb": "mcp",
+            "activity": "generic"
+          },
+          "args": {
+            "command": "SELECT 1"
+          },
+          "kind": "integration"
+        }
+      ],
+      "zh": "调用集成 2 次",
+      "en": "2 integration calls"
+    },
+    {
+      "about": "one order whatever came first",
+      "calls": [
+        {
+          "step": {
+            "verb": "read",
+            "target": "/a/x.ts",
+            "activity": "read"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "read",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "say",
+            "target": "跑测试",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "跑测试"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "edit",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "say",
+            "target": "再跑",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "再跑"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/y.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/y.ts"
+          },
+          "kind": "edit",
+          "file": "y.ts"
+        }
+      ],
+      "zh": "改了 2 个文件，运行 2 条命令",
+      "en": "Edited 2 files, ran 2 commands"
+    },
+    {
+      "about": "two kinds at most: the rest is in what the line opens on",
+      "calls": [
+        {
+          "step": {
+            "verb": "search",
+            "activity": "generic",
+            "target": "x"
+          },
+          "args": {},
+          "kind": "search"
+        },
+        {
+          "step": {
+            "verb": "recall",
+            "activity": "generic"
+          },
+          "args": {}
+        },
+        {
+          "step": {
+            "verb": "read",
+            "target": "/a/x.ts",
+            "activity": "read"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "read",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "browser",
+            "activity": "generic",
+            "target": "open"
+          },
+          "args": {},
+          "kind": "browser"
+        },
+        {
+          "step": {
+            "verb": "say",
+            "target": "跑测试",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "跑测试"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "edit",
+          "file": "x.ts"
+        }
+      ],
+      "zh": "改了 1 个文件，运行 1 条命令",
+      "en": "Edited 1 file, ran 1 command"
+    },
+    {
+      "about": "a file changed again is one file",
+      "calls": [
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "edit",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "edit",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/./b/../x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/./b/../x.ts"
+          },
+          "kind": "edit",
+          "file": "x.ts"
+        }
+      ],
+      "zh": "改了 1 个文件",
+      "en": "Edited 1 file"
+    },
+    {
+      "about": "two files of one name are two",
+      "calls": [
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/src/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/src/x.ts"
+          },
+          "kind": "edit",
+          "file": "src/x.ts"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/b/src/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/b/src/x.ts"
+          },
+          "kind": "edit",
+          "file": "/b/src/x.ts"
+        }
+      ],
+      "zh": "改了 2 个文件",
+      "en": "Edited 2 files"
+    },
+    {
+      "about": "a file named from its folder and by its whole path is one",
+      "calls": [
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/src/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/src/x.ts"
+          },
+          "kind": "edit",
+          "file": "src/x.ts"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "src/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "src/x.ts"
+          },
+          "kind": "edit",
+          "file": "src/x.ts"
+        }
+      ],
+      "zh": "改了 1 个文件",
+      "en": "Edited 1 file"
+    },
+    {
+      "about": "a file named from the home folder and by its whole path is one",
+      "calls": [
+        {
+          "step": {
+            "verb": "read",
+            "target": "~/x.ts",
+            "activity": "read"
+          },
+          "args": {
+            "path": "~/x.ts"
+          },
+          "kind": "read",
+          "file": "/Users/me/x.ts"
+        },
+        {
+          "step": {
+            "verb": "read",
+            "target": "/Users/me/x.ts",
+            "activity": "read"
+          },
+          "args": {
+            "path": "/Users/me/x.ts"
+          },
+          "kind": "read",
+          "file": "/Users/me/x.ts"
+        },
+        {
+          "step": {
+            "verb": "read",
+            "target": "/a/y.ts",
+            "activity": "read"
+          },
+          "args": {
+            "path": "/a/y.ts"
+          },
+          "kind": "read",
+          "file": "y.ts"
+        }
+      ],
+      "zh": "读取 2 个文件",
+      "en": "Read 2 files"
+    },
+    {
+      "about": "the same path on another computer is another file",
+      "calls": [
+        {
+          "step": {
+            "verb": "read",
+            "target": "/a/x.ts",
+            "activity": "read"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "read",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "read",
+            "target": "/a/x.ts",
+            "activity": "read"
+          },
+          "args": {
+            "path": "/a/x.ts",
+            "machine": "Studio"
+          },
+          "kind": "read",
+          "file": "Studio:/a/x.ts"
+        }
+      ],
+      "zh": "读取 2 个文件",
+      "en": "Read 2 files"
+    },
+    {
+      "about": "a change that failed and went through later is one file",
+      "calls": [
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "failed": true,
+          "kind": "edit",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "edit",
+          "file": "x.ts"
+        }
+      ],
+      "zh": "改了 1 个文件",
+      "en": "Edited 1 file"
+    },
+    {
+      "about": "a file whose change failed is not said to be changed",
+      "calls": [
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "failed": true,
+          "kind": "edit",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/y.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/y.ts"
+          },
+          "kind": "edit",
+          "file": "y.ts"
+        }
+      ],
+      "zh": "改了 1 个文件",
+      "en": "Edited 1 file"
+    },
+    {
+      "about": "nothing went through: the first by its words",
+      "calls": [
+        {
+          "step": {
+            "verb": "edit",
+            "target": "a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "a/x.ts"
+          },
+          "failed": true,
+          "kind": "edit",
+          "file": "a/x.ts"
+        },
+        {
+          "step": {
+            "verb": "edit",
+            "target": "a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "a/x.ts"
+          },
+          "failed": true,
+          "kind": "edit",
+          "file": "a/x.ts"
+        }
+      ],
+      "zh": "修改 a/x.ts 等 2 步"
+    },
+    {
+      "about": "what pushes or publishes is said once each",
+      "calls": [
+        {
+          "step": {
+            "verb": "edit",
+            "target": "/a/x.ts",
+            "activity": "edit"
+          },
+          "args": {
+            "path": "/a/x.ts"
+          },
+          "kind": "edit",
+          "file": "x.ts"
+        },
+        {
+          "step": {
+            "verb": "say",
+            "target": "跑测试",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "跑测试"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "say",
+            "target": "推分支",
+            "activity": "command",
+            "risks": ["push"]
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "推分支"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "say",
+            "target": "再推一次",
+            "activity": "command",
+            "risks": ["push", "publish"]
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "再推一次"
+          },
+          "kind": "command"
+        }
+      ],
+      "zh": "改了 1 个文件，运行 3 条命令",
+      "en": "Edited 1 file, ran 3 commands",
+      "risks": {
+        "zh": "含推送代码、发布 npm 包",
+        "en": "Pushes code, publishes npm packages"
+      }
+    },
+    {
+      "about": "so is what deletes something of the person's",
+      "calls": [
+        {
+          "step": {
+            "verb": "say",
+            "target": "看日志",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "看日志"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "deleteRoutine",
+            "activity": "generic",
+            "target": "早报"
+          },
+          "args": {}
+        }
+      ],
+      "zh": "运行 1 条命令",
+      "en": "Ran 1 command",
+      "risks": {
+        "zh": "含删除定时任务",
+        "en": "Deletes a scheduled task"
+      }
+    },
+    {
+      "about": "that a process was ended is in the details of its step",
+      "calls": [
+        {
+          "step": {
+            "verb": "say",
+            "target": "看日志",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "看日志"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "say",
+            "target": "重跑",
+            "activity": "command",
+            "risks": ["kill"]
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "重跑"
+          },
+          "kind": "command"
+        }
+      ],
+      "zh": "运行 2 条命令",
+      "en": "Ran 2 commands"
+    },
+    {
+      "about": "a risk that only a newer server knows is not said",
+      "calls": [
+        {
+          "step": {
+            "verb": "say",
+            "target": "看日志",
+            "activity": "command"
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "看日志"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "say",
+            "target": "搬家",
+            "activity": "command",
+            "risks": ["teleport"]
+          },
+          "args": {
+            "command": "./x.sh",
+            "description": "搬家"
+          },
+          "kind": "command"
+        }
+      ],
+      "zh": "运行 2 条命令",
+      "en": "Ran 2 commands"
+    },
+    {
+      "about": "steps without a kind are the first by its words",
+      "calls": [
+        {
+          "step": {
+            "verb": "listTasks",
+            "activity": "generic"
+          },
+          "args": {}
+        },
+        {
+          "step": {
+            "verb": "closeTask",
+            "activity": "generic"
+          },
+          "args": {}
+        }
+      ],
+      "zh": "查看任务 等 2 步"
+    },
+    {
+      "about": "with what another of them deletes",
+      "calls": [
+        {
+          "step": {
+            "verb": "listTasks",
+            "activity": "generic"
+          },
+          "args": {}
+        },
+        {
+          "step": {
+            "verb": "deleteSkill",
+            "activity": "generic",
+            "target": "旧的"
+          },
+          "args": {}
+        }
+      ],
+      "zh": "查看任务 等 2 步",
+      "risks": {
+        "zh": "含删除技能",
+        "en": "Deletes a skill"
+      }
+    },
+    {
+      "about": "the first says itself what it deletes",
+      "calls": [
+        {
+          "step": {
+            "verb": "deleteSkill",
+            "activity": "generic",
+            "target": "旧的"
+          },
+          "args": {}
+        },
+        {
+          "step": {
+            "verb": "deleteSkill",
+            "activity": "generic",
+            "target": "更旧的"
+          },
+          "args": {}
+        }
+      ],
+      "zh": "删除技能 旧的 等 2 步"
+    },
+    {
+      "about": "a command without a description says what it does here too, where it does not show itself",
+      "calls": [
+        {
+          "step": {
+            "verb": "run",
+            "target": "pnpm build",
+            "activity": "build"
+          },
+          "args": {
+            "command": "pnpm build"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "run",
+            "target": "git push origin main",
+            "risks": ["push"],
+            "activity": "git"
+          },
+          "args": {
+            "command": "git push origin main"
+          },
+          "kind": "command"
+        },
+        {
+          "step": {
+            "verb": "run",
+            "target": "gh pr merge 12",
+            "risks": ["github"],
+            "activity": "github"
+          },
+          "args": {
+            "command": "gh pr merge 12"
+          },
+          "kind": "command"
+        }
+      ],
+      "zh": "运行 3 条命令",
+      "en": "Ran 3 commands",
+      "risks": {
+        "zh": "含推送代码、更改 GitHub 内容",
+        "en": "Pushes code, makes changes on GitHub"
+      }
+    }
+  ]
+}

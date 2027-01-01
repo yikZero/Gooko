@@ -17,7 +17,7 @@ import { turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import type { ModelErrorKind } from "../../../../src/protocol.ts";
 import { useT } from "../i18n.ts";
-import type { TurnStop } from "../turnFolding.ts";
+import type { TurnStop } from "../turnAssembly.ts";
 import { modelErrorSettingsSection } from "../views/settings/settingsRules.ts";
 
 /** What to do before trying again; the others have only "Retry". */
