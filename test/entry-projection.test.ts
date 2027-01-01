@@ -125,6 +125,7 @@ describe("v11 entry projection guardrails", () => {
       key: "k-old",
       text: "see the report",
       files: [{ id: blob.id, name: "shot.png", mediaType: "image/png", size: blob.size }],
+      turn: "m1",
     });
     assert.deepEqual(noticeOnly, { seq: rows[1]!.seq, id: "m2", kind: "hidden" });
   });

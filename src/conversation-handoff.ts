@@ -107,6 +107,11 @@ export class Handoff {
     return this.#held.some((held) => held.item.fromPerson && !held.started);
   }
 
+  /** Since when the oldest message that begins a turn has waited for its agent. */
+  get waitsSince(): number | undefined {
+    return this.#held.find((held) => !held.started)?.item.createdAt;
+  }
+
   /** What the agent has taken and not stored yet, oldest first: they stand before what waits in its queue. */
   get taken(): TrackedQueuedItem[] {
     return this.#held.filter((held) => held.taken).map((held) => held.item);

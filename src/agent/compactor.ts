@@ -54,7 +54,17 @@ export class Compactor {
   /** A summary failed in this run: its next requests do not each pay for another try before the window is nearly full. */
   #failedIn: Turn["run"];
 
-  constructor(core: Core, turn: Turn, ended: () => void, compactAt?: (contextWindow: number) => number) {
+  readonly #says: (reason: Reason | undefined) => void;
+
+  constructor(
+    core: Core,
+    turn: Turn,
+    ended: () => void,
+    compactAt?: (contextWindow: number) => number,
+    /** Why one goes on now, or that none does. */
+    says: (reason: Reason | undefined) => void = () => {},
+  ) {
+    this.#says = says;
     this.#core = core;
     this.#turn = turn;
     this.#ended = ended;
@@ -230,6 +240,7 @@ export class Compactor {
     const { transcript, emit, model, settings } = this.#core;
     const { stop } = running;
     emit({ type: "compaction_start", reason });
+    this.#says(reason);
     let fromExtension = false;
     let cancelled = false;
     try {
@@ -267,6 +278,7 @@ export class Compactor {
 
   /** Nothing is compacted any more, unless another one waits for this one's end. */
   #leave(running: Running): void {
+    if (this.#running === running) this.#says(undefined);
     if (this.#running === running) this.#running = undefined;
   }
 

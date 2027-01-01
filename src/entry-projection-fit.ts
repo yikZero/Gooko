@@ -113,8 +113,8 @@ function shrinkProjectedEntry(entry: ProjectedEntry, slimFiles: boolean): Projec
       };
     case "assistant": {
       const nextParts = entry.parts.map((part) => {
-        if (part.type === "text") return { type: "text" as const, text: cutLongString(part.text) };
-        if (part.type === "thinking") return { type: "thinking" as const, text: cutLongString(part.text) };
+        if (part.type === "text") return { ...part, text: cutLongString(part.text) };
+        if (part.type === "thinking") return { ...part, text: cutLongString(part.text) };
         return { ...part, args: fitToolArgs(part.args) };
       });
       const pruned = pruneAssistantFiles(nextParts, entry.files, entry.embeddedFileIds, slimFiles);
@@ -179,10 +179,13 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         seq: entry.seq,
         id: entry.id,
         ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
+        ...(entry.turn !== undefined ? { turn: entry.turn } : {}),
         kind: "assistant",
-        parts: [{ type: "text", text: placeholder }],
+        // It stands for all the message said, also where the turn's answer is looked for.
+        parts: [{ type: "text", text: placeholder, ...(entry.reply ? { id: entry.reply.from } : {}) }],
         ...(entry.todo ? { todo: entry.todo } : {}),
         ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
+        ...(entry.reply ? { reply: entry.reply } : {}),
         ...(entry.stop ? { stop: entry.stop } : {}),
         ...(entry.expectingTools ? { expectingTools: true } : {}),
         tooLarge: true,
@@ -192,13 +195,16 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         seq: entry.seq,
         id: entry.id,
         ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
+        ...(entry.turn !== undefined ? { turn: entry.turn } : {}),
         kind: "tool_result",
         callId: entry.callId,
         ...(entry.toolName ? { toolName: entry.toolName } : {}),
         isError: entry.isError,
         ...(entry.aborted ? { aborted: true } : {}),
+        ...(entry.ended ? { ended: entry.ended } : {}),
         ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
         ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
+        ...(entry.reply ? { reply: entry.reply } : {}),
         output: placeholder,
         tooLarge: true,
       };
@@ -214,6 +220,7 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         seq: entry.seq,
         id: entry.id,
         ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
+        ...(entry.turn !== undefined ? { turn: entry.turn } : {}),
         kind: "user",
         text: placeholder,
         ...(entry.files ? { files: entry.files.map(slimFileObject) } : {}),
@@ -226,6 +233,7 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         seq: entry.seq,
         id: entry.id,
         ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
+        ...(entry.turn !== undefined ? { turn: entry.turn } : {}),
         kind: "user",
         text: placeholder,
         ...(entry.peer ? { peer: entry.peer } : {}),
@@ -236,6 +244,7 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         seq: entry.seq,
         id: entry.id,
         ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
+        ...(entry.turn !== undefined ? { turn: entry.turn } : {}),
         kind: "trigger",
         intent: entry.intent,
         name: entry.name,
@@ -288,6 +297,16 @@ export function fitProjectedPage(entries: readonly ProjectedEntry[]): ProjectedE
   return out;
 }
 
+/** A page that had to end early ends before a message whose calls have their results on the next one: they would seem to have none. */
+function withoutOpenCalls(page: readonly ProjectedEntry[], anchorSeq: number): ProjectedEntry[] {
+  const caller = page.findLastIndex((entry) => entry.kind === "assistant");
+  const entry = page[caller];
+  if (entry?.kind !== "assistant" || entry.seq <= anchorSeq) return [...page];
+  const results = new Set(page.slice(caller).flatMap((one) => (one.kind === "tool_result" ? [one.callId] : [])));
+  const isWhole = entry.parts.every((part) => part.type !== "tool_call" || results.has(part.callId));
+  return isWhole ? [...page] : page.slice(0, caller);
+}
+
 /** Keeps the anchor entry first, then expands outward symmetrically within `PAGE_BYTES`. */
 export function fitProjectedAround(entries: readonly ProjectedEntry[], anchorSeq: number): ProjectedEntry[] {
   if (entries.length === 0) return [];
@@ -332,5 +351,6 @@ export function fitProjectedAround(entries: readonly ProjectedEntry[], anchorSeq
     }
     if (!added) break;
   }
-  return [...kept.entries()].sort((a, b) => a[0] - b[0]).map(([, entry]) => entry);
+  const page = [...kept.entries()].sort((a, b) => a[0] - b[0]).map(([, entry]) => entry);
+  return kept.has(entries.length - 1) ? page : withoutOpenCalls(page, entries[anchorIdx]!.seq);
 }

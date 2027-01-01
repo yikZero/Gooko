@@ -1004,8 +1004,8 @@ export class Store {
   }
 
   /** Context window centered around `anchorSeq` (`0` = latest tail), oldest first, with flags for whether older/newer entries exist. */
-  entriesAround(conversationId: string, anchorSeq: number, before = 25, after = 25): ReturnType<typeof windows.entriesAround> {
-    return windows.entriesAround((sql) => this.#stmt(sql), conversationId, anchorSeq, before, after);
+  entriesAround(conversationId: string, anchorSeq: number, before = 25, after = 25, reach?: number): ReturnType<typeof windows.entriesAround> {
+    return windows.entriesAround((sql) => this.#stmt(sql), conversationId, anchorSeq, before, after, reach);
   }
   /** What was said around a position, each message with the steps that followed it (src/store-windows.ts). */
   talkAround = (id: string, at: number, before: number, after: number) => windows.talkAround((sql) => this.#stmt(sql), id, at, before, after);

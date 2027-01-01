@@ -45,6 +45,7 @@ import type {
   RetryStatus,
   ServerMessage,
 } from "./protocol.ts";
+import type { LiveTurn } from "./shared/live-turn.ts";
 import { rowMark } from "./shared/task-view.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
 import { TURN_REACH_MAX } from "./shared/turn-start.ts";
@@ -63,6 +64,19 @@ export interface InFlight {
   taken: boolean;
 }
 
+/** What the apps that ask for the turn as one value are told (src/turn-live.ts). */
+export interface TurnFeed {
+  /** Numbered apart from `Runtime.seq`, by the same epoch. */
+  seq: number;
+  readonly listeners: Set<(message: ServerMessage) => void>;
+  /** The turn as it was told last. */
+  turn?: LiveTurn;
+  /** The state as it was told last. */
+  state?: string;
+  /** The first entry that is stored and not told yet: no snapshot has it, as what is said of the turn goes with it. */
+  untold?: number;
+}
+
 export interface Runtime {
   readonly id: string;
   /** The current child; events and syncs of an older child are ignored. */
@@ -75,11 +89,14 @@ export interface Runtime {
   epoch: number;
   seq: number;
   compactionReason?: CompactionReason;
+  /** The last try to organize its memory failed (`ConversationState.organizeFailed`). */
+  organizeFailed?: ConversationState["organizeFailed"];
   retry?: RetryStatus;
   model?: string;
   thinkingLevel?: string;
   /** The answer being streamed and the tools running now, so a client that subscribes mid-run sees them. */
   draft: LiveDraft;
+  readonly turnFeed: TurnFeed;
   tailSentAt?: number;
   /** A running tool's newer output line held back by the throttle (`holdToolTail`). */
   tailTimer?: ReturnType<typeof setTimeout>;
@@ -139,6 +156,7 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     epoch: 0,
     seq: 0,
     draft: emptyDraft(),
+    turnFeed: { seq: 0, listeners: new Set() },
     awaitingRoom: false,
     lastActive: Date.now(),
     pending: 0,
@@ -219,6 +237,7 @@ export function buildConversationState(runtime: Runtime, store: Pick<Store, "tur
     ...(runtime.awaitingRoom && store.conversation(runtime.id)?.status !== "preparing" ? { queued: true } : {}),
     ...(compacting ? { compacting: true, ...(runtime.compactionReason ? { compactionReason: runtime.compactionReason } : {}) } : {}),
     ...(runtime.retry ? { retry: runtime.retry } : {}),
+    ...(runtime.organizeFailed ? { organizeFailed: runtime.organizeFailed } : {}),
     model: runtime.model ?? row?.model ?? undefined,
     thinkingLevel: runtime.thinkingLevel ?? row?.thinking ?? undefined,
   };
@@ -299,6 +318,38 @@ export function buildSnapshotMessage(
   return { ...base, mediaRev: store.files.mediaRev(id), entries };
 }
 
+/** A snapshot for an app that gets the turn as one value: as far as it was told of it, so what comes next goes on from there. */
+export function turnSnapshot(snapshot: ServerMessage, runtime: Runtime, dock: Dock): ServerMessage {
+  if (snapshot.t !== "snapshot") return snapshot;
+  const { seq, turn, untold = Number.POSITIVE_INFINITY } = runtime.turnFeed;
+  const entries = snapshot.entries.filter((entry) => entry.seq < untold);
+  const total = snapshot.total - (snapshot.entries.length - entries.length);
+  return { ...snapshot, seq, entries, total, dock, now: Date.now(), ...(turn ? { turn } : {}) };
+}
+
+/** Whether an app has it open. */
+export const isWatched = ({ listeners, turnFeed }: Runtime): boolean => listeners.size + turnFeed.listeners.size > 0;
+
+const listenersOf = (runtime: Runtime, turn = false): Set<Listener> => (turn ? runtime.turnFeed : runtime).listeners;
+
+export function watch(runtime: Runtime, listener: Listener, turn: boolean | undefined, left: () => void): () => void {
+  listenersOf(runtime, turn).add(listener);
+  return () => {
+    listenersOf(runtime, turn).delete(listener);
+    left();
+  };
+}
+
+/** Whoever has it open gets a snapshot, each of the kind it asked for. */
+export function tellAnew(runtime: Runtime, snapshot: (turn: boolean) => ServerMessage): void {
+  for (const turn of [false, true]) {
+    const listeners = [...listenersOf(runtime, turn)];
+    if (listeners.length === 0) continue;
+    const message = snapshot(turn);
+    for (const listener of listeners) listener(message);
+  }
+}
+
 /**
  * The newest `limit` entries before `beforeSeq`, oldest first, reaching back to where the turn they cut into began
  * (src/shared/turn-start.ts): a snapshot or a history page never starts inside a turn. A turn longer than
@@ -365,7 +416,7 @@ export function buildHistoryAround(
   const total = store.entryCount(id);
   const lastSeq = store.lastSeq(id);
   const requestSeq = at.anchorSeq > 0 ? Math.min(Math.floor(at.anchorSeq), Math.max(1, lastSeq)) : 0;
-  const window = store.entriesAround(id, requestSeq, at.before, at.after);
+  const window = store.entriesAround(id, requestSeq, at.before, at.after, TURN_REACH_MAX);
   const effectiveAnchor = requestSeq > 0 ? requestSeq : lastSeq;
   const entries = project(window.entries, (projected) => fitProjectedAround(projected, effectiveAnchor));
   const droppedOlder = window.entries.length > 0 && entries.length > 0 && entries[0]!.seq > window.entries[0]!.seq;
@@ -567,12 +618,17 @@ export function recordToolDuration(runtime: Runtime, store: Store, id: string, c
 /** Externalizes inline base64 images on unseen entries into the content-addressed files store before persisting. */
 export function externalizeFreshEntries(
   home: GookoHome,
+  store: Store,
+  conversationId: string,
   entries: readonly { id: string }[],
-  known: ReadonlySet<string>,
 ): {
   readonly fresh: { id: string }[];
   readonly inlineFiles: Map<string, readonly { readonly index: number; readonly file: FileObject }[]>;
 } {
+  const known = store.knownEntryIds(
+    conversationId,
+    entries.map((entry) => entry.id),
+  );
   const fresh: { id: string }[] = [];
   const inlineFiles = new Map<string, readonly { readonly index: number; readonly file: FileObject }[]>();
   for (const entry of entries) {

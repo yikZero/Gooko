@@ -1,0 +1,231 @@
+// What an app does with the frames of a conversation it follows by its turn (`SubscribeSpec.turn`): keeps the entries by
+// seq, applies the operations, and reads the facts off. No clock, no order of arrival, nothing of what it showed before.
+// test/fixtures/turn-scenes.json holds what comes of this for every frame of every scene, and both apps to it.
+import { applyImmutable } from "@earendil-works/chord/delta";
+import type { ProjectedEntry, ServerMessage, TurnReply } from "../src/protocol.ts";
+import type { LiveStep, LiveTurn, NowIs, TurnClock } from "../src/shared/live-turn.ts";
+
+export interface TurnView {
+  readonly entries: readonly ProjectedEntry[];
+  readonly turn: LiveTurn | undefined;
+}
+
+export const NOTHING: TurnView = { entries: [], turn: undefined };
+
+export function take(view: TurnView, frame: ServerMessage): TurnView {
+  switch (frame.t) {
+    case "snapshot":
+      return { entries: frame.entries, turn: frame.turn };
+    case "entry_updated":
+      return { ...view, entries: view.entries.map((entry) => (entry.seq === frame.entry.seq ? frame.entry : entry)) };
+    case "turn": {
+      const turn = frame.ops ? ((applyImmutable((view.turn ?? null) as never, frame.ops) as LiveTurn | null) ?? undefined) : view.turn;
+      return { entries: [...view.entries, ...(frame.entries ?? [])], turn };
+    }
+    default:
+      return view;
+  }
+}
+
+/** `asks`: a question put to its person that has no answer. */
+export type StepState = "waits" | "runs" | "over" | "done" | "failed" | "stopped" | "cut" | "asks";
+
+export type TurnItem =
+  | { readonly is: "asked"; readonly text: string; readonly answersTo?: string }
+  | { readonly is: "woken" | "organized" | "noticed" }
+  | { readonly is: "text" | "thinking"; readonly id: string; readonly text: string }
+  | {
+      readonly is: "step";
+      readonly id: string;
+      readonly name: string;
+      readonly state: StepState;
+      readonly thoughts: readonly string[];
+      readonly kind?: string;
+      readonly file?: string;
+    };
+
+export interface TurnFacts {
+  readonly id: string;
+  readonly items: readonly TurnItem[];
+  readonly ms?: number;
+  readonly reply?: TurnReply;
+  readonly stop?: string;
+}
+
+/** What both apps have to agree on. How it is drawn is each app's own. */
+export interface Facts {
+  readonly now: (NowIs & { readonly since: number }) | null;
+  readonly turn: string | null;
+  readonly clock: TurnClock | null;
+  readonly turns: readonly TurnFacts[];
+}
+
+/** A turn no entry of is stored yet. */
+const UNNAMED = "new";
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+export function facts({ entries, turn }: TurnView): Facts {
+  const results = new Map(entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry]] : [])));
+  const turns: (Mutable<Omit<TurnFacts, "items">> & { items: TurnItem[] })[] = [];
+  const of = (id: string) => {
+    const known = turns.find((one) => one.id === id);
+    if (known) return known;
+    const made = { id, items: [] };
+    turns.push(made);
+    return made as (typeof turns)[number];
+  };
+  const stateOf = (callId: string, live: LiveStep | undefined, asks: boolean): StepState => {
+    const result = results.get(callId);
+    if (result) return result.ended ?? "done";
+    return live?.is ?? (asks ? "asks" : "cut");
+  };
+  for (const entry of entries) {
+    if (entry.kind === "hidden" || entry.turn === undefined) continue;
+    const into = of(entry.turn);
+    if (entry.kind === "user") into.items.push({ is: "asked", text: entry.text, ...(entry.answersTo ? { answersTo: entry.answersTo } : {}) });
+    if (entry.kind === "trigger") into.items.push({ is: "woken" });
+    if (entry.kind === "notice") into.items.push({ is: "noticed" });
+    if (entry.kind === "compaction") into.items.push({ is: "organized" });
+    if (entry.kind !== "assistant" && entry.kind !== "tool_result") continue;
+    if (entry.turnMs !== undefined) into.ms = entry.turnMs;
+    if (entry.reply) into.reply = entry.reply;
+    if (entry.kind !== "assistant") continue;
+    for (const part of entry.parts) {
+      if (part.type !== "tool_call") {
+        into.items.push({ is: part.type, id: part.id ?? "", text: part.text });
+        continue;
+      }
+      into.items.push({
+        is: "step",
+        id: part.callId,
+        name: part.name,
+        state: stateOf(part.callId, turn?.steps[part.callId], Boolean(part.questions?.length)),
+        thoughts: part.thoughts ?? [],
+        ...(part.kind ? { kind: part.kind } : {}),
+        ...(part.file ? { file: part.file } : {}),
+      });
+    }
+    if (entry.stop) into.stop = entry.stop.kind;
+    else delete into.stop;
+  }
+  // A try that failed is no end while the turn goes on.
+  if (turn?.id) delete turns.find(({ id }) => id === turn.id)?.stop;
+  for (const part of turn?.answer?.parts ?? []) of(turn?.id ?? UNNAMED).items.push({ is: part.type, id: part.id, text: part.text });
+  return { now: turn?.now ?? null, turn: turn?.id ?? null, clock: turn?.clock ?? null, turns };
+}
+
+/** The same words for the same facts, whatever order their fields came in. */
+export function wordsOf(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
+}
+
+/** How far the clock of a turn may be off what it says later: what is stored has the time it was stored at. */
+const CLOCK_MS = 400;
+
+const RANK: Readonly<Record<StepState, number>> = { waits: 0, asks: 1, runs: 1, over: 2, done: 3, failed: 3, stopped: 3, cut: 3 };
+
+type Shown = TurnItem & { readonly turn: string };
+
+/** An app that has the conversation open from its first frame on, and everything that must hold for it at each. */
+export class TurnWatch {
+  view: TurnView = NOTHING;
+  readonly problems: string[] = [];
+  /** What it was doing, one after the other. */
+  readonly nows: string[] = [];
+  readonly #fresh: () => ServerMessage;
+  #before: readonly Shown[] = [];
+  #seq: number | undefined;
+  #frames = 0;
+  /** What the clock of the turn that goes on showed last. */
+  #clock: { readonly turn: string | null; readonly ms: number } | undefined;
+
+  readonly #clockMs: number;
+
+  /** `fresh`: what an app gets that opens the conversation at this moment. `late`: how long it is kept from hearing of a thing (ms). */
+  constructor(fresh: () => ServerMessage, late = 0) {
+    this.#fresh = fresh;
+    this.#clockMs = CLOCK_MS + late;
+  }
+
+  take(frame: ServerMessage): Facts {
+    this.#frames += 1;
+    this.#count(frame);
+    this.view = take(this.view, frame);
+    const now = facts(this.view);
+    if (this.nows.at(-1) !== (now.now?.is ?? "-")) this.nows.push(now.now?.is ?? "-");
+    this.#same(now, facts(take(NOTHING, this.#fresh())), "an app that opens it now sees something else");
+    const shown = now.turns.flatMap((turn) => turn.items.map((item): Shown => ({ ...item, turn: turn.id })));
+    this.#stays(shown, now);
+    this.#times(now, "now" in frame && typeof frame.now === "number" ? frame.now : Date.now());
+    this.#before = shown;
+    return now;
+  }
+
+  /** What was shown as it went on is what is shown when the conversation is opened later. */
+  reopened(): void {
+    this.#same(facts(this.view), facts(take(NOTHING, this.#fresh())), "opened later it is something else");
+  }
+
+  #say(problem: string): void {
+    this.problems.push(`#${this.#frames} (${this.nows.at(-1)}) ${problem}`);
+  }
+
+  /** Each frame follows the one before it, or an app would ask for everything again. */
+  #count(frame: ServerMessage): void {
+    if (!("seq" in frame) || !("epoch" in frame)) return;
+    if (frame.t !== "snapshot" && this.#seq !== undefined && frame.seq !== this.#seq + 1) this.#say(`frame ${frame.seq} after ${this.#seq}`);
+    this.#seq = frame.seq;
+  }
+
+  /** The clock of a turn never goes back, and stands at what the turn is said to have taken. */
+  #times({ clock, turn, turns }: Facts, at: number): void {
+    const before = this.#clock;
+    this.#clock = clock ? { turn, ms: "ms" in clock ? clock.ms : at - clock.since } : undefined;
+    if (!before) return;
+    if (this.#clock) {
+      if ((before.turn === null || before.turn === turn) && this.#clock.ms < before.ms - this.#clockMs)
+        this.#say(`its clock went back from ${before.ms} to ${this.#clock.ms}`);
+      return;
+    }
+    const took = turns.find(({ id }) => id === before.turn)?.ms;
+    if (took !== undefined && Math.abs(took - before.ms) > this.#clockMs) this.#say(`it took ${took} ms, and its clock stood at ${before.ms}`);
+  }
+
+  #hasResult(id: string): boolean {
+    return this.view.entries.some((entry) => entry.kind === "tool_result" && entry.callId === id);
+  }
+
+  /** A snapshot starts where a turn does, so turns before it are not compared. */
+  #same(here: Facts, there: Facts, problem: string): void {
+    const first = there.turns[0]?.id;
+    const from = here.turns.findIndex(({ id }) => id === first);
+    const known = { ...here, turns: from < 0 ? here.turns : here.turns.slice(from) };
+    if (wordsOf(known) !== wordsOf(there)) this.#say(`${problem}\n    here  ${wordsOf(known)}\n    there ${wordsOf(there)}`);
+  }
+
+  #stays(shown: readonly Shown[], now: Facts): void {
+    const ids = shown.flatMap((item) => ("id" in item ? [item.id] : []));
+    if (new Set(ids).size !== ids.length) this.#say(`something stands twice: ${ids.join(" ")}`);
+    for (const old of this.#before) {
+      if (!("id" in old)) continue;
+      const kept = shown.find((item) => "id" in item && item.id === old.id);
+      if (!kept) {
+        // An answer whose agent died was never stored: the model, which is not shown it, writes it anew.
+        if (now.now?.is !== "starting" && now.now !== null) this.#say(`gone: ${wordsOf(old)}`);
+        continue;
+      }
+      if (old.turn !== UNNAMED && kept.turn !== old.turn) this.#say(`moved to another turn: ${old.id} from ${old.turn} to ${kept.turn}`);
+      if (old.is === "step" && kept.is === "step" && RANK[kept.state] < RANK[old.state]) this.#say(`${old.name} went back from ${old.state} to ${kept.state}`);
+      if ("text" in old && "text" in kept && !kept.text.startsWith(old.text.trimEnd())) this.#say(`words changed: ${wordsOf(old)} to ${wordsOf(kept)}`);
+    }
+    const on = now.now;
+    for (const item of shown)
+      if (on && item.turn === now.turn && item.is === "step" && item.state === "cut" && !this.#hasResult(item.id))
+        this.#say(`what ${item.name} does is not told`);
+    const named = on?.is === "working" ? on.calls : on?.is === "asking" ? [on.callId] : on && "part" in on && on.part ? [on.part] : [];
+    for (const id of named) if (!ids.includes(id)) this.#say(`it is at ${id}, which is nowhere to be seen`);
+  }
+}

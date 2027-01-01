@@ -13,6 +13,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { EntryDraft, EntryId, EntryRecord, JsonObject } from "@earendil-works/pi-durable";
 import { AssistantEntry, SystemEntry, ToolResultEntry, UserEntry } from "@earendil-works/pi-durable";
+import type { ToolEnd } from "../protocol.ts";
 
 type AssistantMessage = Extract<AgentMessage, { role: "assistant" }>;
 export type AgentMessage = SessionMessageEntry["message"];
@@ -34,6 +35,8 @@ export interface ToolExtras {
   readonly nestedCalls?: ToolResult["nestedCalls"];
   /** Written for the model alone: the call was cut off by the end of its agent, and nothing was seen of it. */
   readonly hidden?: true;
+  /** How a call that failed ended: the apps are told, and nothing is read off what the model is told of it. */
+  readonly ended?: ToolEnd;
 }
 
 /** JSON as it will be read back: no `undefined`, no class instances. */
@@ -43,11 +46,14 @@ export const plain = <T>(value: T): T => (value === undefined ? value : JSON.par
 export const toStored = (record: object): JsonObject => JSON.parse(JSON.stringify(record));
 export const fromStored = <T>(data: unknown): T => data as T;
 
-/** Details as they are stored: `extras` beside the tool's own. */
+/**
+ * Details as they are stored: `extras` beside the tool's own. Never nothing: Durable would store what the call said of
+ * itself while it ran (`ToolExecutionApi.details`) in their place.
+ */
 export function packDetails(details: unknown, extras: ToolExtras): unknown {
-  const { nestedCalls, hidden } = extras;
-  if (!nestedCalls && !hidden) return plain(details);
-  return plain({ [EXTRAS]: { nestedCalls, hidden }, details });
+  const { nestedCalls, hidden, ended } = extras;
+  if (details !== undefined && !nestedCalls && !hidden && !ended) return plain(details);
+  return plain({ [EXTRAS]: { nestedCalls, hidden, ended }, details });
 }
 
 function unpackDetails(details: unknown): { details: unknown; extras: ToolExtras } {
@@ -72,7 +78,12 @@ function shownMessage(message: AgentMessage): { message: AgentMessage; hidden: b
   if (message.role !== "toolResult") return { message: { ...message }, hidden: false };
   const { details, extras } = unpackDetails(message.details);
   const { details: _packed, ...rest } = message;
-  const shown = { ...rest, ...(details === undefined ? {} : { details }), ...(extras.nestedCalls ? { nestedCalls: extras.nestedCalls } : {}) };
+  const shown = {
+    ...rest,
+    ...(details === undefined ? {} : { details }),
+    ...(extras.nestedCalls ? { nestedCalls: extras.nestedCalls } : {}),
+    ...(extras.ended ? { ended: extras.ended } : {}),
+  };
   return { message: shown as ToolResult, hidden: extras.hidden === true };
 }
 
@@ -140,6 +151,11 @@ export class Transcript {
     this.#byId.set(placed.id, placed);
     this.#numbers.set(placed.id, number);
     return placed;
+  }
+
+  /** Its result is here and waits for those of the calls before it. */
+  withholds(callId: string): boolean {
+    return this.#early.has(callId);
   }
 
   #releaseResults(): SessionEntry[] {
