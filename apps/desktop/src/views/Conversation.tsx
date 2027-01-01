@@ -3,13 +3,11 @@
 
 import * as stylex from "@stylexjs/stylex";
 import {
-  Fragment,
   memo,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
   useCallback,
-  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -31,10 +29,8 @@ import { isLongTermId } from "../../../../src/shared/conversation-ids.ts";
 import { humanizeGookoUris } from "../../../../src/shared/gooko-uri.ts";
 import type { ConversationView, GookoClient, QueuedMessage } from "../client.ts";
 import { ImageGalleryProvider } from "../components/imageGallery.tsx";
-import { Markdown } from "../components/Markdown.tsx";
 import { TurnEndLine } from "../components/TurnEndLine.tsx";
-import { type ProcessStep, TurnProcess } from "../components/TurnProcess.tsx";
-import { StepsVariantContext, TurnWork } from "../components/TurnWork.tsx";
+import { type TurnCard, TurnWork } from "../components/TurnWork.tsx";
 import type { AnsweredItem } from "../decisions.ts";
 import { fileResolver } from "../files/resolver.ts";
 import { coversSeq } from "../historyMerge.ts";
@@ -45,6 +41,7 @@ import { isShownInTurn, shownReceipts } from "../receipts.ts";
 import {
   assembleTurnBase,
   mergeTurnDraft,
+  type ProcessStep,
   type RunningTools,
   runningToolsOf,
   type TurnCompaction,
@@ -52,7 +49,7 @@ import {
   turnStopNote,
   visibleTurnSegments,
 } from "../turnAssembly.ts";
-import { flattenFoldedTimeline, foldedWhileLive, foldTurnSegments } from "../turnFolding.ts";
+import { foldedWhileLive, foldTurnSegments, type TurnStop } from "../turnFolding.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
 import { CompactionItem } from "./conversation/CompactionItem.tsx";
 import { ConversationScrollChrome, type ScrollChromeHandle } from "./conversation/ConversationScrollChrome.tsx";
@@ -100,7 +97,6 @@ type ProjectedUserEntry = Extract<ProjectedEntry, { readonly kind: "user" }>;
 type ProjectedNoticeEntry = Extract<ProjectedEntry, { readonly kind: "notice" }>;
 
 const EMPTY_ENTRIES: readonly ProjectedAssistantEntry[] = [];
-const EMPTY_STEPS: readonly ProcessStep[] = [];
 const isAside = (step: ProcessStep) => step.kind === "organized";
 const ALWAYS = () => true;
 
@@ -212,7 +208,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     [base, streaming, draftParts, liveStartedAt, organizing],
   );
 
-  const stepsVariant = useContext(StepsVariantContext);
   const { askedBatches, todo } = base;
   const stopNote = turnStopNote(base, atWindowEdge);
 
@@ -232,17 +227,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   useLayoutEffect(() => {
     if (open && (due.size !== underHead.size || [...due].some((key) => !underHead.has(key))) && mayFold()) setUnderHead(due);
   }, [open, due, underHead, mayFold]);
-  /** The steps before anything was said are listed under the head itself. */
-  const first = filteredSegments[0];
-  const leading = open && first?.kind === "process" && !underHead.has(first.key) ? first : undefined;
-  const headSteps = useMemo<readonly ProcessStep[]>(() => {
-    if (!open) return flattenFoldedTimeline(folded);
-    if (leading) return leading.steps;
-    return filteredSegments.flatMap((seg): readonly ProcessStep[] =>
-      !underHead.has(seg.key) ? [] : seg.kind === "process" ? seg.steps : [{ kind: "narration", key: seg.key, text: seg.text, files: seg.files }],
-    );
-  }, [open, folded, leading, filteredSegments, underHead]);
-
   const turnDurationMs = (streaming && !madeWay) || base.turnMs === undefined ? undefined : base.turnMs + earlierMs;
 
   // Whether the head is open persists in ConversationExpandProvider across remounts (the conversation
@@ -265,47 +249,31 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     [expandStore, itemId],
   );
   const setOpen = useCallback((key: string) => (open: boolean) => writeOpen(key, open), [writeOpen]);
-  const handleTurnProcessToggle = useCallback((open: boolean, key?: string) => writeOpen(key ?? "__turn", open), [writeOpen]);
-  const stoppedInfo = useMemo(() => (stopNote && stopNote.kind !== "error" ? { kind: stopNote.kind, latest: isLatest } : undefined), [stopNote, isLatest]);
+  const setTurnOpen = useCallback((open: boolean) => writeOpen("__turn", open), [writeOpen]);
   useRevealSteps(revealSeq, entries, filteredSegments, setOpen);
   // A card answered in the turn stands where it was asked: what the turn did with the answer comes under it.
   const { answeredInTurn } = base;
   const answeredLast = answeredInTurn.at(-1)?.at === segments.length;
-  const receiptBetween = (from: number, to: number) => {
-    const cards = answeredInTurn.filter((card) => card.at >= from && card.at <= to);
-    if (cards.length === 0) return null;
-    return <DecisionReceipt key={cards[0]!.callId} questions={cards.flatMap((card) => card.questions)} answers={cards.flatMap((card) => card.answers)} />;
-  };
+  const turnCards = useMemo<readonly TurnCard[]>(
+    () =>
+      // Asked one right after the other, they are one receipt.
+      [...Map.groupBy(answeredInTurn, (card) => card.at)].map(([at, cards]) => ({
+        key: cards[0]!.callId,
+        at,
+        node: <DecisionReceipt questions={cards.flatMap((card) => card.questions)} answers={cards.flatMap((card) => card.answers)} />,
+      })),
+    [answeredInTurn],
+  );
   const working = streaming && !madeWay;
   /** The turn waits on that card, rather than going on with what does not depend on it. */
   const heldByAsk = pendingAskCallId !== undefined && !askedMeanwhile?.has(pendingAskCallId);
   const waitingForAnswer = streaming && heldByAsk;
-  const lastTextIdx = filteredSegments.findLastIndex((seg) => seg.kind === "text");
-  /** What stands under the head, each where it came. The steps that just folded stay one time more, closed: they close, not vanish. */
-  const rows = filteredSegments.flatMap((seg, at) => {
-    if (seg === leading) return [];
-    if (!open)
-      return folded.folded ? (seg.key === folded.finalText?.key ? [{ seg, at, isGone: false }] : []) : seg.kind === "text" ? [{ seg, at, isGone: false }] : [];
-    if (!underHead.has(seg.key)) return [{ seg, at, isGone: false }];
-    return seg.kind === "process" && at > 0 && at === lastTextIdx - 1 ? [{ seg, at, isGone: true }] : [];
-  });
-  // PROTOTYPE: the head, what was said and the steps in one piece (components/TurnWork.tsx). Broken off, it stays as it was.
-  const showsWork = open || (stopNote !== undefined && isLatest);
-  const hasWork =
-    stepsVariant !== undefined && (filteredSegments.some((seg) => seg.kind === "process") || (working && (segments.length === 0 || waitingForAnswer)));
-  const workSegments = useMemo(
-    () => (showsWork ? filteredSegments : filteredSegments.filter((seg) => seg.key !== folded.finalText?.key)),
-    [showsWork, filteredSegments, folded],
-  );
+  /** At work, and the latest turn where it broke off: its last words and step stay in the open. */
+  const atWork = useMemo(() => (open || (stopNote !== undefined && isLatest) ? { underHead } : undefined), [open, stopNote, isLatest, underHead]);
+  const hasSteps = filteredSegments.some((seg) => seg.kind === "process");
   /** Words alone need no head: they show by themselves that it works. */
-  const hasHead =
-    hasWork ||
-    headSteps.length > 0 ||
-    (working && (segments.length === 0 || waitingForAnswer || answeredInTurn.length > 0 || rows.some(({ seg }) => seg.kind === "process")));
+  const hasHead = (open ? hasSteps : folded.folded) || (working && (segments.length === 0 || waitingForAnswer || answeredInTurn.length > 0));
   const note = retry && working ? t("chat.retrying", { attempt: retry.attempt, maxAttempts: retry.maxAttempts }) : undefined;
-  const lastRow = rows.at(-1);
-  /** The line of the step it is on is the last of the turn. */
-  const noteAt = note === undefined ? undefined : !lastRow ? "head" : lastRow.seg.kind === "process" && !lastRow.isGone ? lastRow.seg.key : "end";
   // Once the user answers via the structured card and that message was absorbed into this turn,
   // render the merged inline decision receipt inside this turn instead of a separate user bubble + standalone asked pill.
   const hasStructuredAnswer = Boolean(answeredItems && answeredItems.length > 0);
@@ -328,7 +296,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const turnTimestamp = streaming ? undefined : base.repliedAt;
   if (
     !hasHead &&
-    rows.length === 0 &&
+    !filteredSegments.some((seg) => seg.kind === "text") &&
     receipts.length === 0 &&
     visibleAskedBatches.length === 0 &&
     answeredInTurn.length === 0 &&
@@ -347,75 +315,26 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       data-item-id={itemId}
       data-latest={isLatest ? "true" : undefined}
     >
-      {hasWork && stepsVariant && (
-        <TurnWork
-          variant={stepsVariant}
-          segments={workSegments}
-          client={client}
-          scopeKey={itemId}
-          active={working}
-          shows={showsWork}
-          underHead={underHead}
-          writes={writes}
-          activeLabel={waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
-          note={note}
-          startedAt={working && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
-          durationMs={turnDurationMs}
-          broken={
-            stoppedInfo && !isLatest
-              ? t(stoppedInfo.kind === "aborted" ? "chat.stoppedShort" : stoppedInfo.kind === "length" ? "chat.truncatedShort" : "chat.cutShort")
-              : undefined
-          }
-          open={readOpen("__turn") ?? false}
-          onOpenChange={handleTurnProcessToggle}
-        />
-      )}
-      {hasHead && !hasWork && (
-        <TurnProcess
-          steps={headSteps}
-          active={working}
-          autoOpen={leading !== undefined}
-          startedAt={working && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
-          activeLabel={waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
-          note={noteAt === "head" ? note : undefined}
-          durationMs={turnDurationMs}
-          stopped={streaming ? undefined : stoppedInfo}
-          unanswered={!streaming && (!folded.answered || stopNote !== undefined)}
-          client={client}
-          scopeKey={itemId}
-          segmentKey="__turn"
-          manualOpen={readOpen("__turn")}
-          onManualOpenChange={handleTurnProcessToggle}
-        />
-      )}
-      {(hasWork && showsWork ? [] : rows).map(({ seg, at, isGone }, i) => (
-        <Fragment key={seg.key}>
-          {receiptBetween(i === 0 ? 0 : rows[i - 1]!.at + 1, at)}
-          {seg.kind === "process" ? (
-            <TurnProcess
-              headless
-              steps={seg.steps}
-              active={working && at === filteredSegments.length - 1}
-              autoOpen={!isGone}
-              note={noteAt === seg.key ? note : undefined}
-              scopeKey={itemId}
-              client={client}
-            />
-          ) : (
-            <Markdown
-              client={client}
-              streaming={streaming && at === lastTextIdx}
-              files={seg.files}
-              reply
-              finalAnswer={at === lastTextIdx && (!open || at === filteredSegments.length - 1)}
-            >
-              {seg.text}
-            </Markdown>
-          )}
-        </Fragment>
-      ))}
-      {noteAt === "end" && !hasWork && <TurnProcess headless steps={EMPTY_STEPS} active note={note} />}
-      {receiptBetween(rows.length > 0 ? rows.at(-1)!.at + 1 : 0, segments.length)}
+      <TurnWork
+        segments={filteredSegments}
+        cards={turnCards}
+        hasHead={hasHead}
+        atWork={atWork}
+        answer={folded.finalText?.key}
+        active={working}
+        streaming={streaming}
+        activeLabel={waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
+        note={note}
+        startedAt={working && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
+        durationMs={turnDurationMs}
+        // The latest one says it in the line under it (TurnEndLine).
+        broken={stopNote && !streaming && !isLatest ? stoppedWords(stopNote, t) : undefined}
+        unanswered={!streaming && (!folded.answered || stopNote !== undefined)}
+        open={readOpen("__turn") ?? false}
+        onOpenChange={setTurnOpen}
+        client={client}
+        scopeKey={itemId}
+      />
       {showAnswersAfter && answersAfter && <DecisionReceipt questions={receiptQuestions} answers={answersAfter} />}
       {(receipts.length > 0 || visibleAskedBatches.length > 0) && (
         <div {...stylex.props(styles.receiptStrip)}>
@@ -466,7 +385,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           repliesXstyle={styles.msgReplies}
           onReply={next && onQuickReply ? (label) => onQuickReply(label, next.callId) : undefined}
           onRetry={onRetry}
-          hasProcess={folded.folded && headSteps.length > 0}
+          hasProcess={folded.folded}
           onOpenSettings={client.selfInfo?.user.role !== "member" ? onOpenSettings : undefined}
         />
       )}
@@ -479,6 +398,12 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     </article>
   );
 });
+
+/** How an earlier turn that did not finish ended, in its head. What failed says so in a line of its own. */
+function stoppedWords(stop: TurnStop, t: ReturnType<typeof useT>): string | undefined {
+  if (stop.kind === "error") return undefined;
+  return t(stop.kind === "aborted" ? "chat.stoppedShort" : stop.kind === "length" ? "chat.truncatedShort" : "chat.cutShort");
+}
 
 /** Load the older page while the reader is within this of the top, so it is there before they reach it. */
 function prefetchMargin(el: HTMLElement): number {
@@ -672,7 +597,7 @@ export function Conversation({
       if (!el || !scroll.following || !(e.target instanceof Element)) return;
       const toggle = e.target.closest("[aria-expanded]:not([aria-haspopup])");
       if (!toggle || !el.contains(toggle)) return;
-      // PROTOTYPE: it opens over what shows, which stays at the bottom where it is (components/TurnWork.tsx).
+      // At work a turn opens over what shows, which stays at the bottom where it is (components/TurnWork.tsx).
       if (toggle.hasAttribute("data-opens-up")) return;
       scroll.tell({ type: "toggled" });
       const seq = ++toggleSeqRef.current;

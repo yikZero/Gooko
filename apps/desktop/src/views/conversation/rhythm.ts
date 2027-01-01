@@ -14,8 +14,9 @@ const AFTER_REPLY = 48;
 
 export function gapAbove(prev: Rhythm | undefined, current: Rhythm): number {
   if (!prev) return 0;
-  // A quiet line (background notes, earlier context organized) belongs to what it led to, and to the lines beside it.
-  if (prev === "line") return current === "user" ? 16 : 4;
+  // Quiet lines (background notes, earlier context organized) are one group, and belong to what they led to: closer to
+  // each other than to that.
+  if (prev === "line") return current === "user" ? 16 : current === "line" ? 4 : 8;
   // A pure decision receipt (no prose/copy footer) bridges directly into the continuation turn it unlocked.
   if (prev === "decision") {
     if (current === "user") return 34;
@@ -39,6 +40,9 @@ export function rhythmChain(start: Rhythm | undefined): (next: Rhythm) => number
     return gap;
   };
 }
+
+/** Between what came back and the other notes of one notice: two quiet lines, unless a card stands open over the second. */
+export const withinNotice = (hasOpenCard: boolean): number => (hasOpenCard ? 12 : gapAbove("line", "line"));
 
 /** Whether a notice holds a run card that stands open: spaced like a reply, where closed ones are quiet lines. */
 export function hasOpenRunCard(entry: Extract<ProjectedEntry, { readonly kind: "notice" }>): boolean {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  attachThoughtsToNarration,
   foldedWhileLive,
   foldThoughts,
   foldTurnSegments,
@@ -13,12 +12,11 @@ import {
   type RawTurnSegment,
   resolveTurnStop,
   shouldCollapseUserMessageHeight,
-  thoughtLine,
   USER_MESSAGE_COLLAPSE_THRESHOLD,
   USER_MESSAGE_COLLAPSED_HEIGHT,
 } from "../apps/desktop/src/turnFolding.ts";
 
-describe("Codex-style turn folding and duration helpers", () => {
+describe("turn folding and duration helpers", () => {
   it("while a turn runs, folds all but the latest thing said and the steps since", () => {
     const turn = [
       { kind: "process", key: "p0" },
@@ -47,7 +45,7 @@ describe("Codex-style turn folding and duration helpers", () => {
     assert.equal(foldTurnSegments(pureText).folded, false);
   });
 
-  it("folds multi-round narration and tools into one timeline above the final answer", () => {
+  it("folds all but the final answer of a turn that said and did several things", () => {
     const segs: RawTurnSegment<string, undefined>[] = [
       { kind: "process", key: "p0", steps: ["th0", "tool0"] },
       { kind: "text", key: "x0", text: "Now updating the PR description:" },
@@ -57,12 +55,7 @@ describe("Codex-style turn folding and duration helpers", () => {
     const res = foldTurnSegments(segs);
     assert.equal(res.folded, true);
     assert.equal(res.finalText?.text, "All checks pass and the PR is ready.");
-    assert.deepEqual(res.processTimeline, [
-      { kind: "step", step: "th0" },
-      { kind: "step", step: "tool0" },
-      { kind: "narration", key: "x0", text: "Now updating the PR description:", files: undefined },
-      { kind: "step", step: "tool1" },
-    ]);
+    assert.equal(res.answered, true);
   });
 
   it("folds aborted multi-round turns that end on a process segment cleanly without trailing prose", () => {
@@ -74,7 +67,6 @@ describe("Codex-style turn folding and duration helpers", () => {
     const res = foldTurnSegments(segs, true);
     assert.equal(res.folded, true);
     assert.equal(res.finalText, undefined);
-    assert.equal(res.processTimeline.length, 3);
   });
 
   it("keeps the last words out when a turn gave way to a message or ended on a card, so it is not a bare bar", () => {
@@ -88,10 +80,6 @@ describe("Codex-style turn folding and duration helpers", () => {
     const res = foldTurnSegments(segs);
     assert.equal(res.finalText?.text, "Setting up the browser.");
     assert.equal(res.answered, false);
-    assert.deepEqual(
-      res.processTimeline.map((item) => (item.kind === "step" ? item.step : item.text)),
-      ["read", "The report is here.", "bash", "start_job"],
-    );
   });
 
   it("keeps the answer the answer when the conversation was organized into memory after it, and heads no turn for that alone", () => {
@@ -103,10 +91,6 @@ describe("Codex-style turn folding and duration helpers", () => {
     ];
     const res = foldTurnSegments(segs, false, isAside);
     assert.deepEqual([res.finalText?.text, res.answered], ["All green.", true]);
-    assert.deepEqual(res.processTimeline, [
-      { kind: "step", step: "bash" },
-      { kind: "step", step: "organized" },
-    ]);
     // Stopped or not: the answer was there before.
     assert.equal(foldTurnSegments(segs, true, isAside).finalText?.text, "All green.");
     assert.equal(foldTurnSegments(segs.slice(1), false, isAside).folded, false);
@@ -164,11 +148,9 @@ describe("Codex-style turn folding and duration helpers", () => {
     assert.equal(shouldCollapseUserMessageHeight(Number.NaN), false);
   });
 
-  it("hands thoughts to the step they led to, joins back-to-back ones, and leaves ones before narration, the end or still live", () => {
+  it("hands thoughts to the step they led to, joins back-to-back ones, and leaves ones before words, the end or still live", () => {
     type Step =
-      | { kind: "thinking"; key: string; text: string; duration?: number; streaming?: boolean }
-      | { kind: "tool"; key: string }
-      | { kind: "narration"; key: string };
+      { kind: "thinking"; key: string; text: string; duration?: number; streaming?: boolean } | { kind: "tool"; key: string } | { kind: "words"; key: string };
     const steps: Step[] = [
       { kind: "thinking", key: "a", text: "look first", duration: 2_000 },
       { kind: "thinking", key: "b", text: "then grep", duration: 3_000 },
@@ -176,7 +158,7 @@ describe("Codex-style turn folding and duration helpers", () => {
       { kind: "thinking", key: "c", text: "hard part", duration: 60_000 },
       { kind: "tool", key: "t2" },
       { kind: "thinking", key: "d", text: "summing up", duration: 1_000 },
-      { kind: "narration", key: "n" },
+      { kind: "words", key: "n" },
       { kind: "thinking", key: "e", text: "now", streaming: true },
       { kind: "tool", key: "t3" },
     ];
@@ -187,40 +169,9 @@ describe("Codex-style turn folding and duration helpers", () => {
         ["tool", "t1", { text: "look first\n\nthen grep", duration: 5_000 }],
         ["tool", "t2", { text: "hard part", duration: 60_000 }],
         ["thinking", "d", undefined],
-        ["narration", "n", undefined],
+        ["words", "n", undefined],
         ["thinking", "e", undefined],
         ["tool", "t3", undefined],
-      ],
-    );
-  });
-
-  it("folds a finished thought onto the narration right after it, and only that one", () => {
-    type Step =
-      | { kind: "thinking"; key: string; text: string; duration?: number; streaming?: boolean }
-      | { kind: "tool"; key: string }
-      | { kind: "narration"; key: string; text: string };
-    const steps: Step[] = [
-      { kind: "thinking", key: "a", text: " pulled the merge \n", duration: 4_000 },
-      { kind: "narration", key: "n1", text: "Pulled the merge." },
-      { kind: "tool", key: "t1" },
-      { kind: "narration", key: "n2", text: "No thought before this one." },
-      { kind: "thinking", key: "b", text: "   " },
-      { kind: "narration", key: "n3", text: "An empty thought is not a link." },
-      { kind: "thinking", key: "c", text: "live", streaming: true },
-      { kind: "narration", key: "n4", text: "A live thought stays one." },
-      { kind: "thinking", key: "d", text: "the end" },
-    ];
-    assert.deepEqual(
-      attachThoughtsToNarration(steps).map((s) => [s.kind, s.key, "thought" in s ? s.thought : undefined]),
-      [
-        ["narration", "n1", { key: "a", text: "pulled the merge", duration: 4_000 }],
-        ["tool", "t1", undefined],
-        ["narration", "n2", undefined],
-        ["thinking", "b", undefined],
-        ["narration", "n3", undefined],
-        ["thinking", "c", undefined],
-        ["narration", "n4", undefined],
-        ["thinking", "d", undefined],
       ],
     );
   });
@@ -255,21 +206,5 @@ describe("Codex-style turn folding and duration helpers", () => {
     assert.deepEqual(resolveTurnStop(undefined, true, true), { kind: "cut" });
     assert.equal(resolveTurnStop(undefined, true, false), undefined);
     assert.equal(resolveTurnStop(undefined, undefined, true), undefined);
-  });
-
-  it("says a thought in one line: its heading, else its first sentence; a streaming one only once that is complete", () => {
-    assert.equal(thoughtLine("**Checking the cabinet hint**\n\nThe hint sits below…"), "Checking the cabinet hint");
-    assert.equal(thoughtLine("先确认柜子坐标。然后重新出图"), "先确认柜子坐标。");
-    assert.equal(thoughtLine("Let me look at `layout.ts` first. Then build."), "Let me look at layout.ts first.");
-    assert.equal(thoughtLine("Let me look at", true), "");
-    assert.equal(thoughtLine("**Measuring draw", true), "");
-    assert.equal(thoughtLine("**Measuring draw calls**\n", true), "Measuring draw calls");
-  });
-
-  it("leaves a long sentence whole, for the line to cut where it ends, also while it is written", () => {
-    const long = "I'm clearing out four items and checking that the files are gone from the container, then I'll compare what is left with the list.";
-    assert.equal(thoughtLine(`${long} Next, the logs.`), long);
-    assert.equal(thoughtLine(long.slice(0, 100), true), long.slice(0, 100));
-    assert.ok(thoughtLine("word ".repeat(200)).length <= 400);
   });
 });

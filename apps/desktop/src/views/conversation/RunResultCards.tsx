@@ -1,6 +1,6 @@
 // How the runs an assistant was told about ended, for the person to read right where it was told:
 // - Runs that ended are one quiet line (`line`, worded in triggerWords.ts), the pictures their reports show small under
-//   it, and open on a report each. A turn that follows takes that line into its head (triggerLinking.ts, TurnProcess).
+//   it, and open on a report each. A turn that follows takes that line into its head (triggerLinking.ts, TurnWork).
 // - One awaiting a decision (`asking` / `questions`) stands open. Which one a card is, and the line, are the server's
 //   (src/run-card-view.ts, src/shared/system-trigger.ts).
 
@@ -17,9 +17,9 @@ import { useClock } from "../../clock.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { useMentions } from "../../components/MentionChip.tsx";
 import { PrMark, prMark, prWords } from "../../components/PrMark.tsx";
-import type { ProcessImage } from "../../components/TurnProcess.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import type { ProcessImage } from "../../turnAssembly.ts";
 import { conversationStyles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";
 import { NotesLine } from "./NotesLine.tsx";

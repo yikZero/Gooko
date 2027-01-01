@@ -2,7 +2,7 @@
 // should notice (deleting files, pushing…).
 import { cut } from "../../../../src/shared/message-format.ts";
 import type { ShellRisk } from "../../../../src/shared/shell-steps.ts";
-import type { StepRef, StepVerb, ToolStepLabel } from "../../../../src/shared/tool-step.ts";
+import type { StepRef, StepVerb, ToolStep, ToolStepLabel } from "../../../../src/shared/tool-step.ts";
 import type { PlainMessageKey, Translate } from "../i18n.ts";
 
 type T = Translate;
@@ -123,9 +123,35 @@ const RISK_KEY: Record<ShellRisk, PlainMessageKey> = {
   system: "chat.step.risk.system",
 };
 
+/** `activity`: as the server sends it with every step. */
+type Worded = ToolStepLabel & { readonly activity?: ToolStep["activity"] };
+
+/** Between an integration and its tool in the label of a call (`mcpTitle`, src/shared/gooko-steps.ts). */
+const TOOL_OF = / \u00b7 /;
+
+/**
+ * A call to an integration, as what was done with it: "Searched Exa for “…”". The name of its tool says nothing to a
+ * person who did not write it, so it stands only where no other word says what was done: "Called Slack: send message".
+ */
+function integrationText(t: T, label: Worded, running: boolean): string {
+  const [server = "", tool] = (label.subject ?? "").split(TOOL_OF);
+  const name = cut(label.target ?? "", 60);
+  const target = name && t("chat.step.quote", { name });
+  if (label.activity === "search") {
+    if (target) return t(running ? "chat.step.service.searchingFor" : "chat.step.service.searchedFor", { server, target });
+    return t(running ? "chat.step.service.searching" : "chat.step.service.searched", { server });
+  }
+  if (label.activity === "read" || label.activity === "web") {
+    if (target) return t(running ? "chat.step.service.readingTarget" : "chat.step.service.readTarget", { server, target });
+    return t(running ? "chat.step.service.reading" : "chat.step.service.read", { server });
+  }
+  const subject = tool ? t("chat.step.service.tool", { server, tool }) : server;
+  return stepText(t, "mcp", stepTarget(t, { ...label, subject }), running);
+}
+
 /** A step's line. What it risks is said beside it (`riskText`). */
-export const labelText = (t: T, label: ToolStepLabel, running = false, names: StepNames = {}): string =>
-  stepText(t, label.verb, stepTarget(t, label, names), running, stepPlaces(t, [label]));
+export const labelText = (t: T, label: Worded, running = false, names: StepNames = {}): string =>
+  label.verb === "mcp" ? integrationText(t, label, running) : stepText(t, label.verb, stepTarget(t, label, names), running, stepPlaces(t, [label]));
 
 /** What a described command also does (deleting, pushing…), which its description must not hide; "" for none. */
 export const riskText = (t: T, label: ToolStepLabel): string => (label.risks ?? []).map((risk) => t(RISK_KEY[risk])).join(t("common.listJoin"));

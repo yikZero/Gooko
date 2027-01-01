@@ -48,7 +48,7 @@ function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
 
 const jobsOf = (details: InputDetails | undefined): readonly JobOutcomeDetail[] => (details?.kind === "job" ? details.jobs : []);
 
-/** Structured detail shown when the user expands a system trigger inside TurnProcess or NotesLine. */
+/** Structured detail shown when the user expands a system trigger among a turn’s steps or NotesLine. */
 export const TriggerDetailContent = memo(function TriggerDetailContent({
   body,
   details,
