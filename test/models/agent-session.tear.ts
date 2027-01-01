@@ -211,8 +211,9 @@ class SessionApp {
     const places = (text: string, became: Disposition | "withdrawn" | undefined) => {
       const known = said.filter((line) => line === `user: ${text}`).length + Number(waiting.includes(text));
       if (became === "withdrawn" || became === "stopped" || became === "compacting") return known + 1;
-      // On its way: a compaction comes before the turn it starts.
-      return known === 0 && became === undefined && isAtWork ? 1 : known;
+      // On its way: a compaction comes before the turn it starts. The server shows one that was taken from the queue for that.
+      const isTaken = became === undefined || events.some((event) => event.type === "queue_update" && event.taken === text);
+      return known === 0 && isTaken && isAtWork ? 1 : known;
     };
     return {
       isStreaming: session.isStreaming,

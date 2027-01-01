@@ -727,8 +727,7 @@ export class Session {
       after = this.#turn.ended();
     }
     for (const send of after) await send();
-    // What waits is left where it is seen until a compaction is over, by a Stop, and to a run that began meanwhile.
-    await this.#compactor.over();
+    // Also what came since it was last asked what waits. Not after a Stop, and not when a run began meanwhile, which takes it.
     const goesOn = () => ((!aborted && stops === this.#stops) || this.#goesOn) && !this.#ends && !this.#run && !this.#turn.isEnding;
     const left = goesOn() ? await this.#reading.peek(["steer", "followUp"]) : undefined;
     if (!left || !goesOn()) return this.#becameIdle();

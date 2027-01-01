@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Handoff } from "../src/conversation-handoff.ts";
 import { prepareCommandInput } from "../src/conversation-input.ts";
+import { adoptQueueUpdate, createRuntime, publicQueue } from "../src/conversation-runtime.ts";
 import type { Command, InputIntent, ServerMessage } from "../src/protocol.ts";
+import type { Store } from "../src/store.ts";
 
 const fakeHome = { root: "/tmp", sessionsDir: "/tmp/sessions" };
 const prompt = (message: string) => ({ type: "prompt", message }) as const;
@@ -73,6 +75,18 @@ test("one the agent takes from its queue to be read stays in the queue, once, un
   assert.deepEqual(handoff.taken, [first], "queued for a while: nothing was held any more");
   assert.equal(handoff.landed(["k1"]), true);
   assert.deepEqual(handoff.taken, []);
+});
+
+test("one the agent takes between two runs shows until it is stored: its run may have a compaction to wait for", () => {
+  const runtime = createRuntime("c", false);
+  const store: Partial<Store> = {};
+  const item = Handoff.track("k1", prompt("one more"), prepareCommandInput(fakeHome, "k1", "c", prompt("one more"), { kind: "owner" }));
+  runtime.queuedItems = [item];
+  adoptQueueUpdate(runtime, store as Store, { waiting: [], taken: "k1" });
+  const shown = () => publicQueue(runtime).map(({ id }) => id);
+  assert.deepEqual(shown(), ["k1"]);
+  runtime.handoff.landed(["k1"]);
+  assert.deepEqual(shown(), []);
 });
 
 test("a settle clears only those started before it, not one a new run started meanwhile", () => {

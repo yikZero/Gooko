@@ -558,7 +558,8 @@ export function resolveStartedPromptRun(
 export function adoptQueueUpdate(runtime: Runtime, store: Store, { waiting, taken }: Omit<QueueUpdate, "type">, onRunningChanged?: () => void): void {
   const { inFlight } = runtime;
   const read = runtime.queuedItems.find((item) => item.id === taken);
-  if (read && hasActiveRun(runtime.runs)) runtime.handoff.took(read);
+  // Also between two runs: the one that begins with it may have a compaction to wait for.
+  if (read) runtime.handoff.took(read);
   runtime.queuedItems = arrangeAs(waiting, [...runtime.queuedItems, ...(inFlight ? [inFlight.item] : [])]);
   if (!inFlight || inFlight.taken || !runtime.queuedItems.some((item) => item.id === inFlight.item.id)) return;
   if (inFlight.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) onRunningChanged?.();
