@@ -111,7 +111,7 @@ function sample(words: Words): ConversationView {
     loaded: true,
     entries: tallyEntries(entries).entries,
     total: entries.length,
-    state: { running: true, streaming: false },
+    state: {},
     dock: { queue: [], handoff: [], notes: [], attention: [], notices: [], next: { callId: "sample", replies: words.replies } },
     unsent: [],
     loadingHistory: false,

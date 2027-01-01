@@ -1,6 +1,7 @@
 // The scroll lab's scenarios about a turn at work and the moment it is over (components/TurnWork.tsx): at work it only
 // grows, over it folds, and neither moves what its reader looks at. What a person opened stays open.
 import type { ProjectedEntry } from "../../../../src/protocol.ts";
+import type { LiveTurn } from "../../../../src/shared/live-turn.ts";
 import { toolStepOf } from "../../../../src/shared/tool-step.ts";
 import type { ConversationView } from "../clientTypes.ts";
 import { asServed } from "./fixture.ts";
@@ -437,6 +438,40 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
         () => run(steps.slice(at("stored"), at("result:3"))),
       );
       atMost("what is read stays", place, lab.hold);
+    },
+
+    /** Opened before its message is stored, when the turn has no id yet: it gets one, its message and its first step come, and
+     *  what was opened stays the same element, open. */
+    async openedBeforeItIsStored() {
+      const { steps, run, at } = await begin();
+      const part = { type: "thinking" as const, id: "first", text: "First the layout. " };
+      const thinks = (text: string): LiveTurn => liveTurn({ is: "thinking", part: part.id }, { answer: { at: 0, parts: [{ ...part, text }] } });
+      await lab.apply((v) => ({ ...v, turn: thinks(part.text) }));
+      await sleep(700);
+      const row = turn();
+      line().click();
+      await sleep(300);
+      const thought = () => turn().querySelector<HTMLElement>("[data-live-thought]");
+      const opened = thought();
+      truthy("it opened", opened !== null, texts().join(" | "));
+      await lab.apply((v) => ({ ...v, turn: thinks(part.text.repeat(2)) }));
+      const [stored, ...rest] = steps;
+      await lab.apply((v) => {
+        const next = stored!.f(v);
+        return { ...next, turn: { ...thinks(part.text.repeat(3)), id: next.turn!.id! } };
+      });
+      await sleep(500);
+      truthy("open as it gets its id", opened!.isConnected && thought() === opened && turn() === row, "");
+      await run(rest.slice(0, at("thinking:100") - 1));
+      truthy("and as the thought goes on", thought() === opened, "");
+      await run(rest.slice(at("thinking:100") - 1, at("stored") - 1));
+      await sleep(300);
+      line().click();
+      await sleep(300);
+      const step = line();
+      truthy("its first step opens", isOpen(step), texts().join(" | "));
+      await run(rest.slice(at("stored") - 1, at("result:3") - 1));
+      truthy("and stays open", isOpen(step) && step.isConnected, texts().join(" | "));
     },
 
     /** The line of a step says that the agent thinks: who opens that opens the thought, and not the step before it too. */

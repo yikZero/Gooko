@@ -77,7 +77,7 @@ const EMPTY: ConversationView = {
   loaded: false,
   entries: [],
   total: 0,
-  state: { running: false, streaming: false },
+  state: {},
   unsent: [],
   loadingHistory: false,
 };
@@ -467,7 +467,7 @@ export class GookoClient {
             fromCache: true,
             entries: [...slice.entries],
             total: Math.max(slice.total, slice.entries[slice.entries.length - 1]?.seq ?? slice.entries.length),
-            state: { running: false, streaming: false },
+            state: {},
             unsent: [],
             loadingHistory: false,
           }));
@@ -494,7 +494,7 @@ export class GookoClient {
         }
       }
     }
-    const message: ClientMessage & { prefetch?: true } = { t: "subscribe", conversation: id, turn: true, ...(since ? { since } : {}) };
+    const message: ClientMessage & { prefetch?: true } = { t: "subscribe", conversation: id, ...(since ? { since } : {}) };
     if (prefetch) message.prefetch = true;
     const failed = () => {
       this.#awaitingSnapshot.delete(id);
@@ -842,7 +842,7 @@ export class GookoClient {
       // What was tried without a connection said so; that is over.
       if (this.#failure?.unsent) this.#failure = undefined;
       for (const id of this.#subscribed) this.#sendSubscribe(id);
-      this.#commands.connected();
+      if (this.compat === "ok") this.#commands.connected();
       // What waits for the snapshot moves on with it.
       this.#earlier.advanceAll();
       void this.#bridge?.state().then((state) => {
@@ -881,10 +881,13 @@ export class GookoClient {
       this.hostInfo = message.host;
       this.selfInfo = message.self;
       this.#liveFields.add("host").add("self");
+      // It refuses every command without looking whether the one before it took it: for what is on its way it is as good as
+      // none, and a server of this version is asked under the same key (commands.ts).
+      this.#commands.disconnected(false);
       this.#emit();
       return;
     }
-    if (this.compat !== "ok" && message.t !== "welcome" && message.t !== "response" && message.t !== "ack") return;
+    if (this.compat !== "ok" && message.t !== "welcome" && message.t !== "response") return;
     switch (message.t) {
       case "welcome": {
         const prevGen = this.hostInfo?.historyGeneration;

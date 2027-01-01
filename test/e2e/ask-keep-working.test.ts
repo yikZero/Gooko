@@ -21,7 +21,7 @@ async function asking(name: string, replies: WireReply[], options?: LabOptions) 
     id,
     until: stage.until,
     send: stage.send.bind(undefined, id),
-    settled: () => stage.seen(id, "agent_settled"),
+    settled: () => stage.seen(id, "ended"),
     /** The cards the apps show. */
     cards: () => (dock(stage, id)?.attention ?? []).filter((item) => item.kind === "question"),
     requests: () => stage.requests(id),

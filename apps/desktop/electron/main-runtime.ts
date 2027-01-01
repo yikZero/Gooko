@@ -190,8 +190,10 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     onOpenConversation: windowAsks.openConversation,
     ...(process.platform === "darwin" ? { onAnswer: (answer) => replies.deliver(answer) } : {}),
   });
+  /** One of another version refuses every command without looking whether it has it: for a reply it is as good as none. */
+  const ofThisVersion = () => hostInfo === undefined || hostInfo.protocol === PROTOCOL_VERSION;
   const replies = createNotificationReplies({
-    connection: () => connection,
+    connection: () => (ofThisVersion() ? connection : undefined),
     paired: () => !isUnpaired(status),
     someoneHere: () => presenceTracker.someoneHere(),
     windowState,
@@ -368,7 +370,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         onlineDevices = [];
       }
       setStatus(next);
-      replies.connected(next === "connected");
+      replies.connected(next === "connected" && ofThisVersion());
     });
     const mirror = (message: Parameters<typeof mirrorHistoryMessage>[0]) =>
       mirrorHistoryMessage(message, { protocolVersion: PROTOCOL_VERSION, hostInfo, getHistoryCache, historyWrites, conversationEpochs, pendingHistoryEpochs });
@@ -376,7 +378,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       if (connection !== conn) return;
       if (message.t === "welcome") hostInfo = message.host;
       if (message.t === "ack") replies.acked(message);
-      const otherVersion = hostInfo !== undefined && hostInfo.protocol !== PROTOCOL_VERSION;
       if (message.t === "welcome") {
         conn.mergeHostUrls(message.host);
         // What the host announced (another network, a mesh VPN, a public name) is kept for the app's next start.
@@ -385,7 +386,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         place.said(message.self?.isLocal);
       }
       // Of a server of another version only who it is and its answers are read: its empty lists are not this person's.
-      if (otherVersion) return void (["welcome", "response", "ack"].includes(message.t) && messageBatcher.push(message));
+      if (!ofThisVersion()) return void (["welcome", "response"].includes(message.t) && messageBatcher.push(message));
       if (message.t === "welcome") {
         initialSubscribe.reconcileAfterWelcome((conv) => conn.send({ t: "unsubscribe", conversation: conv }));
         machineAccess.reachable();
@@ -663,7 +664,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       droppedLiveWhileHidden = false;
       if (status === "connected") {
         for (const conv of subscribedConversations) {
-          connection?.send({ t: "subscribe", conversation: conv, turn: true });
+          connection?.send({ t: "subscribe", conversation: conv });
         }
       }
     };

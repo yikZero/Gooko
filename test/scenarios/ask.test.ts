@@ -101,7 +101,7 @@ scenario("ask/two-cards-at-once", {}, async (lab) => {
   lab.plan(id, [{ calls: [askCall(), askCall([{ question: "And who?", options: [{ label: "Ada" }, { label: "Ben" }] }])] }, { text: "On it." }]);
   await lab.send(id, { type: "prompt", message: "ask twice" });
   const first = await card(lab, id);
-  await lab.until(() => lab.seen(id, "tool_execution_end") > 0, "the second call to be refused");
+  await lab.until(() => lab.seen(id, "over") > 0, "the second call to be refused");
   await lab.settles(id, () => lab.send(id, answer(first)));
   const [branch, who] = newResults(lab.requests(id).at(-1)).map((text) => JSON.parse(text));
   assert.deepEqual([branch.answers, who.ok], [DEV, false], "one card at a time: the model is told to ask in one call");
@@ -112,7 +112,7 @@ scenario("ask/written-past", {}, async (lab) => {
   const id = await lab.session();
   await asked(lab, id);
   const request = await card(lab, id);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   assert.equal(status(await lab.send(id, { type: "follow_up", message: "neither, use release" })), "accepted");
   await settled(lab, id, before);
   assert.equal(open(lab, id), 0);
@@ -125,7 +125,7 @@ scenario("ask/written-past-with-a-steer", {}, async (lab) => {
   const id = await lab.session();
   await asked(lab, id);
   await card(lab, id);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   assert.equal(status(await lab.send(id, { type: "steer", message: "just pick one" })), "accepted");
   await settled(lab, id, before);
   assert.equal(open(lab, id), 0);
@@ -139,8 +139,8 @@ scenario("ask/with-a-message-already-waiting", {}, async (lab) => {
   const go = Promise.withResolvers<void>();
   lab.plan(id, [{ text: ["Let me ask", "."], hold: go.promise, calls: [askCall()] }, { text: "Fine." }]);
   await lab.send(id, { type: "prompt", message: "do the thing" });
-  await lab.until(() => lab.seen(id, "message_update") > 0, "the answer to start");
-  const before = lab.seen(id, "agent_settled");
+  await lab.until(() => lab.seen(id, "said") > 0, "the answer to start");
+  const before = lab.seen(id, "ended");
   await lab.send(id, { type: "follow_up", message: "use main by the way" });
   go.resolve();
   await settled(lab, id, before);
@@ -232,7 +232,7 @@ scenario("ask/the-agent-dies-while-a-card-waits", {}, async (lab) => {
   await asked(lab, id);
   await card(lab, id);
   // The words before the card are Gooko's by then, not only in the agent that is about to go.
-  await lab.until(() => lab.watch(id).some((frame) => frame.t === "entry" && frame.entry.kind === "assistant"), "what it said to be stored");
+  await lab.until(() => lab.log(id).view.entries.some(({ kind }) => kind === "assistant"), "what it said to be stored");
   lab.host.kill(id);
   await lab.until(() => !lab.host.isBusy(id), "the loss to be noticed");
   // Nobody waits any more, but the question still stands.

@@ -15,6 +15,7 @@ import { personGookoDir } from "../src/people.ts";
 import { sweepTrash } from "../src/projects.ts";
 import type { ServerMessage } from "../src/protocol.ts";
 import { Store } from "../src/store.ts";
+import { endsTurn } from "../test/turn-reader.ts";
 import { check, summary } from "./lib.ts";
 
 const real = gookoHome();
@@ -76,8 +77,7 @@ const follow = (id: string) => {
   if (watch.has(id)) return;
   watch.add(id);
   host.subscribe(id, (message: ServerMessage) => {
-    if (message.t === "live" && (message.event as { type: string }).type === "agent_settled")
-      for (const resolve of settledWaiters.get(id)?.splice(0) ?? []) resolve();
+    if (endsTurn(message)) for (const resolve of settledWaiters.get(id)?.splice(0) ?? []) resolve();
   });
 };
 const settled = (id: string, timeoutMs = 600_000) =>

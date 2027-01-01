@@ -15,9 +15,9 @@ export const messageOf = (error: unknown) => (error instanceof Error ? error.mes
 
 /**
  * How often Durable is handed what is being written, and with it the apps (`live-source.ts`): about every 50 ms in
- * practice, so words come evenly. Each time is a commit, which is most of what it costs: 1.4% of a core for each
- * conversation that is writing, measured with ten at once. At 100 ms that is 0.9%, but the words come in jerks, every
- * 116 ms. What is written to disk does not depend on it: that is once a second.
+ * practice, so words come evenly; at 100 ms they come in jerks, every 116 ms. Each time is a commit, which is most of what
+ * it costs, 0.3% of a core for each conversation that is writing, measured with ten at once. What is written to disk does
+ * not depend on it: that is once a second.
  */
 const PARTIAL_MS = 33;
 

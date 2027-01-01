@@ -151,7 +151,7 @@ export class Session {
       signal: () => this.#run?.stop.signal ?? AbortSignal.abort(),
       step: async (step) => {
         await core.tell((runner) => runner.emit(step as Parameters<ExtensionRunner["emit"]>[0]));
-        core.emit(step as AgentEvent);
+        if (step.type !== "tool_execution_update") core.emit(step as AgentEvent);
       },
       fit: (content) => fitResult(content, core),
       resting: () => this.restsOn !== undefined,
@@ -178,7 +178,7 @@ export class Session {
     const opened = new Session(options, store, registry);
     session = opened;
     observe(store, {
-      stored: (entries) => announce(entries, opened.#core, { answered: () => opened.#retries.succeeded(), asked: () => opened.#compactor.fits() }),
+      stored: (entries) => announce(entries, opened.#core, { answered: () => opened.#retries.reset(), asked: () => opened.#compactor.fits() }),
       // After all the entries: what is told of a failed answer reads it.
       committed: (changes) => opened.isStreaming && opened.#retries.saw(changes),
       onBroken: (error) => !opened.isClosing && options.onBroken(error),
@@ -471,7 +471,6 @@ export class Session {
       }
     } finally {
       if (this.#run === run) {
-        if (this.#stopped) this.#retries.gaveUp("Retry cancelled");
         this.#instructions.end();
         await this.#writeNotes();
         await this.#settle(run);
@@ -665,7 +664,7 @@ export class Session {
       if (madeWay && !this.#stopped && !this.#queue.isCleared) return customInput(takenBackNote());
     }
     this.#ended(false);
-    if (answer?.stopReason === "error") this.#retries.gaveUp(answer.errorMessage);
+    if (answer?.stopReason === "error") this.#retries.reset();
     const compacted = answer && (await this.#compactor.check(answer, true));
     const next = compacted ? "continue" : ((await this.#reading.take(["steer", "followUp"])) ?? (await this.#beforeSettling()));
     if (!next || (next === "continue" && this.#stopped)) return undefined;

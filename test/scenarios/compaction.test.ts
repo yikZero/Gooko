@@ -8,7 +8,7 @@ import { personGookoDir } from "../../src/people.ts";
 import { savePersonSettings } from "../../src/settings.ts";
 import { localDate } from "../../src/shared/memory-notes.ts";
 import { systemText, type WireReply, type WireRequest } from "../fixtures/mock-anthropic.ts";
-import { gate, idle, inFolder, lives, settled, shown, status, unsent } from "./control.ts";
+import { gate, idle, inFolder, settled, shown, status, unsent } from "./control.ts";
 import { type Stage, scenario } from "./stage.ts";
 
 const TIME = { timeout: 240_000 };
@@ -40,15 +40,15 @@ async function growing(lab: Stage, id: string) {
   await lab.until(() => summaries(lab, id).length === 1 && compacting(lab, id) && !streaming(lab, id), "the summary's request");
 }
 
-const ended = (lab: Stage, id: string) => lives(lab, id, "compaction_end");
+const ended = (lab: Stage, id: string) => lab.log(id).of("organized");
 const compacted = (lab: Stage, id: string, times = 1) =>
   lab.until(() => ended(lab, id).length >= times && !lab.host.isBusy(id) && !compacting(lab, id), "the compaction to end", 60_000);
-const state = (lab: Stage, id: string) => {
-  const last = lab.watch(id).findLast((frame) => frame.t === "state");
-  return last?.t === "state" ? last.state : undefined;
-};
-const compacting = (lab: Stage, id: string) => Boolean(state(lab, id)?.compacting);
-const streaming = (lab: Stage, id: string) => Boolean(state(lab, id)?.streaming);
+/** Why its memory could not be organized, as the person is told. */
+const failures = (lab: Stage, id: string) =>
+  lab.watch(id).flatMap((frame) => (frame.t === "state" && frame.state.organizeFailed ? [frame.state.organizeFailed.message] : []));
+const compacting = (lab: Stage, id: string) => lab.now(id)?.is === "organizing";
+/** A run goes on, also while its memory is organized. */
+const streaming = (lab: Stage, id: string) => lab.log(id).view.turn?.after !== undefined;
 /** The requests for a summary: Gooko's checkpoint, or Pi's own (the ones that offer no tools). */
 const summaries = (lab: Stage, id: string) => lab.requests(id).filter((request) => ((request.body.tools as unknown[] | undefined) ?? []).length === 0);
 const checkpoints = (lab: Stage, id: string) => summaries(lab, id).filter((request) => systemText(request).includes(SUMMARY_SYSTEM_PROMPT));
@@ -146,7 +146,7 @@ scenario("compaction/a-message-meanwhile", TIME, async (lab) => {
   const summary = gate();
   lab.plan(id, [undefined, { text: ["## Goal", "\nLAB-SUMMARY held"], hold: summary.opened }]);
   await growing(lab, id);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   const asked = lab.requests(id).length;
   // As the server takes it from an app: answered at once, handed over when the summary is there.
   const ack = await lab.host.command("meanwhile", id, { type: "prompt", message: "are you there?" }, lab.client, undefined, true);
@@ -209,8 +209,8 @@ scenario("compaction/of-a-session-refused", TIME, async (lab) => {
   lab.plan(id, [undefined, FAILS]);
   await grown(lab, id);
   await compacted(lab, id);
-  assert.match(JSON.stringify(ended(lab, id)), /mock: no summary/, "the person sees why");
   const after = await next(lab, id);
+  assert.match(failures(lab, id).join(), /mock: no summary/, "the person sees why");
   assert.ok(said(after).includes("ALPHA"), "nothing is lost");
   // The next turn past the size tries once more.
   lab.plan(id, [undefined, slow("## Goal\nLAB-SUMMARY second try")]);
@@ -233,8 +233,7 @@ scenario("compaction/asked-for-by-the-person", TIME, async (lab) => {
   // With nothing to compact, the person hears so.
   const short = await lab.session();
   await lab.send(short, { type: "prompt", message: "/compact" });
-  await compacted(lab, short);
-  assert.match(JSON.stringify(ended(lab, short)), /Nothing to compact/);
+  await lab.until(() => /Nothing to compact/.test(failures(lab, short).join()), "the reason");
 });
 
 // --- a conversation that never ends -----------------------------------------------------------------------------------
@@ -323,8 +322,8 @@ for (const [name, replies, asked] of [
     await compacted(lab, id);
     if (asked !== undefined) assert.equal(checkpoints(lab, id).length, asked);
     assert.equal(summaries(lab, id).length, name === "no-checkpoint" ? 2 : replies.length);
-    assert.equal(JSON.stringify(ended(lab, id)).includes("errorMessage"), name === "refused-altogether");
     const after = said(await next(lab, id));
+    assert.equal(failures(lab, id).length > 0, name === "refused-altogether");
     if (name === "refused-altogether") assert.ok(after.includes("ALPHA"), "nothing is lost");
     else assert.ok(after.includes(name === "refused-once" ? "LAB-CHECKPOINT" : "LAB-FALLBACK"));
   });

@@ -120,7 +120,7 @@ scenario("background/person-writes-while-bash-runs", { ...SERVER }, async (lab) 
   lab.plan(id, [does("bash", { command: until("go"), description: "Long" }), says("I read you; it goes on."), says("It ended.")]);
   await lab.settles(id, async () => {
     await lab.send(id, { type: "prompt", message: "start" });
-    await lab.until(() => lab.seen(id, "tool_execution_start") === 1, "the command");
+    await lab.until(() => lab.seen(id, "runs") === 1, "the command");
     // A minute is what it would have: a message to be read now cuts that to five seconds.
     await lab.send(id, { type: "steer", message: "how is it going?" });
   });
@@ -288,7 +288,7 @@ scenario("background/waiting-in-the-turn", { ...SERVER }, async (lab) => {
   await lab.settles(id, async () => {
     await lab.send(id, { type: "prompt", message: "wait for them" });
     await lab.until(() => lab.requests(id).length === 4, "the wait for the long one");
-    await lab.until(() => lab.seen(id, "tool_execution_start") === 5, "the call that waits");
+    await lab.until(() => lab.seen(id, "runs") === 5, "the call that waits");
     await lab.send(id, { type: "steer", message: "how is it going?" });
   });
   const results = lab.requests(id).map((request) => newResults(request).at(-1) ?? "");
@@ -304,7 +304,7 @@ scenario("background/stop-while-waiting-in-the-turn", { ...SERVER }, async (lab)
   lab.plan(id, [does("start_job", { command: until("go"), description: "Long" }), does("list_jobs", { wait_seconds: 60 })]);
   await lab.settles(id, async () => {
     await lab.send(id, { type: "prompt", message: "wait" });
-    await lab.until(() => lab.seen(id, "tool_execution_start") === 2, "the call that waits");
+    await lab.until(() => lab.seen(id, "runs") === 2, "the call that waits");
     await lab.send(id, { type: "abort" });
   });
   assert.equal(badge(lab, id).running, 1, "Stop ends the wait, not the command");

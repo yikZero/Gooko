@@ -32,7 +32,7 @@ for (const checks of [false, true]) {
     try {
       const message = `[TOOLJSON:write:{"path":"notes.txt","content":"hello\\n"}] [SETTLE:concern] [STANDS:person]`;
       assert.equal((await pi.host.command("s1", pi.conv, { type: "prompt", message })).t, "ack");
-      await pi.until(() => pi.live("agent_settled").length > 0, "the run to settle");
+      await pi.until(() => pi.seen("ended") > 0, "the run to settle");
       assert.deepEqual(read(), [{ stands: "person", line: "Check the notes", summary: "The notes are written" }], "known by the time it has settled");
       const kinds = () =>
         pi.store.entries(pi.conv, 500).flatMap((row) => ((row.entry as { type?: string }).type === "usage" ? [(row.entry as { kind: string }).kind] : []));
@@ -53,17 +53,13 @@ test("real Pi E2E task standing: for its person the turn is over with its answer
   // What they send while a turn runs waits for its end: this is none of that.
   savePersonSettings(pi, pi.store.accounts.owner().id, { midTurn: "follow_up" });
   const waited: string[] = [];
-  let view: TurnView = take(NOTHING, pi.host.snapshot(pi.conv, undefined, true));
+  let view: TurnView = take(NOTHING, pi.host.snapshot(pi.conv));
   const answered = Promise.withResolvers<void>();
-  const unwatch = pi.host.watchConversation(
-    pi.conv,
-    (frame) => {
-      view = take(view, frame);
-      if (frame.t === "dock") waited.push(...[...frame.dock.queue, ...frame.dock.handoff].map((m) => `${m.mode}:${m.text}`));
-      if (isAnswered(view.turn ?? undefined)) answered.resolve();
-    },
-    true,
-  );
+  const unwatch = pi.host.watchConversation(pi.conv, (frame) => {
+    view = take(view, frame);
+    if (frame.t === "dock") waited.push(...[...frame.dock.queue, ...frame.dock.handoff].map((m) => `${m.mode}:${m.text}`));
+    if (isAnswered(view.turn ?? undefined)) answered.resolve();
+  });
   try {
     assert.equal((await pi.host.command("s1", pi.conv, { type: "prompt", message: "First. [STANDS:late]" })).t, "ack");
     await answered.promise;
@@ -80,7 +76,7 @@ test("real Pi E2E task standing: for its person the turn is over with its answer
     assert.ok(waited.length > 0 && !waited.some((m) => m.startsWith("follow_up")), `it stands at the end of the conversation all along: ${waited}`);
     await ended;
     assert.ok(hasEnded);
-    await pi.until(() => pi.live("agent_settled").length > 0 && !pi.host.isRunning(pi.conv), "the run to settle");
+    await pi.until(() => pi.seen("ended") > 0 && !pi.host.isRunning(pi.conv), "the run to settle");
     assert.deepEqual(
       read().map(({ stands }) => stands),
       ["done"],

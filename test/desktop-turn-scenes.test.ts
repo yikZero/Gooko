@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { assembleTurnBase, withWritten } from "../apps/desktop/src/turnAssembly.ts";
 import { foldedTurn, nowLine, standingSteps, turnsGoingOn, withoutOpenThought, workGroups } from "../apps/desktop/src/turnWork.ts";
 import type { ProjectedEntry, ServerMessage } from "../src/protocol.ts";
-import { fakeClient } from "./fake-desktop.ts";
+import { fakeClient, NO_DOCK } from "./fake-desktop.ts";
 import { type Facts, facts, wordsOf } from "./turn-reader.ts";
 
 interface Scene {
@@ -62,9 +62,9 @@ async function play(ctx: test.TestContext, { frames }: Scene, each: (view: View,
         total,
         state,
         unsent,
-        draft: { parts: [] },
+        dock: dock ?? NO_DOCK,
+        now: 0,
         ...(turn ? { turn } : {}),
-        ...(dock ? { dock } : {}),
       });
     }
     each(client.view(conversation), at);

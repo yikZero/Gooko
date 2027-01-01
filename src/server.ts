@@ -224,9 +224,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     badges?.changed();
   });
   const conversationHubs = new Map<string, { sockets: Set<WebSocket>; off: () => void }>();
-  const attachConversation = ({ conversation, turn }: SubscribeSpec, socket: WebSocket) => {
-    const key = turn ? `${conversation} turn` : conversation;
-    let hub = conversationHubs.get(key);
+  const attachConversation = ({ conversation }: SubscribeSpec, socket: WebSocket) => {
+    let hub = conversationHubs.get(conversation);
     if (!hub) {
       const sockets = new Set<WebSocket>();
       const tell = (msg: ServerMessage) => {
@@ -236,16 +235,16 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           if (writable(s)) s.send(payload);
         }
       };
-      hub = { sockets, off: options.host.watchConversation(conversation, tell, turn) };
-      conversationHubs.set(key, hub);
+      hub = { sockets, off: options.host.watchConversation(conversation, tell) };
+      conversationHubs.set(conversation, hub);
     }
     hub.sockets.add(socket);
     return () => {
-      const current = conversationHubs.get(key);
+      const current = conversationHubs.get(conversation);
       if (!current) return;
       current.sockets.delete(socket);
       if (current.sockets.size === 0) {
-        conversationHubs.delete(key);
+        conversationHubs.delete(conversation);
         current.off();
       }
     };
@@ -441,7 +440,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     let otherVersion = false;
     const subscribeTo = (spec: SubscribeSpec) => {
       subscriptions.get(spec.conversation)?.();
-      send(options.host.snapshot(spec.conversation, spec.since, spec.turn));
+      send(options.host.snapshot(spec.conversation, spec.since));
       subscriptions.set(spec.conversation, attachConversation(spec, socket));
     };
     const send = (message: ServerMessage, opts?: { readonly compress?: boolean }) => {

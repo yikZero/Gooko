@@ -190,7 +190,7 @@ async function setup(t: test.TestContext, name: string) {
     open,
     unsentKeys: () => snapshot().unsent.map(({ id }) => id),
     unsent: () => snapshot().unsent.map(({ text }) => text),
-    waiting: () => snapshot().draft.dock?.queue.find(({ text }) => text === WORDS)?.id,
+    waiting: () => snapshot().dock.queue.find(({ text }) => text === WORDS)?.id,
     saved: () => store.listDrafts()[TEST_MAIN]?.text ?? "",
   };
 }

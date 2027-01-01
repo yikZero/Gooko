@@ -4,9 +4,9 @@
 
 Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/entry-projection-batch.ts`,
 `src/entry-projection-fit.ts`, `src/conversation-input.ts`, `src/store-commands.ts`, `src/conversation-runtime.ts` (`buildSnapshotMessage`),
-`src/conversation-fit.ts` (`projectLiveEvent`, `fitDraft`), what the server works out for the apps
+`src/conversation-fit.ts`, what the server works out for the apps
 (`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/turn-tally.ts`,
-`src/shared/draft-parts.ts`, `src/shared/system-trigger.ts`, `src/shared/plain-preview.ts`, `src/shared/media-type.ts`,
+`src/shared/system-trigger.ts`, `src/shared/plain-preview.ts`, `src/shared/media-type.ts`,
 `src/run-card-view.ts`, `src/shared/task-view.ts`, `src/shared/pr-tone.ts`, `src/sessions/next-steps.ts`,
 `src/conversation-records.ts`),
 `src/server-conversations.ts`, `src/shared/turn-start.ts`, `apps/desktop/src/views/conversation/sendingEcho.ts`, `apps/desktop/src/historyMerge.ts`,
@@ -67,7 +67,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   projection returned every one of them. Otherwise it sends the full snapshot.
 - **I5 `entry_updated` replaces in place.** `applyEntryUpdateToView` and `ConversationReducer.applyEntryUpdate`
   replace the entry with the same `seq` if it is loaded. They never append, never change `total` and never touch the
-  streaming draft. The desktop cache's `replaceEntries` updates existing rows and `media_rev` only; it does not
+  turn that is going on. The desktop cache's `replaceEntries` updates existing rows and `media_rev` only; it does not
   change `ranges` and does nothing for another epoch.
 - **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 10`, `DEFAULT_MAX_BYTES` 100 MiB,
   `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 11`, `defaultMaxBytes` 50 MiB. A cache whose
@@ -109,7 +109,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   stuck.
 - **I12 An entry says the same however it is sent.** What `projectEntries` takes from earlier entries (a call's
   arguments, the time before a message, what the turn has come to: `src/shared/turn-tally.ts`) is the same for a whole
-  page, a page that starts inside a turn, a live entry and an `entry_updated`: it reads back in the store as far as it
+  page, a page that starts inside a turn, an entry of a `turn` frame and an `entry_updated`: it reads back in the store as far as it
   needs. The tally kept of each conversation's newest entry only saves that reading, and is used only for the entry
   right after it. An app reads what a turn came to off the turn's last entry and never works it out itself, nor what a
   wake-up says (`line`, `lines`; results handed back too) or how a result card stands (`expanded`, `preview`): it only words and draws them.
@@ -122,18 +122,15 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   color out of a pull request's state, or writes a message to the model. The one exception to the order is the desktop's: the task
   that is open keeps the place it was clicked at until the person leaves it. Whether a routine has ended, and how its last
   run went wrong, is said the same way (`ended`, `lastAmiss`: `src/routines/cron.ts`).
-- **I14 The server says when a turn is going.** `ConversationState.turnStartedAt` is there exactly while one is, from the
-  moment its message is taken until its last entry is stored, and counts from the message that began it once that is
-  stored (`buildConversationState`). `streaming` stays on as long: an app drops what was streamed of the answer once it is
-  off, so any state sent before the answer is stored, whatever it is sent for, still says it. It is sent whenever the active run changes (`#turnChanged` in `src/conversations.ts`) and
-  when such a message is stored. An app shows a turn as working by this field alone; `streaming` only says that the
-  written answer is over, and `ConversationInfo.running` is for lists.
+- **I14 The server says when a turn is going.** `LiveTurn` is there exactly while one is, from the moment its message is
+  taken until its last entry is stored: a snapshot without `turn`, and a `turn` frame that replaces it with `null`, say
+  that none is. Its clock stands until the message that began it is stored and counts from that one, never from the turn
+  before. An app shows a turn as working by this value alone; `ConversationInfo.running` is for lists. What is done in
+  it: `docs/guardrails/live-turn.md`.
 - **I15 The list of conversations is sent as its changes.** `src/server-conversations.ts` keeps what each app was last
   told: `conversations_changed` brings only the rows that differ, nothing is sent when none does, and the whole list goes
   when a conversation came, went or moved. So an app never drops a row of such a
   message, and never changes one for good by itself: the server would not say it again.
-
-- **I16 The turn that is going on is one value.** `docs/guardrails/live-turn.md`.
 
 ## Before you change it
 
@@ -166,7 +163,7 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
 - `pnpm verify`: `test/protocol.test.ts` (I8), `test/protocol-samples.test.ts`,
   `test/entry-projection.test.ts`,
   `test/input-origin.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
-  `test/desktop-client.test.ts` (another version), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
+  `test/desktop-client.test.ts` (another version), `test/wire-cuts.test.ts` (I9), `test/tool-summary.test.ts`,
   `test/receipts.test.ts`, `test/system-trigger.test.ts`, `test/trigger-words.test.ts`, `test/run-card-view.test.ts`,
   `test/task-view.test.ts` and `test/next-steps.test.ts` (I13), `test/live-turn-start.test.ts` (I14),
   `test/server-conversations.test.ts` (I15), `test/sending-echo.test.ts` (I2), `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:

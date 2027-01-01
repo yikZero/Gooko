@@ -48,15 +48,18 @@ export interface NextServer extends Again {
 /** The next server on the lab's home, once the lab's own is shut down. What it shows of `ids` joins what the lab's watcher saw. */
 export function openAgain(lab: Stage, ids: readonly string[]): NextServer {
   const next = open(lab.root);
-  for (const id of ids) next.host.watchConversation(id, (frame) => (lab.watch(id) as ServerMessage[]).push(frame));
+  for (const id of ids) {
+    lab.log(id).take(next.host.snapshot(id));
+    next.host.watchConversation(id, (frame) => lab.log(id).take(frame));
+  }
   let key = 0;
   return {
     ...next,
     send: (id, command, as) => next.host.command(as ?? `again-${++key}`, id, command, lab.client),
     settles: async (id, action) => {
-      const before = lab.seen(id, "agent_settled");
+      const before = lab.seen(id, "ended");
       await action();
-      await lab.until(() => lab.seen(id, "agent_settled") > before && !next.host.isBusy(id), `${id} to settle on the next server`, 60_000);
+      await lab.until(() => lab.seen(id, "ended") > before && !next.host.isBusy(id), `${id} to settle on the next server`, 60_000);
     },
   };
 }

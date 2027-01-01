@@ -253,7 +253,7 @@ scenario("mcp/changed-while-open", {}, async (lab) => {
   lab.plan(lab.main, [{ text: ["Working", " on it."], hold: held.promise, calls: [call("bash", { command: "echo working" })] }, { text: "Done." }]);
   await lab.settles(lab.main, async () => {
     await lab.send(lab.main, { type: "prompt", message: "a turn under way" });
-    await lab.until(() => lab.seen(lab.main, "message_update") > 1, "the turn to be under way");
+    await lab.until(() => lab.seen(lab.main, "said") > 0, "the turn to be under way");
     await ask("mcp.save", oddServer("labodd", "direct"));
     held.resolve();
   });

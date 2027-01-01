@@ -57,12 +57,12 @@ scenario("queue/follow-ups-in-order", {}, async (lab) => {
   acks.push(await lab.send(id, { type: "follow_up", message: "第四件事" }));
   assert.deepEqual(acks.map(taken), ["queued", "queued", "queued"]);
   assert.deepEqual(waiting(lab, id), ["follow_up: second thing", "follow_up: third thing", "follow_up: 第四件事"]);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.deepEqual(said(lab, id), ["first thing", "second thing", "third thing", "第四件事"]);
   assert.equal(lab.requests(id).length, 4, "each has an answer of its own");
-  assert.equal(lab.seen(id, "agent_settled") - before, 1, "the person hears once that all is done");
+  assert.equal(lab.seen(id, "ended") - before, 1, "the person hears once that all is done");
 });
 
 scenario("queue/plain-sends-join-the-turn-together", {}, async (lab) => {
@@ -76,7 +76,7 @@ scenario("queue/plain-sends-join-the-turn-together", {}, async (lab) => {
   acks.push((await lab.host.command("report", id, { type: "prompt", message: "a report" }, undefined, from)) as ServerMessage);
   for (const message of ["the first", "the second", "the third"]) acks.push(await lab.send(id, { type: "prompt", message }));
   assert.deepEqual(acks.map(taken), ["queued", "steered", "steered", "steered"]);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   release(lab, id, "one");
   await settled(lab, id, before);
   assert.deepEqual(said(lab, id).slice(0, 4), ["run it", "the first", "the second", "the third"]);
@@ -98,7 +98,7 @@ scenario("queue/steer-before-follow-ups", {}, async (lab) => {
   await lab.send(id, { type: "steer", message: "now two" });
   await lab.send(id, { type: "follow_up", message: "later two" });
   assert.deepEqual(waiting(lab, id), ["steer: now one", "steer: now two", "follow_up: later one", "follow_up: later two"]);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.deepEqual(said(lab, id), ["start", "now one", "now two", "later one", "later two"]);
@@ -116,7 +116,7 @@ scenario("queue/steer-between-tool-calls", {}, async (lab) => {
   await started(lab, id, "one");
   await lab.send(id, { type: "follow_up", message: "after all that" });
   await lab.send(id, { type: "steer", message: "use the other folder" });
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   release(lab, id, "one");
   await settled(lab, id, before);
   const second = JSON.stringify(lab.requests(id)[1]?.body.messages);
@@ -147,7 +147,7 @@ scenario("queue/changed-by-the-person", {}, async (lab) => {
   assert.equal(queued(lab, id, "charlie"), ids.charlie);
   // Emptied, it is deleted.
   await lab.host.updateQueue(id, { action: "edit", itemId: ids.alpha!, text: "   " });
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.deepEqual(said(lab, id), ["begin", "delta", "echo", "charlie, but better"]);
@@ -169,7 +169,7 @@ scenario("queue/cleared", {}, async (lab) => {
   const cleared = async () => (await lab.host.updateQueue(id, { action: "clear_all" })).removed?.map((item) => item.text);
   assert.deepEqual(await cleared(), ["on its way", "one more"]);
   assert.deepEqual(await cleared(), []);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.deepEqual(said(lab, id), ["begin"]);
@@ -191,7 +191,7 @@ scenario("queue/changed-after-it-was-delivered", {}, async (lab) => {
   const late = await lab.host.updateQueue(id, { action: "edit", itemId: next, text: "too late" });
   assert.equal(late.alreadySent, true);
   assert.equal((await lab.host.updateQueue(id, { action: "edit", itemId: last, text: "last, changed" })).alreadySent, false);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   second.open();
   await settled(lab, id, before);
   assert.deepEqual(said(lab, id), ["begin", "next", "last, changed"]);
@@ -205,7 +205,7 @@ scenario("queue/changed-while-it-is-delivered", {}, async (lab) => {
     await lab.send(id, { type: "follow_up", message: `old ${round}` });
     await lab.send(id, { type: "follow_up", message: `other ${round}` });
     const itemId = queued(lab, id, `old ${round}`);
-    const before = lab.seen(id, "agent_settled");
+    const before = lab.seen(id, "ended");
     held.open();
     if (round % 2 === 1) await new Promise((resolve) => setTimeout(resolve, 15 * round));
     const changed = lab.host.updateQueue(id, { action: "edit", itemId, text: `new ${round}` });
@@ -227,7 +227,7 @@ scenario("queue/a-skill-command", {}, async (lab) => {
   await lab.host.updateQueue(id, { action: "edit", itemId: queued(lab, id, "plain"), text: "plain, changed" });
   assert.deepEqual(waiting(lab, id), ["follow_up: /skill:lab-repo-skill on the parser", "follow_up: plain, changed"]);
   lab.plan(id, ["The parser it is.", "Plain.", "Now."]);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.ok(JSON.stringify(lab.requests(id)[1]?.body.messages).includes("LAB-SKILL-BODY lab-repo-skill"), "the model got the skill itself");
@@ -273,7 +273,7 @@ scenario("queue/files-and-a-quote", {}, async (lab) => {
   // An edit of the words keeps the quote; one of the files replaces them.
   await lab.host.updateQueue(id, { action: "edit", itemId: queued(lab, id, "why?"), text: "why, really?" });
   await lab.host.updateQueue(id, { action: "edit", itemId: queued(lab, id, "what is"), text: "what is in them?", fileIds: [notes] });
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   const sent = lab.host.history(id, Number.MAX_SAFE_INTEGER, 200).flatMap((entry) => (entry.kind === "user" ? [parts(entry)] : []));
@@ -303,7 +303,7 @@ scenario("queue/the-same-key-twice", {}, async (lab) => {
   const once: Command = { type: "follow_up", message: "only once" };
   const both = await Promise.all([lab.send(id, once, "same-key"), lab.send(id, once, "same-key")]);
   assert.deepEqual(both.map(status), ["accepted", "duplicate"]);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.equal(status(await lab.send(id, once, "same-key")), "duplicate", "nor once it is answered");
@@ -328,7 +328,7 @@ scenario("queue/only-while-running", {}, async (lab) => {
   assert.equal(taken(await send("only-1", "nobody home")), "failed");
   const held = await midAnswer(lab, id, "begin");
   assert.equal(taken(await send("only-2", "in time")), "steered");
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.equal(taken(await send("only-3", "too late")), "failed");
@@ -343,11 +343,11 @@ scenario("queue/after-the-provider-refuses", {}, async (lab) => {
   await lab.send(id, { type: "steer", message: "a steer" });
   await lab.send(id, { type: "follow_up", message: "a follow-up" });
   await lab.send(id, { type: "follow_up", message: "another follow-up" });
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   release(lab, id, "one");
   await settled(lab, id, before);
   assert.deepEqual(waiting(lab, id), []);
-  assert.equal(lab.seen(id, "agent_settled") - before, 1);
+  assert.equal(lab.seen(id, "ended") - before, 1);
   await lab.settles(id, () => lab.send(id, { type: "prompt", message: "go on" }));
   assert.deepEqual(said(lab, id), ["run it", "a steer", "a follow-up", "another follow-up", "go on"], "what waited goes on after the failure");
   assert.deepEqual(stops(lab, id), ["end", "error", "end", "end", "end"]);
@@ -395,7 +395,7 @@ scenario("queue/an-assistants-message", {}, async (lab) => {
     ["mine"],
   );
   assert.equal(waiting(lab, id).length, 1);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.deepEqual(said(lab, id), ["begin", "from Gooko"]);
@@ -405,7 +405,7 @@ scenario("queue/sent-at-once-to-a-cold-conversation", {}, async (lab) => {
   const id = await lab.session();
   const first = gate();
   lab.plan(id, [{ text: ["First", "."], hold: first.opened }]);
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   const acks = await Promise.all(["one", "two", "three"].map((message) => lab.send(id, { type: "prompt", message })));
   assert.deepEqual(acks.map(taken), ["started", "steered", "steered"]);
   // The answer gives way to them: its gate stays closed.
@@ -417,7 +417,7 @@ scenario("queue/in-gookos-own-conversation", {}, async (lab) => {
   const held = await midAnswer(lab, lab.main, "begin");
   await lab.send(lab.main, { type: "follow_up", message: "and this" });
   await lab.send(lab.main, { type: "steer", message: "quickly" });
-  const before = lab.seen(lab.main, "agent_settled");
+  const before = lab.seen(lab.main, "ended");
   held.open();
   await settled(lab, lab.main, before);
   assert.ok(lastSaid(lab, lab.main).includes("and this"));
@@ -434,7 +434,7 @@ scenario("queue/waiting-for-room", { host: { maxProcesses: 1 } }, async (lab) =>
   assert.equal(status(await send("slot-2", "and me")), "accepted");
   assert.equal(lab.requests(second).length, 0);
   assert.equal(lab.host.isRunning(second), false);
-  const before = lab.seen(second, "agent_settled");
+  const before = lab.seen(second, "ended");
   held.open();
   await settled(lab, second, before);
   await idle(lab, first);

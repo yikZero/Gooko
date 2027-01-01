@@ -654,7 +654,6 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const texts = extractTextBlocks(message.content);
     const output = terminalText(texts.join("\n")).trim();
     const isError = isFailedToolResultEntry({ message: { content: message.content, isError: message.isError } });
-    const aborted = asRecord(message.details)?.stopReason === "aborted" ? true : undefined;
     // One that says itself it went wrong came to its end, however the turn ended.
     const ended = !isError ? undefined : message.isError !== true ? "failed" : TOOL_ENDS.find((end) => end === message.ended);
     const nestedCalls = extractNestedCalls(callId, message);
@@ -668,7 +667,6 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       callId,
       ...(toolName ? { toolName } : {}),
       isError,
-      ...(aborted ? { aborted } : {}),
       ...(ended ? { ended } : {}),
       ...(durationMs !== undefined ? { durationMs } : {}),
       ...(receipt ? { receipt } : {}),

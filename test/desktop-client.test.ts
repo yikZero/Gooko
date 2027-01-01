@@ -3,7 +3,7 @@ import test from "node:test";
 import type { ConversationInfo, SafePairLink } from "../apps/desktop/src/client.ts";
 import { type ClientMessage, type HostInfo, PROTOCOL_VERSION, type ProjectedEntry, type ServerMessage } from "../src/protocol.ts";
 import type { LiveTurn } from "../src/shared/live-turn.ts";
-import { fakeClient } from "./fake-desktop.ts";
+import { fakeClient, NO_DOCK } from "./fake-desktop.ts";
 
 const saying = (text: string, id = "u1"): LiveTurn => ({
   id,
@@ -35,8 +35,9 @@ test("entry_updated replaces in place, tracks mediaRev across reconnects, and cl
     mediaRev: 2,
     entries: [initialEntry],
     total: 1,
-    state: { running: true, streaming: true },
-    draft: { parts: [] },
+    state: {},
+    dock: NO_DOCK,
+    now: 0,
     turn: saying("still streaming"),
     unsent: [],
   });
@@ -121,8 +122,9 @@ test("Stop says that it is on its way until the turn has ended, however soon the
       seq: 0,
       entries: [],
       total: 0,
-      state: { running: turn !== undefined, streaming: false },
-      draft: { parts: [] },
+      state: {},
+      dock: NO_DOCK,
+      now: 0,
       ...(turn ? { turn } : {}),
       unsent: [],
     });
@@ -195,6 +197,35 @@ test("a server of another version is only named: what the app holds stays, and i
 
   bridge.onMessage({ t: "welcome", conversations: [], projects: [], tasks: [], suggestions: [], host: host(PROTOCOL_VERSION) });
   assert.deepEqual([client.compat, client.conversations], ["ok", []]);
+});
+
+test("a server of another version would refuse a message without knowing of it: it waits for one of this version, asked under the same key", async (ctx) => {
+  const asked: string[] = [];
+  const { client, bridge } = await fakeClient(ctx, (message) => {
+    if (message.t === "command") asked.push(message.key);
+  });
+  // As the app gets them: the hello first.
+  const hello = (protocol: number) => {
+    bridge.onStatus("offline");
+    bridge.onMessage({ t: "welcome", conversations: [], projects: [], tasks: [], suggestions: [], host: { name: "host.local", protocol } as HostInfo });
+    bridge.onStatus("connected");
+  };
+  hello(PROTOCOL_VERSION);
+  let result: unknown;
+  void client.command("s1", { type: "prompt", message: "Go on" }, "k1").then((said) => {
+    result = said;
+  });
+  asked.length = 0;
+  hello(PROTOCOL_VERSION + 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([asked, result], [[], undefined], "that it was not there is not known");
+
+  hello(PROTOCOL_VERSION);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(asked, ["k1"]);
+  bridge.onMessage({ t: "ack", key: "k1", status: "duplicate" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(result, { status: "duplicate" });
 });
 
 test("a window opened after a server of another version said hello shows that page too, not an empty workspace", async (ctx) => {
@@ -345,11 +376,11 @@ test("a finished task that is open keeps what it is and stays followed once its 
     if (message.t === "subscribe") subscribes.push(message.conversation);
   });
   const listed = { id: "s1", kind: "session", title: "Fix the export", project: "web", setup: "ready", running: false } as ConversationInfo;
-  const snapshot = { t: "snapshot", conversation: "s1", epoch: 1, seq: 0, total: 0, entries: [], draft: { parts: [] }, unsent: [] } as const;
+  const snapshot = { t: "snapshot", conversation: "s1", epoch: 1, seq: 0, total: 0, entries: [], dock: NO_DOCK, now: 0, unsent: [] } as const;
   bridge.onStatus("connected");
   bridge.onMessage({ t: "conversations", conversations: [listed] });
   const stop = client.subscribe("s1");
-  bridge.onMessage({ ...snapshot, state: { running: false, streaming: false } });
+  bridge.onMessage({ ...snapshot, state: {} });
   bridge.onMessage({ t: "conversations", conversations: [{ ...listed, id: "s2" }] });
   assert.equal(client.view("s1").info?.title, "Fix the export", "the open page forgot its title and project");
   assert.equal(client.view("s1").info?.setup, "archived");
@@ -358,7 +389,7 @@ test("a finished task that is open keeps what it is and stays followed once its 
   bridge.onStatus("connected");
   assert.deepEqual(subscribes, ["s1", "s1"], "nothing written in it after the reconnect would show");
   // Opened from the Done page: only the server's snapshot knows what it is.
-  bridge.onMessage({ ...snapshot, state: { running: false, streaming: false }, info: { ...listed, title: "Renamed", setup: "archived" } });
+  bridge.onMessage({ ...snapshot, state: {}, info: { ...listed, title: "Renamed", setup: "archived" } });
   assert.equal(client.view("s1").info?.title, "Renamed");
   stop();
 });
@@ -444,8 +475,9 @@ function snapshot(entries: readonly ProjectedEntry[], options: { delta?: number;
     seq: 1,
     total: options.total ?? last,
     entries: [...entries],
-    state: { running: true, streaming: false },
-    draft: { parts: [] },
+    state: {},
+    dock: NO_DOCK,
+    now: 0,
     unsent: [],
     ...(options.delta !== undefined ? { delta: true, baseSeq: options.delta } : {}),
   };

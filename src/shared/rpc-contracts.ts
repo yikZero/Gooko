@@ -151,7 +151,7 @@ export interface RpcContracts {
     result: DraftRecord & { readonly applied: boolean };
   };
   "conversations.unsent.dismiss": { params: ById & { readonly keys: readonly string[] }; result: None };
-  /** Only apps of before a queued message was edited by taking it back ask for this; it goes with the next `PROTOCOL_VERSION`. */
+  /** No app asks for this any more: a queued message is changed by taking it back (`conversations.queue.delete` with `giveBack`). */
   "conversations.queue.edit": {
     params: ById & { readonly itemId: string; readonly text: string; readonly fileIds?: readonly FileInputSpec[] };
     result: QueueChange;

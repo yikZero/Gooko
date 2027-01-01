@@ -3,7 +3,6 @@
 import type { Op } from "@earendil-works/chord/delta";
 import type { ClientLanguage } from "./client-errors.ts";
 import type { CuaInstallState } from "./shared/cua-driver.ts";
-import type { DraftPart, DraftToolCall } from "./shared/draft-parts.ts";
 import type { WireError } from "./shared/error-codes.ts";
 import type { LiveTurn } from "./shared/live-turn.ts";
 import type { ToolReceipt } from "./shared/receipts.ts";
@@ -287,8 +286,6 @@ export type ProjectedEntry =
       readonly toolName?: string;
       /** True when the tool failed (`isError === true` or JSON body with `ok: false`). */
       readonly isError: boolean;
-      /** As `ended` says for apps that read `live` (gone with protocol 22). */
-      readonly aborted?: true;
       /**
        * How a call with `isError` ended. The agent says so as it stores the result; for one from before it did, the
        * server works it out (`brokenOff`, `src/shared/turn-tally.ts`).
@@ -601,7 +598,7 @@ export type AvatarChoice = AvatarSpec | { readonly kind: "family"; readonly id: 
  * change the other side has to know. The server and the apps talk only when it is the same on both (docs/api.md): with
  * another one an app shows which side to update, and may ask for `ANY_VERSION` alone.
  */
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 22;
 
 /**
  * What an app of any version may ask, so it can update the server and be unpaired. Their names, params and answers never
@@ -1813,7 +1810,7 @@ export type DockNotice =
   | { readonly kind: "routine_secret"; readonly routine: string; readonly name: string; readonly secrets: readonly string[] }
   | { readonly kind: "mcp_signin"; readonly server: string; readonly at: number; readonly resumes?: boolean };
 
-/** Unified composer dock state replaced atomically on `snapshot` and `gooko_dock` live events. */
+/** Unified composer dock state replaced whole by `snapshot` and `dock` frames. */
 export interface Dock {
   readonly queue: readonly QueuedMessage[];
   readonly handoff: readonly HandoffMessage[];
@@ -1846,86 +1843,16 @@ export interface PendingDecision {
   readonly keepsWorking?: boolean;
 }
 
-export type { DraftPart, DraftToolCall };
-
-/**
- * What is streaming now and the composer dock (not stored; for clients that subscribe mid-run). `parts` has the shape of
- * a stored message's: the thoughts and text being written in order, and each running tool as a `tool_call` where it started.
- */
-export interface LiveDraft {
-  readonly parts: readonly DraftPart[];
-  readonly dock?: Dock;
-}
-
-export type CompactionReason = "manual" | "threshold" | "overflow";
-
-export interface RetryStatus {
-  readonly attempt: number;
-  readonly maxAttempts: number;
-  readonly delayMs: number;
-  readonly errorMessage: string;
-}
-
+/** What a conversation is set to, and how it stands beside its turns. What it does is in `LiveTurn` alone. */
 export interface ConversationState {
-  /** Its agent process is there. */
-  readonly running: boolean;
-  /** The agent is at work. */
-  readonly streaming: boolean;
-  /**
-   * A turn is going on, from the moment the server takes a message that starts one until all of it is stored, and has
-   * been since then (ms, the server's clock): the one word on whether the conversation is at work (protocol 19).
-   */
-  readonly turnStartedAt?: number;
-  /** What was sent to it waits until the computer has room for one more agent process: it goes on by itself. */
-  readonly queued?: boolean;
-  readonly compacting?: boolean;
-  readonly compactionReason?: CompactionReason;
-  readonly retry?: RetryStatus;
   /** The last try to organize its memory failed, and why; gone once another begins or a turn does. */
   readonly organizeFailed?: { readonly at: number; readonly message: string };
   readonly model?: string;
   readonly thinkingLevel?: string;
 }
 
-/**
- * What a `live` message carries: one step of a run that is not stored (the stored entry replaces it). The streaming
- * shapes are Pi's session events cut down to what an app reads (`projectLiveEvent`, src/conversation-fit.ts);
- * `gooko_*` are the server's own. Each kind has a sample in test/fixtures/protocol-samples.json.
- */
-export type LiveEvent =
-  | { readonly type: "agent_start" | "agent_settled" }
-  /** A new assistant message begins: what was streamed of the previous one is over. */
-  | { readonly type: "message_start"; readonly message: { readonly role: "assistant" } }
-  | {
-      readonly type: "message_update";
-      readonly assistantMessageEvent: {
-        /** `*_delta` appends `delta` to the block at `contentIndex`; `*_end` may carry the block whole in `content`. */
-        readonly type: "text_start" | "text_delta" | "text_end" | "thinking_start" | "thinking_delta" | "thinking_end";
-        readonly contentIndex: number;
-        readonly delta?: string;
-        readonly content?: string;
-      };
-    }
-  /** `args` are cut to a size fit for the wire; `undefined` when nothing of them fits. */
-  | { readonly type: "tool_execution_start"; readonly toolCallId: string; readonly toolName: string; readonly args?: unknown; readonly step: ToolStep }
-  /**
-   * The last line a running tool printed so far. With `waitsForRoom` it has not started, as the computer has no room for
-   * it, and `tail` says why; the next update without it ends the wait (`tail` is empty until something is printed).
-   */
-  | { readonly type: "tool_execution_update"; readonly toolCallId: string; readonly tail: string; readonly waitsForRoom?: true }
-  | { readonly type: "tool_execution_end"; readonly toolCallId: string; readonly durationMs?: number }
-  | { readonly type: "compaction_start"; readonly reason: CompactionReason }
-  | { readonly type: "compaction_end"; readonly reason: CompactionReason; readonly aborted: boolean; readonly errorMessage?: string }
-  /** The composer dock, whole, whenever something in it changed. */
-  | { readonly type: "gooko_dock"; readonly dock: Dock };
-
 export interface SubscribeSpec {
   readonly conversation: string;
-  /**
-   * What is going on comes as one value (`snapshot.turn`, then `turn` and `dock` frames) instead of as `live` and
-   * `entry`. The two are numbered each by itself. An app that does not say so gets the old one, until protocol 22.
-   */
-  readonly turn?: true;
   readonly since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number };
 }
 
@@ -2060,10 +1987,12 @@ export type ServerMessage =
   | { readonly t: "pair_share"; readonly offers: readonly { readonly share: string; readonly proof: string }[] }
   | {
       readonly t: "snapshot";
-      /** With `turn` asked for: the turn that is going on (none when none is), what stands over the composer, and the server's clock, which every time in `turn` is by. */
+      /** The turn that is going on: none when none is. */
       readonly turn?: LiveTurn;
-      readonly dock?: Dock;
-      readonly now?: number;
+      /** What stands over the composer. */
+      readonly dock: Dock;
+      /** The server's clock, which every time in `turn` is by. */
+      readonly now: number;
       readonly conversation: string;
       readonly epoch: number;
       readonly seq: number;
@@ -2072,7 +2001,6 @@ export type ServerMessage =
       readonly entries: readonly ProjectedEntry[];
       readonly total: number;
       readonly state: ConversationState;
-      readonly draft: LiveDraft;
       /** What it is, for one that is not among `conversations`: a finished task whose folder was put away, a routine's run. */
       readonly info?: ConversationInfo;
       /**
@@ -2085,7 +2013,6 @@ export type ServerMessage =
       readonly delta?: boolean;
       readonly baseSeq?: number;
     }
-  | { readonly t: "entry"; readonly conversation: string; readonly epoch: number; readonly seq: number; readonly entry: ProjectedEntry }
   /** What changed in `turn` (Chord's delta: `["r", null]` when it is over). `entries`: what the same commit stored. */
   | {
       readonly t: "turn";
@@ -2107,8 +2034,6 @@ export type ServerMessage =
       readonly mediaRev: number;
       readonly entry: ProjectedEntry;
     }
-  /** Not stored: streaming deltas, tool progress, run start / settle. Replaced by entries once Pi stores the message. */
-  | { readonly t: "live"; readonly conversation: string; readonly epoch: number; readonly seq: number; readonly event: LiveEvent }
   | { readonly t: "state"; readonly conversation: string; readonly epoch: number; readonly seq: number; readonly state: ConversationState }
   | { readonly t: "history"; readonly conversation: string; readonly entries: readonly ProjectedEntry[] }
   // `restarting`: refused only because the server is restarting, nothing recorded under the key; a client sends the

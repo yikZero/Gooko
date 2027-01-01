@@ -150,7 +150,7 @@ const viewOf = (entries: Entry[], total = entries.length): V => ({
   loaded: true,
   entries,
   total,
-  state: { running: false, streaming: false },
+  state: {},
   unsent: [],
   loadingHistory: false,
 });

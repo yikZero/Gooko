@@ -2,83 +2,18 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import type { AgentEvent } from "../src/agent/channel.ts";
 import { AgentProcess } from "../src/agent/process.ts";
-import { fitDraft, fitToolArgs, projectLiveEvent, reduceLiveDraft } from "../src/conversation-fit.ts";
+import { fitToolArgs } from "../src/conversation-fit.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome } from "../src/home.ts";
-import type { DraftToolCall, LiveDraft, ServerMessage } from "../src/protocol.ts";
-import { WAITS_FOR_ROOM } from "../src/shared/room-wait.ts";
-import { toolStepOf } from "../src/shared/tool-step.ts";
+import type { ServerMessage } from "../src/protocol.ts";
+import type { AgentLive } from "../src/shared/live-turn.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
+import { endsTurn, TurnLog } from "./turn-reader.ts";
 
-test("projectLiveEvent strips multi-MB tool results, message_start attachments, and toolcall_delta storms", () => {
-  // tool_execution_end strips unbounded result
-  const end = projectLiveEvent({
-    type: "tool_execution_end",
-    toolCallId: "tc-1",
-    toolName: "bash",
-    result: { content: [{ type: "text", text: "x".repeat(500_000) }] },
-    isError: false,
-  } as unknown as AgentEvent) as Record<string, unknown>;
-  assert.deepEqual(end, { type: "tool_execution_end", toolCallId: "tc-1" });
-
-  // message_start drops user/toolResult payloads and strips assistant payload down to role
-  // Clients (and the spikes) learn that a run is over from agent_settled: it must stay on the live stream.
-  assert.deepEqual(projectLiveEvent({ type: "agent_settled" } as unknown as AgentEvent), { type: "agent_settled" });
-  assert.equal(projectLiveEvent({ type: "message_start", message: { role: "user", content: "big" } } as unknown as AgentEvent), undefined);
-  assert.deepEqual(projectLiveEvent({ type: "message_start", message: { role: "assistant", content: [] } } as unknown as AgentEvent), {
-    type: "message_start",
-    message: { role: "assistant" },
-  });
-
-  // message_update drops toolcall_delta and strips usage from text_delta
-  assert.equal(
-    projectLiveEvent({
-      type: "message_update",
-      assistantMessageEvent: { type: "toolcall_delta", contentIndex: 1, delta: '{"a":1}' },
-    } as unknown as AgentEvent),
-    undefined,
-  );
-  assert.deepEqual(
-    projectLiveEvent({
-      type: "message_update",
-      assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "hi", usage: { input: 100 } },
-    } as unknown as AgentEvent),
-    {
-      type: "message_update",
-      assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "hi" },
-    },
-  );
-
-  // tool_execution_start and fitDraft cap huge write file bodies
-  const hugeArgs = { path: "/tmp/a.ts", content: "A".repeat(200_000) };
-  const capped = fitToolArgs(hugeArgs) as { path: string; content: string };
+test("the arguments of a step are cut to what an app shows of them", () => {
+  const capped = fitToolArgs({ path: "/tmp/a.ts", content: "A".repeat(200_000) }) as { path: string; content: string };
   assert.equal(capped.path, "/tmp/a.ts");
   assert.ok(capped.content.length < 5000);
-
-  // A tool that starts is sent with its label, made from the whole arguments; the running tool of a snapshot keeps it.
-  const pushes = { description: "Tidy up", command: `echo ${"a".repeat(6000)} && git push --force origin main` };
-  const started = projectLiveEvent({ type: "tool_execution_start", toolCallId: "tc-9", toolName: "bash", args: pushes } as unknown as AgentEvent);
-  assert.ok(started?.type === "tool_execution_start");
-  assert.deepEqual(started.step, { verb: "say", target: "Tidy up", risks: ["push"], activity: "git" });
-  assert.ok(!(started.args as { command: string }).command.includes("git push"));
-  const running = reduceLiveDraft({ parts: [] }, {
-    type: "tool_execution_start",
-    toolCallId: "tc-9",
-    toolName: "bash",
-    args: pushes,
-  } as unknown as AgentEvent);
-  const call = (draft: LiveDraft, callId: string) =>
-    draft.parts.find((part) => part.type === "tool_call" && part.callId === callId) as DraftToolCall | undefined;
-  assert.deepEqual(call(running, "tc-9")?.step, started.step);
-  assert.deepEqual(call(fitDraft(running), "tc-9")?.step, started.step);
-
-  const draft = fitDraft({
-    parts: [
-      { type: "text", text: "ok" },
-      { type: "tool_call", callId: "tc-1", name: "write", args: hugeArgs, step: toolStepOf("write", hugeArgs), startedAt: 1 },
-    ],
-  });
-  assert.ok((call(draft, "tc-1")!.args as { content: string }).content.length < 5000);
 });
 
 test("ConversationHost.snapshot supports incremental delta catch-up via since cursor", () => {
@@ -126,6 +61,7 @@ test("Pi retry and extension failure reach live subscribers and survive a delta 
   store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "c1", kind: "main", cwd: dir, title: "Main" });
   store.appendEntries("c1", [{ id: "pi-entry" }]);
   const host = new ConversationHost(gookoHome({ GOOKO_HOME: dir }), store, { model: "test/mock" });
+  let said = 0;
   let emit!: (event: AgentEvent) => void;
   t.mock.method(AgentProcess.prototype, "onEvent", (listener: typeof emit) => {
     emit = listener;
@@ -136,97 +72,47 @@ test("Pi retry and extension failure reach live subscribers and survive a delta 
   t.mock.method(AgentProcess.prototype, "call", async (command: { type: string; since?: string }) => {
     if (command.type === "get_entries") {
       assert.equal(command.since, "pi-entry");
-      return { entries: [] };
+      return { entries: [], said, upTo: "pi-entry" };
     }
     return {};
   });
   await host.internal("c1", "/test");
 
-  const messages: ServerMessage[] = [];
-  const unsubscribe = host.subscribe("c1", (message) => messages.push(message));
+  const seen = new TurnLog();
+  const unsubscribe = host.subscribe("c1", (message) => seen.take(message));
+  const says = (live: AgentLive) => emit({ type: "turn_state", run: 1, n: ++said, ops: [["r", live as never]], upTo: "pi-entry" });
+  const retry = { attempt: 1, of: 3, until: 2000, error: "Service unavailable" };
+  says({ run: 1, at: "answering", retry });
   emit({ type: "agent_start" });
-  const retry = { attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "Service unavailable" };
-  emit({ type: "auto_retry_start", ...retry });
-  const liveRetry = messages.at(-1);
-  assert.equal(liveRetry?.t, "state");
-  assert.deepEqual(liveRetry.state.retry, retry);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.partialDeepStrictEqual(seen.view.turn?.now, { is: "retrying", ...retry });
   emit({ type: "extension_error", extensionPath: "/plugins/example.ts", event: "agent_start", error: "Extension failed" });
   await new Promise<void>((resolve) => setImmediate(resolve));
-  const liveNotice = messages.at(-1);
-  assert.equal(liveNotice?.t, "entry");
-  assert.match(liveNotice.entry.id, /^gooko:extension-error:/);
+  const notice = seen.view.entries.at(-1)!;
+  assert.match(notice.id, /^gooko:extension-error:/);
   unsubscribe();
 
-  const delta = host.snapshot("c1", { seq: 1, entryId: "pi-entry" });
-  assert.equal(delta.t, "snapshot");
+  const snapshot = (since?: { seq: number; entryId: string }) => {
+    const message = host.snapshot("c1", since);
+    assert.equal(message.t, "snapshot");
+    return message;
+  };
+  const delta = snapshot({ seq: 1, entryId: "pi-entry" });
   assert.equal(delta.delta, true);
-  assert.deepEqual(delta.state.retry, retry);
-  assert.deepEqual(delta.entries, [liveNotice.entry]);
-  const full = host.snapshot("c1");
-  assert.equal(full.t, "snapshot");
-  assert.deepEqual(full.state.retry, retry);
-  assert.deepEqual(full.entries.at(-1), liveNotice.entry);
+  assert.partialDeepStrictEqual(delta.turn?.now, { is: "retrying", ...retry });
+  assert.deepEqual(delta.entries, [notice]);
+  const full = snapshot();
+  assert.partialDeepStrictEqual(full.turn?.now, { is: "retrying", ...retry });
+  assert.deepEqual(full.entries.at(-1), notice);
   assert.equal(store.lastPiEntryId("c1"), "pi-entry");
 
-  emit({ type: "auto_retry_end", success: true, attempt: 1 });
-  const cleared = host.snapshot("c1");
-  assert.equal(cleared.t, "snapshot");
-  assert.equal(cleared.state.retry, undefined);
-  emit({ type: "auto_retry_start", ...retry, attempt: 2 });
+  says({ run: 1, at: "answering" });
+  assert.equal(snapshot().turn?.now.is, "thinking");
+  says({ run: 1, at: "answering", retry: { ...retry, attempt: 2 } });
   emit({ type: "agent_settled", aborted: true });
   await new Promise<void>((resolve) => setImmediate(resolve));
-  const settled = host.snapshot("c1");
-  assert.equal(settled.t, "snapshot");
-  assert.equal(settled.state.retry, undefined);
-  assert.equal(settled.state.streaming, false);
-  assert.deepEqual(settled.entries.at(-1), liveNotice.entry);
-});
-
-test("a wait for room begins and ends at once while another tool's output keeps the throttle closed, and that output is not lost", async (t) => {
-  const dir = scratch("room-wait");
-  const store = testStore(`${dir}/app.sqlite`);
-  t.after(() => store.close());
-  store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "c1", kind: "main", cwd: dir, title: "Main" });
-  const host = new ConversationHost(gookoHome({ GOOKO_HOME: dir }), store, { model: "test/mock" });
-  let emit!: (event: AgentEvent) => void;
-  t.mock.method(AgentProcess.prototype, "onEvent", (listener: typeof emit) => {
-    emit = listener;
-    return () => {};
-  });
-  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false, waiting: [] }));
-  t.mock.getter(AgentProcess.prototype, "running", () => true);
-  t.mock.method(AgentProcess.prototype, "call", async () => ({ entries: [] }));
-  await host.internal("c1", "/test");
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
-  const update = (toolCallId: string, text: string, details?: unknown) =>
-    emit({
-      type: "tool_execution_update",
-      toolCallId,
-      toolName: "bash",
-      args: {},
-      partialResult: { content: text ? [{ type: "text", text }] : [], details },
-    } as unknown as AgentEvent);
-  const said = () => {
-    const snapshot = host.snapshot("c1");
-    assert.equal(snapshot.t, "snapshot");
-    return snapshot.draft.parts.map((part) => (part.type === "tool_call" ? [part.tail, part.waitsForRoom] : []));
-  };
-  emit({ type: "agent_start" });
-  for (const toolCallId of ["prints", "waits"]) emit({ type: "tool_execution_start", toolCallId, toolName: "bash", args: {} } as unknown as AgentEvent);
-  update("prints", "ok 1");
-  update("waits", "Overloaded", WAITS_FOR_ROOM);
-  assert.deepEqual(said(), [
-    ["ok 1", undefined],
-    ["Overloaded", true],
-  ]);
-  update("prints", "ok 2");
-  update("waits", "");
-  assert.deepEqual(said(), [
-    ["ok 1", undefined],
-    [undefined, undefined],
-  ]);
-  t.mock.timers.tick(400);
-  assert.deepEqual(said()[0], ["ok 2", undefined]);
+  assert.equal(snapshot().turn, undefined);
+  assert.deepEqual(snapshot().entries.at(-1), notice);
 });
 
 test("a turn_end extension warning follows the reply when its projection sync is still in flight", { timeout: 5000 }, async (t) => {
@@ -258,8 +144,8 @@ test("a turn_end extension warning follows the reply when its projection sync is
   const liveEntries: { kind: string; id: string }[] = [];
   const settledState = Promise.withResolvers<void>();
   const unsubscribe = host.subscribe("c1", (message) => {
-    if (message.t === "entry") liveEntries.push(message.entry);
-    if (message.t === "state" && !message.state.streaming) settledState.resolve();
+    if (message.t === "turn") liveEntries.push(...(message.entries ?? []));
+    if (endsTurn(message)) settledState.resolve();
   });
   emit({ type: "agent_start" });
   hasReply = true;
@@ -298,7 +184,7 @@ test("a burst of identical extension errors produces one notice per Pi turn", as
 
   const liveEntries: unknown[] = [];
   const unsubscribe = host.subscribe("c1", (message) => {
-    if (message.t === "entry") liveEntries.push(message.entry);
+    if (message.t === "turn") liveEntries.push(...(message.entries ?? []));
   });
   const warning = { type: "extension_error", extensionPath: "/plugins/example.ts", event: "message_update", error: "Hook failed" } as const;
   emit({ type: "agent_start" });

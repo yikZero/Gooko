@@ -7,8 +7,10 @@ import { fileURLToPath } from "node:url";
 import { ConversationHost, type SettledRun } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { defaultMaxProcesses } from "../src/process-room.ts";
-import type { HandoffMessage, ServerMessage } from "../src/protocol.ts";
+import type { ServerMessage } from "../src/protocol.ts";
+import type { NowIs } from "../src/shared/live-turn.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore, until } from "./helpers.ts";
+import { endsTurn, NOTHING, take } from "./turn-reader.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 
@@ -29,8 +31,18 @@ function fakeHost(name: string, options: { compactionWaitMs?: number; maxProcess
   return { host, store, frames };
 }
 
-const queueFrames = (frames: readonly ServerMessage[]) =>
-  frames.flatMap((f) => (f.t === "live" && f.event.type === "gooko_dock" ? [f.event.dock.queue as readonly unknown[]] : []));
+/** What the turn was at with each frame, undefined while none goes on. */
+const nows = (frames: readonly ServerMessage[]): readonly (NowIs | undefined)[] => {
+  let view = NOTHING;
+  return frames.map((frame) => {
+    view = take(view, frame);
+    return view.turn?.now;
+  });
+};
+
+const isQueued = (now: NowIs | undefined) => now?.is === "starting" && now.queued === true;
+
+const queueFrames = (frames: readonly ServerMessage[]) => frames.flatMap((f) => (f.t === "dock" ? [f.dock.queue as readonly unknown[]] : []));
 
 /** The person's own device: what it sends is theirs to get back. */
 const device = {
@@ -106,13 +118,13 @@ test("a message that came as a run ended shows, and the conversation goes on, un
   try {
     await host.command("k1", "c1", { type: "prompt", message: "hold" });
     await until(() => host.isRunning("c1"), "the run to start");
-    await host.command("k2", "c1", { type: "follow_up", message: "as it ends" }, device);
+    await host.command("k2", "c1", { type: "follow_up", message: "hold, as it ends" }, device);
     const seen: { shown: number; runs: boolean }[] = [];
     await until(() => {
       const snapshot = host.snapshot("c1");
       if (snapshot.t !== "snapshot") return false;
-      if (snapshot.entries.some((entry) => entry.kind === "user" && entry.text === "as it ends")) return true;
-      const compacts = frames.some((f) => f.t === "live" && f.event.type === "compaction_start");
+      if (snapshot.entries.some((entry) => entry.kind === "user" && entry.text === "hold, as it ends")) return true;
+      const compacts = nows(frames).some((now) => now?.is === "organizing");
       if (compacts) seen.push({ shown: queueFrames(frames).at(-1)?.length ?? 0, runs: host.isRunning("c1") });
       return false;
     }, "it to be stored");
@@ -121,6 +133,7 @@ test("a message that came as a run ended shows, and the conversation goes on, un
       seen.filter(({ shown, runs }) => shown !== 1 || !runs),
       [],
     );
+    await host.command("k3", "c1", { type: "abort" });
     await until(() => !host.isRunning("c1"), "the run to end");
     assert.deepEqual(queueFrames(frames).at(-1), []);
   } finally {
@@ -349,7 +362,7 @@ test("Stop ends a run whose child no longer answers", async () => {
     await until(() => host.isRunning("c1"), "the run to start");
     assert.equal((await host.command("k2", "c1", { type: "follow_up", message: "later" })).t, "ack");
     await host.command("k3", "c1", { type: "abort" });
-    await until(() => frames.some((f) => f.t === "state" && !f.state.running), "the hung child to be stopped");
+    await until(() => frames.some(endsTurn), "the hung child to be stopped");
     // Reported as the owner's Stop, not as a crash, and the follow-up dropped with it is not asked for again.
     assert.deepEqual(
       settled.map((run) => [run.aborted, run.abortedBy?.kind]),
@@ -449,9 +462,8 @@ test("work queued as a run settles, with a relaunch pending, goes to a new proce
   }
 });
 
-const handoffFrames = (frames: readonly ServerMessage[]) =>
-  frames.flatMap((f) => (f.t === "live" && f.event.type === "gooko_dock" ? [f.event.dock.handoff as readonly HandoffMessage[]] : []));
-const compacting = (frames: readonly ServerMessage[]) => frames.some((f) => f.t === "state" && f.state.compacting);
+const handoffFrames = (frames: readonly ServerMessage[]) => frames.flatMap((f) => (f.t === "dock" ? [f.dock.handoff] : []));
+const compacting = (frames: readonly ServerMessage[]) => nows(frames).some((now) => now?.is === "organizing");
 
 test("a message sent while the conversation compacts is answered at once, shown waiting, and handed over after", async () => {
   const { host, store, frames } = fakeHost("host-compaction-wait");
@@ -490,7 +502,6 @@ test("a message sent while the conversation compacts is answered at once, shown 
     );
     await until(() => store.commandState("k2")?.state === "sent", "the hand-off after the compaction");
     await until(() => handoffFrames(frames).at(-1)?.length === 0, "the waiting messages to leave");
-    assert.equal(frames.filter((f) => f.t === "live" && (f.event as { type?: string }).type === "gooko_interrupted").length, 0);
   } finally {
     await host.drainAll(1000);
     store.close();
@@ -502,9 +513,9 @@ test("a message that starts a run is shown waiting until its message is stored",
   try {
     await host.command("k1", "c1", { type: "prompt", message: "hello" });
     await until(() => handoffFrames(frames).at(-1)?.length === 0, "the waiting message to leave");
-    const shown = frames.findIndex((f) => f.t === "live" && (f.event as { dock?: { handoff?: unknown[] } }).dock?.handoff?.length === 1);
-    const stored = frames.findIndex((f) => f.t === "entry" && f.entry.kind === "user");
-    const gone = frames.findIndex((f, at) => at > shown && f.t === "live" && (f.event as { dock?: { handoff?: unknown[] } }).dock?.handoff?.length === 0);
+    const shown = frames.findIndex((f) => f.t === "dock" && f.dock.handoff.length === 1);
+    const stored = frames.findIndex((f) => f.t === "turn" && f.entries?.some(({ kind }) => kind === "user"));
+    const gone = frames.findIndex((f, at) => at > shown && f.t === "dock" && f.dock.handoff.length === 0);
     assert.ok(shown !== -1 && shown < stored && stored < gone, `shown ${shown}, stored ${stored}, gone ${gone}`);
   } finally {
     await host.drainAll(1000);
@@ -517,8 +528,8 @@ test("a run that is over when its start is heard still shows its message waiting
   try {
     await host.command("k1", "c1", { type: "prompt", message: "hello at once" });
     await until(() => handoffFrames(frames).at(-1)?.length === 0, "the waiting message to leave");
-    const stored = frames.findIndex((f) => f.t === "entry" && f.entry.kind === "user");
-    const gone = frames.findIndex((f, at) => at > 0 && f.t === "live" && (f.event as { dock?: { handoff?: unknown[] } }).dock?.handoff?.length === 0);
+    const stored = frames.findIndex((f) => f.t === "turn" && f.entries?.some(({ kind }) => kind === "user"));
+    const gone = frames.findIndex((f, at) => at > 0 && f.t === "dock" && f.dock.handoff.length === 0);
     assert.ok(stored !== -1 && stored < gone, `stored ${stored}, gone ${gone}`);
     await until(() => !host.isBusy("c1"), "nothing left waiting on the run");
   } finally {
@@ -644,7 +655,7 @@ test("Stop ends a compaction that does not end on its own", async () => {
     await host.command("k1", "c1", { type: "prompt", message: "compact forever" });
     await until(() => compacting(frames), "the compaction to start");
     await host.command("k2", "c1", { type: "abort" });
-    await until(() => !frames.findLast((f) => f.t === "state")?.state.compacting, "the compaction to end");
+    await until(() => nows(frames).at(-1)?.is !== "organizing", "the compaction to end");
     assert.deepEqual(await host.command("k3", "c1", { type: "prompt", message: "next" }), {
       t: "ack",
       key: "k3",
@@ -931,7 +942,7 @@ test("with no room for one more process a message waits instead of failing, says
       ?.map((item) => [item.key, item.mode]),
     [["waits", "prompt"]],
   );
-  const queued = () => frames.flatMap((f) => (f.t === "state" ? [f.state.queued === true] : [])).at(-1);
+  const queued = () => isQueued(nows(frames).at(-1));
   assert.deepEqual([host.pgid("s2"), host.awaitsRoom("s2"), queued()], [undefined, true, true]);
   await lab.stop("s1");
   await until(() => host.isRunning("s2"), "the waiting one to run");
@@ -1033,7 +1044,7 @@ test("a task whose folder is there again is shown queued while there is no room 
   store.setStatus("s2", "preparing");
   await lab.writes("s2");
   await until(() => host.awaitsRoom("s2"), "it to wait");
-  const queued = () => frames.some((f) => f.t === "state" && f.state.queued === true);
+  const queued = () => nows(frames).some(isQueued);
   assert.equal(queued(), false);
   store.setStatus("s2", "ready");
   host.listChanged();

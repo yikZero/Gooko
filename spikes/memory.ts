@@ -14,6 +14,7 @@ const { gookoHome } = await import("../src/home.ts");
 const { mainOf, personGookoDir, personPiDir } = await import("../src/people.ts");
 const { Store } = await import("../src/store.ts");
 type ServerMessage = import("../src/protocol.ts").ServerMessage;
+const { endsTurn } = await import("../test/turn-reader.ts");
 const { check, MODEL, summary } = await import("./lib.ts");
 
 const real = gookoHome();
@@ -59,10 +60,8 @@ const until = async (test: () => boolean, timeoutMs: number) => {
 const waiters: (() => void)[] = [];
 const events: string[] = [];
 host.subscribe(main, (message: ServerMessage) => {
-  if (message.t !== "live") return;
-  const event = message.event as { type: string; message?: string };
-  if (!/update|delta/.test(event.type)) events.push(event.type + (event.message ? ` ${event.message}` : ""));
-  if (event.type === "agent_settled") for (const resolve of waiters.splice(0)) resolve();
+  if (message.t === "turn") events.push(...(message.ops ?? []).map((op) => JSON.stringify(op).slice(0, 80)));
+  if (endsTurn(message)) for (const resolve of waiters.splice(0)) resolve();
 });
 const settled = () => new Promise<void>((resolve) => waiters.push(resolve));
 let n = 0;

@@ -13,7 +13,6 @@ export interface Announced {
 export function announce(entries: readonly SessionEntry[], core: Core, { answered, asked }: Announced): void {
   for (const entry of entries) {
     if (entry.type === "message" && entry.message.role === "assistant") {
-      // Its start and its text were told while it streamed.
       core.emit({ type: "message_end", message: entry.message });
       const { stopReason } = entry.message;
       if (stopReason !== "error" && stopReason !== "aborted") answered();
@@ -21,7 +20,6 @@ export function announce(entries: readonly SessionEntry[], core: Core, { answere
       const [message] = sessionEntryToContextMessages(entry);
       if (!message) continue;
       if (message.role === "user") asked();
-      core.emit({ type: "message_start", message });
       core.emit({ type: "message_end", message });
       void core.tell(async (runner) => {
         await runner.emit({ type: "message_start", message });

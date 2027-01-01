@@ -1,5 +1,5 @@
 // Durable asks again after a failed answer, by Pi's settings. What it has no word for is here: the wait a provider asks
-// for, and what the extensions and the server hear between two tries.
+// for, and what the extensions hear between two tries.
 import { retryDelayMs } from "@earendil-works/pi-ai";
 import { type CommitChange, type HarnessSettings, LiveDoc, type LiveState } from "@earendil-works/pi-durable";
 import type { Core } from "./core.ts";
@@ -43,15 +43,13 @@ export class Retries {
     for (const change of changes) {
       if (change.type !== "document" || change.kind !== "change" || change.record.kind !== LiveDoc.definition.kind) continue;
       const { generation } = change.value as LiveState;
-      if (generation?.retry && this.#telling === undefined) this.#telling = this.#tell(generation.attempt, generation.retry).catch(this.#core.onProblem);
+      if (generation?.retry && this.#telling === undefined) this.#telling = this.#tell(generation.attempt).catch(this.#core.onProblem);
     }
   }
 
-  async #tell(attempt: number, { from, at, error }: { readonly from: number; readonly at: number; readonly error: string }): Promise<void> {
+  async #tell(attempt: number): Promise<void> {
     await this.#host.failed();
     this.#made = attempt;
-    const { maxRetries } = this.#core.settings.getRetrySettings();
-    this.#core.emit({ type: "auto_retry_start", attempt, maxAttempts: maxRetries, delayMs: at - from, errorMessage: error || "Unknown error" });
   }
 
   /** Resolves once all is told of the last failure. */
@@ -66,19 +64,8 @@ export class Retries {
     await this.#host.again();
   }
 
+  /** An answer came through, or there is no further try. */
   reset(): void {
-    this.#made = 0;
-  }
-
-  /** An answer came through. */
-  succeeded(): void {
-    if (this.#made > 0) this.#core.emit({ type: "auto_retry_end", success: true, attempt: this.#made });
-    this.#made = 0;
-  }
-
-  /** No further one: they failed, or were stopped. */
-  gaveUp(finalError: string | undefined): void {
-    if (this.#made > 0) this.#core.emit({ type: "auto_retry_end", success: false, attempt: this.#made, ...(finalError === undefined ? {} : { finalError }) });
     this.#made = 0;
   }
 }

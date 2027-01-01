@@ -72,7 +72,7 @@ test("the model reads the quoted passage, and the apps get it beside the person'
   await host.command("k-2", "c1", { type: "follow_up", message: "and then?", quote });
   const queued = () => {
     const snap = host.snapshot("c1");
-    return snap.t === "snapshot" ? (snap.draft.dock?.queue ?? []) : [];
+    return snap.t === "snapshot" ? snap.dock.queue : [];
   };
   await until(() => queued().length === 1, "the message to queue");
   assert.equal(queued()[0]!.text, "and then?");

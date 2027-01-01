@@ -5,9 +5,9 @@ import WebSocket from "ws";
 import { ConversationHost } from "../src/conversations.ts";
 import { fitProjectedEntry, fitProjectedPage } from "../src/entry-projection-fit.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
-import { type LiveDraft, PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
+import { PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { parseMessage, startServer } from "../src/server.ts";
-import { toolStepOf } from "../src/shared/tool-step.ts";
+import { toolOutputTail } from "../src/shared/tool-tail.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 import { PATIENCE_MS, scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
@@ -268,114 +268,13 @@ test("an app of another version is told so and may update the server, and is sen
   }
 });
 
-test("running tool output keeps the last printed line and sends it only when changed and due", async () => {
-  const { reduceLiveDraft, toolOutputTail, toolTailDue } = await import("../src/conversation-fit.ts");
+test("running tool output is its last printed line", () => {
   assert.equal(toolOutputTail({ content: [{ type: "text", text: "a\n\u001b[32m142 passed\u001b[0m\n\n" }] }), "142 passed");
   assert.equal(toolOutputTail({ content: [] }), undefined);
-  const event = (text: string) =>
-    ({ type: "tool_execution_update", toolCallId: "c", toolName: "bash", args: {}, partialResult: { content: [{ type: "text", text }] } }) as never;
-  const state: { draft: LiveDraft; tailSentAt?: number } = {
-    draft: { parts: [{ type: "tool_call", callId: "c", name: "bash", args: {}, step: toolStepOf("bash", {}), startedAt: 1 }] },
-  };
-  const first = reduceLiveDraft(state.draft, event("one"));
-  assert.equal(toolTailDue(state, first, 1000), true);
-  state.draft = first;
-  assert.equal(toolTailDue(state, reduceLiveDraft(state.draft, event("one")), 2000), false);
-  assert.equal(toolTailDue(state, reduceLiveDraft(state.draft, event("two")), 1100), false);
-  const later = reduceLiveDraft(state.draft, event("two"));
-  assert.equal(toolTailDue(state, later, 1500), true);
-  assert.deepEqual(later.parts, [{ type: "tool_call", callId: "c", name: "bash", args: {}, step: toolStepOf("bash", {}), startedAt: 1, tail: "two" }]);
 });
 
-test("a tool that waits for room is told from one that prints, and the end of the wait is told before it prints", async () => {
-  const { projectLiveEvent, reduceLiveDraft, roomWaitChanged } = await import("../src/conversation-fit.ts");
-  const { WAITS_FOR_ROOM } = await import("../src/shared/room-wait.ts");
-  const event = (text: string, details?: unknown) =>
-    ({
-      type: "tool_execution_update",
-      toolCallId: "c",
-      toolName: "bash",
-      args: {},
-      partialResult: { content: text ? [{ type: "text", text }] : [], details },
-    }) as never;
-  const call = { type: "tool_call" as const, callId: "c", name: "bash", args: {}, step: toolStepOf("bash", {}), startedAt: 1 };
-  const idle: LiveDraft = { parts: [call] };
-  const why = "Waiting for other work";
-  const held = reduceLiveDraft(idle, event(why, WAITS_FOR_ROOM));
-  assert.deepEqual(held.parts, [{ ...call, tail: why, waitsForRoom: true }]);
-  assert.deepEqual(projectLiveEvent(event(why, WAITS_FOR_ROOM)), { type: "tool_execution_update", toolCallId: "c", tail: why, waitsForRoom: true });
-  // The same words, printed by a command, are output.
-  assert.deepEqual(reduceLiveDraft(idle, event(why)).parts, [{ ...call, tail: why }]);
-  // Started, and silent: no longer waiting, and the reason is not left behind as its output.
-  const started = reduceLiveDraft(held, event(""));
-  assert.deepEqual(started.parts, [call]);
-  assert.deepEqual(projectLiveEvent(event("")), { type: "tool_execution_update", toolCallId: "c", tail: "" });
-  assert.equal(reduceLiveDraft(started, event("")), started);
-  // Both ends pass the throttle that another tool's output may have closed; output does not.
-  assert.deepEqual([roomWaitChanged(idle, held, "c"), roomWaitChanged(held, started, "c")], [true, true]);
-  assert.equal(roomWaitChanged(started, reduceLiveDraft(started, event("ok 1")), "c"), false);
-});
-
-test("calls a codemode script makes are neither running tools nor sent to clients", async () => {
-  const { projectLiveEvent, reduceLiveDraft } = await import("../src/conversation-fit.ts");
-  const draft: LiveDraft = { parts: [{ type: "tool_call", callId: "c", name: "codemode", args: {}, step: toolStepOf("codemode", {}), startedAt: 1 }] };
-  const nested = [
-    { type: "tool_execution_start", toolCallId: "c/1", toolName: "posthog_exec", args: {}, parentToolCallId: "c" },
-    {
-      type: "tool_execution_update",
-      toolCallId: "c/1",
-      toolName: "posthog_exec",
-      args: {},
-      partialResult: { content: [{ type: "text", text: "row" }] },
-      parentToolCallId: "c",
-    },
-    { type: "tool_execution_end", toolCallId: "c/1", toolName: "posthog_exec", result: { content: [] }, isError: false, parentToolCallId: "c" },
-  ] as never[];
-  for (const event of nested) {
-    assert.equal(reduceLiveDraft(draft, event), draft);
-    assert.equal(projectLiveEvent(event), undefined);
-  }
-  const own = { type: "tool_execution_start", toolCallId: "d", toolName: "bash", args: {} } as never;
-  assert.deepEqual(
-    reduceLiveDraft(draft, own).parts.map((part) => part.type === "tool_call" && part.callId),
-    ["c", "d"],
-  );
-  assert.ok(projectLiveEvent(own));
-});
-
-test("toolOutputTail never sends half of an emoji", async () => {
-  const { toolOutputTail } = await import("../src/conversation-fit.ts");
+test("toolOutputTail never sends half of an emoji", () => {
   const tail = toolOutputTail({ content: [{ type: "text", text: `${"a".repeat(158)}😀 more` }] });
   assert.equal(tail, `${"a".repeat(158)}…`);
   assert.equal(tail?.isWellFormed(), true);
-});
-
-test("holdToolTail sends the newest held-back line once the throttle window has passed", async (t) => {
-  const { holdToolTail } = await import("../src/conversation-fit.ts");
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const sent: string[] = [];
-  const state: { heldTail?: string; tailTimer?: ReturnType<typeof setTimeout> } = {};
-  holdToolTail<string>(state, "two", (line) => sent.push(line));
-  holdToolTail<string>(state, "three", (line) => sent.push(line));
-  t.mock.timers.tick(399);
-  assert.equal(sent.join(), "");
-  t.mock.timers.tick(1);
-  assert.equal(sent.join(), "three");
-  // A line that went out in the meantime clears the held one: nothing older is sent after it.
-  holdToolTail<string>(state, "four", (line) => sent.push(line));
-  state.heldTail = undefined;
-  t.mock.timers.tick(400);
-  assert.equal(sent.join(), "three");
-});
-
-test("a tool line held back goes with its Pi process: nothing is sent after it ended", async (t) => {
-  const { holdToolTail } = await import("../src/conversation-fit.ts");
-  const { clearRuntimeForExit, createRuntime } = await import("../src/conversation-runtime.ts");
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const sent: unknown[] = [];
-  const runtime = createRuntime("s1", false);
-  holdToolTail(runtime as { heldTail?: unknown }, "last line", (line) => sent.push(line));
-  clearRuntimeForExit(runtime);
-  t.mock.timers.tick(1000);
-  assert.deepEqual(sent, []);
 });

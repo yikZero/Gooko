@@ -239,13 +239,12 @@ describe("v11 entry projection guardrails", () => {
           { type: "text", text: JSON.stringify({ ok: false, error: "failed", padding: "x".repeat(40_000) }) },
           { type: "image", mimeType: "image/png", omitted: true },
         ],
-        details: { stopReason: "aborted" },
       },
     };
     const projected = projectEntry({ seq: 10, entryId: "tr-1", entry: raw, toolDurationMs: 0 }, { longTerm: false });
     assert.equal(projected.kind, "tool_result");
     assert.equal(projected.isError, true);
-    assert.equal(projected.aborted, true);
+    assert.equal(projected.ended, "failed");
     assert.equal(projected.durationMs, 0);
     assert.equal(projected.files, undefined);
   });

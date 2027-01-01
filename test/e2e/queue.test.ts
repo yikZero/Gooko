@@ -10,20 +10,15 @@ import { tmpRoot, until } from "../helpers.ts";
 import { realPi } from "./harness.ts";
 import { promptLab } from "./prompt-lab.ts";
 
-interface QueueEvent {
-  readonly queue: readonly QueuedMessage[];
-  readonly handoff: readonly unknown[];
-}
-
 test("real Pi E2E queue: steer and follow-ups keep their ids and order, and edits go through Pi's clear_queue", { timeout: 90_000 }, async () => {
   const pi = await realPi("queue");
   const { host, store, conv } = pi;
-  const queue = () => pi.live<{ type: "gooko_dock"; dock: { queue: QueueEvent["queue"] } }>("gooko_dock").at(-1)?.dock.queue ?? [];
+  const queue = () => pi.log.docks.at(-1)?.queue ?? [];
   const texts = () => queue().map((item) => [item.mode, item.text]);
   try {
     // A slow reply leaves a few seconds to queue behind it.
     assert.equal((await host.command("run", conv, { type: "prompt", message: "[HOLD_STREAM] go" })).t, "ack");
-    await pi.until(() => pi.live("agent_start").length > 0, "the run to start");
+    await pi.until(() => pi.seen("began") > 0, "the run to start");
 
     for (const [key, type, message] of [
       ["f1", "follow_up", "FU-1 ALPHA"],
@@ -61,7 +56,7 @@ test("real Pi E2E queue: steer and follow-ups keep their ids and order, and edit
       [ids.get("ST-1 OMEGA"), ids.get("FU-1 ALPHA"), ids.get("FU-3 你好")],
     );
 
-    await pi.until(() => queue().length === 0 && pi.live("agent_settled").length > 0, "the queue to drain");
+    await pi.until(() => queue().length === 0 && pi.seen("ended") > 0, "the queue to drain");
     await pi.until(() => pi.shape().at(-1) === "message:assistant" && pi.shape().filter((s) => s === "message:user").length === 4, "the last reply");
 
     const users = store
@@ -93,8 +88,8 @@ test("real Pi E2E queue: a skill command queued behind a turn is the person's on
   writeFileSync(join(skills, "foo", "SKILL.md"), "---\nname: foo\ndescription: Does foo things\n---\n\nFOO SKILL BODY\n");
   const pi = await realPi("queue-skill", [], { skills: [skills] });
   const { host, store, conv } = pi;
-  const docks = () => pi.live<{ type: "gooko_dock"; dock: { queue: QueueEvent["queue"] } }>("gooko_dock");
-  const queue = () => docks().at(-1)?.dock.queue ?? [];
+  const { docks } = pi.log;
+  const queue = () => docks.at(-1)?.queue ?? [];
   // From the person's device: what they sent is theirs to get back on Stop.
   const client: ClientContext = {
     deviceId: "d-1",
@@ -110,7 +105,7 @@ test("real Pi E2E queue: a skill command queued behind a turn is the person's on
   };
   try {
     assert.equal((await host.command("run", conv, { type: "prompt", message: "[HOLD_STREAM] go" }, client)).t, "ack");
-    await pi.until(() => pi.live("agent_start").length > 0, "the run to start");
+    await pi.until(() => pi.seen("began") > 0, "the run to start");
     assert.deepEqual(await host.command("f1", conv, { type: "follow_up", message: "/skill:foo do X" }, client), {
       t: "ack",
       key: "f1",
@@ -121,7 +116,7 @@ test("real Pi E2E queue: a skill command queued behind a turn is the person's on
       queue().map((item) => [item.mode, item.text]),
       [["follow_up", "/skill:foo do X"]],
     );
-    assert.ok(!docks().some((dock) => JSON.stringify(dock).includes("FOO SKILL BODY")), "a dock showed Pi's expansion of the skill");
+    assert.ok(!docks.some((dock) => JSON.stringify(dock).includes("FOO SKILL BODY")), "a dock showed Pi's expansion of the skill");
 
     const stop = await host.command("stop", conv, { type: "abort" }, client);
     assert.equal(stop.t, "ack");
@@ -137,7 +132,7 @@ test("real Pi E2E queue: a skill command queued behind a turn is the person's on
 
     // Left in the queue, it reaches Pi as the skill and leaves the dock when Pi takes it.
     assert.equal((await host.command("run2", conv, { type: "prompt", message: "[HOLD_STREAM] again" }, client)).t, "ack");
-    await pi.until(() => pi.live("agent_start").length > 1, "the second run to start");
+    await pi.until(() => pi.seen("began") > 1, "the second run to start");
     assert.equal((await host.command("f2", conv, { type: "follow_up", message: "/skill:foo do Y" }, client)).t, "ack");
     assert.deepEqual(
       queue().map((item) => item.text),
@@ -151,7 +146,7 @@ test("real Pi E2E queue: a skill command queued behind a turn is the person's on
       .filter((entry) => entry.message?.role === "user")
       .at(-1);
     assert.match(JSON.stringify(last?.message?.content), /FOO SKILL BODY[\s\S]*do Y/);
-    assert.ok(!docks().some((dock) => JSON.stringify(dock).includes("FOO SKILL BODY")), "a dock showed Pi's expansion of the skill");
+    assert.ok(!docks.some((dock) => JSON.stringify(dock).includes("FOO SKILL BODY")), "a dock showed Pi's expansion of the skill");
   } finally {
     await pi.close();
     rmSync(skills, { recursive: true, force: true });
@@ -171,7 +166,7 @@ test("real Pi E2E queue: messages still show as waiting, and are answered, after
       : { text: ['I will run it.\n<invoke name="bash">\n', '<parameter name="command">ls</parameter>\n</invoke>', "\nand on", " and on"], gapMs: 800 };
   const shown: string[][] = [];
   host.watchConversation(id, (frame) => {
-    if (frame.t === "live" && frame.event.type === "gooko_dock") shown.push(frame.event.dock.queue.map(({ text }) => text));
+    if (frame.t === "dock") shown.push(frame.dock.queue.map(({ text }) => text));
   });
   const said = () =>
     store.entries(id, 50).flatMap((row) => {

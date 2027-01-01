@@ -11,8 +11,8 @@ import {
   type AssistantInfo,
   type ConversationInfo,
   type ConversationRecordsResponse,
+  type Dock,
   type InputDetails,
-  type LiveEvent,
   type MessageQuote,
   PROTOCOL_VERSION,
   type ProjectedEntry,
@@ -21,7 +21,7 @@ import {
   type SuggestionInfo,
   type TaskInfo,
 } from "../src/protocol.ts";
-import type { LiveTurn } from "../src/shared/live-turn.ts";
+import type { LiveTurn, NowIs } from "../src/shared/live-turn.ts";
 import { receiptOf } from "../src/shared/receipts.ts";
 import type { RpcResult } from "../src/shared/rpc-contracts.ts";
 import type { SettingsSnapshot } from "../src/shared/rpc-results.ts";
@@ -332,7 +332,6 @@ const toolResultEntry = {
   callId: "ask-1",
   toolName: "codemode",
   isError: false,
-  aborted: true,
   ended: "stopped",
   durationMs: 1250,
   output: "All checks green",
@@ -626,8 +625,6 @@ const suggestionMinimal = {
   createdAt: 1_765_000_000_000,
 } satisfies SuggestionInfo;
 
-// Every kind of `live` event but the dock (sampled on its own below), as one run sends them. A kind added to
-// `LiveEvent` must be added to `LIVE_KINDS`, and the test at the end asks for a sample of each.
 /** What the iPhone app's page of automatic features reads of a `settings.get`. */
 const automaticSettings: Pick<SettingsSnapshot, "autoFollowPrs"> & {
   readonly settings: Pick<SettingsSnapshot["settings"], "memoryCapture" | "memoryRecall" | "memoryDream" | "settleCheck" | "suggestions">;
@@ -642,59 +639,58 @@ const automaticSettings: Pick<SettingsSnapshot, "autoFollowPrs"> & {
   },
 };
 
+const NO_DOCK: Dock = { queue: [], handoff: [], notes: [], attention: [], notices: [] };
+
 const dictation: RpcResult<"dictation.get"> = {
   words: ["Gooko", "李雷", "Claude Code"],
   corrections: [{ heard: "购酷", meant: "Gooko" }],
 };
 
-const LIVE_KINDS: { readonly [K in LiveEvent["type"]]: true } = {
-  agent_start: true,
-  agent_settled: true,
-  message_start: true,
-  message_update: true,
-  tool_execution_start: true,
-  tool_execution_update: true,
-  tool_execution_end: true,
-  compaction_start: true,
-  compaction_end: true,
-  gooko_dock: true,
+const since = 1_765_000_000_000;
+const now = since + 2000;
+/** The turn of a snapshot, with its step going on. */
+const TURN = {
+  id: "u1",
+  after: 12,
+  clock: { since },
+  now: { is: "working", calls: ["t1"], since: since + 1000 },
+  answer: { at: since + 500, parts: [{ type: "text", id: `${since + 500}:0`, text: "On it" }] },
+  steps: { t1: { is: "runs", startedAt: since + 1000, tail: "ok", waitsForRoom: true } },
+} satisfies LiveTurn;
+
+/** All a turn can be at, with and without what may be missing. */
+const NOWS: { readonly [K in NowIs["is"]]: readonly Extract<NowIs, { readonly is: K }>[] } = {
+  starting: [{ is: "starting" }, { is: "starting", queued: true }],
+  thinking: [{ is: "thinking" }, { is: "thinking", part: "1:0" }],
+  saying: [{ is: "saying", part: "1:1" }],
+  writing: [
+    { is: "writing", callId: "t2", name: "write" },
+    { is: "writing", callId: "t2", name: "write", step: toolStepOf("write", { path: "a.ts" }) },
+  ],
+  working: [{ is: "working", calls: ["t1", "t2"] }],
+  asking: [{ is: "asking", callId: "ask-3" }],
+  organizing: [{ is: "organizing", reason: "threshold" }],
+  retrying: [{ is: "retrying", attempt: 1, of: 3, until: since + 9000, error: "overloaded" }],
+  stopping: [{ is: "stopping" }],
+  closing: [{ is: "closing" }, { is: "closing", answered: true }],
 };
 
-const liveSamples: readonly LiveEvent[] = [
-  { type: "agent_start" },
-  { type: "message_start", message: { role: "assistant" } },
-  { type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } },
-  { type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "The tests " } },
-  { type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 0, content: "The tests come first." } },
-  {
-    type: "tool_execution_start",
-    toolCallId: "call-1",
-    toolName: "bash",
-    args: { command: "pnpm test", description: "Run the tests" },
-    step: toolStepOf("bash", { command: "pnpm test", description: "Run the tests" }),
-  },
-  { type: "tool_execution_start", toolCallId: "call-2", toolName: "read", step: toolStepOf("read", undefined) },
-  { type: "tool_execution_update", toolCallId: "call-1", tail: "ok 12 - login" },
-  { type: "tool_execution_end", toolCallId: "call-1", durationMs: 4200 },
-  { type: "tool_execution_end", toolCallId: "call-2" },
-  { type: "message_start", message: { role: "assistant" } },
-  { type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } },
-  { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "All " } },
-  { type: "message_update", assistantMessageEvent: { type: "text_end", contentIndex: 0, content: "All green." } },
-  { type: "compaction_start", reason: "threshold" },
-  { type: "compaction_end", reason: "threshold", aborted: false },
-  { type: "compaction_end", reason: "manual", aborted: false, errorMessage: "The summary could not be written" },
-  { type: "compaction_end", reason: "threshold", aborted: true },
-  { type: "agent_settled" },
-  { type: "tool_execution_update", toolCallId: "call-1", tail: "Waiting for other work: the computer is overloaded", waitsForRoom: true },
-  { type: "tool_execution_update", toolCallId: "call-1", tail: "" },
-];
-
-function liveSampleName(event: LiveEvent): string {
-  const at = liveSamples.indexOf(event) + 1;
-  const kind = event.type === "message_update" ? `message_update ${event.assistantMessageEvent.type}` : event.type;
-  return `${at} ${kind}`;
-}
+/** One after the other, as a watching app gets them. */
+const turnSamples = Object.values(NOWS)
+  .flat()
+  .map((is, at): { readonly name: string; readonly message: ServerMessage } => {
+    const words = Object.keys(is).filter((key) => key !== "is");
+    const turn: LiveTurn = {
+      clock: is.is === "asking" ? { ms: 1500 } : { since },
+      now: { ...is, since: now },
+      steps: {},
+      ...(is.is === "starting" ? {} : { id: "u1", after: 12 }),
+    };
+    return {
+      name: `turn, ${[is.is, ...words].join(" ")}`,
+      message: { t: "turn", conversation: "s-1", epoch: 3, seq: 40 + at, now, ops: [["r", turn as never]] },
+    };
+  });
 
 /** One record of each kind: a page holds only one kind, but the clients read them all with one decoder. */
 const conversationRecords = {
@@ -838,61 +834,44 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       ],
       total: 17,
       state: {
-        running: true,
-        streaming: true,
-        compacting: true,
-        compactionReason: "threshold",
-        retry: { attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "overloaded" },
+        organizeFailed: { at: since, message: "The summary could not be written" },
         model: "anthropic/claude-example",
         thinkingLevel: "high",
       },
-      draft: {
-        parts: [
-          { type: "thinking", text: "…", done: true },
-          { type: "text", text: "On it" },
+      turn: TURN,
+      now,
+      dock: {
+        queue: [
           {
-            type: "tool_call",
-            callId: "t1",
-            name: "bash",
-            args: { command: "pnpm test" },
-            step: toolStepOf("bash", { command: "pnpm test" }),
-            startedAt: 1_765_000_000_000,
-            tail: "ok",
+            id: "q-ans",
+            mode: "follow_up",
+            text: "Replied: Scope (Ship now?): Ship",
+            quote: sampleQuote,
+            intent: "answer",
+            details: answerDetails,
+            answers: answerEntry.answers,
+            createdAt: 1_765_000_000_000,
           },
+          { id: "q-own", mode: "steer", text: "In blue", ownWords: true, createdAt: 1_765_000_000_000 },
         ],
-        dock: {
-          queue: [
-            {
-              id: "q-ans",
-              mode: "follow_up",
-              text: "Replied: Scope (Ship now?): Ship",
-              quote: sampleQuote,
-              intent: "answer",
-              details: answerDetails,
-              answers: answerEntry.answers,
-              createdAt: 1_765_000_000_000,
-            },
-            { id: "q-own", mode: "steer", text: "In blue", ownWords: true, createdAt: 1_765_000_000_000 },
-          ],
-          handoff: [
-            {
-              id: "h-ho",
-              key: "k-ho",
-              mode: "prompt",
-              text: "From the task page: “Ship v10” is yours to do",
-              quote: sampleQuote,
-              sender: { kind: "system", id: "task-handover", conversationId: "s-1", name: "Task handed over" },
-              intent: "handover",
-              details: handoverEntry.details,
-              trigger: { line: handoverEntry.line, body: handoverEntry.body },
-              createdAt: 1_765_000_000_000,
-            },
-            { id: "h-own", key: "k-own", mode: "steer", text: "In blue", ownWords: true, createdAt: 1_765_000_000_000 },
-          ],
-          notes: [],
-          attention: [],
-          notices: [],
-        },
+        handoff: [
+          {
+            id: "h-ho",
+            key: "k-ho",
+            mode: "prompt",
+            text: "From the task page: “Ship v10” is yours to do",
+            quote: sampleQuote,
+            sender: { kind: "system", id: "task-handover", conversationId: "s-1", name: "Task handed over" },
+            intent: "handover",
+            details: handoverEntry.details,
+            trigger: { line: handoverEntry.line, body: handoverEntry.body },
+            createdAt: 1_765_000_000_000,
+          },
+          { id: "h-own", key: "k-own", mode: "steer", text: "In blue", ownWords: true, createdAt: 1_765_000_000_000 },
+        ],
+        notes: [],
+        attention: [],
+        notices: [],
       },
       unsent: [
         {
@@ -918,45 +897,43 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       seq: 2,
       entries: [],
       total: 0,
-      state: { running: false, streaming: false },
-      draft: {
-        parts: [],
-        dock: {
-          queue: [],
-          handoff: [],
-          notes: [],
-          attention: [
-            {
-              id: "ask-1",
-              kind: "question",
-              createdAt: 1_765_000_000_000,
-              payload: {
-                callId: "ask-1",
-                questions: [
-                  {
-                    id: "ask-1:0",
-                    callId: "ask-1",
-                    index: 0,
-                    header: "Scope",
-                    question: "Ship now?",
-                    context: "All checks passed.",
-                    kind: "decision",
-                    multiSelect: false,
-                    options: [
-                      { id: "opt-0", title: "Ship", summary: "Publish now", recommended: true },
-                      { id: "opt-1", title: "Hold" },
-                    ],
-                    facts: [{ label: "Version", value: "v10" }],
-                  },
-                ],
-              },
+      state: {},
+      now,
+      dock: {
+        queue: [],
+        handoff: [],
+        notes: [],
+        attention: [
+          {
+            id: "ask-1",
+            kind: "question",
+            createdAt: 1_765_000_000_000,
+            payload: {
+              callId: "ask-1",
+              questions: [
+                {
+                  id: "ask-1:0",
+                  callId: "ask-1",
+                  index: 0,
+                  header: "Scope",
+                  question: "Ship now?",
+                  context: "All checks passed.",
+                  kind: "decision",
+                  multiSelect: false,
+                  options: [
+                    { id: "opt-0", title: "Ship", summary: "Publish now", recommended: true },
+                    { id: "opt-1", title: "Hold" },
+                  ],
+                  facts: [{ label: "Version", value: "v10" }],
+                },
+              ],
             },
-          ],
-          notices: [
-            { kind: "routine_secret", routine: "nightly-check", name: "Nightly check", secrets: ["API_TOKEN"] },
-            { kind: "mcp_signin", server: "github", at: 1_765_000_000_000, resumes: true },
-          ],
-        },
+          },
+        ],
+        notices: [
+          { kind: "routine_secret", routine: "nightly-check", name: "Nightly check", secrets: ["API_TOKEN"] },
+          { kind: "mcp_signin", server: "github", at: 1_765_000_000_000, resumes: true },
+        ],
       },
       unsent: [],
     },
@@ -970,8 +947,9 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       seq: 0,
       entries: [],
       total: 0,
-      state: { running: false, streaming: false },
-      draft: { parts: [] },
+      state: {},
+      dock: NO_DOCK,
+      now,
       info: {
         id: "s-old",
         kind: "session",
@@ -1001,52 +979,50 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       seq: 3,
       entries: [],
       total: 0,
-      state: { running: false, streaming: false },
-      draft: {
-        parts: [],
-        dock: {
-          queue: [],
-          handoff: [],
-          notes: [],
-          attention: [
-            {
-              id: "req-1",
-              kind: "update",
-              createdAt: 1_765_000_000_000,
-              expiresAt: 1_765_001_800_000,
-              payload: {
-                request: "req-1",
-                from: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                to: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                source: "origin/main",
-                behind: 2,
-                subject: "feat: protocol v10",
-              },
+      state: {},
+      now,
+      dock: {
+        queue: [],
+        handoff: [],
+        notes: [],
+        attention: [
+          {
+            id: "req-1",
+            kind: "update",
+            createdAt: 1_765_000_000_000,
+            expiresAt: 1_765_001_800_000,
+            payload: {
+              request: "req-1",
+              from: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              to: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              source: "origin/main",
+              behind: 2,
+              subject: "feat: protocol v10",
             },
-            {
+          },
+          {
+            id: "sec-1",
+            kind: "secret",
+            createdAt: 1_765_000_000_000,
+            expiresAt: 1_765_000_600_000,
+            payload: {
               id: "sec-1",
-              kind: "secret",
+              callId: "call-sec-1",
+              conversationId: "main_u1",
+              name: "API_TOKEN",
+              label: "API Token",
+              reason: "Needed for deploy check",
+              suggestedScope: "session",
+              existsInKeychain: true,
+              replace: true,
+              more: 1,
+              routine: { id: "r-1", name: "Nightly check" },
+              project: { id: "p-1", title: "App" },
               createdAt: 1_765_000_000_000,
-              expiresAt: 1_765_000_600_000,
-              payload: {
-                id: "sec-1",
-                callId: "call-sec-1",
-                conversationId: "main_u1",
-                name: "API_TOKEN",
-                label: "API Token",
-                reason: "Needed for deploy check",
-                suggestedScope: "session",
-                existsInKeychain: true,
-                replace: true,
-                more: 1,
-                routine: { id: "r-1", name: "Nightly check" },
-                project: { id: "p-1", title: "App" },
-                createdAt: 1_765_000_000_000,
-              },
             },
-          ],
-          notices: [],
-        },
+          },
+        ],
+        notices: [],
       },
       unsent: [],
     },
@@ -1060,162 +1036,155 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       seq: 0,
       entries: [],
       total: 0,
-      state: { running: false, streaming: false },
-      draft: { parts: [] },
+      state: {},
+      dock: NO_DOCK,
+      now,
       unsent: [],
     },
   },
   {
-    name: "live, dock attention set",
+    name: "dock attention set",
     message: {
-      t: "live",
+      t: "dock",
       conversation: "main_u1",
       epoch: 1,
       seq: 4,
-      event: {
-        type: "gooko_dock",
-        dock: {
-          queue: [],
-          handoff: [],
-          notes: [],
-          attention: [
-            {
-              id: "ask-2",
-              kind: "question",
-              createdAt: 1_765_000_000_000,
-              submitting: true,
-              payload: {
-                callId: "ask-2",
-                questions: [{ id: "ask-2:0", callId: "ask-2", index: 0, question: "Approve?", kind: "approval", multiSelect: false, options: [] }],
-              },
+      dock: {
+        queue: [],
+        handoff: [],
+        notes: [],
+        attention: [
+          {
+            id: "ask-2",
+            kind: "question",
+            createdAt: 1_765_000_000_000,
+            submitting: true,
+            payload: {
+              callId: "ask-2",
+              questions: [{ id: "ask-2:0", callId: "ask-2", index: 0, question: "Approve?", kind: "approval", multiSelect: false, options: [] }],
             },
-          ],
-          notices: [],
-        },
+          },
+        ],
+        notices: [],
       },
     },
   },
   {
-    name: "live, dock shows the card its running turn waits on",
+    name: "dock shows the card its running turn waits on",
     message: {
-      t: "live",
+      t: "dock",
       conversation: "main_u1",
       epoch: 1,
       seq: 5,
-      event: {
-        type: "gooko_dock",
-        dock: {
-          queue: [],
-          handoff: [],
-          notes: [],
-          attention: [
-            {
-              id: "ask-3",
-              kind: "question",
-              createdAt: 1_765_000_000_000,
-              inTurn: true,
-              payload: {
-                callId: "ask-3",
-                questions: [
-                  {
-                    id: "ask-3:0",
-                    callId: "ask-3",
-                    index: 0,
-                    question: "Which branch?",
-                    kind: "decision",
-                    multiSelect: false,
-                    options: [
-                      { id: "ask-3:0:0", title: "main" },
-                      { id: "ask-3:0:1", title: "dev" },
-                    ],
-                  },
-                ],
-              },
+      dock: {
+        queue: [],
+        handoff: [],
+        notes: [],
+        attention: [
+          {
+            id: "ask-3",
+            kind: "question",
+            createdAt: 1_765_000_000_000,
+            inTurn: true,
+            payload: {
+              callId: "ask-3",
+              questions: [
+                {
+                  id: "ask-3:0",
+                  callId: "ask-3",
+                  index: 0,
+                  question: "Which branch?",
+                  kind: "decision",
+                  multiSelect: false,
+                  options: [
+                    { id: "ask-3:0:0", title: "main" },
+                    { id: "ask-3:0:1", title: "dev" },
+                  ],
+                },
+              ],
             },
-            {
-              id: "ask-4",
-              kind: "question",
-              createdAt: 1_765_000_000_001,
-              inTurn: true,
-              payload: {
-                callId: "ask-4",
-                questions: [{ id: "ask-4:0", callId: "ask-4", index: 0, question: "Release today?", kind: "approval", multiSelect: false, options: [] }],
-                keepsWorking: true,
-              },
+          },
+          {
+            id: "ask-4",
+            kind: "question",
+            createdAt: 1_765_000_000_001,
+            inTurn: true,
+            payload: {
+              callId: "ask-4",
+              questions: [{ id: "ask-4:0", callId: "ask-4", index: 0, question: "Release today?", kind: "approval", multiSelect: false, options: [] }],
+              keepsWorking: true,
             },
-          ],
-          notices: [],
-        },
+          },
+        ],
+        notices: [],
       },
     },
   },
   {
-    name: "live, dock offers the last reply's quick replies",
+    name: "dock offers the last reply's quick replies",
     message: {
-      t: "live",
+      t: "dock",
       conversation: "main_u1",
       epoch: 1,
       seq: 5,
-      event: {
-        type: "gooko_dock",
-        dock: { queue: [], handoff: [], notes: [], attention: [], notices: [], next: { callId: "call-9", replies: ["继续 P1", "先停一下"] } },
-      },
+      dock: { queue: [], handoff: [], notes: [], attention: [], notices: [], next: { callId: "call-9", replies: ["继续 P1", "先停一下"] } },
     },
   },
   {
-    name: "live, dock cleared",
+    name: "dock cleared",
     message: {
-      t: "live",
+      t: "dock",
       conversation: "main_u1",
       epoch: 1,
       seq: 5,
-      event: {
-        type: "gooko_dock",
-        dock: { queue: [], handoff: [], notes: [], attention: [], notices: [] },
-      },
+      dock: { queue: [], handoff: [], notes: [], attention: [], notices: [] },
     },
   },
-  // One run as a watching app gets it, in order: a thought, a tool with its output, the answer.
-  ...liveSamples.map((event, at) => ({
-    name: `live, ${liveSampleName(event)}`,
-    message: { t: "live" as const, conversation: "s-1", epoch: 3, seq: 10 + at, event },
-  })),
-  { name: "entry", message: { t: "entry", conversation: "s-1", epoch: 3, seq: 2, entry: mediaEntry } },
-  { name: "entry, tool calls with their step labels", message: { t: "entry", conversation: "s-1", epoch: 3, seq: 17, entry: stepsEntry } },
+  ...turnSamples,
+  { name: "turn, its work goes on", message: { t: "turn", conversation: "s-1", epoch: 3, seq: 30, now, ops: [["r", TURN]] } },
+  { name: "turn, over", message: { t: "turn", conversation: "s-1", epoch: 3, seq: 31, now, ops: [["r", null]] } },
+  { name: "turn, stored", message: { t: "turn", conversation: "s-1", epoch: 3, seq: 2, now, entries: [mediaEntry] } },
+  { name: "turn, tool calls with their step labels", message: { t: "turn", conversation: "s-1", epoch: 3, seq: 17, now, entries: [stepsEntry] } },
   ...receiptEntries.map((entry) => ({
-    name: `entry, a result with its receipt (${entry.receipt.kind})`,
-    message: { t: "entry" as const, conversation: "main_u1", epoch: 3, seq: entry.seq, entry },
+    name: `turn, a result with its receipt (${entry.receipt.kind})`,
+    message: { t: "turn" as const, conversation: "main_u1", epoch: 3, seq: entry.seq, now, entries: [entry] },
   })),
   {
-    name: "entry, an ask_user result answered in its turn",
+    name: "turn, an ask_user result answered in its turn",
     message: {
-      t: "entry",
+      t: "turn",
       conversation: "main_u1",
       epoch: 3,
       seq: 30,
-      entry: {
-        seq: 30,
-        id: "e-ask-answered",
-        timestamp: 1_765_440_040_000,
-        kind: "tool_result",
-        callId: "ask-3",
-        toolName: "ask_user",
-        isError: false,
-        durationMs: 41_000,
-        answers: [{ question: "Which branch?", answer: "dev" }],
-        output: '{"ok":true,"status":"answered","answers":[{"question":"Which branch?","answer":"dev"}]}',
-      },
+      now,
+      entries: [
+        {
+          seq: 30,
+          id: "e-ask-answered",
+          timestamp: 1_765_440_040_000,
+          kind: "tool_result",
+          callId: "ask-3",
+          toolName: "ask_user",
+          isError: false,
+          durationMs: 41_000,
+          answers: [{ question: "Which branch?", answer: "dev" }],
+          output: '{"ok":true,"status":"answered","answers":[{"question":"Which branch?","answer":"dev"}]}',
+        },
+      ],
     },
   },
   { name: "entry_updated", message: { t: "entry_updated", conversation: "s-1", epoch: 3, seq: 3, mediaRev: 2, entry: mediaEntry } },
   {
     name: "state",
-    message: { t: "state", conversation: "s-1", epoch: 3, seq: 2, state: { running: true, streaming: true, turnStartedAt: 1_765_000_090_400 } },
+    message: {
+      t: "state",
+      conversation: "s-1",
+      epoch: 3,
+      seq: 2,
+      state: { organizeFailed: { at: since, message: "No room" }, model: "acme/m", thinkingLevel: "off" },
+    },
   },
-  {
-    name: "state, waiting for room",
-    message: { t: "state", conversation: "s-1", epoch: 3, seq: 2, state: { running: false, streaming: false, queued: true } },
-  },
+  { name: "state, nothing optional", message: { t: "state", conversation: "s-1", epoch: 3, seq: 3, state: {} } },
   { name: "history", message: { t: "history", conversation: "s-1", entries: [userEntry] } },
   { name: "ack, accepted", message: { t: "ack", key: "k1", status: "accepted", disposition: "started" } },
   { name: "ack, refused", message: { t: "ack", key: "k2", status: "failed", error: "This member is disabled" } },
@@ -1248,41 +1217,6 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   { name: "pair_share", message: { t: "pair_share", offers: [{ share: "s".repeat(43), proof: "p".repeat(86) }] } },
 ];
 
-/** What says these things to a subscriber of the turn (`SubscribeSpec.turn`) in the place of `live`, `entry` and the draft. */
-const TURN = {
-  id: "u1",
-  after: 12,
-  clock: { since: 1_765_000_000_000 },
-  now: { is: "working", calls: ["t1"], since: 1_765_000_001_000 },
-  answer: { at: 1_765_000_000_500, parts: [{ type: "text", id: "1765000000500:0", text: "On it" }] },
-  steps: { t1: { is: "runs", startedAt: 1_765_000_001_000, tail: "ok", waitsForRoom: true } },
-} satisfies LiveTurn;
-const now = 1_765_000_002_000;
-samples.push(
-  ...samples.flatMap(({ name, message }): typeof samples => {
-    if (message.t === "snapshot") {
-      const { dock, parts } = message.draft;
-      return [
-        {
-          name: `${name}, with its turn`,
-          message: { ...message, draft: { parts: [] }, now, ...(dock ? { dock } : {}), ...(parts.length > 0 ? { turn: TURN } : {}) },
-        },
-      ];
-    }
-    if (message.t === "live" && message.event.type === "gooko_dock") {
-      const { conversation, epoch, seq, event } = message;
-      return [{ name: name.replace("live, ", ""), message: { t: "dock", conversation, epoch, seq, dock: event.dock } }];
-    }
-    if (message.t === "entry") {
-      const { conversation, epoch, seq, entry } = message;
-      return [{ name: name.replace("entry", "turn"), message: { t: "turn", conversation, epoch, seq, now, entries: [entry] } }];
-    }
-    return [];
-  }),
-  { name: "turn, its work goes on", message: { t: "turn", conversation: "s-1", epoch: 3, seq: 30, now, ops: [["r", TURN]] } },
-  { name: "turn, over", message: { t: "turn", conversation: "s-1", epoch: 3, seq: 31, now, ops: [["r", null]] } },
-);
-
 test("the protocol samples the iOS tests decode are the ones written here", () => {
   const text = `${JSON.stringify(samples, null, 2)}\n`;
   if (process.env.GOOKO_UPDATE_FIXTURES === "1") writeFileSync(FIXTURE, text);
@@ -1293,13 +1227,4 @@ test("the protocol samples the iOS tests decode are the ones written here", () =
     "test/fixtures/protocol-samples.json is stale: GOOKO_UPDATE_FIXTURES=1 node --test test/protocol-samples.test.ts",
   );
   assert.equal(new Set(samples.map((s) => s.name)).size, samples.length);
-});
-
-test("every kind of live event has a sample", () => {
-  const sampled = new Set(samples.flatMap((s) => (s.message.t === "live" ? [s.message.event.type] : [])));
-  assert.deepEqual([...sampled].sort(), Object.keys(LIVE_KINDS).sort());
-  const updates = new Set(
-    samples.flatMap((s) => (s.message.t === "live" && s.message.event.type === "message_update" ? [s.message.event.assistantMessageEvent.type] : [])),
-  );
-  assert.deepEqual([...updates].sort(), ["text_delta", "text_end", "text_start", "thinking_delta", "thinking_end", "thinking_start"]);
 });

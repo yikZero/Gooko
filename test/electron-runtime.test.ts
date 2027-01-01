@@ -100,7 +100,7 @@ test("restoring the window after reconnect only resubscribes conversations on th
     connection.emit("message", { t: "turn", conversation: "current" });
     sent.length = 0;
     win.emit("restore");
-    assert.deepEqual(sent, [{ t: "subscribe", conversation: "current", turn: true }]);
+    assert.deepEqual(sent, [{ t: "subscribe", conversation: "current" }]);
   } finally {
     win.emit("closed");
   }

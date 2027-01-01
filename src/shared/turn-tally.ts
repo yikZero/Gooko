@@ -18,6 +18,8 @@ const MAX_ASKED_GAP_MS = 15 * 60 * 1000;
 export interface TurnTally {
   /** The entry that began it; none before its first. */
   readonly turn?: string;
+  /** Its newest entry. One that is hidden is of no turn. */
+  readonly upTo?: number;
   /** Thoughts no step came of yet, by id. */
   readonly thoughts?: readonly string[];
   /** What of it would stand for it if it ended here; `open`: words that came next would be the same piece. */
@@ -123,8 +125,10 @@ function withLines(entry: ProjectedEntry, lines: readonly TriggerLine[]): Projec
 
 /** One entry counted into its turn's tally, and the entry with what the turn has come to at it, and which turn that is. */
 function tallyEntry(before: TurnTally, given: ProjectedEntry): { readonly tally: TurnTally; readonly entry: ProjectedEntry } {
-  const { tally, entry } = countEntry(before, given);
-  if (entry.kind === "hidden") return { tally, entry };
+  const counted = countEntry(before, given);
+  const { entry } = counted;
+  if (entry.kind === "hidden") return counted;
+  const tally = { ...counted.tally, upTo: entry.seq };
   const begins = tally.turn === undefined && !(entry.kind === "compaction" && entry.asked);
   const turn = tally.turn ?? (begins ? entry.id : undefined);
   return { tally: turn === undefined ? tally : { ...tally, turn }, entry: turn === undefined ? entry : { ...entry, turn } };

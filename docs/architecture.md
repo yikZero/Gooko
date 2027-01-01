@@ -225,19 +225,19 @@ of asking a model.
   translates between two versions. An app of another version is told who the server is, may update it or disconnect, and
   is sent nothing else; it shows only which side to update (I8 of `docs/guardrails/protocol-and-projection.md`). The
   names, params, answers and errors of requests follow `docs/api.md`.
-- Each projected entry is keyed by the Pi entry id (idempotent writes); streamed deltas go only to live clients; a
-  stopped answer is stored as `aborted` with what was shown. What is streaming (`LiveDraft`, kept per run for
-  snapshots, never stored) has the shape of a stored message (protocol `v13`): ordered `parts`, the thoughts and text
-  being written and each running tool as a `tool_call` where it started. The server and the desktop app make it from
-  the same `live` events with the same code (`src/shared/draft-parts.ts`). After a resume or a restart the server reconciles the
-  tail with the agent (`get_entries`).
+- Each projected entry is keyed by the Pi entry id (idempotent writes); a stopped answer is stored as
+  `aborted` with what was shown. The turn that is going on is one value the server makes (`LiveTurn`, protocol `v22`,
+  never stored): what is being done and since when, its clock, the message being written and each step without a result.
+  It is in a snapshot, and then comes as what changed in it, in the frame that brings the entries stored by then
+  (`turn`; `docs/guardrails/live-turn.md`). After a resume or a restart the server reconciles the tail with the agent
+  (`get_entries`).
 - Per conversation a client gets a snapshot, then numbered updates. A gap in `seq` or a new `epoch` means subscribe
   again. History pages are fetched separately.
 - Rules both apps need are the server's, and it sends their outcome as fields; what depends on one window is the app's
   (the table in `docs/guardrails/protocol-and-projection.md`). The list of conversations goes as its changed rows
   (protocol `v19`, `src/server-conversations.ts`).
 - Composer and blocking state (`queue`, `handoff`, `notes`, `attention`, `notices`) are delivered as one `Dock` object
-  in snapshots and replaced whole on `gooko_dock` live events.
+  in snapshots and replaced whole by a `dock` frame.
 - Commands are serialized per conversation and carry an idempotency key; a command counts as sent only once the
   server has stored it. Stop (`abort`), steer, and structured card answers (`answer`, carrying `request` id and answers
   formatted server-side) are distinct commands. A person's message that no agent gets (a Stop took it out of the queue,

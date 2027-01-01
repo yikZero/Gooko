@@ -565,7 +565,7 @@ test("an answer that failed is asked for again once the extensions are done with
 test("an agent that died while it waited to ask again does not ask when it is started", async () => {
   const lab = await agentLab({ settings: RETRIES(60_000), replies: [BUSY] });
   const { over } = lab.send("hello");
-  await until(() => lab.events.some(({ type }) => type === "auto_retry_start"));
+  await until(() => lab.live().retry !== undefined);
   await sleep(20);
   const next = await agentLab({ settings: RETRIES(1), replies: [], after: lab });
   await Promise.all([lab.session.stop(), over]);
@@ -578,7 +578,7 @@ test("an agent that died while it waited to ask again does not ask when it is st
 test("a Stop during the wait before the next try ends it, and leaves nothing of it for the next message", async () => {
   const lab = await agentLab({ settings: RETRIES(60_000), replies: [BUSY] });
   const { over } = lab.send("hello");
-  await until(() => lab.events.some(({ type }) => type === "auto_retry_start"));
+  await until(() => lab.live().retry !== undefined);
   await Promise.all([lab.session.stop(), over]);
   assert.equal(lab.requests.length, 1);
   assert.deepEqual(lab.events.at(-1), { type: "agent_settled", aborted: true });
@@ -756,7 +756,7 @@ test("an answer ends its sentence before it gives way, and keeps all that was sh
 test("an answer that does not come to the end of its sentence trails off", async () => {
   const lab = await agentLab({ replies: [{ hangs: true, soFar: [text("It could be that the")] }] });
   const { over } = lab.send("go");
-  await until(() => lab.events.some(({ type }) => type === "message_update"));
+  await until(() => lab.live().answer !== undefined);
   await lab.send("wait", now("wait")).became;
   await over;
   assert.deepEqual(lab.said(), ["user: go", "assistant: It could be that the…", "user: wait", "assistant: ok"]);
@@ -817,7 +817,7 @@ test("a message taken back while the answer ends its sentence for it leaves the 
   let write: ((words: string) => void) | undefined;
   const lab = await agentLab({ replies: [{ hangs: true, soFar: [text("The search is slow")], writes: (more) => (write = more) }] });
   const { over } = lab.send("go");
-  await until(() => lab.events.some(({ type }) => type === "message_update"));
+  await until(() => lab.live().answer !== undefined);
   await lab.send("wait", now("wait")).became;
   await lab.session.arrangeQueue([]);
   write!(" because it sorts. Next");
@@ -838,7 +838,7 @@ test("a turn whose agent died after its answer gave way goes on: with the messag
       extension: (pi) => pi.on("turn_end", () => new Promise<never>(() => {})),
     });
     void died.send("go").over;
-    await until(() => died.events.some(({ type }) => type === "message_update"));
+    await until(() => died.live().answer !== undefined);
     await died.send("wait", now("wait")).became;
     await until(() => died.said().includes("assistant: Let me look."));
     if (takenBack) await died.session.arrangeQueue([]);

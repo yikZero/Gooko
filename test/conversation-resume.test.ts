@@ -11,6 +11,7 @@ import { ConversationHost, type SettledRun } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import type { QueuedMessage } from "../src/protocol.ts";
 import { scratch, TEST_USER, testStore, until } from "./helpers.ts";
+import { endsTurn, TurnLog } from "./turn-reader.ts";
 
 const FAKE_AGENT = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 
@@ -47,7 +48,7 @@ function lab(
     });
     host.setHooks({ settled: (_row, run) => settled.push(run), runningChanged: (id) => running.push(host.isRunning(id)) });
     host.watchConversation("c1", (frame) => {
-      if (frame.t === "live" && frame.event.type === "gooko_dock") queues.push(frame.event.dock.queue);
+      if (frame.t === "dock") queues.push(frame.dock.queue);
     });
     hosts.push(host);
     return host;
@@ -479,14 +480,12 @@ test("a turn whose end cannot be stored ends its agent alone, goes on with the n
 test("an agent's death that cannot be stored leaves the conversation free, and the apps hear that nothing runs", async (t) => {
   const { host, store, settled, begins, send, said } = lab(t, "answer", "run");
   await begins();
-  const streaming: boolean[] = [];
-  host.watchConversation("c1", (frame) => {
-    if (frame.t === "state") streaming.push(frame.state.streaming);
-  });
+  const seen = new TurnLog();
+  host.watchConversation("c1", (frame) => seen.take(frame));
   refuse(t, store, "close");
   host.kill("c1");
   await until(() => !host.isRunning("c1"), "the turn to be over");
-  await until(() => streaming.at(-1) === false, "the apps to hear of it");
+  await until(() => seen.frames.some(endsTurn), "the apps to hear of it");
   assert.deepEqual(
     settled.map(({ exited }) => exited),
     [true],

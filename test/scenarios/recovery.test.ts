@@ -12,7 +12,6 @@ import {
   gate,
   gone,
   idle,
-  lives,
   midAnswer,
   release,
   runs,
@@ -36,20 +35,11 @@ const unread = (lab: Stage, id: string) => Boolean(lab.store.conversation(id)?.u
 /** Ids and positions of the stored messages, hidden ones too: an app's cache is keyed by them. */
 const kept = (lab: Stage, id: string) => lab.host.history(id, Number.MAX_SAFE_INTEGER, 200).map((entry) => `${entry.seq} ${entry.id}`);
 
-/** Kills the agent process, and waits until the server noticed (it says so with a state, or lets two seconds pass) and the turn has gone on to its end. */
+/** Kills the agent process, and waits until the server noticed and the turn has gone on to its end. */
 async function killed(lab: Stage, id: string) {
-  const from = lab.watch(id).length;
+  const died = lab.host.pgid(id);
   lab.host.kill(id);
-  const end = Date.now() + 2_000;
-  await lab.until(
-    () =>
-      Date.now() > end ||
-      lab
-        .watch(id)
-        .slice(from)
-        .some((frame) => frame.t === "state"),
-    "the death to be noticed",
-  );
+  await lab.until(() => lab.host.pgid(id) !== died, "the death to be noticed");
   await idle(lab, id);
 }
 
@@ -84,7 +74,7 @@ scenario("recovery/killed-before-the-first-word", {}, async (lab) => {
   const held = gate();
   lab.plan(id, [{ hold: held.opened }]);
   await lab.send(id, { type: "prompt", message: "a long story" });
-  await lab.until(() => lab.seen(id, "message_start") > 0, "the answer to begin");
+  await lab.until(() => lab.now(id)?.is === "thinking", "the answer to begin");
   await killed(lab, id);
   assert.deepEqual(shown(lab, id), ["user: a long story", "assistant: echo: a long story"]);
   assert.equal(unread(lab, id), true);
@@ -167,7 +157,7 @@ scenario("recovery/killed-twice-in-a-row", {}, async (lab) => {
 scenario("recovery/killed-and-a-message-at-once", {}, async (lab) => {
   const id = await lab.session();
   await lab.say(id, "first");
-  await lab.until(() => lab.watch(id).some((frame) => frame.t === "entry" && frame.entry.kind === "assistant"), "the first answer to be stored");
+  await lab.until(() => lab.log(id).view.entries.some(({ kind }) => kind === "assistant"), "the first answer to be stored");
   lab.host.kill(id);
   // Not waited for: the server may not have noticed yet.
   const ack = await lab.send(id, { type: "prompt", message: "right away" });
@@ -212,15 +202,13 @@ scenario("recovery/killed-while-compacting", { timeout: 180_000 }, async (lab) =
   lab.api.inflateNext(id, 400_000);
   const requests = lab.requests(id).length;
   await lab.send(id, { type: "prompt", message: "make it long" });
-  const over = () => {
-    const last = lab.watch(id).findLast((frame) => frame.t === "state");
-    return last?.t === "state" && last.state.compacting && !last.state.streaming;
-  };
-  await lab.until(() => lab.requests(id).length === requests + 2 && Boolean(over()), "the summary's request");
+  // After the run, not in it.
+  const organizes = () => lab.now(id)?.is === "organizing" && lab.log(id).view.turn?.after === undefined;
+  await lab.until(() => lab.requests(id).length === requests + 2 && organizes(), "the summary's request");
   await killed(lab, id);
   assert.deepEqual(shown(lab, id).slice(-2), ["user: make it long", "assistant: Long now."]);
   await after(lab, id);
-  assert.equal(lives(lab, id, "compaction_end").filter((event) => event.result).length, 0, "half a summary is not used");
+  assert.ok(!shown(lab, id).some((line) => line.startsWith("compaction")), "half a summary is not used");
   const sent = JSON.stringify(lab.requests(id).at(-1)?.body.messages);
   assert.ok(sent.includes("filler 0"), "the whole conversation is still there");
 });
@@ -244,7 +232,7 @@ scenario("recovery/asked-to-go-during-a-turn", {}, async (lab) => {
   const held = await midAnswer(lab, id, "a long story");
   assert.equal(await lab.host.recycle(id), false, "it waits for the turn");
   await lab.send(id, { type: "follow_up", message: "then this" });
-  const before = lab.seen(id, "agent_settled");
+  const before = lab.seen(id, "ended");
   held.open();
   await settled(lab, id, before);
   assert.ok(shown(lab, id).includes("assistant: echo: then this"));
@@ -293,7 +281,7 @@ scenario("recovery/the-next-server", {}, async (lab) => {
   );
   const snapshot = next.host.snapshot(id);
   assert.ok(snapshot.t === "snapshot" && snapshot.entries.length > 0, "a device that connects gets its messages");
-  assert.deepEqual([snapshot.state.running, snapshot.state.model], [false, LAB_MODEL]);
+  assert.deepEqual([next.host.pgid(id), snapshot.state.model], [undefined, LAB_MODEL]);
   // A key the old server handled is known to the new one.
   assert.equal(status(await next.send(id, { type: "prompt", message: "do it" }, "device-key")), "duplicate");
   for (const conversation of [id, lab.main]) {
@@ -313,7 +301,7 @@ scenario("recovery/a-card-answered-on-the-next-server", {}, async (lab) => {
   await endFirst(lab);
   const next = openAgain(lab, [id]);
   const snapshot = next.host.snapshot(id);
-  const shownDock = (snapshot.t === "snapshot" ? snapshot.draft.dock : undefined) as Dock | undefined;
+  const shownDock = (snapshot.t === "snapshot" ? snapshot.dock : undefined) as Dock | undefined;
   assert.deepEqual(
     shownDock?.attention.map((item) => item.id),
     [request],

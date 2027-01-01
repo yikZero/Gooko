@@ -27,12 +27,6 @@ export function turnStartBetween(prepare: Prepare, conversationId: string, fromS
   return (prepare(TURN_START_SQL).get(conversationId, fromSeq, toSeq) as { seq: number } | undefined)?.seq;
 }
 
-/** When the newest message that begins a turn was stored (ms). */
-export function turnOpenedAt(prepare: Prepare, conversationId: string): number | undefined {
-  const row = prepare(TURN_START_SQL).get(conversationId, 1, Number.MAX_SAFE_INTEGER) as { timestamp_ms: number | null } | undefined;
-  return row?.timestamp_ms ?? undefined;
-}
-
 /**
  * Where a window from `first` to `last` has to begin and end to hold its turns whole: at most `reach` entries away from
  * its other end, and as far as it is where a turn is longer. Its end is then at least past the results of the calls

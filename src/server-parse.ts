@@ -105,7 +105,7 @@ function parseSubscribeSpec(raw: unknown): SubscribeSpec | undefined {
       ...(typeof s.mediaRev === "number" ? { mediaRev: s.mediaRev } : {}),
     };
   }
-  return { conversation: obj.conversation, ...(obj.turn === true ? { turn: true } : {}), ...(since ? { since } : {}) };
+  return { conversation: obj.conversation, ...(since ? { since } : {}) };
 }
 
 /** The message if it has the expected shape, otherwise undefined. */

@@ -1,6 +1,5 @@
 // The turn of a conversation as its server tells it: what its agent says of it (`AgentLive`), and what only the server
-// knows (who is waited for, a Stop on its way, a turn whose agent is not up). Apps that ask for it (`SubscribeSpec.turn`)
-// get frames of their own, numbered apart from those of `live`; with protocol 22 these are the only ones.
+// knows (who is waited for, a Stop on its way, a turn whose agent is not up). Every frame of a conversation goes out here.
 import { applyImmutable, diffRevisions, type Op } from "@earendil-works/chord/delta";
 import type { AgentEvent, TurnState } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
@@ -160,7 +159,7 @@ export class TurnTeller {
     this.tell(runtime, (epoch, seq) => ({ t: "dock", conversation: runtime.id, epoch, seq, dock }));
   }
 
-  /** Only when it is another: most of what changes is told by the turn. */
+  /** Only when it is another. */
   sayState(runtime: rt.Runtime, state: ConversationState): void {
     const words = JSON.stringify(state);
     if (words === runtime.turnFeed.state) return;
@@ -236,9 +235,10 @@ export class TurnTeller {
     // From the moment a message is taken that begins one: its agent may have to be started first.
     if (!run && runtime.handoff.waitsSince === undefined && organizing === undefined) return undefined;
     const now = Date.now();
-    // Until something of it is stored, the newest turn is the one before.
-    const isStored = run !== undefined && (run.goesOnFrom !== undefined || store.lastSeq(runtime.id) > run.fromSeq);
-    const tally = isStored ? newestTally(this.#home, store, runtime.id) : undefined;
+    // Until something of it is stored, the newest turn is the one before, also when Gooko stored something of its own meanwhile.
+    const newest = run && newestTally(this.#home, store, runtime.id);
+    const isStored = run !== undefined && (run.goesOnFrom !== undefined || (newest?.upTo ?? 0) > run.fromSeq);
+    const tally = isStored ? newest : undefined;
     const began = tally && beganAt(tally);
     // The time its person took is known once their answer is stored.
     const rests = tally?.calls.some(({ callId, done }) => callId === run?.goesOnFrom && !done);

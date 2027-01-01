@@ -1,5 +1,5 @@
 // One conversation on a real agent with the zero-quota scripted provider (test/fixtures/scripted-provider-ext.ts)
-// and whatever fixture extensions a test adds: the live frames it sent, and a way to wait for them.
+// and whatever fixture extensions a test adds: what an app shows of it, and a way to wait for that.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -8,9 +8,9 @@ import type { HostHooks, HostOptions } from "../../src/conversation-hooks.ts";
 import { ConversationHost } from "../../src/conversations.ts";
 import { ensurePersonPiDir } from "../../src/gooko/person.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
-import type { ServerMessage } from "../../src/protocol.ts";
 import { Store } from "../../src/store.ts";
 import { tmpRoot, until } from "../helpers.ts";
+import { type Seen, TurnLog } from "../turn-reader.ts";
 
 export const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
 
@@ -23,10 +23,10 @@ export interface RealPi {
   readonly host: ConversationHost;
   readonly store: Store;
   readonly conv: string;
-  /** Every frame the conversation sent, in order. */
-  readonly frames: ServerMessage[];
-  /** The live events of a type, in order. */
-  live<T = Record<string, unknown>>(type: string): T[];
+  /** What an app that has the conversation open got and showed, from its first frame on. */
+  readonly log: TurnLog;
+  /** How often that app saw this happen. */
+  seen(is: Seen["is"]): number;
   /** Resolves once `ready()` holds for the frames so far, checked on every new frame. */
   until(ready: () => boolean, what: string, ms?: number): Promise<void>;
   /** The stored entries' `type:role` in order (`message:user`, `compaction:`). */
@@ -59,14 +59,14 @@ export async function realPi(name: string, extensions: readonly string[] = [], s
   const conv = `e2e-${name}`;
   host.create(conv, "session", repo, `E2E ${name}`, owner);
 
-  const frames: ServerMessage[] = [];
+  const log = new TurnLog();
+  log.take(host.snapshot(conv));
   const waiters = new Set<() => void>();
-  const unwatch = host.watchConversation(conv, (msg) => {
-    frames.push(msg);
+  const unwatch = host.watchConversation(conv, (frame) => {
+    log.take(frame);
     for (const check of [...waiters]) check();
   });
-  const live = <T>(type: string) => frames.flatMap((f) => (f.t === "live" && (f.event as { type?: unknown }).type === type ? [f.event as T] : []));
-  const seen = (ready: () => boolean, what: string, ms = 30_000) =>
+  const hears = (ready: () => boolean, what: string, ms = 30_000) =>
     new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         waiters.delete(check);
@@ -91,9 +91,9 @@ export async function realPi(name: string, extensions: readonly string[] = [], s
     host,
     store,
     conv,
-    frames,
-    live,
-    until: seen,
+    log,
+    seen: (is) => log.of(is).length,
+    until: hears,
     shape,
     close: async () => {
       unwatch();

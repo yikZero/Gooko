@@ -52,12 +52,13 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "const waiting = () => queue.map(({ id, mode }) => ({ id, mode }));",
       "let holdNextGetEntries = false;",
       "let heldGetEntries = [];",
+      "let said = 0;",
       "let takeOnArrange = false;",
       "let pendingSlowPrompt = null;",
       "const out = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');",
       "const flushHeldEntries = () => {",
       "  for (const req of heldGetEntries.splice(0)) {",
-      '    out({ type: "response", id: req.id, data: { entries: [...entries] } });',
+      '    out({ type: "response", id: req.id, data: { entries: [...entries], said, upTo: entries.at(-1)?.id } });',
       "  }",
       "};",
       'createInterface({ input: process.stdin }).on("line", (line) => {',
@@ -71,7 +72,7 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "      heldGetEntries.push(msg);",
       "      return;",
       "    }",
-      '    return out({ type: "response", id: msg.id, data: { entries: [...entries] } });',
+      '    return out({ type: "response", id: msg.id, data: { entries: [...entries], said, upTo: entries.at(-1)?.id } });',
       "  }",
       '  if (msg.type === "clear_queue") {',
       "    const withdrawn = waiting();",
@@ -162,8 +163,9 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       '  if (msg.type === "prompt" && msg.message.includes("OVERLAP_RUN2")) {',
       "    streaming = true;",
       '    out({ type: "response", id: msg.id, data: { disposition: "started" } });',
+      '    const live = { run: 2, at: "answering", answer: { at: 1, blocks: [{ type: "text", text: "Run 2 live draft" }] } };',
+      '    out({ type: "turn_state", run: 2, n: ++said, ops: [["r", live]], upTo: entries.at(-1)?.id });',
       '    out({ type: "agent_start" });',
-      '    out({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Run 2 live draft" } });',
       "    // Release Run 1's held get_entries WHILE Run 2 is actively streaming!",
       "    setTimeout(() => flushHeldEntries(), 20);",
       "    return;",
@@ -402,7 +404,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       const midSnap = host.snapshot("s-runs");
       assert.equal(midSnap.t, "snapshot");
       assert.ok(
-        midSnap.draft.parts.some((b) => b.type === "text" && b.text.includes("Run 2 live draft")),
+        midSnap.turn?.answer?.parts.some((b) => b.type === "text" && b.text.includes("Run 2 live draft")),
         "Run 1 settling sync must NOT wipe Run 2's live draft",
       );
       assert.equal(
@@ -510,7 +512,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       assert.equal(host.isOwnerDriving("s-q"), true);
       const snapWithQ = host.snapshot("s-q");
       assert.equal(snapWithQ.t, "snapshot");
-      const qItem = snapWithQ.draft.dock?.queue.find((q) => q.text === "owner follow up");
+      const qItem = snapWithQ.dock.queue.find((q) => q.text === "owner follow up");
       assert.ok(qItem);
       const delRes = await host.updateQueue("s-q", { action: "delete", itemId: qItem.id });
       assert.equal(delRes.ok, true);
@@ -559,7 +561,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       await host.command("k-q-start", "s-q", { type: "follow_up", message: "keep me" }, TEST_CLIENT, { kind: "owner" });
       const snap2 = host.snapshot("s-q");
       assert.equal(snap2.t, "snapshot");
-      const dropItem = snap2.draft.dock?.queue.find((q) => q.text === "drop me");
+      const dropItem = snap2.dock.queue.find((q) => q.text === "drop me");
       assert.ok(dropItem);
       const mutRes = await host.updateQueue("s-q", { action: "delete", itemId: dropItem.id });
       assert.equal(mutRes.ok, true);
@@ -747,28 +749,29 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       launch: async () => ({ agent: {}, env: {}, appendSystemPrompt: "" }),
       runningChanged: (id) => heard.push(host.runStartedAt(id)),
     });
-    const since = () => {
+    const turn = () => {
       const snapshot = host.snapshot("s-at");
-      return snapshot.t === "snapshot" ? snapshot.state.turnStartedAt : undefined;
+      return snapshot.t === "snapshot" ? snapshot.turn : undefined;
     };
     try {
       store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "s-at", kind: "session", cwd: dir, title: "At", status: "ready" });
       store.setSessionFile("s-at", sessionFile);
-      assert.equal(since(), undefined);
+      assert.equal(turn(), undefined);
 
       const before = Date.now();
       const ack = await host.command("k-at", "s-at", { type: "prompt", message: "HOLD_STREAMING" }, undefined, { kind: "owner" });
       assert.equal(ack.t, "ack");
       assert.equal(ack.status, "accepted");
       await until(() => host.isRunning("s-at"), "the run to start");
-      const startedAt = since();
+      const startedAt = host.runStartedAt("s-at");
+      assert.deepEqual(turn()?.clock, { ms: 0 }, "the turn goes on, and its clock waits for its message to be stored");
       assert.equal(typeof startedAt, "number");
-      assert.ok(startedAt! >= before && startedAt! <= Date.now(), `turnStartedAt ${startedAt} outside the send`);
-      assert.equal(store.lastSeq("s-at"), 0, "nothing of the run is stored yet: the apps' only start is the run's");
+      assert.ok(startedAt! >= before && startedAt! <= Date.now(), `its start ${startedAt} is outside the send`);
+      assert.equal(store.lastSeq("s-at"), 0, "nothing of the run is stored yet");
 
       assert.equal(await host.internal("s-at", "/finish-run"), true);
       await until(() => !host.isBusy("s-at"), "the run to end and be stored");
-      assert.equal(since(), undefined);
+      assert.equal(turn(), undefined);
 
       // A message sent during a run whose Pi answer comes after that run settled: Run N+1 opens at once,
       // and the apps hear its time then, not once Run N's sync is through or at Run N+1's agent_start (held back here until they heard).

@@ -681,9 +681,10 @@ public final class AppState {
 
     private func handleServerMessage(_ message: ServerMessage) async {
         if serverCompat != .ok {
-            // A server of another version: only its next hello and the answers to what was asked.
+            // A server of another version: only its next hello and the answers to what was asked. What it says of a command
+            // is not: it refuses each, not knowing of it.
             switch message {
-            case .welcome, .response, .ack, .error: break
+            case .welcome, .response, .error: break
             default: return
             }
         }
@@ -692,6 +693,7 @@ public final class AppState {
             // Of another version: who it is, for the page that says what to update. What this phone kept stays as it was.
             hostInfo = payload.host
             selfInfo = payload.selfInfo
+            commandsDisconnected(forGood: false)
 
         case .welcome(let payload):
             setConversations(payload.conversations)
@@ -701,8 +703,11 @@ public final class AppState {
                 payload.tasks ?? [], payload.suggestions ?? [], counts: payload.taskCounts, cache: taskCacheURL)
             iconBadge = payload.badge
             syncPushBadgeCount()
+            let wasOtherVersion = serverCompat != .ok
             hostInfo = payload.host
             selfInfo = payload.selfInfo
+            // The connection comes before its hello: until now it was taken for one to the host from before its update.
+            if wasOtherVersion { commandsConnected() }
             let cacheGen = "\(payload.host?.historyGeneration ?? "")/p\(payload.host?.protocol ?? 0)"
             let historyRewritten = dropHistoryCacheIfRewritten(cacheGen)
             onlineDevices = payload.onlineDevices ?? []

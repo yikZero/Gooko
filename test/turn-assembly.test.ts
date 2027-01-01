@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { assembleTurnBase, type TurnSegment, visibleTurnSegments, withWritten } from "../apps/desktop/src/turnAssembly.ts";
-import type { AnswerItem, AssistantPart, DraftToolCall, FileObject, LiveDraft, PendingDecisionQuestion, ProjectedEntry } from "../src/protocol.ts";
+import type { AnswerItem, AssistantPart, FileObject, PendingDecisionQuestion, ProjectedEntry } from "../src/protocol.ts";
 import type { LivePart, LiveTurn } from "../src/shared/live-turn.ts";
 import { receiptOf, type ToolReceipt } from "../src/shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "../src/shared/step-time.ts";
@@ -84,7 +84,10 @@ interface TurnCase {
  * `draft`: what streams, one after the other, also calls of messages that are not stored yet (`served`).
  */
 type WrittenCase = Omit<TurnCase, "input"> & {
-  readonly input: Pick<TurnCase["input"], "entries" | "streaming"> & { readonly draft?: Pick<LiveDraft, "parts">; readonly triggerAt?: number };
+  readonly input: Pick<TurnCase["input"], "entries" | "streaming"> & {
+    readonly draft?: { readonly parts: readonly AssistantPart[] };
+    readonly triggerAt?: number;
+  };
 };
 
 const assistantsOf = (entries: readonly TurnEntry[]) => entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
@@ -93,7 +96,7 @@ const resultsOf = (entries: readonly TurnEntry[]) =>
   new Map(entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
 
 /** What goes on, as `LiveTurn` has it: a call runs once its message is stored, which comes with it. */
-function served(entries: readonly TurnEntry[], streaming: boolean, parts: LiveDraft["parts"]): TurnCase["input"] {
+function served(entries: readonly TurnEntry[], streaming: boolean, parts: readonly AssistantPart[]): TurnCase["input"] {
   const known = new Set(assistantsOf(entries).flatMap((entry) => entry.parts.flatMap((part) => (part.type === "tool_call" ? [part.callId] : []))));
   const lastCall = parts.findLastIndex((part) => part.type === "tool_call");
   const made = parts.slice(0, lastCall + 1).filter((part) => part.type !== "tool_call" || !known.has(part.callId));
@@ -156,15 +159,13 @@ const call = (callId: string, name = "bash", args: unknown = { command: "pnpm te
   step: toolStepOf(name, args),
 });
 
-/** A tool running now, as the draft holds it. */
-const running = (callId: string, startedAt: number, name: string, args: unknown, tail?: string): DraftToolCall => ({
+/** A call that runs now. */
+const running = (callId: string, name: string, args: unknown): AssistantPart => ({
   type: "tool_call",
   callId,
   name,
   args,
   step: toolStepOf(name, args),
-  startedAt,
-  ...(tail ? { tail } : {}),
 });
 
 /** A maintenance call and its result as the server sends them: the result carries the call's receipt. */
@@ -350,7 +351,7 @@ const written: readonly WrittenCase[] = [
       streaming: true,
       triggerAt: T,
       entries: [assistant(T + 1000, [call("c1"), call("c2", "read", { path: "a.ts" })], { expectingTools: true })],
-      draft: { parts: [running("c1", T + 1100, "bash", { command: "pnpm test" }, "ok 3 - pairing")] },
+      draft: { parts: [running("c1", "bash", { command: "pnpm test" })] },
     },
     turn: {
       segments: [
@@ -396,7 +397,7 @@ const written: readonly WrittenCase[] = [
       entries: [
         assistant(T, [call("failed"), call("stopped"), call("never-ran")], { expectingTools: true }),
         result(T + 500, "failed", { isError: true, durationMs: 400, output: "exit 2" }),
-        result(T + 2000, "stopped", { isError: true, aborted: true, durationMs: 1900 }),
+        result(T + 2000, "stopped", { isError: true, ended: "stopped", durationMs: 1900 }),
         assistant(T + 2100, [], { stop: { kind: "aborted" } }),
       ],
     },
@@ -614,10 +615,10 @@ const written: readonly WrittenCase[] = [
       entries: [assistant(T + 1000, [thinking("Tests first."), call("c1")], { expectingTools: true }), result(T + 3000, "c1", { durationMs: 1800 })],
       draft: {
         parts: [
-          { type: "thinking", text: "Now the docs.", done: true },
+          { type: "thinking", text: "Now the docs." },
           { type: "text", text: "Tests pass. Updating" },
-          running("c2", T + 5000, "read", { path: "docs/install.md" }),
-          running("c3", T + 5200, "edit", { path: "docs/install.md" }),
+          running("c2", "read", { path: "docs/install.md" }),
+          running("c3", "edit", { path: "docs/install.md" }),
         ],
       },
     },
@@ -659,7 +660,7 @@ const written: readonly WrittenCase[] = [
       streaming: true,
       entries: [assistant(T, [call("c1")], { expectingTools: true }), result(T + 1800, "c1", { durationMs: 1800 })],
       draft: {
-        parts: [{ type: "thinking", text: " " }, { type: "text", text: "\n\n" }, running("c2", T + 2000, "read", { path: "docs/install.md" })],
+        parts: [{ type: "thinking", text: " " }, { type: "text", text: "\n\n" }, running("c2", "read", { path: "docs/install.md" })],
       },
     },
     turn: {
@@ -682,7 +683,7 @@ const written: readonly WrittenCase[] = [
       triggerAt: T,
       entries: [assistant(T + 1000, [call("c1")], { expectingTools: true }), result(T + 3000, "c1", { durationMs: 1800 })],
       draft: {
-        parts: [running("c2", T + 3200, "read", { path: "docs/install.md" }), { type: "thinking", text: "While that reads." }],
+        parts: [running("c2", "read", { path: "docs/install.md" }), { type: "thinking", text: "While that reads." }],
       },
     },
     turn: {

@@ -1,7 +1,10 @@
 // A desktop client without the app around it, for tests of what it makes of the server's messages.
 import type test from "node:test";
 import type { ConnectionStatus } from "../apps/desktop/src/client.ts";
-import type { ClientMessage, ServerMessage } from "../src/protocol.ts";
+import type { ClientMessage, Dock, ServerMessage } from "../src/protocol.ts";
+
+/** Nothing waits and nothing is asked. */
+export const NO_DOCK: Dock = { queue: [], handoff: [], notes: [], attention: [], notices: [] };
 
 /** A desktop client on a fake bridge: `send` sees what it sends, `onMessage`/`onStatus` play the server. */
 export async function fakeClient(

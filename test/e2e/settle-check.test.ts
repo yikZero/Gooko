@@ -15,9 +15,7 @@ const EDIT_AND_CLAIM = (verdict: string) => `[TOOLJSON:write:{"path":"notes.txt"
 
 /** Waits until the stored entries after the person's message are `expected` (they are synced after Pi settles). */
 async function stored(pi: Awaited<ReturnType<typeof realPi>>, expected: readonly string[]) {
-  await pi
-    .until(() => pi.live("agent_settled").length > 0 && talk(pi.shape()).length >= expected.length, "the run to settle and be stored")
-    .catch(() => undefined);
+  await pi.until(() => pi.seen("ended") > 0 && talk(pi.shape()).length >= expected.length, "the run to settle and be stored").catch(() => undefined);
   // A little longer, so an entry that should not be there has time to show up.
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.deepEqual(talk(pi.shape()), expected);
@@ -45,7 +43,7 @@ test("real Pi E2E settle check: a concern sends the run back to work once, behin
     // The write, its result, the claim, the check's cost, then the note and one more reply.
     await stored(pi, ["message:user", "message:assistant", "message:toolResult", "message:assistant", "usage:", "custom_message:", "message:assistant"]);
     assert.equal(asked(), 1, "asked once: the settle after its continuation is not checked again");
-    assert.equal(pi.live("agent_settled").length, 1, "one settled run");
+    assert.equal(pi.seen("ended"), 1, "one settled run");
 
     const rows = store.entries(conv, 500);
     const noteRow = rows.find((row) => (row.entry as { type?: string }).type === "custom_message")!;

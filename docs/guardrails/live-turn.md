@@ -3,10 +3,9 @@
 Read this before changing `src/agent/live-source.ts`, `src/turn-live.ts`, `src/shared/live-turn.ts`, or how an app
 reads a `turn` frame.
 
-An app that subscribes with `turn` gets the turn as one value, in place of `live` and `entry`: `LiveTurn` says what is
-being done and since when, its clock, the message being written, and each step without a result. It comes in `turn`
-frames, which also bring the entries stored by then. Until protocol 22 both ways are sent, numbered apart
-(`Runtime.seq`, `TurnFeed.seq`).
+An app gets the turn of a conversation as one value: `LiveTurn` says what is being done and since when, its clock, the
+message being written, and each step without a result. A snapshot has it whole. After that it comes in `turn` frames, as
+what changed in it, and they also bring the entries stored by then. There is no other way an app hears of a turn.
 
 ## Invariants
 
@@ -35,6 +34,8 @@ frames, which also bring the entries stored by then. Until protocol 22 both ways
   over by then is not told at all. Tests hold the order: nothing the turn was not doing, and never back (`strayIn`,
   `TurnWatch`).
 - **The name of a step being written** comes from arguments that are whole; what is risky in it, from the whole call.
+  The letters of one argument reach Durable together (`byArgument` in `src/agent/answers.ts`): each piece it is handed is
+  a commit, and no app shows them.
 
 ## Tests
 
