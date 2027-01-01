@@ -93,12 +93,14 @@ export class Commands {
 
   /** `forGood`: no connection comes by itself. */
   disconnected(forGood: boolean): void {
+    const wasConnected = this.#connected;
     this.#connected = false;
     for (const [key, { command, timer }] of this.#newestFirst()) {
       clearTimeout(timer);
       if (forGood || !goesAgain(command)) this.#settle(key, { status: "unknown", error: t("error.disconnected") });
     }
-    this.#giveUpLater();
+    // An attempt to connect that failed says so here too: time goes on from when the connection went.
+    if (wasConnected) this.#giveUpLater();
   }
 
   #settle(key: string, result: CommandResult): void {

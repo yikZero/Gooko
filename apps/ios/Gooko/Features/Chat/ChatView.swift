@@ -898,7 +898,9 @@ public struct ChatView: View {
             conversation: conversationId, command: .prompt(message: message), key: key)
         viewModel.sends[keyPath: retry].settle(message, after: seq, key: key, result)
         viewModel.removeSending(key: key)
-        if let reason = result.failure { fail(reason) }
+        guard let reason = result.failure else { return }
+        fail(viewModel.sends.says(reason, of: retry, key: key))
+        appState.askWhatCame(in: viewModel)
     }
 
     /// "继续" after a failed turn.

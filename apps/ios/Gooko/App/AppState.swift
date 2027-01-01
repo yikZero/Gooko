@@ -10,7 +10,7 @@ public final class AppState {
     public private(set) var connectionStatus: ConnectionStatus = .unpaired {
         didSet { shownConnection.follow(connectionStatus) }
     }
-    @ObservationIgnored private let shownConnection = ShownConnection()
+    @ObservationIgnored private let shownConnection: ShownConnection
     /// The status the UI shows.
     public var presentedStatus: ConnectionStatus { shownConnection.status }
     public private(set) var activeURL: String?
@@ -127,6 +127,7 @@ public final class AppState {
         historyCache: HistoryCacheStore = HistoryCacheStore(),
         draftStore: ComposerDraftStore = ComposerDraftStore(),
         outbox: Outbox = Outbox(),
+        shownConnection: ShownConnection = ShownConnection(),
         backgroundTasks: any BackgroundTaskController = ApplicationBackgroundTaskController()
     ) {
         self.storage = storage
@@ -134,6 +135,7 @@ public final class AppState {
         self.historyCache = historyCache
         self.draftStore = draftStore
         self.outbox = outbox
+        self.shownConnection = shownConnection
         self.backgroundTasks = backgroundTasks
         shownConnection.onChange = { [weak self] in self?.giveUpOnOld() }
         outbox.onLeft = { [weak self] in

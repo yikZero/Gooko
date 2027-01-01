@@ -201,6 +201,12 @@ struct WrittenAndSentTests {
             ("anothe", "another", "The first\n\nanother", "The first\n\nanothe"),
             ("a", "", "https://example.com", "https://example.com\n\na"),
             (" a", " ", "The first", "The first\n\n a"),
+            // What was there has left: two keys after it, two in the middle of it, and one that deletes.
+            ("The first!", "The first", "", "!"),
+            ("The first!?", "The first!", "!", "!?"),
+            ("The ofirst", "The first", "", "o"),
+            ("The okfirst", "The ofirst", "o", "ok"),
+            ("The firs", "The first", "", ""),
         ])
     func keyBeforeTheFieldShowsIt(current: String, shown: String, text: String, whole: String) {
         #expect(PasteableComposerTextView.Coordinator.typed(current, over: shown, into: text) == whole)

@@ -75,11 +75,15 @@ extension AppState {
 
     /// Stored in the conversation, they arrived, whatever became of their answers.
     func settleStored(in vm: ConversationViewModel) {
-        // One that came back in doubt did arrive: there is no doubt any more.
-        if vm.sends.message.hasLost, vm.sends.error == L10n.t("error.unconfirmed"),
-            vm.sends.message.cameIn(vm.storedKeys)
-        {
-            vm.sends.error = nil
+        if vm.sends.hasLost {
+            let stored = vm.storedKeys
+            for send in ChatSends.toldLater {
+                // On its way again, it is that attempt's to say, and the draft is the next message.
+                guard let key = vm.sends[keyPath: send].inDoubt, stored.contains(key), pendingCommands[key] == nil,
+                    !sendingMessages.contains(key)
+                else { continue }
+                didArrive(send, in: vm)
+            }
         }
         let mine = pendingCommands.filter { $0.value.conversation == vm.id }
         guard !mine.isEmpty else { return }
@@ -89,6 +93,7 @@ extension AppState {
     func commandsConnected() {
         asking = nil
         ask(pendingCommands.sorted { $0.value.order < $1.value.order }.map(\.key))
+        for vm in viewModels.values { askWhatCame(in: vm) }
     }
 
     /// `forGood`: no connection comes by itself.
@@ -167,18 +172,60 @@ extension AppState {
         let error: String?
     }
 
+    private func outcome(of key: String, in conversation: String) async throws -> Outcome {
+        try await fetch(
+            Outcome.self, method: .conversationsCommandsGet,
+            params: ["id": .string(conversation), "key": .string(key)])
+    }
+
     /// Too old to be sent by itself: only asks.
     private func askWhetherItCame(_ key: String, _ pending: PendingCommand) async {
         do {
-            let outcome = try await fetch(
-                Outcome.self, method: .conversationsCommandsGet,
-                params: ["id": .string(pending.conversation), "key": .string(key)])
+            let outcome = try await outcome(of: key, in: pending.conversation)
             settle(key, outcome.received ? .duplicate : .failed(outcome.error ?? L10n.t("error.notSentInTime")))
         } catch TransportError.disconnected {
             // Asked with the next connection.
         } catch {
             settle(key, .unknown(L10n.t("error.unconfirmed")))
         }
+    }
+}
+
+// MARK: - Those given up on
+
+extension AppState {
+    /// Messages that came back in doubt: the host knows, also where the conversation is not open or does not show them.
+    func askWhatCame(in vm: ConversationViewModel) {
+        guard connectionStatus == .connected, vm.sends.hasLost else { return }
+        for send in ChatSends.toldLater {
+            guard let key = vm.sends[keyPath: send].inDoubt, pendingCommands[key] == nil else { continue }
+            Task {
+                // Without an answer it stays in doubt until the next connection.
+                guard let outcome = try? await outcome(of: key, in: vm.id),
+                    // Sent again meanwhile, it is that attempt's to say.
+                    vm.sends[keyPath: send].inDoubt == key, pendingCommands[key] == nil
+                else { return }
+                if outcome.received { return didArrive(send, in: vm) }
+                vm.sends[keyPath: send].resolve()
+                if vm.sends.saysInDoubt { vm.sends.error = outcome.error ?? L10n.t("error.notSentInTime") }
+            }
+        }
+    }
+
+    /// It arrived after all. Its words leave the composer while they are what was put back, files and quote too; what a
+    /// person changed since, or what came back with others, is theirs.
+    private func didArrive(_ send: WritableKeyPath<ChatSends, RetryKey>, in vm: ConversationViewModel) {
+        let sent = vm.sends[keyPath: send]
+        vm.sends[keyPath: send].resolve()
+        let tray = draftStore.attachments(for: vm.id)
+        let (text, quote) = (draftStore.text(for: vm.id), draftStore.quote(for: vm.id))
+        if send == \.message, tray.allSatisfy({ $0.uploadedFile != nil }),
+            sent.key(for: OutgoingMessage.signature(text, tray.compactMap(\.uploadedFile), quote)) != nil
+        {
+            draftStore.clearSubmitted(
+                for: vm.id, expectedText: text, submittedAttachmentIds: Set(tray.map(\.id)), quote: quote)
+        }
+        if vm.sends.saysInDoubt { vm.sends.error = nil }
     }
 }
 
@@ -219,7 +266,9 @@ extension AppState {
             message, attachments: attachments ?? message.files.map(ComposerDraftStore.staged),
             limits: uploadLimits)
         onBack?(text)
-        vm.sends.error = reason
+        vm.sends.error = vm.sends.says(reason, of: \.message, key: message.key)
+        // Connected again before it was given back.
+        askWhatCame(in: vm)
     }
 
     /// Those the last run of the app, or a reply on a notification, left.

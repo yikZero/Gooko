@@ -201,16 +201,25 @@ export const Composer = memo(function Composer({
 
   // Reflect cloud draft updates from other devices live when this box is not actively mid-keystroke. Messages put back
   // are always taken: they hold what was typed here too, and the next keystroke would write over them.
-  useEffect(
-    () =>
-      draftStore.subscribeRemote(draftKey, (remoteText, putBack) => {
-        if (!putBack && input.current?.focused() && Date.now() - lastLocalEditAtRef.current < 1500) return;
-        if (putBack) input.current?.takeOver(remoteText);
-        textRef.current = remoteText;
-        setTextState(remoteText);
-      }),
-    [draftKey],
-  );
+  const heardDraft = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const show = (next: string, now: boolean) => {
+      if (now) input.current?.takeOver(next);
+      textRef.current = next;
+      setTextState(next);
+    };
+    // Behind another page (<Activity>) this box keeps its text and hears of nothing: a message in it may have arrived.
+    const draft = draftStore.getText(draftKey);
+    if (heardDraft.current !== undefined && heardDraft.current !== draft) show(draft, true);
+    const stop = draftStore.subscribeRemote(draftKey, (remoteText, putBack) => {
+      if (!putBack && input.current?.focused() && Date.now() - lastLocalEditAtRef.current < 1500) return;
+      show(remoteText, putBack);
+    });
+    return () => {
+      stop();
+      heardDraft.current = draftStore.getText(draftKey);
+    };
+  }, [draftKey]);
 
   useEffect(() => {
     mountedRef.current = true;

@@ -19,7 +19,9 @@ struct LostAnswerTests {
         private var window: UIWindow?
         private var reader: ScreenReader?
 
-        init(outbox: Outbox = Outbox(), connects: Bool = true) async throws {
+        init(
+            outbox: Outbox = Outbox(), connects: Bool = true, shown: ShownConnection = ShownConnection()
+        ) async throws {
             let host = HostInfo(
                 name: "host", platform: "darwin", lanAddresses: [], publicUrls: [],
                 protocol: AppIdentity.protocolVersion)
@@ -36,7 +38,8 @@ struct LostAnswerTests {
                         urls: [Self.url], fp: "fp", token: "token", deviceId: "phone-\(UUID().uuidString)",
                         lastGoodURL: Self.url)),
                 connection: GookoConnection(dialer: dialer), historyCache: HistoryCacheStore(databaseURL: nil),
-                draftStore: ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0), outbox: outbox)
+                draftStore: ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0), outbox: outbox,
+                shownConnection: shown)
             app.bootstrap()
             let app = app
             if connects { await waitUntil { app.connectionStatus == .connected && app.hostInfo != nil } }
@@ -92,6 +95,11 @@ struct LostAnswerTests {
         func commandsNow() -> [[String: Any]] { sent(on: dialer.createdSockets.suffix(1), "command") }
         func asked(_ method: RpcMethod) -> [[String: Any]] {
             sent(on: dialer.createdSockets, "request").filter { $0["method"] as? String == method.rawValue }
+        }
+
+        /// The text other devices were last told.
+        func savedDraft() -> String? {
+            (asked(.conversationsDraftSave).last?["params"] as? [String: Any])?["text"] as? String
         }
 
         func receive(_ text: String) { dialer.createdSockets.last?.receive(text) }
@@ -176,13 +184,144 @@ struct LostAnswerTests {
         #expect(phone.chat.sends.error == L10n.t("error.unconfirmed"))
         #expect(phone.chat.sends.message.key(for: OutgoingMessage.signature("The first", [], nil)) == first)
 
-        // It had arrived after all, as the conversation shows: nothing is in doubt then.
+        // It had arrived after all, as the conversation shows: nothing is in doubt then, and what came back with others
+        // stays, as no one can say any more what of it is whose.
         await phone.lose(comesBack: true)
         phone.receive(
             #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"The first","key":"\#(first)"}],"total":1,"state":{"running":false,"streaming":false},"draft":{"parts":[]},"unsent":[]}"#
         )
         await waitUntil { phone.chat.sends.error == nil }
-        #expect(phone.chat.sends.message.key(for: OutgoingMessage.signature("The first", [], nil)) == first)
+        #expect(field.text == "The first\n\nThe second\n\nsince" && phone.draft == field.text)
+        await phone.close()
+    }
+
+    enum Known: String, CaseIterable {
+        /// The conversation shows its key.
+        case stored
+        /// The host was asked, as after a connection to a chat that is not open.
+        case asked
+    }
+
+    enum Since: String, CaseIterable { case nothing, aKey, composing, emptied }
+
+    /// Opened long after a message was sent, with no connection: its words are back in the composer, in doubt.
+    private func putBack(quote: MessageQuote? = nil) async throws -> (Phone, UITextView) {
+        let outbox = Outbox()
+        outbox.add(
+            OutgoingMessage(
+                key: "k-old", conversation: "s-1", sentAt: Date(timeIntervalSinceNow: -3600), text: "Hi there",
+                quote: quote))
+        let phone = try await Phone(
+            outbox: outbox, connects: false, shown: ShownConnection(quiet: .zero, connecting: .zero))
+        let field = try await phone.openChat()
+        await waitUntil { field.text == "Hi there" }
+        #expect(phone.chat.sends.error == L10n.t("error.unconfirmed"))
+        await waitUntil { field.isFirstResponder || field.becomeFirstResponder() }
+        return (phone, field)
+    }
+
+    @Test(
+        "Back in the composer, and then it turns out to have arrived: it leaves as it was put back, and stays once changed",
+        arguments: Known.allCases, Since.allCases)
+    func arrivedAfterAll(_ known: Known, _ since: Since) async throws {
+        let (phone, field) = try await putBack(quote: MessageQuote(text: "It failed.", seq: 3))
+        switch since {
+        case .nothing: break
+        case .aKey: field.insertText("!")
+        case .composing: field.setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0))
+        case .emptied:
+            field.text = ""
+            field.delegate?.textViewDidChange?(field)
+        }
+        let written = field.text ?? ""
+        await phone.lose(comesBack: true)
+        switch known {
+        case .stored:
+            phone.receive(
+                #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"Hi there","key":"k-old"}],"total":1,"state":{"running":false,"streaming":false},"draft":{"parts":[]},"unsent":[]}"#
+            )
+        case .asked:
+            await waitUntil { phone.asked(.conversationsCommandsGet).count == 1 }
+            let question = try #require(phone.asked(.conversationsCommandsGet).first)
+            #expect((question["params"] as? [String: String]) == ["id": "s-1", "key": "k-old"])
+            phone.receive(#"{"t":"response","key":"\#(key(question))","result":{"received":true}}"#)
+        }
+        await waitUntil { phone.chat.sends.error == nil }
+        #expect(phone.chat.sends.error == nil && !phone.chat.sends.message.hasLost)
+        if since == .nothing {
+            await waitUntil { field.text.isEmpty }
+            #expect(field.text.isEmpty && phone.draft.isEmpty && phone.app.draftStore.quote(for: "s-1") == nil)
+            // Other devices have the draft too.
+            await waitUntil { phone.savedDraft() == "" }
+            #expect(phone.savedDraft() == "")
+            field.insertText("Next")
+            #expect(field.text == "Next" && phone.draft == "Next")
+        } else {
+            #expect(field.text == written && phone.draft == written)
+            #expect((field.markedTextRange != nil) == (since == .composing))
+            #expect(phone.app.draftStore.quote(for: "s-1") != nil)
+        }
+        #expect(phone.commands().isEmpty)
+        await phone.close()
+    }
+
+    @Test("Back in the composer, and it had not arrived: that is said instead of the doubt, and the words stay")
+    func notArrivedAfterAll() async throws {
+        let (phone, field) = try await putBack()
+        await phone.lose(comesBack: true)
+        await waitUntil { phone.asked(.conversationsCommandsGet).count == 1 }
+        // The answer is lost too: asked again over the next connection.
+        await phone.lose(comesBack: true)
+        await waitUntil { phone.asked(.conversationsCommandsGet).count == 2 }
+        #expect(phone.chat.sends.error == L10n.t("error.unconfirmed"))
+        let question = try #require(phone.asked(.conversationsCommandsGet).last)
+        phone.receive(#"{"t":"response","key":"\#(key(question))","result":{"received":false}}"#)
+        await waitUntil { phone.chat.sends.error == L10n.t("error.notSentInTime") }
+        #expect(phone.chat.sends.error == L10n.t("error.notSentInTime"))
+        #expect(field.text == "Hi there" && phone.draft == "Hi there")
+        await phone.close()
+    }
+
+    @Test("Tried again while there is still no connection, it is in doubt as before, and that is settled over the next")
+    func triedAgainOffline() async throws {
+        let (phone, field) = try await putBack()
+        try await phone.press(L10n.t("common.retry"))
+        await waitUntil { phone.app.outbox.messages.isEmpty && field.text == "Hi there" }
+        #expect(phone.chat.sends.error == L10n.t("error.unconfirmed"))
+        await phone.lose(comesBack: true)
+        await waitUntil { phone.asked(.conversationsCommandsGet).count == 1 }
+        let question = try #require(phone.asked(.conversationsCommandsGet).first)
+        phone.receive(#"{"t":"response","key":"\#(key(question))","result":{"received":false}}"#)
+        await waitUntil { phone.chat.sends.error == L10n.t("error.notSentInTime") }
+        #expect(phone.chat.sends.error == L10n.t("error.notSentInTime") && field.text == "Hi there")
+        await phone.close()
+    }
+
+    @Test("Sent again and on its way, it is known to have arrived: the same words written since are the next message")
+    func sameWordsAgain() async throws {
+        let (phone, field) = try await putBack()
+        await phone.lose(comesBack: true)
+        try await phone.press(L10n.t("composer.sendA11y"))
+        await waitUntil { phone.commands().count == 1 && field.text.isEmpty }
+        #expect(phone.commands().map(key) == ["k-old"])
+        field.insertText("Hi there")
+        phone.receive(
+            #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"Hi there","key":"k-old"}],"total":1,"state":{"running":false,"streaming":false},"draft":{"parts":[]},"unsent":[]}"#
+        )
+        await waitUntil { phone.app.outbox.messages.isEmpty && !phone.chat.sends.message.hasLost }
+        #expect(field.text == "Hi there" && phone.draft == "Hi there" && phone.chat.sends.error == nil)
+        await phone.close()
+    }
+
+    @Test("Keys pressed before the field shows that a message left it are kept, and bring nothing of it back")
+    func keysAsItLeaves() async throws {
+        let (phone, field) = try await putBack()
+        phone.app.draftStore.clearSubmitted(for: "s-1", expectedText: "Hi there", submittedAttachmentIds: [])
+        field.insertText("o")
+        field.insertText("k")
+        #expect(phone.draft == "ok")
+        await waitUntil { field.text == "ok" }
+        #expect(field.text == "ok" && phone.draft == "ok")
         await phone.close()
     }
 

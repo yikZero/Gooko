@@ -64,14 +64,20 @@ iOS), or what happens to a message sent while a turn runs: `src/agent/message-qu
   composer's draft as it is sent, is kept on disk (the outbox) and drawn as on its way, and over the next connection the
   server is asked again under the same key, in the order of sending. It takes a key once (`previousCommandAck`). That the
   key is in the conversation is an answer too. A restart of the server is the same wait. Never put the words back first
-  to take them out again later: they would have to be known by their text, beside what was typed since.
+  to take them out again later: what was typed since is beside them by then.
   - What a person said goes again by itself (`prompt`, `steer`, `follow_up`, `answer`). A Stop (`abort`) does not: by
     then it can end another turn. Requests do not either, and none of them is a message.
   - For five minutes after it was sent: longer than a restart takes, and still what the person is waiting for. An older
     one is only asked about (`conversations.commands.get`, which runs nothing): it arrived, or it is back in the draft.
-  - It is back in the draft, before what was typed since, when the server refused it, when there was no connection to send it on, or when
-    it is old and the app has been without a connection for a while, not in the moment it wakes. The last is the one case
-    of doubt: the app says so, and the same words sent again go under the same key.
+  - It is back in the draft, before what was typed since, when the server refused it, when there was no connection to
+    send it on, or when it is old and the app has been without a connection for a while, not in the moment it wakes.
+  - Only the last leaves a doubt, and only until there is a connection: the app says so, and the same words sent again
+    go under the same key, and without a connection they are as much in doubt as before. Then it asks once
+    (`conversations.commands.get`), also where the conversation is not open; its key in the conversation tells it too.
+    It had not arrived: that is said instead, and the words stay. It had: the notice goes, and the words with it, on
+    every device, as long as the draft is exactly what was put back (text, files and quote, by the signature a retry
+    is known by). Changed, or back together with others, it is the person's and stays. The key says that it arrived;
+    the signature only whether someone has touched it since.
   - A key that was asked about again was told `duplicate`: if its hand-off then fails, the message is `unsent` (I1), as
     no answer will say so (`toldAccepted`).
 

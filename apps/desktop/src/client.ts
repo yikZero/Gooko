@@ -110,8 +110,8 @@ export class GookoClient {
   #disposed = false;
   #unsubs: (() => void)[] = [];
   readonly #answers = new Answers((message) => this.#send(message));
-  readonly #received = (id: string, key: string) => this.request("conversations.commands.get", { id, key });
-  readonly #commands = new Commands((message) => this.#send(message), this.#received);
+  readonly received = (id: string, key: string) => this.request("conversations.commands.get", { id, key });
+  readonly #commands = new Commands((message) => this.#send(message), this.received);
   views = new Map<string, ConversationView>();
   conversations: readonly ConversationInfo[] = [];
   projects: readonly ProjectInfo[] = [];

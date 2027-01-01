@@ -94,6 +94,17 @@ test("without a connection for long, what is old comes back newest first; anothe
   assert.deepEqual(sent, ["k3"]);
 });
 
+test("attempts to connect that fail do not put it off: what is old comes back though one is made every few seconds", async (t) => {
+  const { commands, lose } = setup(t);
+  const sent = commands.send("c", prompt("one"), "k1");
+  lose();
+  for (let passed = 0; passed < 5 * MINUTE; passed += 5000) {
+    t.mock.timers.tick(5000);
+    lose();
+  }
+  assert.equal((await Promise.race([sent, settled()]))?.status, "unknown");
+});
+
 test("as the computer wakes from a long sleep, an old one waits for the connection, and is then only asked about", async (t) => {
   for (const received of [true, false]) {
     await t.test(received ? "it had arrived" : "it had not", async (t) => {

@@ -7,9 +7,10 @@ import type { GookoClient } from "./client.ts";
 import { type CommandResult, isUnpaired } from "./clientTypes.ts";
 import { keyToRepeat } from "./commands.ts";
 import { type DraftStore, draftStore, type StorageLike } from "./drafts.ts";
+import { t } from "./i18n.ts";
 import type { SendingMessage } from "./views/conversation/sendingEcho.ts";
 
-type Sender = Pick<GookoClient, "status" | "onChange" | "command" | "uploadLimits">;
+type Sender = Pick<GookoClient, "status" | "onChange" | "command" | "received" | "uploadLimits">;
 
 export interface OutgoingMessage {
   readonly conversation: string;
@@ -35,8 +36,10 @@ export type NotSent = { readonly status: "failed" | "unknown"; readonly error: s
 
 const STORAGE_KEY = "gooko.outbox.v1";
 
-const signature = ({ text, files = [], quote }: OutgoingMessage) =>
+const signature = ({ text, files = [], quote }: Pick<OutgoingMessage, "text" | "files" | "quote">) =>
   [text, ...files.map((file) => `${file.id}:${file.name}`), ...(quote ? [quote.text] : [])].join("\0");
+
+type Drafts = Pick<DraftStore, "returnUnsent" | "clearSubmitted" | "getText" | "getAttachments" | "getQuote">;
 
 const commandOf = ({ how, text, files, quote, next }: OutgoingMessage): Command => ({
   type: how,
@@ -52,19 +55,19 @@ const isKept = (value: unknown): value is Kept => {
 };
 
 export class MessageSends {
-  readonly #drafts: Pick<DraftStore, "returnUnsent">;
+  readonly #drafts: Drafts;
   readonly #storage: StorageLike | undefined;
   #kept: readonly Kept[];
   #sending: readonly SendingMessage[] = [];
   readonly #notSent = new Map<string, NotSent>();
   /** The last one whose answer never came, per conversation: the same again goes under its key. */
-  readonly #lost = new Map<string, { readonly signature: string; readonly key: string }>();
+  readonly #lost = new Map<string, { readonly signature: string; readonly key: string; readonly written?: true }>();
   readonly #inFlight = new Map<string, { readonly signature: string; readonly result: Promise<boolean> }>();
   /** Those this window sees to already. */
   readonly #active = new Set<string>();
   readonly #listeners = new Set<() => void>();
 
-  constructor(drafts: Pick<DraftStore, "returnUnsent">, storage?: StorageLike) {
+  constructor(drafts: Drafts, storage?: StorageLike) {
     this.#drafts = drafts;
     this.#storage = storage;
     this.#kept = this.#read();
@@ -102,7 +105,10 @@ export class MessageSends {
       if (client.status === status) return;
       status = client.status;
       // That there was no connection is over.
-      if (status === "connected") for (const [conversation, { unsent }] of this.#notSent) if (unsent) this.#notSent.delete(conversation);
+      if (status === "connected") {
+        for (const [conversation, { unsent }] of this.#notSent) if (unsent) this.#notSent.delete(conversation);
+        for (const conversation of this.#lost.keys()) void this.#askWhatCame(client, conversation);
+      }
       // A "/" command is not drawn as it is sent; now that it takes longer, it must not seem gone.
       if (status !== "connected") for (const message of this.#kept) this.#draw(message);
       this.#tell();
@@ -153,17 +159,54 @@ export class MessageSends {
       // In the draft before it is let go of here: an app that quits in this moment must still have it.
       if (message.written) this.#drafts.returnUnsent(conversation, message, client.uploadLimits.maxFiles);
       const again = keyToRepeat(result, key, lost?.key === key);
-      if (again !== undefined) this.#lost.set(conversation, { signature: signature(message), key: again });
-      this.#notSent.set(conversation, { status: result.status, error: result.error, ...(result.status === "failed" && result.unsent ? { unsent: true } : {}) });
+      if (again !== undefined) this.#lost.set(conversation, { signature: signature(message), key: again, ...(message.written ? { written: true } : {}) });
+      // In doubt as long as its key is: also when tried again without a connection.
+      this.#notSent.set(conversation, {
+        status: again === undefined ? result.status : "unknown",
+        error: result.error,
+        ...(again === undefined && result.status === "failed" && result.unsent ? { unsent: true } : {}),
+      });
     }
     if (message.written) this.#keep(this.#kept.filter((kept) => kept.key !== key));
     this.#hide(key);
+    // Connected again before it was given back.
+    if (client.status === "connected") void this.#askWhatCame(client, conversation);
   }
 
-  /** The conversation shows these now: one that came back in doubt did arrive, and there is no doubt any more. */
+  /** The conversation shows these now: one that came back in doubt may be among them. */
   stored(conversation: string, arrived: (key: string) => boolean): void {
     const lost = this.#lost.get(conversation);
-    if (lost && this.#notSent.get(conversation)?.status === "unknown" && arrived(lost.key)) this.forgetNotSent(conversation);
+    // On its way again, it is that attempt's to say, and the draft is the next message.
+    if (lost && !this.#active.has(lost.key) && arrived(lost.key)) this.#didArrive(conversation);
+  }
+
+  /** One that came back in doubt: the server knows, also where the conversation is not open or does not show it. */
+  async #askWhatCame(client: Sender, conversation: string): Promise<void> {
+    const lost = this.#lost.get(conversation);
+    if (!lost || this.#active.has(lost.key)) return;
+    // Without an answer it stays in doubt until the next connection.
+    const outcome = await client.received(conversation, lost.key).catch(() => undefined);
+    // Sent again meanwhile, it is that attempt's to say.
+    if (!outcome || this.#lost.get(conversation) !== lost || this.#active.has(lost.key)) return;
+    if (outcome.received) return this.#didArrive(conversation);
+    this.#lost.delete(conversation);
+    if (this.#notSent.get(conversation)?.status !== "unknown") return;
+    this.#notSent.set(conversation, { status: "failed", error: outcome.error ?? t("error.notSentInTime") });
+    this.#tell();
+  }
+
+  /** It arrived after all. Its words leave the composer while they are what was put back, files and quote too; what a
+   * person changed since, or what came back with others, is theirs. */
+  #didArrive(conversation: string): void {
+    const lost = this.#lost.get(conversation);
+    this.#lost.delete(conversation);
+    const items = this.#drafts.getAttachments(conversation);
+    const files = items.flatMap((item) => (item.status === "ready" && item.uploaded ? [item.uploaded] : []));
+    const draft = signature({ text: this.#drafts.getText(conversation), files, quote: this.#drafts.getQuote(conversation) });
+    if (lost?.written && files.length === items.length && draft === lost.signature) {
+      this.#drafts.clearSubmitted(conversation, new Set(items.map(({ id }) => id)));
+    }
+    if (this.#notSent.get(conversation)?.status === "unknown") this.forgetNotSent(conversation);
   }
 
   #shows = (key: string) => this.#sending.some((item) => item.key === key);

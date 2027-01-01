@@ -130,7 +130,8 @@ export interface DraftStore {
   /** A message that left the composer and did not arrive is back before whatever was written or came back since. It always
    * fits: what does not is files beyond `maxFiles`. */
   returnUnsent(key: string, message: Pick<QueuedMessage, "text" | "files" | "quote">, maxFiles?: number): void;
-  /** The composer's message leaves it, with the attachments of `submittedIds`: from here on it is kept elsewhere. */
+  /** A message leaves the draft, with the attachments of `submittedIds`, and the composer that shows it: it is kept
+   * elsewhere from here on, or has arrived. */
   clearSubmitted(key: string, submittedIds: ReadonlySet<string>): void;
   clear(key: string, options?: { readonly syncCloud?: boolean }): void;
   clearAll(): void;
@@ -141,7 +142,7 @@ export interface DraftStore {
   applyRemoteSnapshot(remoteDrafts: Readonly<Record<string, DraftRecord>>): void;
   applyRemoteDraft(conversation: string, text: string, updatedAt: number, files?: readonly FileObject[], quote?: MessageQuote): void;
   subscribe(listener: () => void, ignoreKey?: string): () => void;
-  /** The draft's text changed from outside its composer: another device's (`putBack` false), or messages put back into it. */
+  /** The draft's text changed from outside its composer: another device's (`putBack` false), or messages put back into it or taken out. */
   subscribeRemote(key: string, listener: (text: string, putBack: boolean) => void): () => void;
   version(): number;
 }
@@ -554,6 +555,7 @@ export function createDraftStore(
         flush();
         scheduleCloudPush(key, "", updatedAt, true);
       }
+      emitRemote(key, "", true);
       emit();
     },
 
