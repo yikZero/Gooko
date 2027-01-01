@@ -229,11 +229,11 @@ The iOS app asks with a card of its own (`apps/ios/Gooko/App/AppState+Dock.swift
 From `hold` until the new server answers (backup, switch, install, restart: tens of seconds) nothing new is started,
 as during any `scripts/launchd.sh restart`:
 
-- **A message**: the server answers the command with `restarting` and records nothing under its key. The desktop app
-  (`commandRetry.ts`) and the iOS app (`AppState.sendCommand`) keep the command, still shown as sending, and send it
-  again with the same key every two seconds and after reconnecting, until the server takes it (`accepted`, or
-  `duplicate` if an earlier attempt got through). If the update fails before the restart the hold is released and the
-  same retry goes through. After 16 minutes the old path applies: the text is back in the composer, same key.
+- **A message**: the server answers the command with `restarting` and records nothing under its key. The apps keep the
+  command, still shown as sending, and send it again with the same key every two seconds and after reconnecting, until
+  the server takes it (`accepted`, or `duplicate` if an earlier attempt got through). If the update fails before the
+  restart the hold is released and the same retry goes through. It is the wait of any command whose answer is missing:
+  `guardrails/waiting-messages.md`, I8.
 - **A new session** (and other requests): refused with "Gooko is restarting; try again in a moment", shown as the error of that action.
   A request has no key to retry under, so it is not repeated automatically.
 

@@ -128,6 +128,11 @@ export interface RpcContracts {
     params: ById & { readonly seq?: number; readonly before?: number; readonly after?: number };
     result: HistoryAroundResponse;
   };
+  /**
+   * Whether the command an app sent under `key` was taken, for one whose answer was lost too long ago to send it again
+   * unasked. `error`: it came and was refused.
+   */
+  "conversations.commands.get": { params: ById & { readonly key: string }; result: { readonly received: boolean; readonly error?: string } };
   /** `pending`: this device is away, so it stays unread until someone is at one. */
   "conversations.markRead": { params: ById; result: { readonly pending?: true } };
   /** `model` "": Gooko or an assistant follows its person's default again. */

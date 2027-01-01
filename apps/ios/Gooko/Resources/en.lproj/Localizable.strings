@@ -136,7 +136,8 @@
 "push.reply" = "Reply";
 "push.replyPlaceholder" = "Message";
 "push.replyNotSent" = "Couldn’t send your reply";
-"push.replyNotSentHint" = "Saved to the input box. Open Gooko to review and send.";
+"push.replyUnconfirmed" = "Your reply may not have arrived";
+"push.replyUnconfirmedHint" = "Open Gooko to reconnect and check if it arrived";
 "push.replyKept" = "Saved to the input box";
 "push.enable" = "Push notifications";
 "push.alwaysPushToPhone" = "Also push while you’re at your computer";
@@ -216,6 +217,8 @@
 "error.notConnected" = "Not connected to your computer";
 "error.supersededByRetry" = "Replaced by a newer retry";
 "error.ackTimeout" = "Confirmation timed out. Retry to resend.";
+"error.unconfirmed" = "Couldn’t confirm that your message arrived. Retrying won’t send it twice.";
+"error.notSentInTime" = "Connection was lost while sending";
 "error.sendFailed" = "Couldn’t send. Check your network and try again.";
 "error.waitCancelled" = "Canceled";
 "error.commandFailed" = "Command failed";
@@ -393,7 +396,6 @@
 "composer.stopA11y" = "Stop";
 "composer.stoppingA11y" = "Stopping";
 "composer.uploadingA11y" = "Uploading attachments";
-"composer.sendingA11y" = "Sending";
 "composer.queueButton" = "Queue";
 "composer.enqueueA11y" = "Add to queue";
 "composer.sendA11y" = "Send";

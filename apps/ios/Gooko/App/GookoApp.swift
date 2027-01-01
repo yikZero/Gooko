@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct GookoApp: App {
     @UIApplicationDelegateAdaptor(GookoAppDelegate.self) private var appDelegate
-    @State private var appState = AppState()
+    @State private var appState = AppState(outbox: .shared)
     @State private var language = AppLanguage.shared
     @Environment(\.scenePhase) private var scenePhase
 

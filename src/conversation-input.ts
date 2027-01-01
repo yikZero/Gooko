@@ -2,6 +2,7 @@
 // Plain-text owner chat carries zero markers; inputs with files or a quote and non-chat inputs use `<!--gooko:cmd <key>-->`.
 
 import type { Accepted } from "./agent/process.ts";
+import { failedAck, REFUSALS } from "./command-refusals.ts";
 import type { CommandActor } from "./conversation-fit.ts";
 import { formatFilesForPiPrompt } from "./files/user-entry.ts";
 import {
@@ -13,6 +14,7 @@ import {
   stripCommandKeyMarker,
 } from "./gooko/input-format.ts";
 import type { GookoHome } from "./home.ts";
+import { pick } from "./local-text.ts";
 import type {
   AnswerItem,
   ClientContext,
@@ -166,18 +168,17 @@ export function interruptedFallbackText(prepared: PreparedCommand): string {
   return prepared.files?.length ? prepared.files.map((file) => file.name).join(", ") : "";
 }
 
+/** Gooko has it: with the agent, or with its person, to whom every device shows it as unsent (`interrupted`) until one took it. */
+const TAKEN = new Set(["sent", "delivered", "interrupted", "dismissed"]);
+
 /** Answers a retried command key from its stored state, before checking live refusal conditions. */
 export function previousCommandAck(
   key: string,
   previous: { readonly state: string; readonly error: string | null },
   inFlight: ReadonlySet<string>,
-  notSent: () => ServerMessage,
-  unconfirmed: () => ServerMessage,
-  failed: (error: string) => ServerMessage,
-): ServerMessage {
-  if (previous.state === "sent" || previous.state === "delivered" || (previous.state === "pending" && inFlight.has(key))) {
-    return { t: "ack", key, status: "duplicate" };
-  }
-  if (previous.state === "failed" || previous.state === "cancelled") return previous.error ? failed(previous.error) : notSent();
-  return unconfirmed();
+  language?: ClientContext["language"],
+): Extract<ServerMessage, { readonly t: "ack" }> {
+  if (TAKEN.has(previous.state) || (previous.state === "pending" && inFlight.has(key))) return { t: "ack", key, status: "duplicate" };
+  const known = previous.state === "failed" || previous.state === "cancelled";
+  return failedAck(key, (known && previous.error) || pick(known ? REFUSALS.notSent : REFUSALS.unconfirmed, language));
 }

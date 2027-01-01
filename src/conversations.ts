@@ -513,15 +513,12 @@ export class ConversationHost {
     const refuse = (text: LocalText, extra?: { restarting?: true }) => failedAck(key, pick(text, client?.language), extra);
     // A key seen before is answered from its record first (a retry after a lost answer), before any refusal.
     const previous = this.#store.commandState(key);
+    // Nobody hears what became of a command of another conversation.
+    if (previous && previous.conversation !== id) return refuse(REFUSALS.notSent);
     if (previous) {
-      return convInput.previousCommandAck(
-        key,
-        previous,
-        this.#inFlight,
-        () => refuse(REFUSALS.notSent),
-        () => refuse(REFUSALS.unconfirmed),
-        (e) => failedAck(key, e),
-      );
+      const ack = convInput.previousCommandAck(key, previous, this.#inFlight, client?.language);
+      if (ack.status === "duplicate") this.#runtimes.get(id)?.handoff.toldAccepted(key);
+      return ack;
     }
     if (this.#draining) return refuse(REFUSALS.restarting, { restarting: true });
     const row = this.#store.conversation(id);
@@ -626,6 +623,15 @@ export class ConversationHost {
     return runtime.handoff.answer(key, runtime.process === "compacting" || runtime.awaitingRoom || runtime.stopping !== undefined, result, (ack) => {
       if (typeof answerWhenHeld === "function" && ack.t === "ack" && ack.status === "failed") answerWhenHeld(ack);
     });
+  }
+
+  /** Whether the command sent under `key` came and was taken, without sending it; `error`: why it was not. */
+  received(key: string, id: string, language?: ClientContext["language"]): { readonly received: boolean; readonly error?: string } {
+    const previous = this.#store.commandState(key);
+    if (previous?.conversation !== id) return { received: false };
+    const { status, error } = convInput.previousCommandAck(key, previous, this.#inFlight, language);
+    if (status === "duplicate") this.#runtimes.get(id)?.handoff.toldAccepted(key);
+    return { received: status === "duplicate", ...(error ? { error } : {}) };
   }
 
   /** Entry ids in Pi's own session (the source the projection follows), for reconciliation checks. */

@@ -11,6 +11,7 @@ final class MockWebSocketHandle: WebSocketHandle, Sendable {
         var sentTexts: [String] = []
         var incoming: [String] = []
         var closed = false
+        var lost = false
     }
 
     private let state: Mutex<State>
@@ -29,13 +30,19 @@ final class MockWebSocketHandle: WebSocketHandle, Sendable {
 
     func receiveText() async throws -> String {
         while true {
-            let next: String? = state.withLock { s in
+            let next: String? = try state.withLock { s in
+                if s.lost { throw TransportError.disconnected }
                 guard !s.incoming.isEmpty else { return nil }
                 return s.incoming.removeFirst()
             }
             if let next { return next }
             try await Task.sleep(for: .milliseconds(20))
         }
+    }
+
+    /// The connection goes: nothing more is heard here.
+    func lose() {
+        state.withLock { $0.lost = true }
     }
 
     /// The server says `text` now.
@@ -71,6 +78,8 @@ final class MockDialer: WebSocketDialer, Sendable {
     init(behaviors: [String: Behavior]) {
         self.state = Mutex(State(behaviors: behaviors))
     }
+
+    func now(_ url: String, _ behavior: Behavior) { state.withLock { $0.behaviors[url] = behavior } }
 
     var dialedURLs: [String] { state.withLock { $0.dialedURLs } }
     var cancelledURLs: [String] { state.withLock { $0.cancelledURLs } }

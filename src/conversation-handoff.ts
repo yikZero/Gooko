@@ -62,6 +62,11 @@ export class Handoff {
     return this.#held.some((held) => held.answered && held.item.commandKey === key);
   }
 
+  /** Its sender lost the answer and asked again under the same key: told that it is here, it keeps the message no longer. */
+  toldAccepted(key: string): void {
+    for (const held of this.#held) if (held.item.commandKey === key) held.answered = true;
+  }
+
   /** Pi started a run with it: shown until that run's user message is stored (`landed`). */
   started(key: string): void {
     const held = this.#held.find((one) => one.item.commandKey === key);
@@ -144,7 +149,7 @@ export class Handoff {
     const early = new Promise<ServerMessage>((resolve) => {
       hold = () => {
         held = true;
-        for (const one of this.#held) if (one.item.commandKey === key) one.answered = true;
+        this.toldAccepted(key);
         resolve({ t: "ack", key, status: "accepted" });
       };
     });

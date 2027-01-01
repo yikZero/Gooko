@@ -71,6 +71,7 @@ export const METHODS = {
   },
   "conversations.records.list": { area: "core", access: "self", ids: { id: "conversation" }, whileRestarting: "allow" },
   "conversations.history.getAround": { area: "core", access: "self", ids: { id: "conversation" }, whileRestarting: "allow" },
+  "conversations.commands.get": { area: "core", access: "self", ids: { id: "conversation" }, whileRestarting: "allow" },
   "conversations.markRead": { area: "core", access: "self", ids: { id: "conversation" }, whileRestarting: "allow" },
   "conversations.setModel": { area: "core", access: "self", ids: { id: "conversation" }, whileRestarting: "refuse" },
   /** Its files are looked up only when the draft is kept: one written before the one that is there may name files that are gone. */

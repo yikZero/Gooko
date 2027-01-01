@@ -6,6 +6,9 @@ struct RetryKey {
     /// The answer to one was lost, and it may be sent again.
     var hasLost: Bool { lost != nil }
 
+    /// Whether the one in doubt is among `keys`, those that arrived.
+    func cameIn(_ keys: Set<String>) -> Bool { lost.map { keys.contains($0.key) } ?? false }
+
     /// The key `message` may already have arrived under.
     func key(for message: @autoclosure () -> String, after seq: Int? = nil) -> String? {
         guard let lost, lost.seq == seq, lost.message == message() else { return nil }

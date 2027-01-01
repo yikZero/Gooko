@@ -46,7 +46,6 @@ public struct ChatComposerBar: View {
     /// Stop was pressed and what it ends has not ended yet.
     let isStopping: Bool
     let isConnected: Bool
-    let isSending: Bool
     /// What the message replies to.
     let quote: MessageQuote?
     let onRemoveQuote: () -> Void
@@ -82,7 +81,6 @@ public struct ChatComposerBar: View {
         canStop: Bool = false,
         isStopping: Bool = false,
         isConnected: Bool,
-        isSending: Bool,
         quote: MessageQuote? = nil,
         onRemoveQuote: @escaping () -> Void = {},
         onSend: @escaping () -> Void,
@@ -111,7 +109,6 @@ public struct ChatComposerBar: View {
         self.canStop = canStop
         self.isStopping = isStopping
         self.isConnected = isConnected
-        self.isSending = isSending
         self.quote = quote
         self.onRemoveQuote = onRemoveQuote
         self.onSend = onSend
@@ -137,16 +134,12 @@ public struct ChatComposerBar: View {
         stagedAttachments.contains { $0.uploadedFile == nil && $0.error == nil }
     }
 
-    private var isBusy: Bool {
-        isSending || isUploadingAny
-    }
-
     private var canSend: Bool {
-        isConnected && hasSubmittableContent && !isBusy
+        isConnected && hasSubmittableContent && !isUploadingAny
     }
 
     private var showsStop: Bool {
-        isStopping || isRunning || (canStop && !isBusy)
+        isStopping || isRunning || (canStop && !isUploadingAny)
     }
 
     private var canAddAttachments: Bool {
@@ -220,7 +213,7 @@ public struct ChatComposerBar: View {
         .animation(.snappy(duration: 0.2), value: isRunning)
         .animation(.snappy(duration: 0.2), value: canStop)
         .animation(.snappy(duration: 0.2), value: isStopping)
-        .animation(.snappy(duration: 0.2), value: isBusy)
+        .animation(.snappy(duration: 0.2), value: isUploadingAny)
         .animation(.snappy(duration: 0.2), value: dictation.phase)
         .sheet(isPresented: $showAttachSheet) {
             AttachSheet(staged: stagedAttachments, limit: maxAttachments) { attached in
@@ -317,7 +310,7 @@ public struct ChatComposerBar: View {
             dictationButton(quiet: showsStop)
             if showsStop { stopButton }
         } else {
-            let isTaken = showsStop || isBusy || hasSubmittableContent
+            let isTaken = showsStop || isUploadingAny || hasSubmittableContent
             dictationButton(quiet: isTaken)
             if isTaken { actionButton }
         }
@@ -368,9 +361,9 @@ public struct ChatComposerBar: View {
     private var actionButton: some View {
         if showsStop && !hasSubmittableContent {
             stopButton
-        } else if isBusy {
+        } else if isUploadingAny {
             busyAction
-                .accessibilityLabel(isUploadingAny ? L10n.t("composer.uploadingA11y") : L10n.t("composer.sendingA11y"))
+                .accessibilityLabel(L10n.t("composer.uploadingA11y"))
         } else if canSend && isRunning {
             // A tap does what the person chose for messages sent meanwhile; held, it offers the other.
             Menu {

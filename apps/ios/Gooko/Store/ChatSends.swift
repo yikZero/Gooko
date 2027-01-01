@@ -1,5 +1,5 @@
 /// `prompt`: while AI works it does what this person chose (`SelfInfo.midTurn`).
-enum ChatSendMode: String {
+enum ChatSendMode: String, Codable {
     case prompt, steer
     case followUp = "follow_up"
 }

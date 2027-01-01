@@ -85,7 +85,9 @@ struct ComposerTypingTests {
         await waitUntil { send() != nil }
         page.makeKey()
         _ = try #require(send()).accessibilityActivate()
-        // It does not get through. Put back, it would stand beside what the draft had kept of it.
+        // It is refused. Put back, it would stand beside what the draft had kept of it.
+        await waitUntil { !app.pendingCommands.isEmpty }
+        app.answered(try #require(app.pendingCommands.keys.first), status: "failed", error: "No room")
         await waitUntil { chat.sends.error != nil }
         #expect(["zhong", "中"].contains(app.draftStore.text(for: "s-1")))
         await waitUntil { input.text == app.draftStore.text(for: "s-1") }

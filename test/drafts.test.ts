@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { createDraftStore, DRAFT_TTL_MS, type StorageLike, withUnsent } from "../apps/desktop/src/drafts.ts";
+import { createDraftStore, DRAFT_TTL_MS, type StorageLike } from "../apps/desktop/src/drafts.ts";
 import { unsentTextFallback } from "../apps/desktop/src/views/useUnsentFirstMessage.ts";
 import type { DraftRecord, MessageQuote } from "../src/protocol.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
@@ -49,36 +49,21 @@ describe("Desktop composer draftStore", () => {
     assert.equal(reloaded.getText("session-1"), "");
   });
 
-  it("clears submitted text only when unchanged and preserves concurrent new typing and attachments", () => {
+  it("lets go of a message as it is sent, on disk at once, and keeps an attachment that was not part of it", () => {
     const storage = memoryStorage();
-    const store = createDraftStore({ storage, debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false });
-
+    const store = createDraftStore({ storage, debounceMs: 60_000, cloudDebounceMs: 0, attachWindowListeners: false });
     store.setText("main", "first message");
     store.appendAttachment("main", { id: "a1", name: "shot.png", size: 120, isImage: true, status: "ready" });
-    store.appendAttachment("main", { id: "a2", name: "extra.png", size: 200, isImage: true, status: "ready" });
+    store.appendAttachment("main", { id: "a2", name: "extra.png", size: 200, isImage: true, status: "uploading" });
 
-    store.setText("main", "second message already typed");
-    store.clearSubmitted("main", "first message", new Set(["a1"]));
-    assert.equal(store.getText("main"), "second message already typed");
+    store.clearSubmitted("main", new Set(["a1"]));
+    assert.equal(store.getText("main"), "");
     assert.deepEqual(
       store.getAttachments("main").map((a) => a.id),
       ["a2"],
     );
-
-    store.clearSubmitted("main", "second message already typed", new Set(["a2"]));
-    assert.equal(store.getText("main"), "");
-    assert.equal(store.getAttachments("main").length, 0);
-    assert.equal(store.hasDraft("main"), false);
-  });
-
-  it("empties a composer opened while the message was on its way once it is sent", () => {
-    const store = createDraftStore({ storage: memoryStorage(), debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false });
-    store.setText("main", "on its way");
-    // The conversation was left and opened again before the host took it: the new composer shows the text from the store.
-    const shown: string[] = [];
-    store.subscribeRemote("main", (text) => shown.push(text));
-    store.clearSubmitted("main", "on its way", new Set());
-    assert.deepEqual(shown, [""], "the sent text stays in the composer, one Enter from going twice");
+    // An app that quits now and sends it again when it opens must not have it in the composer too.
+    assert.equal(createDraftStore({ storage, attachWindowListeners: false }).getText("main"), "");
   });
 
   it("puts back what a Stop returned behind what is there, on disk at once and shown by an open composer", () => {
@@ -104,19 +89,22 @@ describe("Desktop composer draftStore", () => {
     assert.equal(reopened.getAttachments("main").length, 1);
   });
 
-  it("keeps what came back behind a message on its way, and not that message once it is sent", () => {
+  it("puts a message that did not arrive before what was typed or came back since, whatever its size", () => {
     const store = createDraftStore({ storage: memoryStorage(), debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false });
     const shown: string[] = [];
-    store.setText("main", "hello ");
-    store.subscribeRemote("main", (text) => shown.push(text));
+    store.subscribeRemote("main", (text, putBack) => shown.push(`${putBack}: ${text}`));
     store.putBack("main", [{ text: "queued" }]);
-    store.clearSubmitted("main", "hello ", new Set());
-    assert.equal(store.getText("main"), "queued");
-    assert.equal(shown.at(-1), "queued", "the sent text stays in the composer, one Enter from going twice");
+    store.returnUnsent("main", { text: "hello " });
+    assert.equal(store.getText("main"), "hello\n\nqueued");
+    assert.equal(shown.at(-1), "true: hello\n\nqueued");
+    // Its words may be part of what was typed since.
+    store.setText("s1", "look at this");
+    store.returnUnsent("s1", { text: "ok" });
+    assert.equal(store.getText("s1"), "ok\n\nlook at this");
 
-    // Not sent: it is there once, also when its words are part of what was typed since.
-    assert.equal(withUnsent("hello ", "hello\n\nqueued"), "hello\n\nqueued");
-    assert.equal(withUnsent("ok", "look at this"), "ok\n\nlook at this");
+    const long = "x".repeat(70 * 1024);
+    store.returnUnsent("s2", { text: long });
+    assert.equal(store.getText("s2"), long);
   });
 
   it("takes back only what the draft has room for: the host is told to let go of nothing else", () => {
@@ -164,7 +152,7 @@ describe("Desktop composer draftStore", () => {
     store.setText("main", "look");
     store.appendAttachment("main", { id: "a1", name: "shot.png", size: 12, isImage: true, status: "ready", uploaded: ref });
     pushes.length = 0;
-    store.clearSubmitted("main", "look", new Set(["a1"]));
+    store.clearSubmitted("main", new Set(["a1"]));
     // Not first the text gone and the picture still there (other devices would show it alone), then both gone.
     assert.deepEqual(pushes, [{ text: "", files: 0 }]);
   });
@@ -482,26 +470,19 @@ describe("Desktop drafts that reply to a quote", () => {
     assert.equal(pushed.at(-1), undefined);
   });
 
-  it("takes the quote of the message sent, not one picked for the next meanwhile", () => {
+  it("takes the quote of the message sent", () => {
     const store = createDraftStore({ ...options, storage: null });
     store.setText("s1", "why?");
     store.setQuote("s1", quote);
-    store.clearSubmitted("s1", "why?", new Set(), quote);
+    store.clearSubmitted("s1", new Set());
     assert.equal(store.hasDraft("s1"), false);
-
-    store.setText("s1", "why?");
-    store.setQuote("s1", quote);
+    // The next message replies to something else by the time the first is back: both passages stay with their words.
     const next = { text: "Then it passed.", seq: 9 };
-    store.setQuote("s1", next);
-    store.clearSubmitted("s1", "why?", new Set(), quote);
-    assert.equal(store.getText("s1"), "");
-    assert.deepEqual(store.getQuote("s1"), next);
-
-    // Typed on while it was on its way: those words stay, what the sent message replied to does not.
     store.setText("s1", "and now");
-    store.clearSubmitted("s1", "", new Set(), next);
-    assert.equal(store.getText("s1"), "and now");
-    assert.equal(store.getQuote("s1"), undefined);
+    store.setQuote("s1", next);
+    store.returnUnsent("s1", { text: "why?", quote });
+    assert.deepEqual(store.getQuote("s1"), next);
+    assert.match(store.getText("s1"), new RegExp(`${quote.text}[\\s\\S]*why\\?[\\s\\S]*and now`));
   });
 
   it("follows another device's quote, and its removal", () => {

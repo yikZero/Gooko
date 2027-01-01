@@ -2,7 +2,9 @@
 
 ## Scope
 
-Read this before changing what happens to a message sent while a turn runs: `src/agent/message-queue.ts`,
+Read this before changing what an app does until the server has answered a command (I8:
+`apps/desktop/src/commands.ts`, `apps/desktop/src/messageSends.ts`, `AppState+Commands.swift` and `Outbox.swift` on
+iOS), or what happens to a message sent while a turn runs: `src/agent/message-queue.ts`,
 `src/agent/reading.ts`, `src/agent/giving-way.ts`, `src/conversation-queue.ts`, `src/conversation-handoff.ts`,
 `src/conversation-stop.ts`. The turn itself is in `runs-and-attention.md`, what is drawn in `scroll-and-chat-list.md`.
 
@@ -57,6 +59,21 @@ Read this before changing what happens to a message sent while a turn runs: `src
   The composer shows what came back at once, also while an input method composes (`ComposerEditorHandle.takeOver`,
   `PasteableComposerTextView.revision`): the server has let go of it, and the next key would write over it. One whose
   files the draft has no room for stays in the queue.
+- **I8 A command without an answer has not failed.** When a connection goes, the answer is what is lost as often as the
+  command, and only the server knows which. So an app says nothing of it and puts nothing back: the message leaves the
+  composer's draft as it is sent, is kept on disk (the outbox) and drawn as on its way, and over the next connection the
+  server is asked again under the same key, in the order of sending. It takes a key once (`previousCommandAck`). That the
+  key is in the conversation is an answer too. A restart of the server is the same wait. Never put the words back first
+  to take them out again later: they would have to be known by their text, beside what was typed since.
+  - What a person said goes again by itself (`prompt`, `steer`, `follow_up`, `answer`). A Stop (`abort`) does not: by
+    then it can end another turn. Requests do not either, and none of them is a message.
+  - For five minutes after it was sent: longer than a restart takes, and still what the person is waiting for. An older
+    one is only asked about (`conversations.commands.get`, which runs nothing): it arrived, or it is back in the draft.
+  - It is back in the draft, before what was typed since, when the server refused it, when there was no connection to send it on, or when
+    it is old and the app has been without a connection for a while, not in the moment it wakes. The last is the one case
+    of doubt: the app says so, and the same words sent again go under the same key.
+  - A key that was asked about again was told `duplicate`: if its hand-off then fails, the message is `unsent` (I1), as
+    no answer will say so (`toldAccepted`).
 
 ## Before you change it
 
@@ -66,7 +83,8 @@ Read this before changing what happens to a message sent while a turn runs: `src
 ## Tests
 
 - `pnpm verify`: `test/agent-session.test.ts`, `test/queue.test.ts`, `test/conversation-handoff.test.ts`,
-  `test/bash-to-background.test.ts`
+  `test/bash-to-background.test.ts`; I8: `test/commands.test.ts`, `test/message-sends.test.ts`,
+  `test/host-runtime.test.ts`, and `LostAnswerTests` of the iOS app
 - `pnpm test:tear`: `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`
 - `pnpm test:e2e`: `test/e2e/queue.test.ts`
 - `pnpm test:scenarios`: `test/scenarios/queue.test.ts`

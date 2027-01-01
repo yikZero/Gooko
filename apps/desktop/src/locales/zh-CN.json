@@ -1688,6 +1688,7 @@
   "error.noAnswer": "服务端没有回应，稍后重试",
   "error.noAnswerChange": "服务端没有回应，请确认是否已生效",
   "error.disconnected": "连接断了，重连后确认是否已生效",
+  "error.notSentInTime": "当时连接断了",
   "error.generic": "出错了，请重试",
   "common.close": "关闭",
   "common.cancel": "取消",
