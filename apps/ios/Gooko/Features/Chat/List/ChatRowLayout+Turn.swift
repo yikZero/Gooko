@@ -374,7 +374,7 @@ extension ChatRowLayoutEngine.Builder {
         max(24, ceil(palette.typography.secondary.lineHeight) + 4)
     }
 
-    /// One line: the words, a dot before them, and after them a chevron or the dots of work. The whole row toggles `key`, if
+    /// One line: the words, a dot or the dots of work before them, and after them a chevron. The whole row toggles `key`, if
     /// there is something it `opens`.
     mutating func disclosureHeader(
         key: String, title: String, open: Bool, spin: Bool = false, isStill: Bool = false, opens: Bool = true,
@@ -383,21 +383,16 @@ extension ChatRowLayoutEngine.Builder {
         let height = Self.headerHeight(for: palette)
         let middle = y + height / 2
         defer { y += height }
-        let left = dotColor.map { dot($0, middle: middle) } ?? contentLeft
+        let left =
+            spin ? workMark(isStill: isStill, middle: middle) : dotColor.map { dot($0, middle: middle) } ?? contentLeft
         let label = lineNode(
-            x: left, width: contentRight - left - (opens || spin ? chevronSpace(\.secondary) : 0),
+            x: left, width: contentRight - left - (opens ? chevronSpace(\.secondary) : 0),
             baseline: middle + palette.typography.secondary.capHeight / 2, title, .head)
         nodes.append(label)
-        guard case .text(let frame, _) = label else { return }
-        if spin {
-            nodes.append(workMark(isStill: isStill, after: frame.maxX, middle: middle))
-        } else if opens {
-            nodes.append(
-                chevron(
-                    open ? .chevronDownMedium : .chevronRightMedium, after: frame.maxX, midY: middle,
-                    beside: \.secondary))
-        }
-        guard opens else { return }
+        guard opens, case .text(let frame, _) = label else { return }
+        nodes.append(
+            chevron(
+                open ? .chevronDownMedium : .chevronRightMedium, after: frame.maxX, midY: middle, beside: \.secondary))
         let line = CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height)
         nodes.append(.tap(line.inset(by: Self.headerReach), .toggle(key), drawn: line))
     }

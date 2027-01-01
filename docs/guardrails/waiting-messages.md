@@ -23,10 +23,14 @@ iOS), or what happens to a message sent while a turn runs: `src/agent/message-qu
   still stopping waits at Gooko (`Runtime.stopping`): the agent takes nothing more from its queue in such a turn. When
   an agent dies, what waited is in its store (`gooko.waiting`, I2): it goes on waiting for a turn that is resumed, and
   comes back as `unsent` when none is. A device dismisses only what its draft had room for. A message taken out to be
-  written anew (`giveBack` of `conversations.queue.delete`) is kept the same way. When an extension ends a turn, not a
-  Stop, the agent answers what waits in a turn of its own; the server's list of what waits changes only with the
-  agent's `queue_update`. A message the model read before the Stop is not unsent, though the Stop comes before its
+  written anew (`giveBack` of `conversations.queue.delete`) is kept the same way. The server's list of what waits changes
+  only with the agent's `queue_update`. A message the model read before the Stop is not unsent, though the Stop comes before its
   sender's answer (`Handoff.wasRead`).
+- **I1a A run is not over while a message waits for it.** `agent_settled` says, as in Pi, that the agent goes on with
+  nothing by itself. The server takes the conversation for idle on that word, and may stop its process for another that
+  waits for room. So the agent looks at its queue last, and nothing is awaited between that look and the end
+  (`#endOr` in `src/agent/session.ts`): what came meanwhile is answered in the same run, also when an extension ended
+  what the model did. Only a Stop leaves messages behind, which it takes out of the queue first.
 - **I2 What waits is stored where it will go.** A person's waiting messages are in the conversation's own store
   (`WaitingDoc` in `src/agent/message-queue.ts`), with what the server shows of each (`shown`, opaque to the agent). A
   message leaves that document in the same transaction that adds it to the conversation, so a crash finds it in

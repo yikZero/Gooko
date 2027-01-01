@@ -30,9 +30,9 @@ distances grow with the text: between two rows as much as between two paragraphs
 set in 16, the answer 4 further from it than the rows are from each other. A line of steps is as high as a line of what was
 said, though its letters are smaller: between two of them it stands in the middle, to the eye, at every size.
 What is said is 17, all the turn says of itself 15 in one weight, and what a machine said 13 in monospace. All of
-it begins on one edge. Of a turn at work the dots stand after the words of its head, where the chevron is once it is over:
-the words stay where they are. The dot of an end has its ink where letters begin, in the middle of the capitals, and its
-words 6 after it. A time that counts has digits of one width, so what follows moves only when it gains one.
+it begins on one edge. So does the ink of a mark, the dots of work and the dot of an end, in the middle of the capitals,
+and its words come 6 after it: of a turn at work the words of the head are set in by that, and move to the edge as it is
+over and the dots go. A time that counts has digits of one width, so what follows moves only when it gains one.
 
 **The steps of a turn.** The calls between two things said are one line: one call its words, several how many of each
 kind (`ChatStepWords`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was
@@ -45,8 +45,10 @@ the command. That a command ends a process is said only there: nearly always it 
 room the second kind goes first, and what is risky stays longest; no number is cut. Calls without a kind (tasks, reminders)
 are the first by its words, and how many they are. A tap opens a sheet: one call its details (the thought before it, what it
 was given, what came back), several their list, and each call its details from there. How long a call took is said from a
-full second on; under one nothing stands in its place. In the details a long thought is cut to its first lines, so that the
-command after it is in sight. Nothing opens in the chat itself, so a command never pushes what is being read. While it
+full second on; under one nothing stands in its place. In the sheet a step's name is 17, a thought 15 and gray, its emphasis
+medium and its code in that gray too, what a machine was given or said 13 in monospace, and a time 15 and gray wherever it
+stands, at the end of a row too. In the details a long thought is cut to its first lines, so that the command after it is in
+sight. Nothing opens in the chat itself, so a command never pushes what is being read. While it
 thinks, a tap on that line opens the whole thought in a sheet: it grows there as it is written and stays once it is over,
 whatever the turn does next. What a call returned to look at (a picture it read, a screenshot) is in the details of that
 call and nowhere else, so a picture that comes in moves nothing. Two kinds show without a tap: those in the answer, and,
@@ -70,8 +72,8 @@ Every size is one of Apple's text styles and grows with Dynamic Type. Pages use 
 | Size | Style | For |
 |---|---|---|
 | 17 | `body` | messages, bubbles, prose, what is said between the steps of a turn, a row and the value at its end, a field, a button across a sheet or in its bar, what a task or a project is called |
-| 15 | `subheadline` | the line under a name, a small button and the words beside it, the head of a turn, its steps and how it ended, what a head opens, tables; code, in monospace |
-| 13 | `footnote` | a time, a hint under a group, the heading of a section; what a command printed or a provider answered, in monospace |
+| 15 | `subheadline` | the line under a name, a small button and the words beside it, the head of a turn, its steps and how it ended, what a head opens, a thought, how long a step took, tables; code, in monospace |
+| 13 | `footnote` | a time, a hint under a group, the heading of a section; a command and what it printed, what a provider answered, in monospace |
 | 12 | `caption` | a count, a tag; never prose |
 | 22, 20, 17 | `title2`, `title3`, `headline` | the first three levels of heading in a message, semibold |
 
