@@ -13,7 +13,7 @@ pnpm demo --clean              # when done: deletes the demo's data
 | Files | Page | State |
 |---|---|---|
 | `home-*.webp` | Gooko's conversation on the Mac | As it opens, scrolled to the end: from the evening's request to the last reply |
-| `coding-*.webp` | The task "Fix Safari export" on the Mac | The panel beside it on Changes, and the work opened under "Worked for 36m": what the agent said, and its steps |
+| `coding-*.webp` | The task "Fix Safari export" on the Mac | The panel beside it on Changes, and the work opened under "Worked for 36m": what the assistant said, with a line of steps under each |
 | `tasks-*.webp` | Inbox on the Mac | The first filter, For you |
 | `ios-*.webp` | Assistants, Gooko's conversation and Tasks on the iPhone | As they open, Tasks by status |
 | `map-*.webp` | How the pieces fit | Drawn by `frame.html` itself |

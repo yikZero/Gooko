@@ -36,7 +36,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/coding-dark.webp">
-    <img src=".github/readme/zh-CN/coding-light.webp" alt="一个做完的任务：Safari 导出为什么没反应、怎么修的、中途哪项检查没过，旁边是改动的文件和合并 PR 的按钮" width="880">
+    <img src=".github/readme/zh-CN/coding-light.webp" alt="一个做完的任务：Safari 导出为什么没反应、怎么修的，中途一项没过的检查也改好了，旁边是改动的文件和合并 PR 的按钮" width="880">
   </picture>
 </p>
 

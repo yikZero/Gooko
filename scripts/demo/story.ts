@@ -108,6 +108,8 @@ export interface DemoSession {
   /** What its branch changed: the whole new text of each file. */
   readonly changes?: Readonly<Record<string, string>>;
   readonly commit?: string;
+  /** What it committed after that: only the messages, as `changes` are all in the first. */
+  readonly laterCommits?: readonly string[];
   readonly prs?: readonly DemoPr[];
   readonly task?: DemoTask;
   readonly unread?: boolean;
@@ -267,7 +269,7 @@ import { exportTrip } from "../src/export";
 
 test("downloads the trip under its name", async () => {
   const clicked = spyOnDownloads();
-  await exportTrip({ id: "1", name: "Kyoto", stops: [], updatedAt: 0 });
+  await exportTrip({ id: "1", name: "Kyoto", stops: [], tickets: [], updatedAt: 0 });
   expect(clicked).toEqual(["Kyoto.pdf"]);
 });
 `;
@@ -760,7 +762,7 @@ $$
       {
         reply: l(
           "Good morning. Every check passed on [Fix Safari export](gooko://tasks/fix-safari-export-3f9a1c), so it’s ready to merge.\n\nOne thing to decide: how much map should [Offline maps](gooko://tasks/offline-maps-7b20de) keep? I’d say 1 km per stop.",
-          "早。Safari 的导出昨晚修好了，检查全部通过，[修复 Safari 导出](gooko://tasks/fix-safari-export-3f9a1c)可以合并了。\n\n有一件事要你定：[离线地图](gooko://tasks/offline-maps-7b20de)保存多大范围？我建议每个地点周边 1 公里，约 40 MB。",
+          "早。Safari 的导出昨晚修好了，检查全部通过，[修复 Safari 导出](gooko://tasks/fix-safari-export-3f9a1c)可以合并了。\n\n有一件事要你定：[离线地图](gooko://tasks/offline-maps-7b20de)保存多大范围？我建议每个地点周边 1 公里。",
         ),
       },
       {
@@ -781,7 +783,7 @@ $$
       },
       {
         reply: l(
-          "Clover found one: the chestnut sponge at Mugi Bakery, $38, five minutes from your station.\n\nReady on Friday at 6 pm. Shall I order it?",
+          "Clover found one: the chestnut sponge at Mugi Bakery, $38, five minutes from your station.\n\nOrder by Thursday, pick up Friday. Shall I?",
           "Clover 找到了：麦芽面包房的栗子海绵蛋糕，188 元，从地铁站走五分钟。\n\n周四中午前订，周五 18:00 就能取。要订吗？",
         ),
         next: [l("Yes, order it", "订吧"), l("Show me the other one", "看看另一家")],
@@ -883,7 +885,7 @@ $$
           {
             tool: "bash",
             args: {
-              command: "git push -u origin alice/fix-safari-export && gh pr create --fill",
+              command: "git add -A && git commit -qm 'fix: download the export instead of opening a window' && git push -u origin HEAD && gh pr create --fill",
               description: l("Push the branch and open the pull request", "推送分支并提 PR"),
             },
             result: "https://github.com/acme/paperboat/pull/128",
@@ -892,16 +894,16 @@ $$
           {
             minutesAgo: 571,
             tool: "bash",
-            says: l(
-              "The pull request is open, and one check failed: Firefox lost the link before the download was done. I’ll keep the link for a minute.",
-              "PR 提好了，有一项检查没过：Firefox 还没下载完，链接就失效了。改成一分钟后再清理。",
-            ),
-            args: { command: "gh run view --log-failed", description: l("Read the failed check", "看没通过的检查") },
+            args: { command: "gh pr checks 128 --watch || gh run view --log-failed", description: l("Wait for the checks", "等检查跑完") },
             result: "test / browsers  firefox  download of Kyoto.pdf was interrupted",
             seconds: 4,
           },
           {
             tool: "edit",
+            says: l(
+              "The pull request is open, and one check failed: Firefox lost the link before the download was done. I’ll keep the link for a minute.",
+              "PR 提好了，有一项检查没过：Firefox 还没下载完，链接就失效了。改成一分钟后再清理。",
+            ),
             args: {
               path: "src/export.ts",
               edits: [{ oldText: "  URL.revokeObjectURL(link.href);", newText: "  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);" }],
@@ -911,15 +913,18 @@ $$
           },
           {
             tool: "bash",
-            args: { command: "git commit -qam 'fix: keep the link until the download is done' && git push", description: l("Push the fix", "推送修复") },
+            args: {
+              command: "pnpm test && git commit -qam 'fix: keep the link until the download is done' && git push",
+              description: l("Test and push the fix", "测试并推送修复"),
+            },
             result: "alice/fix-safari-export -> alice/fix-safari-export",
             seconds: 5,
           },
           {
             minutesAgo: 564,
             reply: l(
-              "The export works in Safari again, and every check passed on [PR #128](https://github.com/acme/paperboat/pull/128).\n\nOne click now downloads the file, named after the trip. Chrome and Firefox behave as before.",
-              "Safari 里又能导出了，[PR #128](https://github.com/acme/paperboat/pull/128) 的检查全部通过。\n\n现在点一下就直接下载，文件用行程名命名。Chrome 和 Firefox 的表现不变。",
+              "The export works in Safari again, and every check passed on [PR #128](https://github.com/acme/paperboat/pull/128).\n\nOne click now downloads the file, named after the trip. It works the same in Chrome and Firefox.",
+              "Safari 里又能导出了，[PR #128](https://github.com/acme/paperboat/pull/128) 的检查全部通过。\n\n现在点一下就直接下载，文件用行程名命名。Chrome 和 Firefox 里也一样。",
             ),
             todo: l("Review and merge PR #128", "审阅并合并 PR #128"),
           },
@@ -929,6 +934,7 @@ $$
           "test/export.test.ts": EXPORT_TEST,
         },
         commit: "fix: download the export instead of opening a window",
+        laterCommits: ["fix: keep the link until the download is done"],
         prs: [{ number: 128, checks: { "test / unit": "pass", "test / browsers": "pass", lint: "pass", build: "pass" } }],
         task: { needsText: l("Review and merge PR #128", "审阅并合并 PR #128") },
       },

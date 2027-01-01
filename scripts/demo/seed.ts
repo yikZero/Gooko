@@ -335,6 +335,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
       if (session.commit) {
         git(cwd, "add", "-A");
         git(cwd, "commit", "-qm", session.commit);
+        for (const message of session.laterCommits ?? []) git(cwd, "commit", "-q", "--allow-empty", "-m", message);
       }
     }
     store.upsertConversation({

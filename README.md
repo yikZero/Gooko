@@ -40,7 +40,7 @@ checks that fail and answers review comments. You decide when to merge.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/coding-dark.webp">
-    <img src=".github/readme/en/coding-light.webp" alt="A finished task: what was wrong in Safari, how it was fixed and the check that failed on the way, with the changed files beside it and a button to merge the pull request" width="880">
+    <img src=".github/readme/en/coding-light.webp" alt="A finished task: what was wrong in Safari, how it was fixed and a check that failed on the way, with the changed files beside it and a button to merge the pull request" width="880">
   </picture>
 </p>
 
