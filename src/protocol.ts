@@ -2119,6 +2119,12 @@ export type ServerMessage =
       readonly status: "accepted" | "duplicate" | "failed" | "restarting";
       readonly error?: string;
       readonly restarting?: true;
+      /**
+       * With `duplicate`: the message of this key is not in the conversation and will not be, as it is with its person
+       * again (a Stop, an agent that died). `unsent`: no device has it yet, and the snapshot's `unsent` shows it. `taken`:
+       * one took it back, or its person let go of it there.
+       */
+      readonly givenBack?: "unsent" | "taken";
       /** How Pi handled a message command (`started` a new turn, `queued` after current, or `steered` into current). */
       readonly disposition?: "started" | "queued" | "steered";
       /**

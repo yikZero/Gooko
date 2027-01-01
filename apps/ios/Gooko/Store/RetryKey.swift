@@ -21,7 +21,7 @@ struct RetryKey {
     /// What became of `message`, sent under `key`.
     mutating func settle(_ message: String, after seq: Int? = nil, key: String, _ result: CommandAckResult) {
         switch result {
-        case .accepted, .duplicate, .failed: lost = nil
+        case .accepted, .duplicate, .givenBack, .failed: lost = nil
         // Nothing new reached the host; an earlier attempt may have.
         case .notSent: break
         case .unknown: lost = (message, seq, key)

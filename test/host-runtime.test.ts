@@ -566,10 +566,10 @@ test("a message whose sender lost the answer and asked again is not lost when it
     assert.equal(lost.t === "ack" && lost.status, "failed");
     // Told "duplicate", the sender let go of the message: it is there as unsent, and asking again does not bring a second one.
     assert.deepEqual(unsentFrames(frames).at(-1), ["refuse this"]);
-    assert.deepEqual(await ask(), { t: "ack", key: "k1", status: "duplicate" });
-    assert.deepEqual(host.received("k1", "c1"), { received: true });
+    assert.deepEqual(await ask(), { t: "ack", key: "k1", status: "duplicate", givenBack: "unsent" });
+    assert.deepEqual(host.received("k1", "c1"), { received: true, givenBack: "unsent" });
     host.dismissInterrupted("c1", ["k1"]);
-    assert.deepEqual(await ask(), { t: "ack", key: "k1", status: "duplicate" });
+    assert.deepEqual(await ask(), { t: "ack", key: "k1", status: "duplicate", givenBack: "taken" });
   } finally {
     await host.drainAll(1000);
     store.close();

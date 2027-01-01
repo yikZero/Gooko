@@ -418,7 +418,10 @@ public struct ChatView: View {
                         .padding(.horizontal, PageMetrics.margin)
                     }
                     if let failure = stopError ?? sendError {
-                        ChatSendErrorRow(message: failure, onRetry: canRetrySend ? { retrySend() } : nil) {
+                        ChatSendErrorRow(
+                            message: failure, isNews: stopError == nil && viewModel.sends.saysGivenBack,
+                            onRetry: canRetrySend ? { retrySend() } : nil
+                        ) {
                             if stopError != nil { stopError = nil } else { sendError = nil }
                         }
                     }
@@ -846,7 +849,7 @@ public struct ChatView: View {
         let retryKey = viewModel.sends.message.key(for: OutgoingMessage.signature(draftText, files, draftQuote))
         let message = OutgoingMessage(
             key: retryKey ?? UUID().uuidString, conversation: conversationId, mode: mode, text: draftText,
-            files: files, quote: draftQuote)
+            files: files, quote: draftQuote, again: retryKey == nil ? nil : true)
         guard !message.message.isEmpty || !files.isEmpty else { return }
         // Sent from an older part of it, it comes on screen with the latest messages.
         if viewModel.anchorHasNewer {
@@ -898,7 +901,8 @@ public struct ChatView: View {
             conversation: conversationId, command: .prompt(message: message), key: key)
         viewModel.sends[keyPath: retry].settle(message, after: seq, key: key, result)
         viewModel.removeSending(key: key)
-        guard let reason = result.failure else { return }
+        guard let reason = retryKey != nil && result.givenBack != nil ? L10n.t("composer.givenBack") : result.failure
+        else { return }
         fail(viewModel.sends.says(reason, of: retry, key: key))
         appState.askWhatCame(in: viewModel)
     }

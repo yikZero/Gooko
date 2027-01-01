@@ -353,7 +353,9 @@ export function ConversationChatColumn({
   const hasUnsent = Boolean(info?.unsentMessage || info?.unsentFiles?.length);
   const composerNote = useMemo(
     () =>
-      notice ? (
+      notice?.status === "given back" ? (
+        t("composer.givenBack")
+      ) : notice ? (
         <span {...stylex.props(sharedStyles.noteError)}>
           {notice.status === "unknown" ? t("composer.unknown") : notice.error ? t("composer.notSentWhy", { error: notice.error }) : t("composer.notSent")}
         </span>
