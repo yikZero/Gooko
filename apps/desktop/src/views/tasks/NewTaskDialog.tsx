@@ -9,8 +9,7 @@ import { NoModelNotice, noModelAvailable } from "@/components/NoModelNotice";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Kbd } from "@/components/ui/Kbd";
-import { DropdownMenu, type DropdownMenuItem, onMenuSearchKeyDown } from "@/components/ui/Menu";
-import { TextField } from "@/components/ui/TextField";
+import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpWall, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
 import { colors, fontSize, lineHeight, radii } from "@/theme/tokens.stylex";
@@ -26,7 +25,6 @@ import { type ModelChoices, toLevel, toPicker } from "../../models.ts";
 import { useRefusedFiles } from "../useRefusedFiles.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
 import { NewTaskPill } from "./NewTaskPill.tsx";
-import { newTaskPillStyles } from "./newTaskPill.styles.ts";
 import { useTaskListName } from "./taskText.ts";
 
 const NONE = "";
@@ -221,6 +219,16 @@ export function NewTaskDialog({
   const projectItems = useMemo<DropdownMenuItem[]>(() => {
     const query = projectSearch.trim().toLowerCase();
     const shown = sortedProjects.filter((p) => !query || p.title.toLowerCase().includes(query) || p.folders.some((f) => f.path.toLowerCase().includes(query)));
+    const found = shown.map((p, i) => ({
+      label: p.title,
+      description: p.folders.length > 1 ? `${shortHome(p.path)} · ${t("project.folderCount", { count: p.folders.length })}` : shortHome(p.path),
+      type: "radio" as const,
+      divider: i === 0 && !query,
+      checked: p.id === projectId,
+      onSelect: () => pickProject(p.id),
+    }));
+    // A search is for a project: what else the menu offers does not stand before the one found.
+    if (query) return found;
     return [
       {
         label: t("tasks.newNoProject"),
@@ -228,14 +236,7 @@ export function NewTaskDialog({
         checked: !projectId,
         onSelect: () => pickProject(NONE),
       },
-      ...shown.map((p, i) => ({
-        label: p.title,
-        description: p.folders.length > 1 ? `${shortHome(p.path)} · ${t("project.folderCount", { count: p.folders.length })}` : shortHome(p.path),
-        type: "radio" as const,
-        divider: i === 0,
-        checked: p.id === projectId,
-        onSelect: () => pickProject(p.id),
-      })),
+      ...found,
       {
         label: t("new.addProject"),
         divider: true,
@@ -455,22 +456,8 @@ export function NewTaskDialog({
             aria-label={t("new.project")}
             items={projectItems}
             width={300}
-            onOpenChange={(open) => {
-              if (!open) setProjectSearch("");
-            }}
-            header={
-              <div {...stylex.props(newTaskPillStyles.menuHead)}>
-                <TextField
-                  aria-label={t("new.searchProjects")}
-                  placeholder={t("new.searchProjects")}
-                  value={projectSearch}
-                  clearable
-                  onClear={() => setProjectSearch("")}
-                  onChange={(e) => setProjectSearch(e.target.value)}
-                  onKeyDown={onMenuSearchKeyDown(false)}
-                />
-              </div>
-            }
+            search={{ label: t("new.searchProjects"), value: projectSearch, onChange: setProjectSearch }}
+            empty={t("new.noProjects")}
             trigger={({ open, triggerProps }) => (
               <NewTaskPill icon={project ? IconFolder1 : IconHome} label={project?.title ?? t("new.project")} open={open} caret {...triggerProps} />
             )}
