@@ -6,6 +6,9 @@ import UIKit
 
 /// A chat's page and the system's keyboard, on a clock that the test steps by frames. SwiftUI takes its way from the
 /// keyboard alone: a safe area that grows in an animation of ours it does not follow.
+///
+/// There is one keyboard for all windows of an app, and a page left in another test's window can take it out at the side for
+/// as long as the app runs. So `scripts/ios-test.sh` runs these in an app of their own.
 @MainActor
 private final class DockLab {
     /// One frame as it is on screen.
@@ -70,22 +73,13 @@ private final class DockLab {
             sequence(first: list as UIResponder, next: \.next).lazy
                 .compactMap { $0 as? ChatHistoryController }.first)
         let (history, list) = (history, list)
-        // The keyboard of the test before is gone.
+        // The keyboard of the case before is gone.
         let keyboard = keyboard
         await waitUntil {
             !history.rows.isEmpty && list.contentOffset.y > 0 && keyboard.frame.minY >= root.view.bounds.height
         }
         await history.settled()
-        // A page left in another window may have taken the keyboard out at the side. It is back in its place once it was away
-        // for as long as that takes, which the frames below do not give it.
-        var isAside = false
-        repeat {
-            await type(true)
-            await settle()
-            isAside = keyboard.frame.minX != 0
-            await type(false)
-            await settle()
-        } while isAside
+        await settle()
         let layer = root.view.layer
         CATransaction.flush()
         layer.timeOffset = layer.convertTime(CACurrentMediaTime(), from: nil)
@@ -122,7 +116,22 @@ private final class DockLab {
         CATransaction.flush()
     }
 
-    private var isUp: Bool { keyboard.frame.minY < window.bounds.height - 100 }
+    private var isUp: Bool { keyboard.frame.minX == 0 && keyboard.frame.minY < window.bounds.height - 100 }
+
+    /// Where the keyboard is and who has it, for a test that waits for it in vain.
+    private var scene: String {
+        func first(_ view: UIView) -> UIView? {
+            view.isFirstResponder ? view : view.subviews.lazy.compactMap { first($0) }.first
+        }
+        let windows = (window.windowScene?.windows ?? []).map { it in
+            let root = it.rootViewController.map { String("\(Swift.type(of: $0))".prefix(60)) } ?? "empty"
+            let typesIn = first(it).map { ", first responder \(Swift.type(of: $0))" } ?? ""
+            return (it === window ? "ours" : root) + (it.isHidden ? ", hidden" : "") + (it.isKeyWindow ? ", key" : "")
+                + typesIn
+        }
+        return "keyboard at \(keyboard.frame.origin) in \(window.bounds.size), windows: \(windows)"
+    }
+
     private var coordinator: PasteableComposerTextView.Coordinator? {
         field.delegate as? PasteableComposerTextView.Coordinator
     }
@@ -141,17 +150,23 @@ private final class DockLab {
         }
         // Without a pause: what SwiftUI animates is on its way by the time of the Mac.
         for _ in 0..<50 where !isOnItsWay() { await Task.yield() }
-        await waitUntil { isOnItsWay() }
+        let end = ContinuousClock.now + .seconds(20)
+        while !isOnItsWay() {
+            guard ContinuousClock.now < end else {
+                Issue.record("The keyboard does not \(on ? "come up" : "go away"): \(scene)")
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
-    /// The keyboard is up, or away, and nothing moves. Another test's window can become the key one meanwhile.
+    /// The keyboard is up, or away, and nothing moves.
     func rest(typing on: Bool) async {
-        repeat {
-            await type(on)
-            pass(40)
-            await settle()
-            pass(1)
-        } while isUp != on
+        await type(on)
+        pass(40)
+        await settle()
+        pass(1)
+        if isUp != on { Issue.record("The keyboard does not stay \(on ? "up" : "away"): \(scene)") }
     }
 
     func scroll(by dy: CGFloat) {
@@ -186,7 +201,7 @@ private final class DockLab {
     }
 }
 
-@Suite("The composer, its bars and the messages go with the keyboard", .serialized, .keyboard)
+@Suite("The composer, its bars and the messages go with the keyboard", .serialized)
 @MainActor
 struct ChatDockTests {
     /// The composer is in every frame where the keyboard takes it. The messages are as far from it as before, or on the way

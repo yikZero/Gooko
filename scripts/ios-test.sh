@@ -4,6 +4,7 @@
 # read its pairing from the Keychain. Shut down again afterwards, so `xcrun simctl … booted` keeps meaning that one.
 # Extra arguments go to xcodebuild:
 #   scripts/ios-test.sh "-only-testing:GookoTests/ChatScrollLabTests"
+# Without a choice of tests it runs them all, in two launches of the app: those of ALONE go last, by themselves.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,6 +13,9 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 IOS_DIR="$ROOT_DIR/apps/ios"
 TEST_DEVICE="${GOOKO_TEST_SIM_NAME:-Gooko Tests}"
 DEVICE_TYPE="${GOOKO_TEST_SIM_TYPE:-iPhone 17 Pro}"
+# It measures the system's keyboard, which an app has one of: another test can take it, or leave it out at the side for as
+# long as the app runs.
+ALONE="GookoTests/ChatDockTests"
 
 find_udid() {
   node -e '
@@ -40,11 +44,50 @@ STATE="$(xcrun simctl list devices -j | node -e '
     if (dev) { console.log(dev.state); process.exit(0); }
   }
 ' "$UDID")"
-if [ "$STATE" != "Booted" ]; then
-  trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true' EXIT
-fi
+PARTS="$(mktemp -d)"
+tidy() {
+  rm -rf "$PARTS"
+  [ "$STATE" = "Booted" ] || xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+}
+trap tidy EXIT
 
 cd "$IOS_DIR"
 xcodegen generate
-xcodebuild test -project Gooko.xcodeproj -scheme Gooko -destination "id=$UDID" -derivedDataPath DerivedData \
-  CODE_SIGNING_ALLOWED=NO "$@"
+xcode() {
+  xcodebuild "$@" -project Gooko.xcodeproj -scheme Gooko -destination "id=$UDID" -derivedDataPath DerivedData \
+    CODE_SIGNING_ALLOWED=NO
+}
+
+case " $*" in
+  *" -only-testing"* | *" -skip-testing"*)
+    xcode test "$@"
+    exit
+    ;;
+esac
+
+# One result for both launches, where the caller asked for it.
+RESULT=""
+ARGS=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-resultBundlePath" ]; then
+    RESULT="$2"
+    shift
+  else
+    ARGS+=("$1")
+  fi
+  shift
+done
+xcode build-for-testing ${ARGS[@]+"${ARGS[@]}"}
+CODE=0
+xcode test-without-building ${ARGS[@]+"${ARGS[@]}"} "-skip-testing:$ALONE" -resultBundlePath "$PARTS/most.xcresult" || CODE=$?
+echo "==> $ALONE, in an app of its own"
+xcode test-without-building ${ARGS[@]+"${ARGS[@]}"} "-only-testing:$ALONE" -resultBundlePath "$PARTS/alone.xcresult" || CODE=$?
+if [ -n "$RESULT" ]; then
+  RESULTS=("$PARTS"/*.xcresult)
+  if [ ${#RESULTS[@]} -gt 1 ]; then
+    xcrun xcresulttool merge --output-path "$RESULT" "${RESULTS[@]}"
+  else # The other launch did not get as far as its result.
+    cp -R "${RESULTS[0]}" "$RESULT"
+  fi
+fi
+exit "$CODE"
