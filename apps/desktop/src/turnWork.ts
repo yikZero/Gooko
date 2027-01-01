@@ -105,6 +105,19 @@ export function foldedTurn(groups: readonly WorkGroup[], reply: TurnReply | unde
   return { hasWork, ...(kept === undefined ? {} : { kept }), answered: answered && kept !== undefined };
 }
 
+/**
+ * The turns before the one at work that are of the same run, back to the last that has its answer: their person wrote
+ * while it was at work, and all of it stays to be seen until the run is over. `last`: the newest message of each.
+ */
+export function turnsGoingOn(
+  turns: readonly { readonly id: string; readonly last: { readonly seq: number; readonly turn?: string; readonly reply?: TurnReply } }[],
+  live: { readonly id?: string; readonly after?: number },
+): ReadonlySet<string> {
+  const before = turns.filter(({ last }) => live.id === undefined || last.turn !== live.id);
+  const from = before.findLastIndex(({ last }) => live.after === undefined || last.seq <= live.after || last.reply?.done);
+  return new Set(before.slice(from + 1).map(({ id }) => id));
+}
+
 /** What came after the answer without being work of the turn's goes before it: nothing stands under the last words. */
 export function answerLast(groups: readonly WorkGroup[], answer: string): readonly WorkGroup[] {
   const last = groups.at(-1);

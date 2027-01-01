@@ -188,6 +188,7 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         ...(entry.reply ? { reply: entry.reply } : {}),
         ...(entry.stop ? { stop: entry.stop } : {}),
         ...(entry.expectingTools ? { expectingTools: true } : {}),
+        ...(entry.gaveWay ? { gaveWay: true } : {}),
         tooLarge: true,
       };
     case "tool_result": {

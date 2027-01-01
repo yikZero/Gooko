@@ -216,7 +216,8 @@ export type ToolEnd = "failed" | "stopped" | "cut";
 
 /**
  * What of a turn stands for all of it once it is over (`src/shared/turn-tally.ts`): its words from the part `from` on.
- * `done`: no step came after them, so they are its answer, and not only the last thing it said on its way.
+ * `done`: no step came after them, and they did not give way to what its person wrote meanwhile: they are its answer, and
+ * not only the last thing it said on its way.
  */
 export interface TurnReply {
   readonly from: string;
@@ -276,6 +277,8 @@ export type ProjectedEntry =
       readonly stop?: EntryStop;
       /** True when Pi stopped with `stopReason === "toolUse"` (clients compute `cut` when tools remain unanswered after streaming ends). */
       readonly expectingTools?: true;
+      /** It stopped for what its person wrote meanwhile (`src/agent/giving-way.ts`): the run goes on with that. */
+      readonly gaveWay?: true;
       readonly tooLarge?: true;
     })
   | (ProjectedEntryBase & {

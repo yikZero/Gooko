@@ -189,7 +189,8 @@ function countEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: 
     case "assistant": {
       const calls = entry.parts.flatMap((part) => (part.type === "tool_call" ? [{ callId: part.callId, card: Boolean(part.questions?.length) }] : []));
       const led = ledBy(entry.parts, tally.thoughts ?? []);
-      const reply = repliedWith(entry.parts, tally.reply);
+      const said = repliedWith(entry.parts, tally.reply);
+      const reply = said && entry.gaveWay ? { ...said, done: false } : said;
       const next: TurnTally = {
         ...workedUntil(tally, entry.timestamp),
         thoughts: led.thoughts,

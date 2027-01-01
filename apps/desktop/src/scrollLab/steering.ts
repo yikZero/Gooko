@@ -80,8 +80,9 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     const answerAt = lab.turn.findLastIndex((e) => e.kind === "assistant");
     const [answer, before] = [lab.turn[answerAt] as Extract<ProjectedEntry, { kind: "assistant" }>, lab.turn.slice(0, answerAt)];
     const { id } = before[0]!;
+    const after = before[0]!.seq - 1;
     const thought = { type: "thinking" as const, id: "better", text: "Which of the two is better? ".repeat(8) };
-    await lab.apply(stores(before, liveTurn({ is: "thinking", part: thought.id }, { id, answer: { at: answer.seq, parts: [thought] } })));
+    await lab.apply(stores(before, liveTurn({ is: "thinking", part: thought.id }, { id, after, answer: { at: answer.seq, parts: [thought] } })));
     await lab.sleep(500);
     const above = `turn:${id}`;
     const text = "Also check the settings page.";
@@ -103,7 +104,7 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     })();
     const entry: ProjectedEntry = { seq: answer.seq, id: "steered", turn: "steered", kind: "user", text, key: "q1" };
     flushSync(() => {
-      lab.setView(stores([entry], liveTurn({ is: "thinking" }, { id: entry.id })));
+      lab.setView(stores([entry], liveTurn({ is: "thinking" }, { id: entry.id, after })));
       lab.setSteers([]);
     });
     for (let i = 0; i < 10; i++) await lab.frame();
@@ -114,8 +115,13 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     const thinking = [...lab.box().querySelectorAll("*")].filter((el) => el.children.length === 0 && SAYS_THINKING.test(el.textContent)).length;
     lab.truthy("that it thinks is said once", thinking === 1, String(thinking));
     lab.atMost("the steps above stay open", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
+    // Opened anew in the middle of it, as after a restart of the app.
+    await lab.unmount();
+    await lab.mount([...lab.entries()], liveTurn({ is: "thinking" }, { id: entry.id, after }));
+    await lab.sleep(300);
+    lab.atMost("also when the conversation is opened anew", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
     const [, next] = asServed([entry, { ...answer, seq: answer.seq + 1, id: "answer-to-it" }]);
-    await lab.apply(stores([next!], liveTurn({ is: "closing" }, { id: entry.id })));
+    await lab.apply(stores([next!], liveTurn({ is: "closing" }, { id: entry.id, after })));
     await lab.sleep(500);
     lab.atMost("also as the next is answered", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
     await lab.apply((v) => ({ ...v, turn: undefined }));

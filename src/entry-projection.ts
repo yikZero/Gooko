@@ -3,6 +3,7 @@
 // files come from `file_refs JOIN files`, and assistant Markdown targets are rewritten via `mdast-util-from-markdown`.
 
 import { homedir } from "node:os";
+import { gaveWay } from "./agent/giving-way.ts";
 import { fitToolArgs } from "./conversation-fit.ts";
 import { rewriteAssistantMarkdown } from "./files/projection.ts";
 import { extractToolImagePaths } from "./files/target.ts";
@@ -641,6 +642,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       ...(thinkingMs !== undefined ? { thinkingMs } : {}),
       ...(stop ? { stop } : {}),
       ...(expectingTools ? { expectingTools } : {}),
+      ...(gaveWay(message) ? { gaveWay: true } : {}),
     };
   }
 

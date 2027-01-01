@@ -38,6 +38,8 @@ export type LivePart = { readonly type: "thinking" | "text"; readonly id: string
 export interface LiveTurn {
   /** As on its entries (`turn`); none before the message it answers is stored. */
   readonly id?: string;
+  /** The newest entry from before its run: what came after that is of the same run, also turns its person wrote after. */
+  readonly after?: number;
   readonly clock: TurnClock;
   readonly now: TurnNow;
   /** The message being written. Its parts keep their ids once it is stored. */
@@ -75,6 +77,8 @@ export interface ServerFacts {
   readonly now: number;
   readonly before: LiveTurn | undefined;
   readonly id: string | undefined;
+  /** As `LiveTurn.after`. */
+  readonly after: number | undefined;
   /** When it began, later by as long as it waited for its person. None while that is not known: before its message is stored, and before the answer it goes on from is. */
   readonly since: number | undefined;
   /** How long it had taken at its last stored message. */
@@ -120,6 +124,7 @@ export function liveTurn(agent: AgentLive | undefined, f: ServerFacts): LiveTurn
   const steps = Object.fromEntries([...kept, ...told]);
   return {
     ...(f.id === undefined ? {} : { id: f.id }),
+    ...(f.after === undefined ? {} : { after: f.after }),
     clock: clockOf(is, same ? f.before : undefined, f),
     now,
     ...(answer && parts?.length ? { answer: { at: answer.at, parts } } : {}),

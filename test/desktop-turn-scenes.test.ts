@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { assembleTurnBase, withWritten } from "../apps/desktop/src/turnAssembly.ts";
-import { foldedTurn, nowLine, standingSteps, withoutOpenThought, workGroups } from "../apps/desktop/src/turnWork.ts";
+import { foldedTurn, nowLine, standingSteps, turnsGoingOn, withoutOpenThought, workGroups } from "../apps/desktop/src/turnWork.ts";
 import type { ProjectedEntry, ServerMessage } from "../src/protocol.ts";
 import { fakeClient } from "./fake-desktop.ts";
 import { type Facts, facts, wordsOf } from "./turn-reader.ts";
@@ -120,5 +120,29 @@ for (const scene of scenes) {
     // Not the last one: that it is missing shows with the next.
     for (let lost = 1; lost < scene.frames.length - 1; lost += 1)
       assert.equal(wordsOf(facts(await play(ctx, scene, keepsWords(scene, `frame ${lost} lost`), lost))), wordsOf(facts(whole)), `frame ${lost} was lost`);
+  });
+}
+
+/** The turns before the one at work that stay open with it, as the app of someone who opened the conversation just now has them. */
+function openAbove({ entries, turn }: View): readonly string[] {
+  const last = new Map(entries.flatMap((entry) => (entry.kind === "assistant" && entry.turn !== undefined ? [[entry.turn, entry] as const] : [])));
+  return turn ? [...turnsGoingOn([...last].map(([id, entry]) => ({ id, last: entry })), turn)] : [];
+}
+
+for (const [name, stays] of [
+  ["steer", true],
+  ["give-way", true],
+  ["follow-up", false],
+] as const) {
+  test(`${name}: what was done before its person wrote ${stays ? "stays open until the run is over" : "has its answer, and folds"}`, async (ctx) => {
+    const scene = scenes.find((each) => each.name === name)!;
+    const seen = new Set<string>();
+    const end = await play(ctx, scene, (view) => {
+      for (const id of openAbove(view)) seen.add(id);
+      const [first, second] = drawn(view);
+      if (second?.live) assert.deepEqual(openAbove(view), stays ? [first!.id] : []);
+    });
+    assert.equal(seen.size, stays ? 1 : 0);
+    assert.deepEqual(openAbove(end), [], "the run is over");
   });
 }

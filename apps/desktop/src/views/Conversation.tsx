@@ -40,7 +40,7 @@ import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
 import { isShownInTurn, shownReceipts } from "../receipts.ts";
 import { assembleTurnBase, type TurnCompaction, type TurnSegment, type TurnStop, visibleTurnSegments, withWritten } from "../turnAssembly.ts";
-import { foldedTurn, workGroups } from "../turnWork.ts";
+import { foldedTurn, turnsGoingOn, workGroups } from "../turnWork.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
 import { CompactionItem } from "./conversation/CompactionItem.tsx";
 import { ConversationScrollChrome, type ScrollChromeHandle } from "./conversation/ConversationScrollChrome.tsx";
@@ -726,7 +726,8 @@ export function Conversation({
   const isCompacting = !view.anchorHasNewer && isOrganizing(view);
   const isQueued = live?.now.is === "starting" && live.now.queued === true;
   const heldNote = isCompacting ? t("queue.afterCompaction") : isQueued ? t("tasks.state.queued") : undefined;
-  const isLiveItem = (item: DisplayItem) => item.kind === "assistant" && live?.id !== undefined && item.entries.at(-1)!.turn === live.id;
+  const liveId = live?.id;
+  const isLiveItem = (item: DisplayItem) => item.kind === "assistant" && liveId !== undefined && item.entries.at(-1)!.turn === liveId;
   const hasLiveRow = items.some(isLiveItem);
   // A message drawn at the tail starts a turn (one sent while a turn runs queues instead): its live line shows with it,
   // so the run starting a moment later changes nothing on screen. One that waits for room says that instead.
@@ -752,9 +753,6 @@ export function Conversation({
   const waiting = Boolean(view.dock?.queue.length || view.dock?.handoff.length || sending?.length || pendingSteers?.length);
   // In a turn that goes on it is a step of that.
   const showCompacting = isCompacting && !live && compactingShows(view, longTerm, waiting);
-  /** The messages sent for a turn while it ran, by their command: a queued one that begins the next turn is not among them. */
-  const [steered, setSteered] = useState<ReadonlySet<string>>(new Set());
-  if (pendingSteers?.some((item) => !steered.has(item.id))) setSteered(new Set([...steered, ...pendingSteers.map((item) => item.id)]));
 
   const { answersByTurnId, absorbedAnswersByTurnId, askedQuestionsByUserId, absorbedAnswerIds, absorbedToTurnId, absorbedSendingKeys } = useMemo(
     () => linkTurnDecisions(items, results, sending, Boolean(view.anchorHasNewer), isCompacting),
@@ -849,16 +847,15 @@ export function Conversation({
   const askedMeanwhile = useMemo<ReadonlySet<string>>(() => new Set(askedKey ? askedKey.split("\n") : []), [askedKey]);
 
   const liveRowAt = hasLiveRow ? visibleItems.findLastIndex(isLiveItem) : -1;
-  /** The turns of the run that goes on: its person wrote between them and it. */
-  const goingOn = useMemo(() => {
-    const ids = new Set<string>();
-    if (!isGoing) return ids;
-    for (const item of visibleItems.toReversed()) {
-      if (item.kind === "assistant") ids.add(item.id);
-      else if (item.kind === "user" && !steered.has(item.entry.key ?? "")) break;
-    }
-    return ids;
-  }, [isGoing, visibleItems, steered]);
+  const runAfter = live?.after;
+  const goingOn = useMemo(
+    () =>
+      turnsGoingOn(
+        visibleItems.flatMap((item) => (item.kind === "assistant" ? [{ id: item.id, last: item.entries.at(-1)! }] : [])),
+        { id: liveId, after: runAfter },
+      ),
+    [runAfter, liveId, visibleItems],
+  );
 
   // Built per history change, not per streamed frame: the settled rows are the same elements across live tokens, so
   // React skips them and only the live turn renders again.
