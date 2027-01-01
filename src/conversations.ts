@@ -320,6 +320,8 @@ export class ConversationHost {
     return runState.hasActiveRun(this.#runtimes.get(id)?.runs);
   }
 
+  /** `TurnTeller.answeredEnds`. */
+  readonly answeredEnds = (id: string): Promise<void> | undefined => this.#turns.answeredEnds(this.#runtime(id));
   /** Whether a turn has ended and is still being settled (stored, reported) before the conversation counts as stopped. */
   readonly isSettling = (id: string): boolean => runState.hasSettlingRun(this.#runtimes.get(id)?.runs);
   /** Whether a conversation other than `id` and `except` is running a turn now. */
@@ -602,9 +604,10 @@ export class ConversationHost {
     }
     runtime.pending += 1;
     const epoch = runtime.stopEpoch;
-    const midTurn = fromPerson && prepared!.intent === "chat" ? loadPersonSettings(this.#home, row.userId).midTurn : "follow_up";
-    const tracked = Handoff.track(key, command, prepared!, fromPerson, midTurn);
-    runtime.handoff.add(tracked, runState.hasActiveRun(runtime.runs));
+    const isNext = fromPerson && this.#turns.isAnswered(runtime); // for its person the turn is over: this one begins the next
+    const waits = isNext ? "steer" : fromPerson && prepared!.intent === "chat" ? loadPersonSettings(this.#home, row.userId).midTurn : "follow_up";
+    const tracked = Handoff.track(key, command, prepared!, fromPerson, waits);
+    runtime.handoff.add(tracked, runState.hasActiveRun(runtime.runs) && !isNext);
     this.broadcastDock(id);
     if (runtime.awaitingRoom) this.#room.wake(); // with a person's message it may go first
     const result = runtime.dispatch
@@ -627,8 +630,7 @@ export class ConversationHost {
   received(key: string, id: string, language?: ClientContext["language"]): RpcResult<"conversations.commands.get"> {
     const previous = this.#store.commandState(key);
     if (previous?.conversation !== id) return { received: false };
-    const { status, error, givenBack } = convInput.previousCommandAck(key, id, previous, this.#inFlight, this.#runtimes.get(id)?.handoff, language);
-    return { received: status === "duplicate", ...(givenBack ? { givenBack } : {}), ...(error ? { error } : {}) };
+    return convInput.received(key, id, previous, this.#inFlight, this.#runtimes.get(id)?.handoff, language);
   }
 
   /** Entry ids in Pi's own session (the source the projection follows), for reconciliation checks. */
@@ -854,7 +856,7 @@ export class ConversationHost {
       } else {
         cancelPromptRun();
         const currentId = disposition === "queued" ? (sentDuringRunId ?? runState.activeRunOf(runtime.runs)?.id) : undefined;
-        this.#store.setCommandRunId(key, currentId ?? null);
+        if (disposition !== "queued" || !inFlight.isOfRun) this.#store.setCommandRunId(key, currentId ?? null);
       }
       if (disposition === undefined) {
         return failCancelled();

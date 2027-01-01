@@ -118,14 +118,12 @@ extension ChatHistoryController {
         return cell.rowView.contextMenuTargetedPreview(at: local)
     }
 
-    /// The row an earlier row became: the streaming draft becomes the stored message in the same place (the last row,
-    /// if it is an answer; a draft cleared without one has none).
+    /// The row an earlier row became: what was begun below a message gets a row of its own once the turn has a name.
     func successor(of id: String) -> String? { successor(of: id, in: rows) }
 
     func successor(of id: String, in rows: [ChatRow]) -> String? {
-        guard id == "live-draft", !rows.contains(where: { $0.id == id }) else { return id }
-        guard let last = rows.last, case .assistant = last.kind else { return nil }
-        return last.id
+        guard id == ChatRow.nextId, !rows.contains(where: { $0.id == id }) else { return id }
+        return rows.last { if case .assistant = $0.kind { true } else { false } }?.id
     }
 
     /// After collapsing a long message from its end: if its top is above the screen, bring it back to the top edge.

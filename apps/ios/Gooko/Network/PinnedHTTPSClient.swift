@@ -5,6 +5,8 @@ import Synchronization
 /// Optional conversation subscription piggybacked onto `hello` to save 1 full RTT on reconnect.
 public struct HelloSubscribe: Sendable, Encodable, Equatable {
     public let conversation: String
+    /// What goes on comes as one value, until protocol 22, when there is nothing else.
+    public let turn = true
     public let since: SubscribeSince?
 
     public init(conversation: String, since: SubscribeSince? = nil) {

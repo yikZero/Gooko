@@ -30,6 +30,7 @@ import type {
 } from "./protocol.ts";
 import { quoteForModel } from "./shared/message-quote.ts";
 import { briefWithPersonWords } from "./shared/person-words.ts";
+import type { RpcResult } from "./shared/rpc-contracts.ts";
 import type { CommandRecordMeta } from "./store.ts";
 
 export interface CommandInputMeta {
@@ -192,4 +193,10 @@ export function previousCommandAck(
   if (givenBack) return { t: "ack", key, status: "duplicate", givenBack };
   const known = previous.state === "failed" || previous.state === "cancelled";
   return failedAck(key, (known && previous.error) || pick(known ? REFUSALS.notSent : REFUSALS.unconfirmed, language));
+}
+
+/** `previousCommandAck`, for an app that only asks (`conversations.commands.get`). */
+export function received(...asked: Parameters<typeof previousCommandAck>): RpcResult<"conversations.commands.get"> {
+  const { status, error, givenBack } = previousCommandAck(...asked);
+  return { received: status === "duplicate", ...(givenBack ? { givenBack } : {}), ...(error ? { error } : {}) };
 }

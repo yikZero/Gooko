@@ -29,9 +29,8 @@ struct ChatRow: Sendable, Equatable {
             time: String? = nil)
         case compaction(summary: String, time: String? = nil)
         case routineResult(title: String, body: String)
-        /// Generating, before the first token (or organizing conversation memory).
-        /// `marked`: with the working mark; without one where a turn at work above it has its own.
-        case thinking(label: String = L10n.t("chat.row.thinking"), detail: String? = nil, marked: Bool = true)
+        /// The conversation's memory is being organized, outside of a turn.
+        case organizing(label: String)
     }
 
     let id: String
@@ -68,8 +67,8 @@ struct ChatRow: Sendable, Equatable {
             return summary.isEmpty ? nil : summary
         case .routineResult(_, let body):
             return body
-        case .thinking(_, let detail, _):
-            return detail
+        case .organizing:
+            return nil
         }
     }
     /// The latest finished turn's "需要你：…" line.
@@ -80,16 +79,18 @@ struct ChatRow: Sendable, Equatable {
     var decisionAnswers: [AnsweredItem] = []
     /// DisplayItem IDs absorbed into this row (used to resolve search jumps cleanly).
     var absorbedIds: [String] = []
-    /// True on the newest settled assistant turn at the latest tail (drives `TurnEndLine` hints and stopped-turn preview).
+    /// True on the newest settled assistant turn at the latest tail (drives `TurnEndLine` hints).
     var isLatestTurn = false
-    /// False while this row's turn still runs (what it writes now may be the row below): what the turn kept for good is
-    /// said once, under its answer, when it has settled.
-    var settled = true
-    /// The words under its bar are the last it said, not an answer: steps came after them.
-    var endsInSteps = false
-    var livePart: LivePart? = nil
-    /// The person wrote into this turn while it ran, and it goes on below their message: its steps stay as they were shown.
-    var staysOpen = false
+    /// The server has it as the turn that goes on.
+    var isLive = false
+    /// What it is at, while it works: not once it only ends its sentence, or its answer is given.
+    var work: TurnAtWork? = nil
+    /// What stands of it once it is over and its head closed.
+    var fold: FoldedTurn? = nil
+    /// Its last steps were broken off.
+    var isCut = false
+    /// The cards its person answered while it waited on them.
+    var cards: [AnsweredCard] = []
     /// A message the agent does not have yet: what it waits for, under the bubble (the row is drawn faded).
     var pendingNote: String? = nil
     /// On an assistant's message: what its person wrote that led to it, a text for each of theirs
@@ -108,217 +109,9 @@ struct ChatRow: Sendable, Equatable {
                 || markdownTexts.contains { $0.contains("![") }
         case .trigger, .routineResult, .notice, .compaction:
             markdownTexts.contains { $0.contains("![") }
-        case .thinking:
+        case .organizing:
             false
         }
-    }
-
-    static func rows(
-        items: [DisplayItem],
-        draft: [TurnSegment],
-        isGenerating: Bool,
-        isCompacting: Bool = false,
-        compactionReason: String? = nil,
-        retry: RetryStatus? = nil,
-        /// Up to where the turn at work has folded (`LiveTurnFold`).
-        fold: ([TurnSegment], _ writes: Bool) -> MessageParser.LiveFold? = MessageParser.LiveFold.due,
-        atLatest: Bool = true,
-        pendingNotes: [PendingNoteSummary] = [],
-        assistantName: String? = "Gooko",
-        sending: [SendingMessage] = [],
-        /// Messages the turn going on has not read, and the turns that were written into, which do not fold.
-        steers: [SendingMessage] = [], steeredTurns: Set<String> = [],
-        /// The row each turn was drawn in (`joinWordlessTurns`).
-        places: [String: String] = [:],
-        next: DockNext? = nil,
-        /// A reply of `next` was tapped: its buttons go, and the to-do line does not come back in their place.
-        replySent: Bool = false,
-        /// The running turn waits on its `ask_user` card: its steps rest, and its head says it waits on the person.
-        waitingForAnswer: Bool = false
-    ) -> [ChatRow] {
-        var rows: [ChatRow] = []
-        let includeSending =
-            !sending.isEmpty && atLatest
-            && (draft.isEmpty
-                || Self.hasInFlightDecisionAnswer(sending, atLatest: atLatest, isCompacting: isCompacting))
-        let (items, joined) = joinWordlessTurns(
-            includeSending ? items + sending.map(\.item) : items, places: places)
-        // The draft continues the turn the list ends on: its steps join that turn's (Desktop draws the stored turn and
-        // its draft as one). What follows those steps stays the draft's row, under the head of the stored one.
-        var liveStored: [TurnSegment]?
-        var draft = draft
-        // That it waits is said by its head and the card, not by a step as well.
-        if waitingForAnswer { draft = Self.withoutAsking(draft) }
-        let steers = atLatest ? steers : []
-        let givesWay =
-            isGenerating && !isCompacting && retry == nil && !waitingForAnswer
-            && Self.givesWay(draft: draft, to: steers)
-        if givesWay { draft = Self.lastWords(of: draft) }
-        let linked = Self.linkDecisionAnswers(items)
-        if isGenerating, sending.isEmpty, let last = items.last,
-            case .assistant(_, let segments, _, _, _, _, _, _, _) = last,
-            !Self.isHiddenPendingAskTurn(
-                last, hasMergedAnswers: linked.answersByAssistantIndex[items.count - 1]?.isEmpty == false)
-        {
-            let live = liveTurn(segments, draft: draft)
-            liveStored = live.stored
-            draft = live.draft
-        }
-        let retry = atLatest ? retry : nil
-        var hasHead = false
-        if isGenerating {
-            if isCompacting {
-                // A step like the one it becomes: what was said before it is whole.
-                let words = L10n.t(
-                    compactionReason == "overflow" ? "chat.row.compactingOverflow" : "chat.row.compacting")
-                draft = Self.adding(.doing(words: words), to: draft)
-                if let stored = liveStored {
-                    let live = liveTurn(stored, draft: draft)
-                    liveStored = live.stored
-                    draft = live.draft
-                }
-            }
-            // What woke it is told in the head.
-            let isWoken =
-                Self.linkSystemTriggers(items, hasLiveDraft: false)
-                .triggersByAssistantIndex[items.count - 1] != nil
-            let view = MessageParser.liveView(
-                stored: liveStored ?? [], draft: draft, fold: fold((liveStored ?? []) + draft, !draft.isEmpty),
-                inDraft: liveStored == nil, needsHead: liveStored != nil && (waitingForAnswer || isWoken),
-                doing: retry.map { L10n.t("chat.row.retrying", $0.attempt, $0.maxAttempts) })
-            if liveStored != nil { liveStored = view.stored }
-            draft = view.draft
-            hasHead = view.hasHead
-        }
-        // The owner's to-do shows under the newest turn only: the last item that is not a notice, when nothing newer is
-        // beyond this window and nothing runs.
-        let todoIndex =
-            atLatest && !isGenerating
-            ? items.lastIndex {
-                switch $0 {
-                case .notice, .compaction, .trigger, .runResultCards: return false
-                default: return true
-                }
-            } : nil
-        // The turn's row stands before its first word when something woke it, whose line is in its head from then on.
-        let starting =
-            isGenerating && sending.isEmpty && !isCompacting && retry == nil && !waitingForAnswer && !givesWay
-        let triggerLinks = Self.linkSystemTriggers(items, hasLiveDraft: !draft.isEmpty || starting)
-        var previousRendered: DisplayItem?
-        var previousHadDecisionReceipt = false
-        for (index, item) in items.enumerated() {
-            if linked.absorbedUserIndices.contains(index) || triggerLinks.absorbedIndices.contains(index) { continue }
-            let mergedAnswers = linked.answersByAssistantIndex[index] ?? []
-            let mergedTriggers = triggerLinks.triggersByAssistantIndex[index] ?? []
-            if Self.isHiddenPendingAskTurn(item, hasMergedAnswers: !mergedAnswers.isEmpty) { continue }
-            let gap =
-                previousRendered.map {
-                    previousHadDecisionReceipt && { if case .assistant = item { true } else { false } }()
-                        ? 16 : gapAbove(item, previous: $0)
-                } ?? 0
-            previousRendered = item
-            previousHadDecisionReceipt = !mergedAnswers.isEmpty
-            switch item {
-            case .user:
-                if let row = userRow(item, gapAbove: gap) { rows.append(row) }
-            case .assistant(
-                let id, let segments, let toolImages, let stop, let files, let durationMs, let todo,
-                let timestampMs, _):
-                let isLiveTrailingTurn = liveStored != nil && index == items.count - 1
-                let staysOpen = !isLiveTrailingTurn && steeredTurns.contains(id)
-                let shown = Self.shown(
-                    segments, stop: stop, live: isLiveTrailingTurn ? liveStored ?? segments : nil, open: staysOpen)
-                let absorbed =
-                    (linked.absorbedIdsByAssistantIndex[index] ?? []) + mergedTriggers.map(\.id) + (joined[id] ?? [])
-                rows.append(
-                    ChatRow(
-                        id: id,
-                        kind: .assistant(
-                            segments: shown.segments,
-                            toolImages: toolImages,
-                            stop: stop,
-                            files: files,
-                            streaming: isLiveTrailingTurn && draft.isEmpty && !waitingForAnswer && !givesWay,
-                            durationMs: isLiveTrailingTurn && !givesWay ? nil : durationMs,
-                            folded: shown.folded,
-                            triggers: mergedTriggers
-                        ),
-                        gapAbove: gap,
-                        timestampMs: timestampMs,
-                        // Replies stand in for the to-do line, also once one was tapped and the turn moves on.
-                        ownerTodo: index == todoIndex && next == nil ? todo : nil,
-                        quickReplies: index == todoIndex && !replySent ? next : nil,
-                        decisionAnswers: mergedAnswers,
-                        absorbedIds: absorbed,
-                        isLatestTurn: index == todoIndex,
-                        settled: !isLiveTrailingTurn,
-                        endsInSteps: shown.endsInSteps,
-                        livePart: !isLiveTrailingTurn || !hasHead || givesWay
-                            ? nil : waitingForAnswer ? .waits : draft.isEmpty ? nil : .goesOnBelow,
-                        staysOpen: staysOpen || (isLiveTrailingTurn && givesWay && draft.isEmpty)
-                    ))
-                if isLiveTrailingTurn {
-                    previousRendered = .assistant(id: id, segments: shown.segments, toolImages: [], files: [:])
-                }
-            case .notice(let id, let title, let preview, let body, let time, let count):
-                rows.append(
-                    ChatRow(
-                        id: id, kind: .notice(title: title, preview: preview, body: body, time: time, count: count),
-                        gapAbove: gap))
-            case .trigger(let id, let trigger):
-                rows.append(ChatRow(id: id, kind: .trigger(trigger), gapAbove: gap))
-            case .runResultCards(let id, let cards, let closed, let rest, let time):
-                rows.append(
-                    ChatRow(
-                        id: id, kind: .runResultCards(cards: cards, closed: closed, rest: rest, time: time),
-                        gapAbove: gap))
-            case .compaction(let id, let summary, let time):
-                rows.append(ChatRow(id: id, kind: .compaction(summary: summary, time: time), gapAbove: gap))
-            case .routineResult(let id, let title, let body):
-                rows.append(ChatRow(id: id, kind: .routineResult(title: title, body: body), gapAbove: gap))
-            }
-        }
-        // What woke it begins a turn of its own, though its line is in the head by now.
-        let beginsAfterReply =
-            !triggerLinks.liveTriggers.isEmpty
-            && { if case .assistant = previousRendered { true } else { false } }()
-        let draftGap: CGFloat =
-            previousHadDecisionReceipt
-            ? 16 : beginsAfterReply ? Self.turnGap : Self.draftGap(after: previousRendered, draft: draft)
-        if !draft.isEmpty || !triggerLinks.liveTriggers.isEmpty {
-            rows.append(
-                ChatRow(
-                    id: "live-draft",
-                    kind: .assistant(
-                        segments: draft, toolImages: [], stop: nil, files: [:], streaming: true,
-                        durationMs: nil, folded: false, triggers: triggerLinks.liveTriggers),
-                    gapAbove: draftGap,
-                    livePart: hasHead && liveStored != nil ? .underHead : nil
-                ))
-        } else if isCompacting && !isGenerating {
-            // In the place of the line that says so once it is done, from the start.
-            let line = DisplayItem.compaction(id: "live-compacting", summary: "", time: nil)
-            let label = L10n.t(
-                compactionReason == "overflow" ? "chat.row.compactingOverflow" : "chat.row.compacting")
-            rows.append(
-                ChatRow(
-                    id: "live-compacting", kind: .thinking(label: label),
-                    gapAbove: previousRendered.map { gapAbove(line, previous: $0) } ?? 0))
-            previousRendered = line
-        } else if isGenerating && !hasHead && !givesWay {
-            // Nothing to stand under a head yet, or words alone, which are over: that it goes on is said below them.
-            let label = L10n.t(waitingForAnswer ? "chat.row.waitingForAnswer" : "chat.row.thinking")
-            rows.append(ChatRow(id: "live-thinking", kind: .thinking(label: label), gapAbove: draftGap))
-        } else if let retry, !isGenerating {
-            rows.append(
-                ChatRow(
-                    id: "live-retrying",
-                    kind: .thinking(label: L10n.t("chat.row.retrying", retry.attempt, retry.maxAttempts)),
-                    gapAbove: draftGap))
-        }
-        rows += Self.steerRows(steers, after: previousRendered, draft: draft, givesWay: givesWay)
-        if atLatest, let notes = PendingNotesRow.row(pendingNotes, assistantName: assistantName) { rows.append(notes) }
-        return rows
     }
 }
 
@@ -329,7 +122,7 @@ enum ChatAction: Sendable, Hashable {
     case toggle(String)
     /// Shows the steps behind a line of a turn's timeline in a sheet.
     case openSteps(ChatStepsRef)
-    case continueAfterError
+    case retry
     case copy(String)
     case openFile(HostFile)
     case openConversation(String)
@@ -455,13 +248,12 @@ final class ChatTableNode: ChatDrawable, @unchecked Sendable {
 enum ChatLabelStyle: Sendable {
     case secondary
     case secondaryGray
-    case secondaryMediumGray
-    case secondaryMediumSecondary
+    /// The head of what opens below it: a time in it may count.
+    case head
     case footnoteSecondary
     case footnotePrimary
     case captionSecondary
     case captionTertiary
-    case thinkingPlaceholder
     case expandToggle
     case expandToggleOnAssistant
 }
@@ -474,7 +266,8 @@ enum ChatNode: @unchecked Sendable {
     case fileMark(CGRect, ChatLinkIcon)
     /// An assistant's picture, or its initial.
     case avatar(CGRect, ChatMentionAvatar)
-    case spinner(CGRect)
+    /// The mark of what goes on. `isStill`: it waits.
+    case spinner(CGRect, isStill: Bool = false)
     case code(CGRect, ChatCodeNode)
     case table(CGRect, ChatTableNode)
     case image(CGRect, ChatImageNode)
@@ -500,12 +293,17 @@ final class ChatRowLayout: @unchecked Sendable {
     let nodes: [ChatNode]
     let regions: [Region]
     let taskIds: [String]
+    /// Its words are being written: the next layout is mostly this one with more at its end.
+    let isLive: Bool
 
-    init(height: CGFloat, nodes: [ChatNode], regions: [Region] = [], taskIds: [String] = []) {
+    init(
+        height: CGFloat, nodes: [ChatNode], regions: [Region] = [], taskIds: [String] = [], isLive: Bool = false
+    ) {
         self.height = height
         self.nodes = nodes
         self.regions = regions
         self.taskIds = taskIds
+        self.isLive = isLive
     }
 }
 
@@ -579,18 +377,10 @@ enum ChatRowLayoutEngine {
                 rowId: row.id, text: text, files: files, answers: answers, sender: sender, quote: quote,
                 said: row.said)
             if let note = row.pendingNote { builder.pendingNote(note) }
-        case .assistant(
-            let segments, let toolImages, let stop, let files, let streaming, let durationMs, let folded,
-            let triggers):
-            let endedIncomplete = builder.assistant(
-                rowId: row.id, segments: segments, toolImages: toolImages, stop: stop,
-                files: files, streaming: streaming, settled: row.settled, endsInSteps: row.endsInSteps,
-                durationMs: durationMs, folded: folded,
-                decisionAnswers: row.decisionAnswers, isLatest: row.isLatestTurn, staysOpen: row.staysOpen,
-                livePart: row.livePart, triggers: triggers)
-            // What a settled turn kept for good, above the line that says what the owner has to do. Not while it runs:
-            // between two rounds the row is not streaming, and the receipts would show above what is written next.
-            if row.settled, !streaming { builder.receipts(TurnReceipts.of(segments)) }
+        case .assistant(let segments, _, let stop, let files, _, _, _, let triggers):
+            let endedIncomplete = builder.turn(row, segments: segments, stop: stop, files: files, triggers: triggers)
+            // What the turn kept for good, above the line that says what the owner has to do.
+            if !row.isLive { builder.receipts(TurnReceipts.of(segments)) }
             if !endedIncomplete, let todo = row.ownerTodo { builder.ownerTodo(todo) }
             if !endedIncomplete, let next = row.quickReplies { builder.quickReplies(next) }
         case .notice(let title, let preview, let body, _, let count, let tag):
@@ -605,19 +395,12 @@ enum ChatRowLayoutEngine {
             builder.compaction(rowId: row.id, summary: summary)
         case .routineResult(let title, let body):
             builder.routineResult(title: title, body: body)
-        case .thinking(let label, _, false):
-            builder.quietLine(key: "notice:\(row.id)", label: label, body: "", copyTitle: label)
-        case .thinking(let label, let detail, _):
-            let resolvedLabel: String = {
-                if row.id == "live-thinking", let sec = context.elapsedSec, sec >= 1 {
-                    return L10n.t("process.workingFor", MessageParser.formatTurnDuration(sec * 1000))
-                }
-                return label
-            }()
-            builder.thinkingPlaceholder(label: resolvedLabel, detail: detail)
+        case .organizing(let label):
+            builder.disclosureHeader(key: "", title: label, open: false, spin: true, opens: false)
         }
         return ChatRowLayout(
-            height: ceil(builder.y), nodes: builder.nodes, regions: builder.regions, taskIds: row.linkedTaskIds)
+            height: ceil(builder.y), nodes: builder.nodes, regions: builder.regions, taskIds: row.linkedTaskIds,
+            isLive: row.isLive)
     }
 
     struct Builder {
@@ -625,6 +408,8 @@ enum ChatRowLayoutEngine {
         var nodes: [ChatNode] = []
         var regions: [ChatRowLayout.Region] = []
         var y: CGFloat = 0
+        /// How far what is laid out now is set in, behind the line down the side of an opened turn.
+        var inset: CGFloat = 0
 
         static func measureWidth(_ text: String, font: UIFont) -> CGFloat {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
@@ -633,7 +418,7 @@ enum ChatRowLayoutEngine {
 
         var width: CGFloat { context.width }
         var palette: ChatPalette { context.palette }
-        var contentLeft: CGFloat { ChatMetrics.sideInset }
+        var contentLeft: CGFloat { ChatMetrics.sideInset + inset }
         var contentRight: CGFloat { width - ChatMetrics.sideInset }
 
         init(context: ChatLayoutContext) {
@@ -651,13 +436,11 @@ enum ChatRowLayoutEngine {
                 switch style {
                 case .secondary: (typo.secondary, palette.label)
                 case .secondaryGray: (typo.secondary, palette.muted)
-                case .secondaryMediumGray: (typo.secondaryMedium, palette.muted)
-                case .secondaryMediumSecondary: (typo.secondaryMedium, palette.muted)
+                case .head: (typo.secondaryDigits, palette.muted)
                 case .footnoteSecondary: (typo.footnote, palette.muted)
                 case .footnotePrimary: (typo.footnote, palette.label)
                 case .captionSecondary: (typo.caption, palette.muted)
                 case .captionTertiary: (typo.caption, palette.tertiaryLabel)
-                case .thinkingPlaceholder: (typo.secondary, palette.muted)
                 case .expandToggle:
                     (typo.secondaryMedium, palette.userBubbleText.copy(alpha: 0.85) ?? palette.userBubbleText)
                 case .expandToggleOnAssistant: (typo.secondaryMedium, palette.label.copy(alpha: 0.85) ?? palette.label)
@@ -813,132 +596,56 @@ enum ChatRowLayoutEngine {
 
         // MARK: Assistant
 
-        @discardableResult
-        mutating func assistant(
-            rowId: String,
-            segments: [TurnSegment],
-            toolImages: [AssistantToolImage],
-            stop: EntryStop?,
-            files: [String: FileObject],
-            streaming: Bool,
-            settled: Bool,
-            endsInSteps: Bool,
-            durationMs: Int?,
-            folded: Bool,
-            decisionAnswers: [AnsweredItem] = [],
-            isLatest: Bool = false,
-            staysOpen: Bool = false,
-            livePart: ChatRow.LivePart? = nil,
-            triggers: [SystemTriggerItem] = []
+        /// Returns whether it did not come to its end.
+        mutating func turn(
+            _ row: ChatRow, segments: [TurnSegment], stop: EntryStop?, files: [String: FileObject],
+            triggers: [SystemTriggerItem]
         ) -> Bool {
+            let rowId = row.id
+            let isLatest = row.isLatestTurn
             // How it ended is said once it has: an answer that failed is asked for again while the turn goes on.
-            let stop = settled && !streaming ? stop : nil
-            let isAborted: Bool = if case .aborted = stop { true } else { false }
-            let isTruncated: Bool = if case .length = stop { true } else { false }
+            let stop = row.isLive ? nil : stop
+            let isCut = row.isCut && stop == nil
+            let isLeaked: Bool = if case .aborted(leakedToolCall: .some) = stop { true } else { false }
             let isError: Bool = if case .error = stop { true } else { false }
-            let isLeaked: Bool = if case .aborted(let leaked, _) = stop, leaked != nil { true } else { false }
-            let isCut = MessageParser.isCut(segments: segments, stop: stop, streaming: streaming)
-            let processCount = segments.reduce(0) { count, seg in if case .process = seg { count + 1 } else { count } }
-            let lastProcessIndex = segments.lastIndex { if case .process = $0 { true } else { false } }
-            let stopLabels =
-                !streaming && !isError && !isLeaked
-                ? Self.turnStopLabels(
-                    aborted: isAborted, isCut: isCut, truncated: isTruncated, isLatest: isLatest,
-                    hasProcess: processCount > 0 || !triggers.isEmpty)
-                : (headerSuffix: nil, endLine: nil)
-            // Nothing says how what woke it went but its head.
-            let answered: Bool = if case .text = segments.last { stop == nil && !isCut && !endsInSteps } else { false }
-            let unanswered = settled && !streaming && !answered
-            // One that a report handed back shows is over the steps already; the call's details still have it.
-            let reports = triggers.flatMap(\.cards)
-            let reportedIds = Set(reports.flatMap(\.embeddedFileIds))
-            let reportedPaths = Set(
-                reports.flatMap { card in card.embeddedFileIds.compactMap { card.files[$0]?.sourcePath } })
-            let reported = Set(
-                toolImages.filter { $0.isShown(byFiles: reportedIds, from: reportedPaths) }.map(\.id))
-            var previousWasProcess: Bool? = nil
-            var attachedTriggers = false
-            // One head for all of the turn, over whatever it wrote.
-            let work: ChatRow.HeadWork =
-                livePart == .waits ? .waits : streaming || livePart == .goesOnBelow ? .works : .none
-            var hasHead = livePart == .underHead
-            if !triggers.isEmpty, processCount == 0 {
-                hasHead = true
-                process(
-                    key: "proc:triggers:\(rowId)", steps: [], files: files, streaming: streaming, work: work,
-                    durationMs: nil, stoppedSuffix: stopLabels.headerSuffix, triggers: triggers,
-                    unanswered: unanswered)
-                attachedTriggers = true
-                previousWasProcess = true
-            }
-            for (segIndex, segment) in segments.enumerated() {
-                switch segment {
-                case .process(let segmentId, let steps):
-                    if let prev = previousWasProcess {
-                        y += ChatRow.intraTurnSegmentGap(previousWasProcess: prev, nextIsProcess: true)
-                    }
-                    let isLastSeg = segIndex == segments.count - 1
-                    let isActiveSeg = streaming && isLastSeg
-                    if hasHead {
-                        stepsUnderWords(steps, images: toolImages, streaming: isActiveSeg)
-                        previousWasProcess = true
-                        continue
-                    }
-                    hasHead = true
-                    let showDuration = work == .none ? durationMs : nil
-                    let suffix = segIndex == lastProcessIndex ? stopLabels.headerSuffix : nil
-                    let autoOpen =
-                        isLastSeg && !steps.isEmpty
-                        && (streaming || livePart == .waits || staysOpen || (isLatest && (isAborted || isCut)))
-                    let segTriggers = attachedTriggers ? [] : triggers
-                    attachedTriggers = true
-                    process(
-                        key: "proc:\(segmentId)", steps: steps, files: files, streaming: isActiveSeg, work: work,
-                        durationMs: showDuration, autoOpen: autoOpen, images: toolImages, reported: reported,
-                        stoppedSuffix: suffix,
-                        triggers: segTriggers, unanswered: unanswered)
-                    previousWasProcess = true
-                case .text(_, let markdown):
-                    if let prev = previousWasProcess {
-                        y += ChatRow.intraTurnSegmentGap(previousWasProcess: prev, nextIsProcess: false)
-                    }
-                    proseBlock(markdown, files: files, streaming: streaming)
-                    previousWasProcess = false
-                }
-            }
-
-            if !decisionAnswers.isEmpty {
-                decisionReceipt(decisionAnswers, hasContentAbove: y > 0)
-            }
+            let hasWork = row.fold?.hasWork == true || !triggers.isEmpty
+            let ended =
+                isError || isLeaked
+                ? (head: nil, line: nil)
+                : Self.endWords(stop: stop, isCut: isCut, isLatest: isLatest, hasWork: hasWork)
+            work(row, files: files, triggers: triggers, broken: ended.head)
+            if !row.decisionAnswers.isEmpty { decisionReceipt(row.decisionAnswers, hasContentAbove: y > 0) }
 
             if isLeaked {
                 turnEndLine(
                     L10n.t(isLatest ? "chat.row.leakedToolCallResume" : "chat.row.leakedToolCall"),
                     dotColor: Palette.dotWait)
             } else if case .error(let errorKind, let message, let raw) = stop {
-                y += 8
                 let plain = ModelErrorText.describe(kind: errorKind, message: message)
                 let rawTrimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 let hasRawDetails = !rawTrimmed.isEmpty && plain != rawTrimmed
                 let copyableError = rawTrimmed.isEmpty ? plain : rawTrimmed
                 let errKey = "err:\(rowId)"
                 let errOpen = hasRawDetails && isOpen(errKey)
-                let buttonTitle = L10n.t("common.continue")
-                let button = ChatButtonMetrics.size(
-                    buttonTitle, font: palette.typography.secondaryMedium, maxWidth: contentRight - contentLeft)
+                let buttonTitle = L10n.t("common.retry")
+                // A conversation that is too long for the model stays so, however often it is asked again.
+                let retries = isLatest && errorKind != .contextLength
+                let button =
+                    retries
+                    ? ChatButtonMetrics.size(
+                        buttonTitle, font: palette.typography.secondaryMedium, maxWidth: contentRight - contentLeft)
+                    : CGSize(width: -8, height: 0)
+                let lead = 12 * palette.typography.scale(\.secondary)
                 let chevronWidth: CGFloat = hasRawDetails ? chevronSpace(\.secondary) : 0
-                let labelWidth = max(40, contentRight - contentLeft - 4 - button.width - 8 - 15 - chevronWidth)
+                let labelWidth = max(40, contentRight - contentLeft - 4 - button.width - 8 - lead - chevronWidth)
                 let text = ChatTextLayout(
                     ChatMarkdown.label(plain, font: palette.typography.secondary, color: palette.label),
                     maxWidth: labelWidth)
                 let rowHeight = max(button.height, text.size.height)
-                nodes.append(
-                    .fill(
-                        CGRect(x: contentLeft, y: y + (rowHeight - 7) / 2, width: 7, height: 7), color: Palette.dotWait,
-                        radius: 3.5))
-                let textFrame = CGRect(
-                    x: contentLeft + 15, y: y + (rowHeight - text.size.height) / 2, width: text.size.width,
-                    height: text.size.height)
+                y += endGap(lineHeight: rowHeight)
+                let top = (y + (rowHeight - text.size.height) / 2).onPixel
+                let left = dot(Palette.dotWait, middle: top + text.firstMiddle(palette.typography.secondary))
+                let textFrame = CGRect(x: left, y: top, width: text.size.width, height: text.size.height)
                 nodes.append(.text(textFrame, text))
                 regions.append(.init(rect: textFrame, title: L10n.t("chat.row.errorDetail"), text: copyableError))
                 if hasRawDetails {
@@ -950,46 +657,50 @@ enum ChatRowLayoutEngine {
                         x: contentLeft, y: y, width: contentRight - contentLeft - button.width - 8, height: rowHeight)
                     nodes.append(.tap(line.reach(), .toggle(errKey), drawn: line))
                 }
-                nodes.append(
-                    .button(
-                        CGRect(
-                            x: contentRight - button.width, y: y + (rowHeight - button.height) / 2,
-                            width: button.width, height: button.height),
-                        title: buttonTitle, action: .continueAfterError, style: .standard))
+                if retries {
+                    nodes.append(
+                        .button(
+                            CGRect(
+                                x: contentRight - button.width, y: y + (rowHeight - button.height) / 2,
+                                width: button.width, height: button.height),
+                            title: buttonTitle, action: .retry, style: .standard))
+                }
                 y += rowHeight
                 if errOpen {
                     y += 4
-                    let detailWidth = contentRight - (contentLeft + 15)
+                    let detailWidth = contentRight - left
                     let rawLayout = ChatTextLayout(
                         ChatMarkdown.label(
-                            rawTrimmed, font: palette.typography.captionMono, color: palette.muted),
+                            rawTrimmed, font: palette.typography.footnoteMono, color: palette.muted),
                         maxWidth: detailWidth, role: .asWritten)
-                    let rawFrame = CGRect(x: contentLeft + 15, y: y, width: detailWidth, height: rawLayout.size.height)
+                    let rawFrame = CGRect(x: left, y: y, width: detailWidth, height: rawLayout.size.height)
                     nodes.append(.text(rawFrame, rawLayout))
                     regions.append(.init(rect: rawFrame, title: L10n.t("chat.row.errorDetail"), text: copyableError))
                     y += rawLayout.size.height + 2
                 }
-            } else if let endMessage = stopLabels.endLine {
+            } else if let endMessage = ended.line {
                 turnEndLine(endMessage, dotColor: Palette.dotWait)
             }
             return stop != nil || isCut
         }
 
-        /// Desktop `TurnEndLine` parity: 7pt status dot + 13pt primary text that wraps cleanly on narrow screens.
+        /// Above how the turn ended: as far from the turn as its rows look from each other, whatever the line is high.
+        private func endGap(lineHeight: CGFloat) -> CGFloat {
+            y > 0 ? max(8, Self.rowGap(for: palette) + (Self.rowHeight(for: palette) - lineHeight) / 2) : 0
+        }
+
+        /// Desktop `TurnEndLine` parity: a dot and words that wrap cleanly on narrow screens. `quiet`: not for its person to
+        /// act on.
         private mutating func turnEndLine(_ message: String, dotColor: UIColor, quiet: Bool = false) {
-            y += 8
-            let textX = contentLeft + 15
-            let textWidth = contentRight - textX
+            let font = palette.typography.secondary
+            let lineHeight = ceil(font.lineHeight)
+            y = (y + (quiet ? 8 : endGap(lineHeight: lineHeight))).onPixel
+            let textWidth = contentRight - contentLeft - 12 * palette.typography.scale(\.secondary)
             let layout = ChatTextLayout(
-                ChatMarkdown.label(
-                    message, font: palette.typography.footnote, color: quiet ? palette.muted : palette.label),
+                ChatMarkdown.label(message, font: font, color: quiet ? palette.muted : palette.label),
                 maxWidth: textWidth)
-            let lineHeight = ceil(palette.typography.footnote.lineHeight)
-            nodes.append(
-                .fill(
-                    CGRect(x: contentLeft, y: y + (lineHeight - 7) / 2, width: 7, height: 7), color: dotColor,
-                    radius: 3.5))
-            nodes.append(.text(CGRect(x: textX, y: y, width: textWidth, height: layout.size.height), layout))
+            let left = dot(dotColor, middle: y + layout.firstMiddle(font))
+            nodes.append(.text(CGRect(x: left, y: y, width: textWidth, height: layout.size.height), layout))
             y += max(lineHeight, layout.size.height)
         }
 
@@ -1091,7 +802,7 @@ enum ChatRowLayoutEngine {
             return ChatTableNode(cells: layouts, columnWidths: widths, rowHeights: heights, palette: palette)
         }
 
-        // MARK: Disclosures (notice; the process timeline is in ChatRowLayout+Process.swift)
+        // MARK: Disclosures (a notice; what a turn did is in ChatRowLayout+Turn.swift)
 
         /// Background notes, extension errors, or dream notices: headline already computed from server fields.
         mutating func notice(rowId: String, title: String, preview: String, body: String, count: Int, tag: String?) {
@@ -1111,31 +822,16 @@ enum ChatRowLayoutEngine {
         mutating func quietLine(
             key: String, label: String, body: String, copyTitle: String, dotColor: UIColor? = nil
         ) {
-            let expandable = !body.isEmpty
-            let open = expandable && isOpen(key)
-            // The same header as a turn's "已处理 8 秒 ›": the words on the left edge, the chevron after them.
-            if expandable {
-                disclosureHeader(key: key, title: label, open: open, dotColor: dotColor)
-            } else {
-                let height = Self.headerHeight(for: palette)
-                var x = contentLeft
-                if let dotColor {
-                    nodes.append(
-                        .fill(CGRect(x: x, y: y + (height - 6) / 2, width: 6, height: 6), color: dotColor, radius: 3))
-                    x += 12
-                }
-                nodes.append(
-                    labelNode(
-                        CGRect(x: x, y: y, width: contentRight - x, height: height), label, .secondaryMediumGray))
-                y += height
-            }
+            let open = !body.isEmpty && isOpen(key)
+            // The same header as a turn's "用时 8 秒 ›": the words on the left edge, the chevron after them.
+            disclosureHeader(key: key, title: label, open: open, opens: !body.isEmpty, dotColor: dotColor)
             guard open else { return }
             // Markdown as the desktop shows it (pictures and videos included), in the line's small gray type.
             let textX = contentLeft + 14
             let width = contentRight - textX
             let top = y + 6
             var markdown = style(text: palette.muted)
-            markdown.baseFont = palette.typography.footnote
+            markdown.baseFont = palette.typography.secondary
             let bottom = appendMarkdownBlocks(
                 ChatMarkdown.blocks(body, style: markdown), at: CGPoint(x: textX, y: top), width: width, spacing: 8,
                 rulePad: 4, files: [:],

@@ -62,6 +62,8 @@ export interface InFlight {
   readonly sentDuringRunId?: string | undefined;
   /** The agent has it, waiting or begun with. */
   taken: boolean;
+  /** The agent's queue said which run it is for, maybe one after that it was sent in: its answer comes later and changes nothing. */
+  isOfRun?: true;
 }
 
 /** What the apps that ask for the turn as one value are told (src/turn-live.ts). */
@@ -558,13 +560,23 @@ export function resolveStartedPromptRun(
 export function adoptQueueUpdate(runtime: Runtime, store: Store, { waiting, taken }: Omit<QueueUpdate, "type">, onRunningChanged?: () => void): void {
   const { inFlight } = runtime;
   const read = runtime.queuedItems.find((item) => item.id === taken);
-  if (read && hasActiveRun(runtime.runs)) runtime.handoff.took(read);
+  if (read) {
+    // It is of the run that goes on. Between two it begins the next, which may have a compaction to wait for before its
+    // `agent_start`; a prompt on its way that counted on beginning that one will wait for it.
+    if (inFlight?.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) inFlight.runId = undefined;
+    const isNext = !hasActiveRun(runtime.runs);
+    const run = activeRunOf(runtime.runs) ?? beginStartingRun(runtime.runs, "prompt", store.lastSeq(runtime.id));
+    store.setCommandRunId(read.commandKey, run?.id ?? null);
+    runtime.handoff.took(read);
+    if (isNext) onRunningChanged?.();
+  }
   runtime.queuedItems = arrangeAs(waiting, [...runtime.queuedItems, ...(inFlight ? [inFlight.item] : [])]);
   if (!inFlight || inFlight.taken || !runtime.queuedItems.some((item) => item.id === inFlight.item.id)) return;
   if (inFlight.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) onRunningChanged?.();
   store.setCommandRunId(inFlight.item.commandKey, activeRunOf(runtime.runs)?.id ?? null);
   inFlight.runId = undefined;
   inFlight.taken = true;
+  inFlight.isOfRun = true;
 }
 
 /** Cancels a `background` starting run, or hands it over to an in-flight user prompt that does not yet own a run. */

@@ -185,11 +185,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   // A tool's picture is hidden when the answer's Markdown already embeds it.
   const filteredSegments = useMemo<readonly TurnSegment[]>(() => visibleTurnSegments(base, segments), [base, segments]);
 
-  // The answer is given, and what goes on is Gooko's own: for its person the turn is over.
-  const isAnswered = live?.now.is === "closing" && base.reply?.done === true;
-  const isOver = !live || isAnswered;
   // Where the latest one broke off is what its person goes on from: it folds once they do.
-  const isFolded = useFolded(isOver && !goesOn && !(stopNote && isLatest), scroll);
+  const isFolded = useFolded(!live && !goesOn && !(stopNote && isLatest), scroll);
   const turnFold = useMemo(() => foldedTurn(workGroups(filteredSegments), base.reply, stopNote !== undefined), [filteredSegments, base.reply, stopNote]);
   const turnDurationMs = base.turnMs === undefined ? undefined : base.turnMs + earlierMs;
 
@@ -228,7 +225,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       })),
     [answeredInTurn],
   );
-  const isWorking = !isOver && !madeWay;
+  const isWorking = live !== undefined && !madeWay;
   /** The turn waits on that card, rather than going on with what does not depend on it. */
   const heldByAsk = pendingAskCallId !== undefined && !askedMeanwhile?.has(pendingAskCallId);
   // Once the user answers via the structured card and that message was absorbed into this turn,
@@ -284,7 +281,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
         durationMs={isWorking ? undefined : turnDurationMs}
         // The latest one says it in the line under it (TurnEndLine).
         broken={stopNote && !isLatest ? stoppedWords(stopNote, t) : undefined}
-        unanswered={isOver && (!turnFold.answered || stopNote !== undefined)}
+        unanswered={!live && (!turnFold.answered || stopNote !== undefined)}
         open={readOpen("__turn") ?? false}
         onOpenChange={setTurnOpen}
         client={client}

@@ -197,12 +197,12 @@ function makeMessage(
 /**
  * A session's settle check (extensions/settle-check.ts) asks without tools, with the person's request in its message:
  * `[SETTLE:ok|concern|blocker]` there scripts its verdict. So does the reading of its closing message
- * (extensions/task-standing.ts): `[STANDS:person|others|done|unclear]`. A session's own requests always declare tools (in their
+ * (extensions/task-standing.ts): `[STANDS:person|others|done|unclear]`, and `[STANDS:late]` gives no answer until it is given up. The last one counts. A session's own requests always declare tools (in their
  * system messages' `toolsAdded`, as Pi hands a provider its transcript).
  */
 function settleVerdict(prompt: string, messages: readonly { role?: string; toolsAdded?: readonly unknown[] }[] | undefined): string | undefined {
   if ((messages ?? []).some((m) => m.role === "system" && (m.toolsAdded?.length ?? 0) > 0)) return undefined;
-  const stands = prompt.includes("<closing_message>") && /\[STANDS:(\w+)\]/.exec(prompt)?.[1];
+  const stands = prompt.includes("<closing_message>") && /.*\[STANDS:(\w+)\]/s.exec(prompt)?.[1];
   if (stands) return `STANDS: ${stands}\nLINE: Check the notes\nSUMMARY: The notes are written`;
   const verdict = /\[SETTLE:(ok|concern|blocker)\]/.exec(prompt)?.[1];
   if (!verdict) return undefined;
@@ -259,6 +259,12 @@ export default function scriptedProviderExtension(pi: ExtensionAPI): void {
         stream.push({ type: "start", partial: initial });
 
         const verdict = settleVerdict(prompt, context.messages);
+        if (verdict?.startsWith("STANDS: late")) {
+          await new Promise((resolve) => options?.signal?.addEventListener("abort", resolve, { once: true }));
+          stream.push({ type: "error", reason: "aborted", error: makeMessage(model, [], "aborted", startedAt, "Request was aborted") });
+          stream.end();
+          return;
+        }
         if (verdict) {
           const message = makeMessage(model, [{ type: "text", text: verdict }], "stop", startedAt);
           stream.push({ type: "text_start", contentIndex: 0, partial: makeMessage(model, [{ type: "text", text: "" }], "stop", startedAt) });

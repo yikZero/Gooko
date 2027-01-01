@@ -64,6 +64,8 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
     private let origins: [CGPoint]
     /// Where the first line stands, below the top.
     var firstBaseline: CGFloat { origins.first?.y ?? 0 }
+    /// The middle of its capitals, where a mark beside it stands.
+    func firstMiddle(_ font: UIFont) -> CGFloat { firstBaseline - font.capHeight / 2 }
     private let pills: [CGRect]
     private let quoteBars: [CGRect]
     private let strikes: [(CGRect, CGColor)]

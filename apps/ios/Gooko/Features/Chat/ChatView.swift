@@ -51,7 +51,7 @@ public struct ChatView: View {
     @State private var dockHeights = ChatDockHeights()
     @State private var selectionText: ChatPresentedText?
     @State private var steps: ChatStepsModel?
-    @State private var isSendingContinue = false
+    @State private var isSendingRetry = false
     @State private var isSendingQuickPrompt = false
     @State private var showSessionDetail = false
     @State private var desk = TaskDesk()
@@ -126,7 +126,7 @@ public struct ChatView: View {
         .resolve(conversationId: conversationId, kind: conversationInfo?.kind, tint: assistantInfo?.tint)
     }
 
-    private var isGenerating: Bool { viewModel.state.isTurnGoing }
+    private var isGenerating: Bool { viewModel.isAtWork }
 
     private var showsQueue: Bool {
         !isReadOnly
@@ -214,7 +214,6 @@ public struct ChatView: View {
                     bubbleTone: tone,
                     mentions: MentionTarget.targets(
                         appState.assistants, home: appState.conversations.first { $0.kind == "main" }),
-                    isGenerating: isGenerating,
                     scrollToBottomTick: scrollToBottomTick,
                     jumpRowId: jumpRowId,
                     jumpNonce: jumpNonce,
@@ -236,7 +235,7 @@ public struct ChatView: View {
                     },
                     onNearTopEdgeChange: { isNearTopEdge = $0 },
                     onNeedOlder: { loadOlderHistoryIfNeeded() },
-                    onContinue: { Task { await sendContinue() } },
+                    onRetry: { Task { await sendRetry() } },
                     onSendFailed: fail,
                     onSelectText: { selectionText = $0 },
                     onQuote: replyToQuote,
@@ -264,7 +263,7 @@ public struct ChatView: View {
             .overlay {
                 ChatOpeningCover(isReady: isShown)
                 if viewModel.loaded && viewModel.displayItems.isEmpty && viewModel.outgoing.isEmpty && !isGenerating
-                    && !viewModel.state.isCompacting
+                    && !viewModel.isOrganizing
                 {
                     ContentUnavailableView(
                         conversationInfo?.title ?? L10n.t("chat.startConversation"),
@@ -714,9 +713,9 @@ public struct ChatView: View {
                 // That it was not connected is over, and what still runs shows Stop again.
                 if isConnected { stopError = nil }
             }
-            .onChange(of: viewModel.state) { was, now in
-                guard isOnScreen, was.isTurnGoing, !now.isTurnGoing, viewModel.loaded else { return }
-                switch viewModel.feedback(atEndOf: was) {
+            .onChange(of: isGenerating) { _, generating in
+                guard isOnScreen, !generating, viewModel.loaded else { return }
+                switch viewModel.feedbackAtEnd() {
                 case .success: turnCompleteHapticTick += 1
                 case .error: errorHapticTick += 1
                 default: break
@@ -768,7 +767,7 @@ public struct ChatView: View {
             guard !isFinishing else { return }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             isInputFocused = false
-            desk.done(appState, conversationId, then: leaveFinished)
+            desk.done(appState, conversationId, isAnswered: viewModel.isAnswered, then: leaveFinished)
         } label: {
             Image(icon: .checkmark1)
                 .opacity(isFinishing ? 0 : 1)
@@ -779,7 +778,10 @@ public struct ChatView: View {
                     titleRoom.end = $0
                 }
         }
-        .disabled(!isFinishing && !appState.canCheckOff(conversationId, isWorking: isWorking))
+        .disabled(
+            !isFinishing
+                && !appState.canCheckOff(conversationId, isWorking: isWorking, isAnswered: viewModel.isAnswered)
+        )
         .accessibilityLabel(L10n.t("tasks.markDone"))
     }
 
@@ -918,11 +920,11 @@ public struct ChatView: View {
     }
 
     /// "继续" after a failed turn.
-    private func sendContinue() async {
-        guard !isSendingContinue else { return }
-        isSendingContinue = true
-        defer { isSendingContinue = false }
-        await sendAlone(L10n.t("common.continue"), retry: \.goOn)
+    private func sendRetry() async {
+        guard !isSendingRetry else { return }
+        isSendingRetry = true
+        defer { isSendingRetry = false }
+        await sendAlone(L10n.t("common.retry"), retry: \.goOn)
     }
 
     private func decisionDraft(for callId: String) -> Binding<DecisionDraft> {

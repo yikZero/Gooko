@@ -17,6 +17,8 @@ export class Boundaries {
   readonly #core: Core;
   readonly #host: BoundaryHost;
   #turn = 0;
+  /** Aborts when somebody writes while the run is about to settle. */
+  #written: AbortController | undefined;
 
   constructor(core: Core, host: BoundaryHost) {
     this.#core = core;
@@ -55,10 +57,23 @@ export class Boundaries {
     });
   }
 
+  /** What ends an extension's work: a Stop, and before the run settles also a message, which it would only keep waiting. */
+  signal(stop: AbortSignal | undefined): AbortSignal | undefined {
+    return stop && this.#written ? AbortSignal.any([stop, this.#written.signal]) : stop;
+  }
+
   /** The last word before the run ends: whether an extension still objects. */
   async beforeSettling(answered: AssistantMessage | undefined): Promise<boolean> {
     if (!this.#core.runner.hasHandlers("agent_before_settle")) return false;
-    return this.#ask({ type: "agent_before_settle", outcome: outcomeOf(answered) });
+    const written = new AbortController();
+    this.#written = written;
+    this.#host.queue.onArrival = () => written.abort();
+    try {
+      return await this.#ask({ type: "agent_before_settle", outcome: outcomeOf(answered) });
+    } finally {
+      this.#written = undefined;
+      this.#host.queue.onArrival = undefined;
+    }
   }
 
   async #ask(event: Parameters<ExtensionRunner["emitBoundary"]>[0]): Promise<boolean> {

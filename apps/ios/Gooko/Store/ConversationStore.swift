@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// Per-conversation observable view model with O(1) incremental entry projection and adaptive draft coalescing.
+/// Per-conversation observable view model with O(1) incremental entry projection. Letters of an answer that come close
+/// together are drawn together.
 @MainActor
 @Observable
 public final class ConversationViewModel {
@@ -15,11 +16,11 @@ public final class ConversationViewModel {
     /// Messages sent from this device that the host has not answered for yet: drawn at once, so a send never waits on the
     /// round trip to appear (`outgoing`, `queueing`).
     public internal(set) var sending: [SendingMessage] = []
-    public private(set) var draftSegments: [TurnSegment] = []
+    /// The turn that goes on, as the server tells of it. Everything about what is done now is read from it.
+    public private(set) var turn: LiveTurn?
     public private(set) var state: ConversationState = .idle
     public private(set) var total = 0
     public private(set) var unsent: [QueuedMessage] = []
-    public private(set) var compactionError: String?
     public private(set) var loadingHistory = false
     public private(set) var pendingDecisions: PendingDecisionBatch?
     /// What the person has filled in of a question card and not sent (`decisionDraft(for:)`).
@@ -68,35 +69,60 @@ public final class ConversationViewModel {
         return DecisionDraft(callId: callId)
     }
 
-    /// Stop ends the turn or a compaction, and drops what waits. A compaction that came by itself after a turn shows only
-    /// while something waits on it, and so does Stop.
-    var canStop: Bool {
-        state.isTurnGoing || !handoff.isEmpty || isCompactingByHand
+    /// A turn goes on, from the moment its message is taken until its answer is given: what its agent still does after
+    /// that is Gooko's own. Organizing the memory without one is none.
+    public var isAtWork: Bool { turn.map { !isAnswered && !($0.isOrganizing && $0.id == nil) } ?? false }
+
+    /// For its person the turn is over, though its run is not.
+    public var isAnswered: Bool { turn?.now == .closing(answered: true) }
+
+    /// Its memory is being organized, in a turn or without one.
+    public var isOrganizing: Bool { turn?.isOrganizing ?? false }
+
+    /// The memory was organized in the turn that goes on, before it said or did anything.
+    var organizedFirst: [ProcessStep] {
+        guard trailingAssistantEntries.isEmpty else { return [] }
+        return trailingCompactions.map {
+            .organized(id: $0.id, summary: $0.summary.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
     }
 
+    /// The computer has no room for its agent yet.
+    public var isQueued: Bool { turn?.now == .starting(queued: true) }
+
+    /// Stop ends the turn or a compaction, and drops what waits. A compaction that came by itself after a turn shows only
+    /// while something waits on it, and so does Stop.
+    var canStop: Bool { isAtWork || !handoff.isEmpty || isOrganizingByHand }
+
     /// The person asked for the compaction going on. A long-term conversation's never shows by itself (docs/memory.md).
-    var isCompactingByHand: Bool { state.isCompacting && state.compactionReason == "manual" && !isLongTerm }
+    var isOrganizingByHand: Bool { turn?.now == .organizing(reason: "manual") && !isLongTerm }
 
-    /// The turn stopped from here, by its `turnStartedAt` (0: something else that Stop ends).
-    private var stoppingTurn: Double?
+    /// What Stop was pressed for here: a turn by its id, "new" before it has one, "" for what is none.
+    private var stoppedHere: String?
 
-    /// Stop was pressed here and what it ends has not ended yet, which for a slow one is well after the host's answer.
-    var isStopping: Bool { stoppedHere(state) }
+    private var stoppable: String { isAtWork ? turn?.id ?? "new" : "" }
+
+    /// Stop was pressed and what it ends has not ended yet, which for a slow one is well after the host's answer.
+    var isStopping: Bool { turn?.now == .stopping || stoppedHere == stoppable }
 
     /// Stop was pressed: shown until the turn has ended (`stopAnswered`).
     func beginStopping() {
-        stoppingTurn = state.turnStartedAt ?? 0
+        stoppedHere = stoppable
+        noteStop()
     }
 
     /// The host answered a Stop. One that failed, or that ended no turn, has nothing more to wait for.
     func stopAnswered(failed: Bool) {
-        if failed || stoppingTurn == 0 { stoppingTurn = nil }
+        if failed || stoppedHere == "" { stoppedHere = nil }
+        noteStop()
     }
 
-    /// Whether `turn`, as the state said it, was stopped from here.
-    func stoppedHere(_ turn: ConversationState) -> Bool {
-        stoppingTurn != nil && stoppingTurn == turn.turnStartedAt ?? 0
+    private func noteStop() {
+        if isAtWork { wasStoppedHere = stoppedHere == stoppable }
     }
+
+    /// Whether the turn that was going on, or has just ended, was stopped from here.
+    private(set) var wasStoppedHere = false
 
     /// Whether the message at `seq` is among those in memory.
     func covers(_ seq: Int) -> Bool {
@@ -108,33 +134,22 @@ public final class ConversationViewModel {
         loaded && rawState.entries.count < total && (earliestSeq ?? 0) > 1
     }
 
-    /// What was stored last is that the memory was organized.
-    var endsInCompaction: Bool {
-        for entry in rawState.entries.reversed() {
-            switch entry {
-            case .hidden: continue
-            case .compaction: return true
-            default: return false
-            }
-        }
-        return false
+    /// Why the memory could not be organized, until it was read (`dismissCompactionError`).
+    public var compactionError: String? {
+        guard let failure = state.organizeFailed, failure.at != readFailure else { return nil }
+        return failure.message
     }
+    private var readFailure: Double?
 
-    /// When the live turn began (ms since 1970), for its elapsed count, as the server says.
-    /// Nothing counts while the turn waits on a card (its person is the one to act), and the time it waited on one is
-    /// not the turn's: the count starts that much later.
-    public var liveTurnStartedAt: Double? {
-        if pendingDecisions?.holdsTurn == true { return nil }
-        guard let start = state.turnStartedAt else { return nil }
-        let waited = trailingAssistantEntries.reduce(0) { sum, entry in
-            entry.parts.reduce(sum) { sum, part in
-                guard case .toolCall(let callId, "ask_user", _, _, _) = part, let result = toolResults[callId],
-                    !result.answers.isEmpty
-                else { return sum }
-                return sum + (result.durationMs ?? 0)
-            }
-        }
-        return start + Double(waited)
+    /// The host's clock is ahead of this phone's by so much (ms). What came soonest says it best.
+    @ObservationIgnored private var clockAhead: Double?
+
+    /// The time on the host, which everything a turn says is told by.
+    var serverNow: Double { Date().timeIntervalSince1970 * 1000 + (clockAhead ?? 0) }
+
+    private func heard(at now: Double?) {
+        guard let now else { return }
+        clockAhead = max(clockAhead ?? -.infinity, now - Date().timeIntervalSince1970 * 1000)
     }
 
     @ObservationIgnored var rawState: ConversationViewState = .empty
@@ -143,8 +158,8 @@ public final class ConversationViewModel {
     /// The compactions that came by themselves while that turn went on, or before the first reply of the next.
     @ObservationIgnored private var trailingCompactions: [ProjectedCompactionEntry] = []
     @ObservationIgnored private var trailingAssistantItemIndex: Int?
-    @ObservationIgnored private var pendingDraftFlush: Task<Void, Never>?
-    @ObservationIgnored private var pendingDraftClearTask: Task<Void, Never>?
+    @ObservationIgnored private var trailingItemId: String?
+    @ObservationIgnored private var pendingWords: Task<Void, Never>?
     @ObservationIgnored private var mutationGeneration: UInt64 = 0
     /// Counts snapshots and anchor windows only: the mutations that replace a snapshot still being parsed.
     @ObservationIgnored private var snapshotGeneration: UInt64 = 0
@@ -165,29 +180,64 @@ public final class ConversationViewModel {
         rebuildAllDisplayItems()
     }
 
-    public func applySnapshot(_ payload: SnapshotPayload) {
-        setInfo(payload.info)
+    /// Another state of the conversation takes the place of the one there is.
+    private func began() {
         mutationGeneration &+= 1
         snapshotGeneration &+= 1
-        pendingDraftFlush?.cancel()
-        pendingDraftFlush = nil
-        pendingDraftClearTask?.cancel()
-        pendingDraftClearTask = nil
+        pendingWords?.cancel()
+        pendingWords = nil
         isFromCache = false
+    }
+
+    /// What goes on, and all else a snapshot says but for its entries.
+    private func take(_ payload: SnapshotPayload) {
+        rawState.epoch = payload.epoch
+        rawState.mediaRev = payload.mediaRev
+        rawState.total = payload.total
+        rawState.state = payload.state
+        rawState.turn = payload.turn
+        rawState.dock = payload.dock
+        rawState.unsent = payload.unsent ?? []
+        publish()
+    }
+
+    /// Everything of `rawState` but its entries, where it is watched.
+    private func publish() {
+        loaded = rawState.loaded
+        epoch = rawState.epoch
+        mediaRev = rawState.mediaRev
+        total = rawState.total
+        state = rawState.state
+        unsent = rawState.unsent
+        loadingHistory = rawState.loadingHistory
+        earliestSeq = rawState.entries.first?.seq
+        latestSeq = rawState.entries.last?.seq
+        showTurn()
+        applyDock(rawState.dock)
+    }
+
+    /// The turn as it is by now.
+    private func showTurn() {
+        pendingWords?.cancel()
+        pendingWords = nil
+        let next = LiveTurn(wire: rawState.turn)
+        guard next != turn else { return }
+        turn = next
+        if isAtWork {
+            if stoppedHere == "new", let id = next?.id { stoppedHere = id }
+            noteStop()
+        } else if stoppedHere != nil, stoppedHere != "" {
+            stoppedHere = nil
+        }
+    }
+
+    public func applySnapshot(_ payload: SnapshotPayload) {
+        setInfo(payload.info)
+        heard(at: payload.now)
+        began()
         if anchorHasNewer {
             // Preserve the jumped-to historical window until the reader taps "回到最新".
-            rawState.epoch = payload.epoch
-            rawState.mediaRev = payload.mediaRev
-            rawState.total = payload.total
-            rawState.state = payload.state
-            rawState.draft = payload.draft
-            rawState.unsent = payload.unsent ?? []
-            epoch = payload.epoch
-            mediaRev = payload.mediaRev
-            total = payload.total
-            state = payload.state
-            unsent = payload.unsent ?? []
-            applyDock(payload.draft.dock)
+            take(payload)
             snapshotTick &+= 1
             return
         }
@@ -208,46 +258,28 @@ public final class ConversationViewModel {
         }
         if payload.delta == true {
             guard rawState.entries.last?.seq == payload.baseSeq else { return false }
-            mutationGeneration &+= 1
-            snapshotGeneration &+= 1
-            pendingDraftFlush?.cancel()
-            pendingDraftFlush = nil
-            pendingDraftClearTask?.cancel()
-            pendingDraftClearTask = nil
-            isFromCache = false
-            rawState.epoch = payload.epoch
-            rawState.mediaRev = payload.mediaRev
-            rawState.total = payload.total
-            rawState.state = payload.state
-            rawState.draft = payload.draft
-            rawState.unsent = payload.unsent ?? []
+            heard(at: payload.now)
+            began()
+            rawState.loaded = true
             rawState.loadingHistory = false
-            loaded = true
-            epoch = payload.epoch
-            mediaRev = payload.mediaRev
-            total = payload.total
-            state = payload.state
-            unsent = payload.unsent ?? []
-            applyDock(payload.draft.dock)
-            loadingHistory = false
-            for entry in payload.entries {
-                applyEntry(entry)
-            }
-            // The draft is the run's as it is now, after these entries: a stored reply among them must not empty it.
-            rawState.draft = payload.draft
+            take(payload)
+            for entry in payload.entries { store(entry) }
+            // The server's count has them already.
             rawState.total = payload.total
             total = payload.total
-            draftSegments = MessageParser.buildDraftSegments(from: payload.draft)
-            applyDock(payload.draft.dock)
+            refreshTrailingAssistantTurn()
+            scrollTrigger &+= 1
             leavesOlderPart = false
             snapshotTick &+= 1
             return true
         }
+        heard(at: payload.now)
         // Fast no-op when an identical live tail already sits in memory (e.g., quick tab switch / brief reconnect).
         if loaded, !isFromCache, epoch == payload.epoch, mediaRev == payload.mediaRev,
             latestSeq == payload.entries.last?.seq,
             rawState.entries.count == payload.entries.count, rawState.entries.first?.seq == payload.entries.first?.seq,
-            state == payload.state, rawState.draft == payload.draft, unsent == payload.unsent ?? []
+            state == payload.state, rawState.turn == payload.turn, rawState.dock == payload.dock,
+            unsent == payload.unsent ?? []
         {
             rawState.total = payload.total
             total = payload.total
@@ -257,24 +289,21 @@ public final class ConversationViewModel {
         }
         let nextState = ConversationReducer.applySnapshot(payload, preserving: rawState)
         let entries = nextState.entries
-        let draft = nextState.draft
+        let live = LiveTurn(wire: nextState.turn)
         mutationGeneration &+= 1
         snapshotGeneration &+= 1
         let gen = mutationGeneration
         let snapshotGen = snapshotGeneration
         let parsed = await Task.detached(priority: .userInitiated) {
-            () -> (
-                items: [DisplayItem], toolResults: [String: ToolResultSummary], draftSegs: [TurnSegment]
-            ) in
+            () -> (items: [DisplayItem], toolResults: [String: ToolResultSummary]) in
             var results: [String: ToolResultSummary] = [:]
             for projected in entries {
                 if let extracted = MessageParser.extractToolResult(from: projected) {
                     results[extracted.callId] = extracted.summary
                 }
             }
-            let items = MessageParser.buildDisplayItems(from: entries, precomputedToolResults: results)
-            let draftSegs = MessageParser.buildDraftSegments(from: draft)
-            return (items, results, draftSegs)
+            let items = MessageParser.buildDisplayItems(from: entries, precomputedToolResults: results, live: live)
+            return (items, results)
         }.value
         guard mutationGeneration == gen else {
             // A history page or cached tail landed meanwhile; this snapshot was built on the older state and is
@@ -283,26 +312,11 @@ public final class ConversationViewModel {
         }
         // Invalidate any `prependHistoryOffMain` that started while this snapshot was parsing so it merges onto
         // the newly committed entries instead of overwriting them with a stale pre-snapshot slice.
-        mutationGeneration &+= 1
-        pendingDraftFlush?.cancel()
-        pendingDraftFlush = nil
-        pendingDraftClearTask?.cancel()
-        pendingDraftClearTask = nil
-        isFromCache = false
+        began()
         rawState = nextState
-        loaded = nextState.loaded
-        epoch = nextState.epoch
-        mediaRev = nextState.mediaRev
-        total = nextState.total
-        state = nextState.state
-        unsent = nextState.unsent
-        applyDock(nextState.draft.dock)
-        loadingHistory = nextState.loadingHistory
-        earliestSeq = nextState.entries.first?.seq
-        latestSeq = nextState.entries.last?.seq
+        publish()
         toolResults = parsed.toolResults
         displayItems = parsed.items
-        draftSegments = parsed.draftSegs
         rebuildTrailingAssistantIndex()
         scrollTrigger &+= 1
         leavesOlderPart = false
@@ -316,23 +330,21 @@ public final class ConversationViewModel {
     /// Loads an anchor window returned by `conversations.history.getAround` (for a jump from search).
     public func applyAnchorWindow(_ payload: HistoryAroundResponse) {
         anchorGeneration &+= 1
-        mutationGeneration &+= 1
-        snapshotGeneration &+= 1
-        pendingDraftFlush?.cancel()
-        pendingDraftFlush = nil
-        pendingDraftClearTask?.cancel()
-        pendingDraftClearTask = nil
-        isFromCache = false
+        enter(payload)
+        rebuildAllDisplayItems()
+        snapshotTick &+= 1
+    }
+
+    /// What goes on goes on as it is: it is not in the older part that is shown.
+    private func enter(_ payload: HistoryAroundResponse) {
+        began()
         anchorHasNewer = payload.hasNewer
         leavesOlderPart = false
         if let info = payload.info { setInfo(info) }
-        let anchorDraft: LiveDraft = payload.hasNewer ? rawState.draft.withoutRun : rawState.draft
         rawState = ConversationViewState(
-            loaded: true, epoch: payload.epoch, entries: payload.entries, total: payload.total,
-            state: rawState.state, draft: anchorDraft, unsent: rawState.unsent, loadingHistory: false)
-        if payload.hasNewer && !draftSegments.isEmpty { draftSegments = [] }
-        rebuildAllDisplayItems()
-        snapshotTick &+= 1
+            loaded: true, epoch: payload.epoch, mediaRev: rawState.mediaRev, entries: payload.entries,
+            total: payload.total, state: rawState.state, turn: rawState.turn, dock: rawState.dock,
+            unsent: rawState.unsent)
     }
 
     /// Off-main variant of `applyAnchorWindow` so jumping into a heavy session never hitches the UI thread.
@@ -353,31 +365,11 @@ public final class ConversationViewModel {
         }.value
         // Given up meanwhile (a message sent).
         guard !Task.isCancelled, anchorGeneration == anchorGen else { return }
-        mutationGeneration &+= 1
-        snapshotGeneration &+= 1
-        pendingDraftFlush?.cancel()
-        pendingDraftFlush = nil
-        pendingDraftClearTask?.cancel()
-        pendingDraftClearTask = nil
-        isFromCache = false
-        anchorHasNewer = payload.hasNewer
-        leavesOlderPart = false
-        if let info = payload.info { setInfo(info) }
-        let anchorDraft: LiveDraft = payload.hasNewer ? rawState.draft.withoutRun : rawState.draft
-        rawState = ConversationViewState(
-            loaded: true, epoch: payload.epoch, entries: payload.entries, total: payload.total,
-            state: rawState.state, draft: anchorDraft, unsent: rawState.unsent, loadingHistory: false)
+        enter(payload)
+        publish()
         toolResults = parsed.toolResults
         displayItems = parsed.items
-        loaded = true
-        epoch = payload.epoch
-        total = payload.total
-        earliestSeq = payload.entries.first?.seq
-        latestSeq = payload.entries.last?.seq
-        loadingHistory = false
-        if payload.hasNewer && !draftSegments.isEmpty { draftSegments = [] }
         rebuildTrailingAssistantIndex()
-        applyDock(rawState.draft.dock)
         snapshotTick &+= 1
     }
 
@@ -393,18 +385,14 @@ public final class ConversationViewModel {
     }
 
     public func dismissCompactionError() {
-        compactionError = nil
+        readFailure = state.organizeFailed?.at
     }
 
-    /// Shows the streamed draft now rather than at the next cadence tick (the scroll lab steps a reply token by token).
-    func flushPendingDraft() {
-        pendingDraftFlush?.cancel()
-        pendingDraftFlush = nil
-        let nextDraft = MessageParser.buildDraftSegments(from: rawState.draft)
-        if nextDraft != draftSegments {
-            draftSegments = nextDraft
-            scrollTrigger &+= 1
-        }
+    /// Shows the words written so far now rather than at the next tick (the scroll lab steps a reply token by token).
+    func flushWords() {
+        guard pendingWords != nil else { return }
+        showTurn()
+        scrollTrigger &+= 1
     }
 
     /// Hydrates an unloaded conversation immediately from local SQLite cache off the main thread.
@@ -432,88 +420,92 @@ public final class ConversationViewModel {
             epoch: slice.epoch,
             mediaRev: slice.mediaRev,
             entries: entries,
-            total: max(slice.total, entries.last?.seq ?? entries.count),
-            state: .idle,
-            draft: .empty,
-            unsent: [],
-            loadingHistory: false
+            total: max(slice.total, entries.last?.seq ?? entries.count)
         )
-        loaded = true
-        epoch = rawState.epoch
-        mediaRev = rawState.mediaRev
+        publish()
         isFromCache = true
-        total = rawState.total
-        state = .idle
-        unsent = []
-        loadingHistory = false
-        earliestSeq = rawState.entries.first?.seq
-        latestSeq = rawState.entries.last?.seq
         toolResults = parsed.toolResults
         displayItems = parsed.items
-        draftSegments = []
-        applyDock(nil)
         rebuildTrailingAssistantIndex()
         scrollTrigger &+= 1
     }
 
-    /// Incrementally updates `displayItems` in O(1) amortized time instead of re-parsing the full history.
-    public func applyEntry(_ entry: ProjectedEntry) {
-        if anchorHasNewer {
-            rawState.total += 1
-            total = rawState.total
-            if entry.isAssistant {
-                rawState.draft.dropWritten()
+    /// Takes what was stored of the turn and what changed in it: both show in the same moment. Throws when it does not fit
+    /// what is here, and then nothing of it is taken: all of it has to be asked for again.
+    public func applyTurn(_ change: TurnChange) throws {
+        let next = try ConversationReducer.applyTurn(change, to: rawState, showsOlder: anchorHasNewer)
+        heard(at: change.now)
+        if change.onlyWrites {
+            rawState = next
+            guard pendingWords == nil else { return }
+            let length = LiveTurn(wire: next.turn)?.parts.reduce(0) { $0 + $1.text.utf8.count } ?? 0
+            pendingWords = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(length > 8_192 ? 80 : 50))
+                guard let self, !Task.isCancelled else { return }
+                self.flushWords()
             }
             return
         }
         mutationGeneration &+= 1
+        let before = turn
+        if anchorHasNewer {
+            rawState = next
+            total = next.total
+            return showTurn()
+        }
+        rawState.turn = next.turn
+        showTurn()
+        for entry in change.entries ?? [] { store(entry) }
+        if before?.steps != turn?.steps || before?.id != turn?.id || !(change.entries ?? []).isEmpty {
+            refreshTrailingAssistantTurn()
+        }
+        scrollTrigger &+= 1
+    }
+
+    /// Puts an entry after the others, in O(1) instead of reading the whole history again. The turn at the end is put
+    /// together by whoever calls this, once (`refreshTrailingAssistantTurn`).
+    private func store(_ entry: ProjectedEntry) {
+        mutationGeneration &+= 1
         // The host stores an entry, then sends it: a snapshot taken in between has it already, and it is shown once.
-        let loadedCount = rawState.entries.count
-        rawState = ConversationReducer.applyEntry(entry, to: rawState)
-        let isShown = rawState.entries.count == loadedCount
+        if let index = rawState.entries.lastIndex(where: { $0.seq == entry.seq }) {
+            rawState.entries[index] = entry
+            return rebuildItems(replacing: entry)
+        }
+        rawState.entries.append(entry)
+        rawState.total += 1
         total = rawState.total
         earliestSeq = rawState.entries.first?.seq
-        latestSeq = rawState.entries.last?.seq
+        latestSeq = entry.seq
 
         switch entry {
-        case _ where isShown:
-            rebuildItems(replacing: entry)
         case .hidden:
             break
         case .toolResult:
             if let extracted = MessageParser.extractToolResult(from: entry) {
                 toolResults[extracted.callId] = extracted.summary
-                refreshTrailingAssistantTurn()
             }
         case .assistant(let assistantEntry):
+            if trailingAssistantEntries.isEmpty {
+                let row = assistantEntry.turn.map(MessageParser.turnRowId)
+                trailingItemId =
+                    row.flatMap { row in displayItems.contains { $0.id == row } ? nil : row }
+                    ?? assistantEntry.id
+            }
             trailingAssistantEntries.append(assistantEntry)
-            refreshTrailingAssistantTurn()
         case .compaction(let compaction) where !compaction.asked:
             trailingCompactions.append(compaction)
-            refreshTrailingAssistantTurn()
         case .compaction, .notice, .trigger, .user:
+            refreshTrailingAssistantTurn()
             // The turn before ends here, also when the entry itself has nothing to show.
             if !trailingAssistantEntries.isEmpty || entry.isUser { trailingCompactions.removeAll() }
             trailingAssistantEntries.removeAll(keepingCapacity: true)
             trailingAssistantItemIndex = nil
             if let item = MessageParser.buildSingleNonAssistantItem(from: entry) { displayItems.append(item) }
         }
-        if entry.isAssistant {
-            pendingDraftFlush?.cancel()
-            pendingDraftFlush = nil
-            pendingDraftClearTask?.cancel()
-            pendingDraftClearTask = nil
-            let nextDraft = MessageParser.buildDraftSegments(from: rawState.draft)
-            if nextDraft != draftSegments {
-                draftSegments = nextDraft
-            }
-        }
-
-        scrollTrigger &+= 1
     }
 
     /// Replaces an already-loaded entry in place (after background media ingestion emits `entry_updated`)
-    /// without appending, incrementing `total`, clearing `draftSegments`, or forcing a scroll-to-bottom.
+    /// without appending, incrementing `total`, or forcing a scroll-to-bottom.
     public func applyEntryUpdate(_ entry: ProjectedEntry, mediaRev nextMediaRev: Int) {
         rawState.mediaRev = nextMediaRev
         mediaRev = nextMediaRev
@@ -529,97 +521,19 @@ public final class ConversationViewModel {
         if let extracted = MessageParser.extractToolResult(from: entry) {
             toolResults[extracted.callId] = extracted.summary
         }
-        displayItems = MessageParser.buildDisplayItems(from: rawState.entries, precomputedToolResults: toolResults)
+        displayItems = MessageParser.buildDisplayItems(
+            from: rawState.entries, precomputedToolResults: toolResults, live: turn)
         rebuildTrailingAssistantIndex()
     }
 
-    public func applyState(_ newState: ConversationState) {
-        pendingDraftClearTask?.cancel()
-        pendingDraftClearTask = nil
-
-        if !newState.streaming && rawState.draft.hasWritten {
-            // Keep what was streamed briefly if `state(streaming: false)` arrives before the final stored assistant
-            // entry so `ChatHistoryController` never deletes `live-draft` and snaps back to the preceding user bubble.
-            pendingDraftFlush?.cancel()
-            pendingDraftFlush = nil
-            rawState.state = newState
-            rawState.draft.dropTools()
-            if state != rawState.state {
-                state = rawState.state
-            }
-            let nextDraft = MessageParser.buildDraftSegments(from: rawState.draft)
-            if nextDraft != draftSegments {
-                draftSegments = nextDraft
-            }
-            pendingDraftClearTask = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(1200))
-                guard let self, !Task.isCancelled else { return }
-                self.pendingDraftClearTask = nil
-                guard !self.rawState.state.streaming, self.rawState.draft.hasWritten else { return }
-                self.rawState.draft = self.rawState.draft.withoutRun
-                if !self.draftSegments.isEmpty {
-                    self.draftSegments = []
-                }
-            }
-        } else {
-            rawState = ConversationReducer.applyState(newState, to: rawState)
-            if state != rawState.state {
-                state = rawState.state
-            }
-            if !newState.streaming {
-                pendingDraftFlush?.cancel()
-                pendingDraftFlush = nil
-                if !draftSegments.isEmpty {
-                    draftSegments = []
-                }
-            }
-        }
+    public func applyState(_ next: ConversationState) {
+        rawState.state = next
+        if state != next { state = next }
     }
 
-    public func applyLiveEvent(_ event: JSONValue) {
-        let eventType = event["type"]?.stringValue
-        if anchorHasNewer {
-            if eventType == "gooko_dock" {
-                let changes = ConversationReducer.applyLiveEventInPlace(event, to: &rawState)
-                if changes.dockChanged {
-                    applyDock(rawState.draft.dock)
-                }
-            }
-            return
-        }
-        if eventType == "message_start" {
-            pendingDraftClearTask?.cancel()
-            pendingDraftClearTask = nil
-        } else if eventType == "compaction_start" {
-            compactionError = nil
-        } else if eventType == "compaction_end" {
-            let aborted = event["aborted"]?.boolValue == true
-            if !aborted, let msg = event["errorMessage"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-                !msg.isEmpty
-            {
-                compactionError = msg
-            }
-        }
-        let changes = ConversationReducer.applyLiveEventInPlace(event, to: &rawState)
-        if changes.stateChanged {
-            state = rawState.state
-            if rawState.state.isCompacting {
-                scrollTrigger &+= 1
-            }
-        }
-        if changes.dockChanged {
-            applyDock(rawState.draft.dock)
-        }
-        guard changes.draftChanged else { return }
-        if pendingDraftFlush == nil {
-            let totalChars = rawState.draft.parts.reduce(0) { $0 + $1.text.count }
-            let cadenceMs: Int = totalChars > 4_096 ? 80 : 55
-            pendingDraftFlush = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(cadenceMs))
-                guard let self, !Task.isCancelled else { return }
-                self.flushPendingDraft()
-            }
-        }
+    public func applyDock(frame dock: Dock) {
+        rawState.dock = dock
+        applyDock(dock)
     }
 
     public func prependHistory(_ entries: [ProjectedEntry]) {
@@ -676,7 +590,7 @@ public final class ConversationViewModel {
 
         if mutationGeneration == gen {
             mutationGeneration &+= 1
-            // Only replace entries + loadingHistory so concurrent live `state`/`draft`/`unsent` updates
+            // Only replace entries + loadingHistory so concurrent live `state`/`turn`/`unsent` updates
             // that arrived during off-main parsing are never overwritten by a stale snapshot.
             rawState.entries = nextState.entries
             rawState.loadingHistory = false
@@ -708,7 +622,10 @@ public final class ConversationViewModel {
         guard !trailingAssistantEntries.isEmpty else { return }
         guard
             let built = MessageParser.buildAssistantTurn(
-                from: trailingAssistantEntries, toolResults: toolResults, compactions: trailingCompactions)
+                id: trailingItemId, from: trailingAssistantEntries, toolResults: toolResults,
+                compactions: trailingCompactions,
+                steps: turn.flatMap { $0.id != nil && $0.id == trailingAssistantEntries.last?.turn ? $0.steps : nil }
+                    ?? [:])
         else {
             return
         }
@@ -723,26 +640,15 @@ public final class ConversationViewModel {
     }
 
     private func rebuildAllDisplayItems() {
-        loaded = rawState.loaded
-        epoch = rawState.epoch
-        mediaRev = rawState.mediaRev
-        total = rawState.total
-        state = rawState.state
-        unsent = rawState.unsent
-        applyDock(rawState.draft.dock)
-        loadingHistory = rawState.loadingHistory
-        earliestSeq = rawState.entries.first?.seq
-        latestSeq = rawState.entries.last?.seq
-
+        publish()
         toolResults.removeAll(keepingCapacity: true)
         for projected in rawState.entries {
             if let extracted = MessageParser.extractToolResult(from: projected) {
                 toolResults[extracted.callId] = extracted.summary
             }
         }
-
-        displayItems = MessageParser.buildDisplayItems(from: rawState.entries, precomputedToolResults: toolResults)
-        draftSegments = MessageParser.buildDraftSegments(from: rawState.draft)
+        displayItems = MessageParser.buildDisplayItems(
+            from: rawState.entries, precomputedToolResults: toolResults, live: turn)
         rebuildTrailingAssistantIndex()
     }
 
@@ -789,11 +695,13 @@ public final class ConversationViewModel {
         trailingAssistantEntries.reverse()
         trailingCompactions.reverse()
         if !trailingAssistantEntries.isEmpty,
-            case .assistant = displayItems.last
+            let last = displayItems.last, case .assistant = last
         {
             trailingAssistantItemIndex = displayItems.count - 1
+            trailingItemId = last.id
         } else {
             trailingAssistantItemIndex = nil
+            trailingItemId = nil
         }
     }
 }

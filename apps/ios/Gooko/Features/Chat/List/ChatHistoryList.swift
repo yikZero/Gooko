@@ -2,14 +2,13 @@ import SwiftUI
 import UIKit
 
 /// SwiftUI host for `ChatHistoryController`. Only rarely-changing values pass through here: messages and the
-/// streaming draft reach the controller by observing the view model directly.
+/// turn that goes on reach the controller by observing the view model directly.
 struct ChatHistoryList: UIViewControllerRepresentable {
     let appState: AppState
     let viewModel: ConversationViewModel
     let bubbleTone: ChatBubbleTone
     /// Assistants whose `@Name` shows as a chip.
     var mentions: [MentionTarget] = []
-    let isGenerating: Bool
     /// Bump to scroll to the newest message.
     let scrollToBottomTick: Int
     /// Target row id + monotonic nonce for search jump scrolling.
@@ -20,7 +19,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     var onNearBottomChange: (Bool) -> Void
     var onNearTopEdgeChange: (Bool) -> Void
     var onNeedOlder: () -> Void
-    var onContinue: () -> Void
+    var onRetry: () -> Void
     /// A quick reply did not go: why.
     var onSendFailed: (String) -> Void = { _ in }
     var onSelectText: (ChatPresentedText) -> Void
@@ -61,7 +60,6 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.onShown = { [onShown] in DispatchQueue.main.async(execute: onShown) }
         controller.bubbleTone = bubbleTone
         controller.mentionTargets = mentions
-        controller.isGenerating = isGenerating
         controller.setInsets(top: cover.top, bottom: cover.bottom, bars: cover.bars, written: cover.written)
         return controller
     }
@@ -75,7 +73,6 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         wire(controller, coordinator: context.coordinator)
         controller.bubbleTone = bubbleTone
         controller.mentionTargets = mentions
-        controller.isGenerating = isGenerating
         controller.setInsets(top: cover.top, bottom: cover.bottom, bars: cover.bars, written: cover.written)
         let currentLang = AppLanguage.shared.resolved
         if context.coordinator.language != currentLang {
@@ -123,7 +120,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
                 needOlder()
             }
         }
-        controller.onContinue = onContinue
+        controller.onRetry = onRetry
         controller.onSendFailed = onSendFailed
         controller.onSelectText = onSelectText
         controller.onQuote = onQuote

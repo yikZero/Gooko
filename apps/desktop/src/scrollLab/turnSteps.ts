@@ -64,7 +64,7 @@ export function turnSteps(turn: readonly ProjectedEntry[]): Step[] {
       }
       lazily(["stored"], (v) => {
         calls = { ...calls, ...Object.fromEntries(made.map((p) => [p.callId, { is: "runs" as const, startedAt: Date.now() }])) };
-        return stores([e], live(made.length > 0 ? working() : { is: "closing" }))(v);
+        return stores([e], live(made.length > 0 ? working() : { is: "closing", answered: true }))(v);
       });
     } else if (e.kind === "tool_result") {
       resultsSeen += 1;

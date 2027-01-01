@@ -15,7 +15,8 @@ struct ChatAnsweredTests {
             segments: [
                 .process(id: "p-\(id)", steps: [step]), .text(id: "t-\(id)", markdown: "Done, two were fixed."),
             ],
-            toolImages: [], stop: stop, files: [:], durationMs: 52_000)
+            toolImages: [], stop: stop, files: [:], durationMs: 52_000,
+            facts: TurnFacts(turn: id, reply: TurnReply(from: "t-\(id)", done: stop == nil)))
     }
     private func message(_ id: String) -> DisplayItem {
         .user(id: id, text: "And the rest?", files: [], answers: [])
@@ -32,7 +33,7 @@ struct ChatAnsweredTests {
             closed: SystemTriggerItem(id: id, line: line, cards: cards, body: "", absorbable: true), time: "10:00")
     }
     private func rows(_ items: [DisplayItem]) -> [ChatRow] {
-        ChatRow.rows(items: items, draft: [], isGenerating: false, isCompacting: false)
+        ChatRow.rows(items: items)
     }
     private func words(_ row: ChatRow, expanded: Set<String> = []) -> [String] {
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
@@ -48,7 +49,7 @@ struct ChatAnsweredTests {
         let shown = rows([reply("a"), message("u"), reply("b")])
         for row in [shown[0], shown[2]] {
             #expect(words(row).first == worked)
-            let key = try #require(row.expansionKeys.first { $0.hasPrefix("proc:") })
+            let key = try #require(row.expansionKeys.first { $0.hasPrefix("turn:") })
             let opened = words(row, expanded: [key])
             #expect(opened.first == worked)
             #expect(opened.count > words(row).count, "its steps are open")
@@ -69,7 +70,7 @@ struct ChatAnsweredTests {
             #expect(shown.count == 1)
             #expect(words(shown[0]).first == Facts.line(["2 tasks reported back", worked]))
             #expect(!words(shown[0]).contains("Offline maps"))
-            let key = try #require(shown[0].expansionKeys.first { $0.hasPrefix("proc:") })
+            let key = try #require(shown[0].expansionKeys.first { $0.hasPrefix("turn:") })
             let opened = words(shown[0], expanded: [key])
             for word in ["Offline maps", "Fix login", "Report of Fix login"] { #expect(opened.contains(word)) }
         }
@@ -89,14 +90,11 @@ struct ChatAnsweredTests {
     @Test("Results stay said while the turn they began has nothing to show yet, and on one line with it")
     func resultsBeforeTheFirstWord() {
         L10n.withLanguage(.en) {
-            let live = ChatRow.rows(
-                items: [results("n", ["Offline maps", "Fix login"])], draft: [], isGenerating: true,
-                isCompacting: false)
+            let live = ChatRow.rows(items: [results("n", ["Offline maps", "Fix login"])], live: .at())
             #expect(live.count == 1)
             #expect(words(live[0]).contains { $0.contains("2 tasks reported back") })
             let retrying = ChatRow.rows(
-                items: [results("n", ["Offline maps"])], draft: [], isGenerating: true, isCompacting: false,
-                retry: RetryStatus(attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "overloaded"))
+                items: [results("n", ["Offline maps"])], live: .at(.retrying(attempt: 1, of: 3)))
             #expect(retrying.count == 1)
             #expect(
                 words(retrying[0]) == [
@@ -108,9 +106,9 @@ struct ChatAnsweredTests {
     @Test("A turn that results began stands as far from the reply before it at work as once it is stored")
     func resultsBeginATurn() {
         let before = [message("u"), reply("a"), results("n", ["Offline maps"])]
-        let live = ChatRow.rows(items: before, draft: [], isGenerating: true)
-        let stored = ChatRow.rows(items: before + [reply("b")], draft: [], isGenerating: true)
-        #expect(live.last?.id == "live-draft" && stored.last?.id == "b")
+        let live = ChatRow.rows(items: before, live: .at(id: "n"))
+        let stored = ChatRow.rows(items: before + [reply("b")])
+        #expect(live.last?.id == "turn:n" && stored.last?.id == "b")
         #expect(live.last?.gapAbove == stored.last?.gapAbove)
     }
 

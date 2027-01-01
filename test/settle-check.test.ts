@@ -220,6 +220,7 @@ function harness(config: unknown, answer: { text?: string; stopReason?: string; 
   const ctx = {
     model,
     signal: undefined,
+    hasPendingMessages: () => false,
     modelRegistry: {
       find: () => undefined,
       getAvailable: () => [model],
@@ -282,9 +283,13 @@ test("a concern: one hidden message after what other handlers proposed, continue
   assert.equal(await h.settle(), undefined);
   assert.equal(h.asked.length, 1);
   assert.equal(h.hostCalls(), 1);
+  // What its person sends before the run is over goes on in it, and is checked where that ends.
+  for (const message of EDITED) await h.emit("message_end", { message });
+  await h.settle();
+  assert.equal(h.asked.length, 2);
   // The next run is checked again.
   await h.run(EDITED);
-  assert.equal(h.asked.length, 2);
+  assert.equal(h.asked.length, 3);
 });
 
 test("ok, off, skipped or failed: nothing added, the session settles as it would have", async () => {

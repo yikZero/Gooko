@@ -56,6 +56,9 @@ export class MessageQueue {
   #cleared = false;
   readonly #changed: (waiting: QueuedId[], taken?: string) => void;
 
+  /** Somebody wrote. */
+  onArrival: (() => void) | undefined;
+
   constructor(changed: (waiting: QueuedId[], taken?: string) => void) {
     this.#changed = changed;
   }
@@ -116,7 +119,9 @@ export class MessageQueue {
   push(item: Queued): void {
     this.#items.push(item);
     this.#cleared = false;
-    if (idOf(item)) this.#changed(this.waiting);
+    if (!idOf(item)) return;
+    this.#changed(this.waiting);
+    this.onArrival?.();
   }
 
   /** The next one to send, steers first. */

@@ -8,7 +8,7 @@ import { logToHost } from "./host.ts";
 import { type RequestModel, reasoningOptionFor } from "./request-model.ts";
 import { textOf } from "./result-ends.ts";
 
-/** The answer's text; undefined when there is none (it failed, took too long, or the person stopped the run). */
+/** The answer's text; undefined when there is none (it failed, took too long, or the person stopped the run or wrote). */
 export async function oneRequest(
   pi: Pick<ExtensionAPI, "appendUsage">,
   ctx: Pick<ExtensionContext, "modelRegistry" | "signal">,
@@ -26,7 +26,7 @@ export async function oneRequest(
   const reasoning = reasoningOptionFor(request.thinking);
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
-  // Stopped by its person (when Pi gives the boundary a signal at all): nothing to report.
+  // Its person stopped the run, or wrote and is answered first (`Boundaries.signal`): nothing to report.
   const stopped = () => ctx.signal?.aborted === true;
   const failed = (why: string): undefined => {
     if (!stopped()) logToHost(`${kind}-failed ${why}`);

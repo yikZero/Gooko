@@ -129,7 +129,7 @@ struct TimelinePolicyTests {
                 #require(trigger("t3", .pr(number: 42), lines: [failed, .pr(number: 42)])),
                 reply,
             ]
-            let linked = ChatRow.linkSystemTriggers(items, hasLiveDraft: false)
+            let linked = ChatRow.linkSystemTriggers(items)
             #expect(linked.absorbedIndices == [1, 2])
             let head = try #require(linked.triggersByAssistantIndex[3]?.last)
             #expect(head.turnTitle == "Background job “Run tests” exited with code 1, Work on PR #42")
@@ -148,16 +148,9 @@ struct TimelinePolicyTests {
         let steps: TurnSegment = .process(
             id: "p", steps: [.tool(id: "c", name: "read", summary: "", isError: false, output: nil, isRunning: false)])
         func headSaysOutcome(_ segments: [TurnSegment], stop: EntryStop? = nil, settled: Bool = true) -> Bool {
-            let kind = ChatRow.Kind.assistant(
-                segments: segments, toolImages: [], stop: stop, files: [:], streaming: false, folded: true,
-                triggers: [failed])
-            var row = ChatRow(id: "a", kind: kind, gapAbove: 0)
-            row.settled = settled
-            let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
-            let context = ChatLayoutContext(width: 393, palette: palette, expanded: [])
-            return ChatRowLayoutEngine.layout(row, context: context).nodes.contains {
-                if case .text(_, let text) = $0 { text.attributed.string.contains("code 1") } else { false }
-            }
+            let live: LiveTurn? = settled ? nil : .at(.thinking(part: nil))
+            return ChatRow.turn(segments, live: live, stop: stop, triggers: [failed]).lines()
+                .contains { $0.contains("code 1") }
         }
         L10n.withLanguage(.en) {
             #expect(!headSaysOutcome([steps, .text(id: "t", markdown: "All good")]))
@@ -165,6 +158,13 @@ struct TimelinePolicyTests {
             // Its reply is being written in the row below.
             #expect(!headSaysOutcome([steps], settled: false))
         }
+    }
+
+    @Test("Opened, a turn that failed before it did anything says what woke it")
+    func wokenForNothing() {
+        let woke = SystemTriggerItem(id: "t1", line: .pr(number: 42), body: "CI failed on main", absorbable: true)
+        let row = ChatRow.turn([], stop: .error(message: "Out of service", raw: ""), triggers: [woke], isLatest: false)
+        #expect(row.lines(open: true).contains { $0.contains("CI failed on main") })
     }
 
     @Test("A background command's outcome opens under its line, any other wake-up opens on its body")
@@ -234,12 +234,7 @@ struct TimelinePolicyTests {
             id: "n", line: .results(ofTasks: true, count: 1, name: card.title, errors: 0, stopped: 0), cards: [card],
             body: "", absorbable: true)
         let alone = ChatRow(id: "n", kind: .runResultCards(cards: [card], closed: closed), gapAbove: 0)
-        let taken = ChatRow(
-            id: "a",
-            kind: .assistant(
-                segments: [.text(id: "t", markdown: "Built.")], toolImages: [], stop: nil, files: [:],
-                streaming: false, folded: true, triggers: [closed]),
-            gapAbove: 0)
+        let taken = ChatRow.turn([.text(id: "t", markdown: "Built.")], triggers: [closed])
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
         func strips(_ row: ChatRow, expanded: Set<String>) -> [[String]] {
             let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded)

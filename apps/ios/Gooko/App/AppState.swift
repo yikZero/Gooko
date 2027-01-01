@@ -817,16 +817,26 @@ public final class AppState {
             // Prepended off the main actor; a page for an older top is set aside there.
             Task { await earlierHistory.answered(conversation, entries: entries) }
 
-        case .entry(let conversation, let epoch, let seq, let entry):
+        case .turn(let conversation, let epoch, let seq, let change):
             guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
             let vm = viewModel(for: conversation)
-            vm.applyEntry(entry)
+            do {
+                try vm.applyTurn(change)
+            } catch {
+                appendLog("turn: \(error)")
+                return resubscribe(conversation)
+            }
+            guard let entries = change.entries, !entries.isEmpty else { return }
             settleStored(in: vm)
             let total = vm.total
             let cache = historyCache
             enqueueHistoryCacheIO {
-                await cache.save(conversation: conversation, epoch: epoch, entries: [entry], total: total)
+                await cache.save(conversation: conversation, epoch: epoch, entries: entries, total: total)
             }
+
+        case .dock(let conversation, let epoch, let seq, let dock):
+            guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
+            viewModel(for: conversation).applyDock(frame: dock)
 
         case .entryUpdated(let conversation, let epoch, let seq, let mediaRev, let entry):
             guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
@@ -842,10 +852,6 @@ public final class AppState {
             guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
             viewModel(for: conversation).applyState(state)
 
-        case .live(let conversation, let epoch, let seq, let event):
-            guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
-            viewModel(for: conversation).applyLiveEvent(event)
-
         case .error(let msg):
             appendLog(L10n.t("log.serverError", msg))
 
@@ -858,14 +864,17 @@ public final class AppState {
         guard subscribed.contains(conversation) else { return false }
         let cursor = cursors[conversation]
         if ConversationReducer.requiresResubscribe(cursor: cursor, epoch: epoch, seq: seq) {
-            cursors.removeValue(forKey: conversation)
-            if !awaitingSnapshot.contains(conversation) {
-                sendSubscribe(conversation)
-            }
+            resubscribe(conversation)
             return false
         }
         cursors[conversation] = ConversationCursor(epoch: epoch, seq: seq)
         return true
+    }
+
+    /// Something was missed: the conversation is asked for as it is by now.
+    private func resubscribe(_ conversation: String) {
+        cursors.removeValue(forKey: conversation)
+        if !awaitingSnapshot.contains(conversation) { sendSubscribe(conversation) }
     }
 
     private func failPendingRequests() {

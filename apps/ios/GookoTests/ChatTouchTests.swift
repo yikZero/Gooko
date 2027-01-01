@@ -152,15 +152,11 @@ struct ChatTouchTests {
                 text: (1...30).map { "Line \($0)" }.joined(separator: "\n"),
                 files: [file("a", "plan.pdf"), file("b", "budget.pdf")], answers: [],
                 quote: MessageQuote(text: "Ship it?", seq: 4)), gapAbove: 0)
-        let turn = ChatRow(
-            id: "t",
-            kind: .assistant(
-                segments: [
-                    .process(id: "p", steps: [call]), .text(id: "x", markdown: "First."),
-                    .process(id: "q", steps: [call]),
-                    .text(id: "y", markdown: "Done."),
-                ], toolImages: [], stop: .error(message: "Overloaded", raw: "529 overloaded"), files: [:],
-                streaming: false), gapAbove: 0)
+        let turn = ChatRow.turn(
+            [
+                .process(id: "p", steps: [call]), .text(id: "x", markdown: "First."),
+                .process(id: "q", steps: [call]), .text(id: "y", markdown: "Done."),
+            ], stop: .error(message: "Overloaded", raw: "529 overloaded"), isLatest: false)
         let results = ChatRow(
             id: "r",
             kind: .runResultCards(
@@ -168,7 +164,8 @@ struct ChatTouchTests {
             gapAbove: 0)
         let host = Host()
         let cases: [(ChatRow, Set<String>)] = [
-            (message, []), (message, ["user:u"]), (turn, ["proc:p", "err:t"]), (results, ["notice:r"]),
+            (message, []), (message, ["user:u"]), (turn, [ChatRow.turnKey(turn.id), "err:\(turn.id)"]),
+            (results, ["notice:r"]),
         ]
         var seen = 0
         for size in Self.sizes {

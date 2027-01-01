@@ -193,6 +193,11 @@ export function checkerThinking(model: Parameters<typeof clampThinkingLevel>[0],
 export function settleCheck(pi: ExtensionAPI, host: HostCall, current = recordRun(pi)): void {
   // At most once a run, and never on the settle that follows the check's own continuation, which starts no new run.
   let checked: Run | undefined;
+  // Sent once the answer was given, it goes on in the same run: what comes of it was not checked yet.
+  pi.on("message_end", ({ message }) => {
+    if (message.role === "user") checked = undefined;
+    return undefined;
+  });
   pi.on("agent_before_settle", async (event, ctx) => {
     const run = current();
     if (checked === run) return undefined;
@@ -213,6 +218,8 @@ export function settleCheck(pi: ExtensionAPI, host: HostCall, current = recordRu
       message: checkRequest(requests, run.messages),
       timeoutMs: CHECK_TIMEOUT_MS,
     });
+    // A message came meanwhile, and the run goes on with it: it is checked where that ends.
+    if (answer === undefined && ctx.hasPendingMessages()) checked = undefined;
     const verdict = parseVerdict(answer ?? "");
     if (verdict.verdict === "ok") return undefined;
     return {

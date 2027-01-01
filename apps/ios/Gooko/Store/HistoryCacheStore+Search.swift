@@ -109,7 +109,7 @@ extension HistoryCacheStore {
         case .assistant(let e):
             role = "assistant"
             var parts = e.parts.compactMap { part -> String? in
-                if case .text(let text) = part { return text }
+                if case .text(let text, _) = part { return text }
                 return nil
             }
             let fileNames = Array(Set((e.files ?? [:]).values.map(\.name).filter { !$0.isEmpty })).sorted()

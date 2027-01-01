@@ -138,7 +138,6 @@ struct HistoryCacheStoreTests {
                 entries: makeEntries(41...60),
                 total: 60,
                 state: .idle,
-                draft: .empty,
                 unsent: []
             ))
         #expect(!vm.isFromCache)
@@ -154,7 +153,6 @@ struct HistoryCacheStoreTests {
                 entries: makeEntries(41...50),
                 total: 50,
                 state: .idle,
-                draft: .empty,
                 unsent: []
             ))
         #expect(vm.epoch == 4)
@@ -219,8 +217,7 @@ struct HistoryCacheStoreTests {
                 seq: 40,
                 entries: makeEntries(21...40),
                 total: 40,
-                state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil),
-                draft: .empty,
+                turn: LiveTurn.saying("正在").wire,
                 unsent: []
             ))
 
@@ -228,22 +225,13 @@ struct HistoryCacheStoreTests {
             await vm.prependHistoryOffMain(makeEntries(1...20))
         }
         // Simulate streaming tokens arriving concurrently while off-main parsing is running.
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("message_update"),
-                "assistantMessageEvent": .object([
-                    "type": .string("text_delta"),
-                    "contentIndex": .number(0),
-                    "delta": .string("正在流式输出"),
-                ]),
-            ]))
+        vm.write("流式输出")
         await prependTask.value
-        await waitUntil { !vm.draftSegments.isEmpty }
+        await waitUntil { vm.turn?.parts.first?.text == "正在流式输出" }
 
         #expect(vm.earliestSeq == 1)
         #expect(vm.displayItems.count == 40)
-        #expect(vm.state.streaming)
-        #expect(!vm.draftSegments.isEmpty, "concurrent streaming draft must not be clobbered by off-main prepend")
+        #expect(vm.turn?.parts.first?.text == "正在流式输出", "an older page must not take back what is being written")
     }
 
     @Test("Offline search finds file paths and URLs containing slashes")

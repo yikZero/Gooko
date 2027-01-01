@@ -126,22 +126,15 @@ enum ChatPlainText {
 }
 
 extension ChatRow {
-    /// The Markdown of a reply as it was written.
+    /// The Markdown of a reply as it was written: what the turn said in the end, without what it said on the way there.
     var markdownText: String? {
         guard case .assistant(let segments, _, _, let files, _, _, _, _) = kind else { return nil }
+        let kept = fold.flatMap { $0.hasWork ? $0.kept : nil }
         let texts = segments.compactMap { segment -> String? in
-            if case .text(_, let markdown) = segment { return GookoURI.humanize(markdown, files: files) }
-            return nil
+            guard case .text(let id, let markdown) = segment, kept == nil || id == kept else { return nil }
+            return GookoURI.humanize(markdown, files: files)
         }
-        // Folded turns without trailing `.text` keep intermediate `.narration` steps copyable.
-        let narrations = segments.flatMap { segment -> [String] in
-            guard case .process(_, let steps) = segment else { return [] }
-            return steps.compactMap {
-                if case .narration(_, let text) = $0 { GookoURI.humanize(text, files: files) } else { nil }
-            }
-        }
-        let joined = (texts.isEmpty ? narrations : texts).joined(separator: "\n\n")
-        return joined.isEmpty ? nil : joined
+        return texts.isEmpty ? nil : texts.joined(separator: "\n\n")
     }
 
     /// The whole message as it reads, for "Copy all": rendered where the list renders Markdown, the person's own words
@@ -150,7 +143,7 @@ extension ChatRow {
     var readableText: String? {
         let rendered: String? =
             switch kind {
-            case .user, .thinking: nil
+            case .user, .organizing: nil
             case .assistant: markdownText.map(ChatPlainText.render)
             case .notice, .trigger, .runResultCards, .compaction, .routineResult: copyableText.map(ChatPlainText.render)
             }

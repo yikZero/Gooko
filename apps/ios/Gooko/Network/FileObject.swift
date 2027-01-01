@@ -193,6 +193,7 @@ public enum GookoURI: Sendable, Equatable {
 
     /// The tasks a Markdown text links to, last one first in a line.
     static func taskIds(in markdown: String) -> [String] {
+        guard markdown.contains("gooko://") else { return [] }
         var ids: [String] = []
         _ = replacingTaskLinks(in: markdown) { id, _ in
             ids.append(id)

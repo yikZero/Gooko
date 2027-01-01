@@ -10,22 +10,21 @@ extension ChatRow {
     /// Pairs pure card-answer `.user` items with their immediately preceding asking `.assistant` item so the timeline
     /// renders one continuous inline receipt instead of a separate right-hand answer bubble. Never jumps across
     /// intervening notices/compactions and never attaches to an unrelated turn without `ask_user`. What a turn's cards
-    /// got while it waited on them comes first: no message of the person's carries it.
+    /// got while it waited on them is not among them: each stands where it was asked (`AnsweredCard`).
     static func linkDecisionAnswers(_ items: [DisplayItem]) -> LinkedDecisionAnswers {
         var absorbedUserIndices = Set<Int>()
         var answersByAssistantIndex: [Int: [AnsweredItem]] = [:]
         var absorbedIdsByAssistantIndex: [Int: [String]] = [:]
         for index in items.indices {
-            guard case .assistant(_, _, _, _, _, _, _, _, let asks) = items[index], asks.asked else {
+            guard case .assistant(_, _, _, _, _, _, _, _, let asks, _) = items[index], asks.asked else {
                 continue
             }
-            if !asks.answered.isEmpty { answersByAssistantIndex[index] = asks.answered }
             let next = index + 1
             guard next < items.count,
                 case .user(let userId, _, let files, let answers, let sender, _, _, _) = items[next],
                 !answers.isEmpty, files.isEmpty, sender == nil
             else { continue }
-            answersByAssistantIndex[index] = asks.answered + answers
+            answersByAssistantIndex[index] = answers
             absorbedIdsByAssistantIndex[index] = [userId]
             absorbedUserIndices.insert(next)
         }
@@ -41,23 +40,13 @@ extension ChatRow {
         return answers.map { "\($0.header ?? $0.question)\(sep)\($0.answer)" }.joined(separator: "\n")
     }
 
-    /// True when the head of `sending` is an in-flight pure decision card submission that should stay attached even
-    /// after the next assistant turn starts streaming.
-    static func hasInFlightDecisionAnswer(_ sending: [SendingMessage], atLatest: Bool, isCompacting: Bool) -> Bool {
-        guard atLatest, !isCompacting, let first = sending.first?.item,
-            case .user(_, _, let files, let answers, let sender, _, _, _) = first,
-            !answers.isEmpty, files.isEmpty, sender == nil
-        else { return false }
-        return true
-    }
-
     /// Pending `ask_user`-only turns (no text/steps/errors and not yet answered) are already shown by the capsule bar
     /// above the composer, so omit a 0-height stub row until an answer attaches.
-    static func isHiddenPendingAskTurn(_ item: DisplayItem, hasMergedAnswers: Bool) -> Bool {
-        guard !hasMergedAnswers,
-            case .assistant(_, let segments, let toolImages, let stop, _, _, _, _, let asks) = item
-        else { return false }
-        return segments.isEmpty && toolImages.isEmpty && stop == nil && asks.asked
+    static func isHiddenPendingAskTurn(_ item: DisplayItem) -> Bool {
+        guard case .assistant(_, let segments, let toolImages, let stop, _, _, _, _, let asks, _) = item else {
+            return false
+        }
+        return segments.isEmpty && toolImages.isEmpty && stop == nil && asks.asked && asks.cards.isEmpty
     }
 }
 

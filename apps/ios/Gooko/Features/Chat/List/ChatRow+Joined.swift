@@ -16,14 +16,17 @@ extension ChatRow {
         for item in items {
             guard
                 case .assistant(
-                    let id, var segments, var images, let stop, let files, var took, let todo, let at, let asks) = item
+                    let id, var segments, var images, let stop, let files, var took, let todo, let at, let asks,
+                    let facts) =
+                    item
             else {
                 if case .user = item {} else { waiting = nil }
                 out.append(item)
                 continue
             }
             if let index = waiting, waitingPlace == places[id],
-                case .assistant(let earlier, let steps, let earlierImages, _, _, let earlierTook, _, _, _) = out[index]
+                case .assistant(let earlier, let steps, let earlierImages, _, _, let earlierTook, _, _, _, _) = out[
+                    index]
             {
                 out.remove(at: index)
                 joined[id] = (joined.removeValue(forKey: earlier) ?? []) + [earlier]
@@ -33,7 +36,7 @@ extension ChatRow {
             }
             let turn = DisplayItem.assistant(
                 id: id, segments: segments, toolImages: images, stop: stop, files: files, durationMs: took, todo: todo,
-                timestampMs: at, asks: asks)
+                timestampMs: at, asks: asks, facts: facts)
             // One that something other than its person woke says so over its steps: it stays there with them.
             let woken = if case .trigger = out.last { true } else { out.last.flatMap(wakeUp) != nil }
             waiting = !woken && saidNothing(turn) ? out.count : nil
@@ -53,8 +56,9 @@ extension ChatRow {
 
     /// Only steps, all of them done: nothing written, asked or stopped.
     private static func saidNothing(_ item: DisplayItem) -> Bool {
-        guard case .assistant(_, let segments, _, let stop, _, _, _, _, let asks) = item, stop == nil, !asks.asked,
-            !segments.isEmpty, !MessageParser.isCut(segments: segments, stop: stop, streaming: false)
+        guard case .assistant(_, let segments, _, let stop, _, _, _, _, let asks, let facts) = item, stop == nil,
+            !asks.asked,
+            !segments.isEmpty, !facts.isCut
         else { return false }
         return segments.allSatisfy { segment in
             guard case .process(_, let steps) = segment else { return false }

@@ -3,6 +3,10 @@
 // settle check sends back to work is read once, at its real end. The scripted provider answers by `[STANDS:<stand>]`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { ClientContext } from "../../src/protocol.ts";
+import { savePersonSettings } from "../../src/settings.ts";
+import { isAnswered } from "../../src/shared/live-turn.ts";
+import { facts, NOTHING, type TurnView, take } from "../turn-reader.ts";
 import { realPi } from "./harness.ts";
 
 async function session(name: string, checks: boolean) {
@@ -41,3 +45,51 @@ for (const checks of [false, true]) {
     }
   });
 }
+
+test("real Pi E2E task standing: for its person the turn is over with its answer, and a message of theirs does not wait for the reading", {
+  timeout: 90_000,
+}, async () => {
+  const { pi, read } = await session("standing-late", false);
+  // What they send while a turn runs waits for its end: this is none of that.
+  savePersonSettings(pi, pi.store.accounts.owner().id, { midTurn: "follow_up" });
+  const waited: string[] = [];
+  let view: TurnView = take(NOTHING, pi.host.snapshot(pi.conv, undefined, true));
+  const answered = Promise.withResolvers<void>();
+  const unwatch = pi.host.watchConversation(
+    pi.conv,
+    (frame) => {
+      view = take(view, frame);
+      if (frame.t === "dock") waited.push(...[...frame.dock.queue, ...frame.dock.handoff].map((m) => `${m.mode}:${m.text}`));
+      if (isAnswered(view.turn ?? undefined)) answered.resolve();
+    },
+    true,
+  );
+  try {
+    assert.equal((await pi.host.command("s1", pi.conv, { type: "prompt", message: "First. [STANDS:late]" })).t, "ack");
+    await answered.promise;
+    assert.equal(pi.shape().at(-1), "message:assistant");
+    assert.equal(pi.host.isRunning(pi.conv), true, "its closing message is being read");
+    let hasEnded = false;
+    const ended = pi.host.answeredEnds(pi.conv)?.then(() => (hasEnded = true));
+    assert.ok(ended);
+
+    const sentAt = Date.now();
+    assert.equal((await pi.host.command("s2", pi.conv, { type: "prompt", message: "Second. [STANDS:done]" }, { language: "en" } as ClientContext)).t, "ack");
+    await pi.until(() => pi.shape().filter((one) => one === "message:assistant").length === 2, "its answer");
+    assert.ok(Date.now() - sentAt < 5_000, "the reading would have taken 20 s");
+    assert.ok(waited.length > 0 && !waited.some((m) => m.startsWith("follow_up")), `it stands at the end of the conversation all along: ${waited}`);
+    await ended;
+    assert.ok(hasEnded);
+    await pi.until(() => pi.live("agent_settled").length > 0 && !pi.host.isRunning(pi.conv), "the run to settle");
+    assert.deepEqual(
+      read().map(({ stands }) => stands),
+      ["done"],
+      "the first was given up, and the last is read",
+    );
+    const turns = facts(view).turns.map(({ items }) => items.length > 0);
+    assert.deepEqual(turns, [true, true], "two turns, the first one whole");
+  } finally {
+    unwatch();
+    await pi.close();
+  }
+});

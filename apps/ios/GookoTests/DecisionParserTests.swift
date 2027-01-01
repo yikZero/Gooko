@@ -5,10 +5,6 @@ import Testing
 
 @Suite("DecisionParser")
 struct DecisionParserTests {
-    private func decodeJSON(_ raw: String) throws -> JSONValue {
-        try JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8))
-    }
-
     @Test("Decodes server-authoritative PendingDecisionBatch with full and omitted optional fields")
     func decodesPendingDecisionBatch() throws {
         let fullRaw = """
@@ -72,88 +68,75 @@ struct DecisionParserTests {
         #expect(minimal.questions[0].facts.isEmpty)
     }
 
-    @Test("ConversationReducer applies gooko_dock attention live events and ignores update-only items on iOS")
-    func reducerAppliesPendingDecisionLiveEvent() throws {
-        var view = ConversationViewState.empty
-        let setEvent = try decodeJSON(
+    @Test("The docked question stays as the turn ends, and an update takes its place as a card of its own")
+    @MainActor
+    func dockedDecision() throws {
+        let store = ConversationViewModel(id: "c1")
+        let setEvent = try Dock.read(
             """
             {
-              "type": "gooko_dock",
-              "dock": {
-                "queue": [],
-                "handoff": [],
-                "notes": [],
-                "attention": [
-                  {
-                    "id": "call-live-1",
-                    "kind": "question",
-                    "createdAt": 1000,
-                    "payload": {
-                      "callId": "call-live-1",
-                      "questions": [
-                        {
-                          "id": "call-live-1:0",
-                          "callId": "call-live-1",
-                          "index": 0,
-                          "header": "检查范围",
-                          "question": "检查范围怎么补？",
-                          "kind": "decision",
-                          "multiSelect": false,
-                          "options": [
-                            { "id": "opt-0", "title": "只补核心", "recommended": true },
-                            { "id": "opt-1", "title": "全量补齐" }
-                          ]
-                        }
-                      ]
-                    }
+              "queue": [],
+              "handoff": [],
+              "notes": [],
+              "attention": [
+                {
+                  "id": "call-live-1",
+                  "kind": "question",
+                  "createdAt": 1000,
+                  "payload": {
+                    "callId": "call-live-1",
+                    "questions": [
+                      {
+                        "id": "call-live-1:0",
+                        "callId": "call-live-1",
+                        "index": 0,
+                        "header": "检查范围",
+                        "question": "检查范围怎么补？",
+                        "kind": "decision",
+                        "multiSelect": false,
+                        "options": [
+                          { "id": "opt-0", "title": "只补核心", "recommended": true },
+                          { "id": "opt-1", "title": "全量补齐" }
+                        ]
+                      }
+                    ]
                   }
-                ],
-                "notices": []
-              }
+                }
+              ],
+              "notices": []
             }
             """)
 
-        let first = ConversationReducer.applyLiveEventInPlace(setEvent, to: &view)
-        #expect(first.dockChanged == true)
-        #expect(first.draftChanged == false)
-        #expect(view.draft.dock?.pendingDecision?.callId == "call-live-1")
-        #expect(view.draft.dock?.pendingDecision?.questions.count == 1)
-
-        // Applying an identical dock reports no change.
-        let duplicate = ConversationReducer.applyLiveEventInPlace(setEvent, to: &view)
-        #expect(duplicate.dockChanged == false)
-
-        // Transitioning to idle preserves the docked attention.
-        view = ConversationReducer.applyState(.idle, to: view)
-        #expect(view.draft.dock?.pendingDecision?.callId == "call-live-1")
+        store.tell(.at(.asking(callId: "call-live-1")))
+        store.applyDock(frame: setEvent)
+        #expect(store.pendingDecisions?.callId == "call-live-1")
+        #expect(store.pendingDecisions?.questions.count == 1)
+        store.tell(nil)
+        #expect(store.pendingDecisions?.callId == "call-live-1")
 
         // An update-only attention item replaces it with the update card (an approval that starts the update).
-        let updateOnlyEvent = try decodeJSON(
+        let updateOnlyEvent = try Dock.read(
             """
             {
-              "type": "gooko_dock",
-              "dock": {
-                "queue": [],
-                "handoff": [],
-                "notes": [],
-                "attention": [
-                  {
-                    "id": "u-2",
-                    "kind": "update",
-                    "createdAt": 1000,
-                    "payload": { "request": "u-2", "from": "aaaaaaaaaaaa", "to": "bbbbbbbbbbbb", "behind": 1 }
-                  }
-                ],
-                "notices": []
-              }
+              "queue": [],
+              "handoff": [],
+              "notes": [],
+              "attention": [
+                {
+                  "id": "u-2",
+                  "kind": "update",
+                  "createdAt": 1000,
+                  "payload": { "request": "u-2", "from": "aaaaaaaaaaaa", "to": "bbbbbbbbbbbb", "behind": 1 }
+                }
+              ],
+              "notices": []
             }
             """)
-        let replacedByUpdate = ConversationReducer.applyLiveEventInPlace(updateOnlyEvent, to: &view)
-        #expect(replacedByUpdate.dockChanged == true)
-        #expect(view.draft.dock?.pendingDecision?.callId == "u-2")
-        #expect(view.draft.dock?.pendingDecision?.updateRequest == "u-2")
-        #expect(view.draft.dock?.pendingDecision?.questions.map(\.kind) == [.approval])
-        #expect(view.draft.dock?.pendingDecision?.questions.first?.facts.count == 3)
+        store.applyDock(frame: updateOnlyEvent)
+        #expect(store.pendingDecisions?.callId == "u-2")
+        #expect(store.pendingDecisions?.updateRequest == "u-2")
+        #expect(store.pendingDecisions?.questions.map(\.kind) == [.approval])
+        #expect(store.pendingDecisions?.questions.first?.facts.count == 3)
         // An empty source or subject leaves no empty brackets or line behind (as on desktop).
         let bare = PendingDecisionBatch.update(
             callId: "u-3",
@@ -173,14 +156,10 @@ struct DecisionParserTests {
                 request: "u-4", from: "0.12.10+260", to: "0.12.11+262", source: "v0.12.11", behind: 1))
         #expect(versions.questions.first?.facts.map(\.value) == ["0.12.10+260", "0.12.11+262 (v0.12.11)"])
 
-        // Re-set then explicitly clear with empty attention array.
-        _ = ConversationReducer.applyLiveEventInPlace(setEvent, to: &view)
-        #expect(view.draft.dock?.pendingDecision?.callId == "call-live-1")
-        let emptyEvent = try decodeJSON(
-            #"{"type":"gooko_dock","dock":{"queue":[],"handoff":[],"notes":[],"attention":[],"notices":[]}}"#)
-        let clearedByEmpty = ConversationReducer.applyLiveEventInPlace(emptyEvent, to: &view)
-        #expect(clearedByEmpty.dockChanged == true)
-        #expect(view.draft.dock?.pendingDecision == nil)
+        let emptyEvent = try Dock.read(
+            #"{"queue":[],"handoff":[],"notes":[],"attention":[],"notices":[]}"#)
+        store.applyDock(frame: emptyEvent)
+        #expect(store.pendingDecisions == nil)
     }
 
     @Test("ConversationViewModel hydrates pendingDecisions from snapshot dock and updates live")
@@ -211,14 +190,11 @@ struct DecisionParserTests {
             entries: [],
             total: 0,
             state: .idle,
-            draft: LiveDraft(
-                parts: [],
-                dock: Dock(attention: [
-                    .question(
-                        id: "dock-1", createdAt: 1000, submitting: false,
-                        payload: QuestionAttentionPayload(callId: "dock-1", questions: questions))
-                ])
-            ),
+            dock: Dock(attention: [
+                .question(
+                    id: "dock-1", createdAt: 1000, submitting: false,
+                    payload: QuestionAttentionPayload(callId: "dock-1", questions: questions))
+            ]),
             unsent: []
         )
         store.applySnapshot(snap)
@@ -233,51 +209,45 @@ struct DecisionParserTests {
             entries: [],
             total: 0,
             state: .idle,
-            draft: LiveDraft(
-                parts: [],
-                dock: Dock(attention: [
-                    .update(
-                        id: "u1", createdAt: 1000, expiresAt: nil, submitting: false,
-                        payload: PendingUpdateCard(request: "u1", from: "aaa", to: "bbb", behind: 1))
-                ])
-            ),
+            dock: Dock(attention: [
+                .update(
+                    id: "u1", createdAt: 1000, expiresAt: nil, submitting: false,
+                    payload: PendingUpdateCard(request: "u1", from: "aaa", to: "bbb", behind: 1))
+            ]),
             unsent: []
         )
         store.applySnapshot(updateSnap)
         #expect(store.pendingDecisions?.updateRequest == "u1")
 
         // Live event restores and then clears pendingDecisions.
-        let setEvent = try decodeJSON(
+        let setEvent = try Dock.read(
             """
             {
-              "type": "gooko_dock",
-              "dock": {
-                "queue": [],
-                "handoff": [],
-                "notes": [],
-                "attention": [
-                  {
-                    "id": "dock-2",
-                    "kind": "question",
-                    "createdAt": 1000,
-                    "payload": {
-                      "callId": "dock-2",
-                      "questions": [
-                        { "id": "dock-2:0", "callId": "dock-2", "index": 0, "question": "继续？", "kind": "approval" }
-                      ]
-                    }
+              "queue": [],
+              "handoff": [],
+              "notes": [],
+              "attention": [
+                {
+                  "id": "dock-2",
+                  "kind": "question",
+                  "createdAt": 1000,
+                  "payload": {
+                    "callId": "dock-2",
+                    "questions": [
+                      { "id": "dock-2:0", "callId": "dock-2", "index": 0, "question": "继续？", "kind": "approval" }
+                    ]
                   }
-                ],
-                "notices": []
-              }
+                }
+              ],
+              "notices": []
             }
             """)
-        store.applyLiveEvent(setEvent)
+        store.applyDock(frame: setEvent)
         #expect(store.pendingDecisions?.callId == "dock-2")
 
-        let clearEvent = try decodeJSON(
-            #"{"type":"gooko_dock","dock":{"queue":[],"handoff":[],"notes":[],"attention":[],"notices":[]}}"#)
-        store.applyLiveEvent(clearEvent)
+        let clearEvent = try Dock.read(
+            #"{"queue":[],"handoff":[],"notes":[],"attention":[],"notices":[]}"#)
+        store.applyDock(frame: clearEvent)
         #expect(store.pendingDecisions == nil)
     }
 

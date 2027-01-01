@@ -24,28 +24,33 @@ its project's page. A task opened from a notification or a link
 is among the tasks, an assistant among the assistants, and Back leads to that list.
 A long press on the assistants' icon has them in a menu, to go from one to another; it is a shortcut, never the only way.
 
+**A turn.** What it shows is the same as on the desktop, layer by layer: [`design-system.md`](design-system.md) §10. It is
+a row of its own, laid out in `ChatRowLayout+Turn.swift` from what `Store/TurnWork.swift` says stands where, and its
+distances grow with the text: between two rows as much as between two paragraphs (14 at 17 pt), everything behind the line
+set in 16, the answer 4 further from it than the rows are from each other. A line of steps is as high as a line of what was
+said, though its letters are smaller: between two of them it stands in the middle, to the eye, at every size.
+What is said is 17, all the turn says of itself 15 in one weight, and what a machine said 13 in monospace. All of
+it begins on one edge. Of a turn at work the dots stand after the words of its head, where the chevron is once it is over:
+the words stay where they are. The dot of an end has its ink where letters begin, in the middle of the capitals, and its
+words 6 after it. A time that counts has digits of one width, so what follows moves only when it gains one.
+
 **The steps of a turn.** The calls between two things said are one line: one call its words, several how many of each
-kind (`ChatStepsTally`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was
-looked at, at most three kinds; the rest are "2 other steps". It says only what is certain: files are counted by their
+kind (`ChatStepWords`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was
+looked at, two kinds at most; what else there was, it opens on. It says only what is certain: files are counted by their
 path, a file changed three times once, and one whose change failed not at all. After them stands what deletes, pushes or
-publishes, in the words it has on a line of its own, and that a call was broken off. Those words are a statement about the
-command ("含推送代码", "Pushes code"), never a verb alone in a heavier weight, which reads as a button: in the list they are
-gray under the name, which keeps its two lines, and in the details they stand beside the heading over the command. That a
-command ends a process is said only there: nearly always it is one the same work started. In a narrow room the last kind joins
-the others first, and what is risky stays longest; no number is cut. Calls without a kind (tasks, reminders) are the first
-by its words, and how many they are. A tap opens a sheet: one call its details (the thought before it, what it was given,
-what came back), several their list, and each call its details from there. How long a call took is said from a full second
-on; under one nothing stands in its place. In the details a long thought is cut to its first lines, so that the command
-after it is in sight. Nothing opens in the chat itself, so a command never pushes what is being read. A
-thought has no line; it is in the details of the call beside it. At work there is one line under the latest thing
-said (under the head before that), the step it is on, and it is as high whatever it says: the list does not move while it
-changes. The rest is in the head, one for the whole turn ([`design-system.md`](design-system.md) §10). While it thinks, a tap on that line opens
-the whole thought in a sheet: it grows there as it is written and stays once it is over, whatever the turn does next. A tap
-on the head brings the rest. What a call returned to look at (a picture it read, a screenshot) is one of the steps: under the
-line of its call once they are open, and in the call's details, never beside or below closed steps, whether the turn is at
-work, done or stopped. So a picture that comes in moves nothing. Two kinds are not steps and show without a tap: those in the
-answer, and, small under the head, those of a report a task handed back. What either of them shows is not repeated among
-the steps.
+publishes, in the words it has on a line of its own; that a call was broken off is only in its details. Those words are a
+statement about the command ("含推送代码", "Pushes code"), never a verb alone in a heavier weight, which reads as a button:
+in the list they are gray under the name, which keeps its two lines, and in the details they stand beside the heading over
+the command. That a command ends a process is said only there: nearly always it is one the same work started. In a narrow
+room the second kind goes first, and what is risky stays longest; no number is cut. Calls without a kind (tasks, reminders)
+are the first by its words, and how many they are. A tap opens a sheet: one call its details (the thought before it, what it
+was given, what came back), several their list, and each call its details from there. How long a call took is said from a
+full second on; under one nothing stands in its place. In the details a long thought is cut to its first lines, so that the
+command after it is in sight. Nothing opens in the chat itself, so a command never pushes what is being read. While it
+thinks, a tap on that line opens the whole thought in a sheet: it grows there as it is written and stays once it is over,
+whatever the turn does next. What a call returned to look at (a picture it read, a screenshot) is in the details of that
+call and nowhere else, so a picture that comes in moves nothing. Two kinds show without a tap: those in the answer, and,
+small under the head, those of a report a task handed back.
 
 **The bar of a chat.** Back, what the chat is called, and one button. In a task's chat that is a check: one tap finishes the
 task, without a question since nothing is deleted, and once the server has it finished the chat is left for the page it was
@@ -64,9 +69,9 @@ Every size is one of Apple's text styles and grows with Dynamic Type. Pages use 
 
 | Size | Style | For |
 |---|---|---|
-| 17 | `body` | messages, bubbles, prose, a row and the value at its end, a field, a button across a sheet or in its bar, what a task or a project is called |
-| 15 | `subheadline` | the line under a name, a small button and the words beside it, the steps of a turn and what is said between them, tables; code, in monospace |
-| 13 | `footnote` | a time, a hint under a group, the heading of a section; what a command printed, in monospace |
+| 17 | `body` | messages, bubbles, prose, what is said between the steps of a turn, a row and the value at its end, a field, a button across a sheet or in its bar, what a task or a project is called |
+| 15 | `subheadline` | the line under a name, a small button and the words beside it, the head of a turn, its steps and how it ended, what a head opens, tables; code, in monospace |
+| 13 | `footnote` | a time, a hint under a group, the heading of a section; what a command printed or a provider answered, in monospace |
 | 12 | `caption` | a count, a tag; never prose |
 | 22, 20, 17 | `title2`, `title3`, `headline` | the first three levels of heading in a message, semibold |
 

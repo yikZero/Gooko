@@ -13,7 +13,8 @@ extension ChatRowLayoutEngine.Builder {
         if let closed {
             let key = "notice:\(rowId)"
             let open = isOpen(key)
-            disclosureHeader(key: key, title: closed.title, open: open, dotColor: closed.failed ? .tertiaryLabel : nil)
+            disclosureHeader(
+                key: key, title: closed.title, open: open, dotColor: closed.failed ? .tertiaryLabel : nil)
             if open { runReports(closed.cards) } else { reportPictures(closed.cards) }
         }
         for card in cards where card.isExpanded {
@@ -31,8 +32,7 @@ extension ChatRowLayoutEngine.Builder {
         }
     }
 
-    /// What each run said last, under its task's name: what a line that says they came back opens on. Along the rule of a
-    /// turn's steps.
+    /// What each run said last, under its task's name: what a line that says they came back opens on.
     mutating func runReports(_ cards: [RunResultCardItem]) {
         // As far under the line, and from each other, as a finger needs.
         y += 19
@@ -67,7 +67,7 @@ extension ChatRowLayoutEngine.Builder {
         y += side + 8
     }
 
-    private mutating func runReport(_ card: RunResultCardItem, from bodyX: CGFloat) {
+    mutating func runReport(_ card: RunResultCardItem, from bodyX: CGFloat) {
         let bodyWidth = contentRight - bodyX
         let liveTitle = context.names.session[card.conversationId] ?? card.title
         let opens = !card.conversationId.isEmpty

@@ -8,6 +8,10 @@ extension ConversationViewModel {
         for entry in rawState.entries {
             seqs[entry.entryId.isEmpty ? "seq-\(entry.seq)" : entry.entryId] = entry.seq
             seqs["turn-\(entry.seq)"] = entry.seq
+            if case .assistant(let reply) = entry, let turn = reply.turn {
+                let row = MessageParser.turnRowId(turn)
+                if seqs[row] == nil { seqs[row] = entry.seq }
+            }
         }
         return seqs
     }
@@ -22,7 +26,7 @@ extension ConversationViewModel {
             case .toolResult, .hidden: continue
             case .assistant(let turn):
                 let says = turn.parts.contains {
-                    if case .text(let text) = $0 { !text.allSatisfy(\.isWhitespace) } else { false }
+                    if case .text(let text, _) = $0 { !text.allSatisfy(\.isWhitespace) } else { false }
                 }
                 if says { seq = turn.seq }
             default: return seq

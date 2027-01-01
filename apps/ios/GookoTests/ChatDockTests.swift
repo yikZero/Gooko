@@ -18,6 +18,8 @@ private final class DockLab {
         let bar: CGPoint?
         /// The messages.
         let messages: CGFloat
+        /// The line of the answer that is `watched`.
+        let answer: CGFloat?
     }
 
     private let suite = "gooko.tests.dock.\(UUID().uuidString)"
@@ -29,6 +31,8 @@ private final class DockLab {
     private let list: UICollectionView
     private let history: ChatHistoryController
     private(set) var frames: [Frame] = []
+    /// A row, and words in it.
+    private var watched: (row: String, words: String)?
 
     var chat: ConversationViewModel { app.viewModel(for: "s-1") }
 
@@ -160,6 +164,34 @@ private final class DockLab {
         history.scrollViewDidEndDragging(list, willDecelerate: false)
     }
 
+    /// A turn that did some work and has written its answer, but is not done. It is the one that is watched.
+    func work(_ turn: LabFixture.Turn) async {
+        if case .text(let text, let id) = turn.answer.parts.first {
+            let part = id ?? ""
+            chat.tell(
+                .at(.saying(part: part), id: turn.id, writes: [.said(text, part)]), Array(turn.entries.dropLast()))
+        }
+        // Of its last paragraph.
+        watched = (turn.row, "补充说明 6")
+        await history.settled()
+        await settle()
+        pass(60)
+    }
+
+    /// It is done: it folds, if its reader follows.
+    func finish(_ turn: LabFixture.Turn) async {
+        chat.tell(.at(.closing(answered: true), id: turn.id), [.assistant(turn.answer)])
+        await history.settled()
+    }
+
+    func isFolded(_ turn: LabFixture.Turn) -> Bool {
+        history.displayed[turn.row].map { layout in
+            !layout.nodes.contains {
+                if case .text(_, let text) = $0 { text.attributed.string.contains("我先看看相关代码") } else { false }
+            }
+        } ?? false
+    }
+
     func record() { frames = [frame()] }
 
     /// `count` frames go by, each looked at. SwiftUI gets a turn in each, as on a phone, and no other test does.
@@ -182,7 +214,18 @@ private final class DockLab {
         return Frame(
             keyboard: window.bounds.height - shown(keyboard).minY, composer: shown(field).maxY,
             bar: bar.map { CGPoint(x: shown($0).minX, y: shown($0).maxY) },
-            messages: -(list.layer.presentation() ?? list.layer).bounds.minY)
+            messages: -(list.layer.presentation() ?? list.layer).bounds.minY, answer: answer(shown))
+    }
+
+    private func answer(_ shown: (UIView) -> CGRect) -> CGFloat? {
+        guard let watched, let index = history.rows.firstIndex(where: { $0.id == watched.row }),
+            let cell = list.cellForItem(at: IndexPath(item: index, section: 0)),
+            let layout = history.displayed[watched.row]
+        else { return nil }
+        for case .text(let place, let text) in layout.nodes where text.attributed.string.contains(watched.words) {
+            return shown(cell).minY + place.minY
+        }
+        return nil
     }
 }
 
@@ -308,6 +351,31 @@ struct ChatDockTests {
             await lab.type(up)
             lab.pass(30)
             try expectTogether(lab, "reading, \(up ? "up" : "down")", barChanges: false)
+        }
+    }
+
+    @Test(
+        "A turn is done and folds while the keyboard is on its way: its answer stays where it is over the composer",
+        arguments: [true, false], [0, 1, 6, 12])
+    func foldsOnTheWay(up: Bool, after frames: Int) async throws {
+        let lab = try await DockLab(jobs: 0)
+        defer { lab.close() }
+        let turn = LabFixture.conversation().next
+        await lab.work(turn)
+        await lab.rest(typing: !up)
+        #expect(!lab.isFolded(turn))
+        lab.record()
+        await lab.type(up)
+        lab.pass(frames)
+        await lab.finish(turn)
+        lab.pass(40)
+        #expect(lab.isFolded(turn))
+        let first = try #require(lab.frames.first)
+        let gap = first.composer - (try #require(first.answer))
+        #expect(abs(first.keyboard - (try #require(lab.frames.last)).keyboard) > 100, "the keyboard moves")
+        for (index, frame) in lab.frames.enumerated() {
+            let off = frame.composer - (try #require(frame.answer, "frame \(index)")) - gap
+            #expect(abs(off) <= 1.5, "frame \(index): the answer is \(off)pt off")
         }
     }
 

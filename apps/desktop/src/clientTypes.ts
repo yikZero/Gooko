@@ -1,7 +1,7 @@
 // Shared protocol re-exports and renderer-side client interfaces for GookoClient.
 import type { ConversationInfo, ConversationState, Dock, ProjectedEntry, QueuedMessage, SearchResultKind } from "../../../src/protocol.ts";
 import type { NewTaskLink } from "../../../src/shared/gooko-uri.ts";
-import type { LiveTurn } from "../../../src/shared/live-turn.ts";
+import { isAnswered, type LiveTurn } from "../../../src/shared/live-turn.ts";
 
 export type {
   AssistantInfo,
@@ -127,7 +127,8 @@ export interface ConversationView {
 export const isOrganizing = ({ turn }: Pick<ConversationView, "turn">): boolean => turn?.now.is === "organizing";
 
 /** A turn goes on, from the moment its message is taken. Organizing the memory without one is none. */
-export const isAtWork = (view: Pick<ConversationView, "turn">): boolean => view.turn !== undefined && !(isOrganizing(view) && view.turn.id === undefined);
+export const isAtWork = (view: Pick<ConversationView, "turn">): boolean =>
+  view.turn !== undefined && !isAnswered(view.turn) && !(isOrganizing(view) && view.turn.id === undefined);
 
 /** What Stop would end: that turn, or something that is none. */
 export const stoppableIn = (view: Pick<ConversationView, "turn">): string => (isAtWork(view) ? (view.turn?.id ?? "new") : "");

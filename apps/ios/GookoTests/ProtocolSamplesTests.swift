@@ -19,7 +19,9 @@ struct ProtocolSamplesTests {
             "../../../test/fixtures/protocol-samples.json")
         let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: file))
         #expect(samples.count >= 20)
-        for sample in samples {
+        // An app that follows a conversation by its turn is not sent these (`SubscribeSpec.turn`).
+        let others: Set = ["live", "entry"]
+        for sample in samples where !others.contains(sample.message["t"]?.stringValue ?? "") {
             let data = try JSONEncoder().encode(sample.message)
             do {
                 let message = try JSONDecoder().decode(ServerMessage.self, from: data)
@@ -91,7 +93,8 @@ struct ProtocolSamplesTests {
 
         #expect(payload.drafts?["main_u1"]?.quote?.seq == 1)
 
-        let decisionSnap = try #require(samples.first { $0.name == "snapshot, idle with pending decision" })
+        let decisionSnap = try #require(
+            samples.first { $0.name == "snapshot, idle with pending decision, with its turn" })
         guard
             case .snapshot(let snap) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(decisionSnap.message))
@@ -99,18 +102,18 @@ struct ProtocolSamplesTests {
             Issue.record("not a snapshot")
             return
         }
-        #expect(snap.draft.dock?.pendingDecision?.callId == "ask-1")
-        #expect(snap.draft.dock?.pendingDecision?.questions.count == 1)
-        #expect(snap.draft.dock?.pendingDecision?.questions.first?.options.first?.recommended == true)
-        #expect(snap.draft.dock?.pendingDecision?.questions.first?.facts.count == 1)
-        #expect(snap.draft.dock?.routineSecretNotices.first?.routine == "nightly-check")
-        #expect(snap.draft.dock?.notices.count == 2)
-        #expect(snap.draft.dock?.mcpSignInNotices == [McpSignInNotice(server: "github", resumes: true)])
+        #expect(snap.dock?.pendingDecision?.callId == "ask-1")
+        #expect(snap.dock?.pendingDecision?.questions.count == 1)
+        #expect(snap.dock?.pendingDecision?.questions.first?.options.first?.recommended == true)
+        #expect(snap.dock?.pendingDecision?.questions.first?.facts.count == 1)
+        #expect(snap.dock?.routineSecretNotices.first?.routine == "nightly-check")
+        #expect(snap.dock?.notices.count == 2)
+        #expect(snap.dock?.mcpSignInNotices == [McpSignInNotice(server: "github", resumes: true)])
 
         // A finished task whose folder was put away is not in the list: the snapshot says what it is, and it can be
         // written in; a removed assistant can only be read.
         let doneSnap = try #require(
-            samples.first { $0.name == "snapshot, a finished task whose folder was put away" })
+            samples.first { $0.name == "snapshot, a finished task whose folder was put away, with its turn" })
         guard
             case .snapshot(let done) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(doneSnap.message))
@@ -122,7 +125,7 @@ struct ProtocolSamplesTests {
         #expect(done.info?.doneAt != nil)
         #expect(done.info?.isReadOnly == false)
 
-        let updateSnap = try #require(samples.first { $0.name == "snapshot, idle with update decision" })
+        let updateSnap = try #require(samples.first { $0.name == "snapshot, idle with update decision, with its turn" })
         guard
             case .snapshot(let upd) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(updateSnap.message))
@@ -131,52 +134,44 @@ struct ProtocolSamplesTests {
             return
         }
         // The update card is the docked decision, as on the desktop app: one approval question carrying its request.
-        #expect(upd.draft.dock?.pendingDecision?.callId == "req-1")
-        #expect(upd.draft.dock?.pendingDecision?.updateRequest == "req-1")
-        #expect(upd.draft.dock?.pendingDecision?.questions.first?.kind == .approval)
-        #expect(upd.draft.dock?.attention.count == 2)
-        if case .update(let id, _, _, _, let card) = upd.draft.dock?.attention.first {
+        #expect(upd.dock?.pendingDecision?.callId == "req-1")
+        #expect(upd.dock?.pendingDecision?.updateRequest == "req-1")
+        #expect(upd.dock?.pendingDecision?.questions.first?.kind == .approval)
+        #expect(upd.dock?.attention.count == 2)
+        if case .update(let id, _, _, _, let card) = upd.dock?.attention.first {
             #expect(id == "req-1")
             #expect(card.behind == 2)
         } else {
             Issue.record("expected .update attention item")
         }
-        #expect(upd.draft.dock?.pendingSecretRequest?.id == "sec-1")
-        #expect(upd.draft.dock?.pendingSecretRequest?.callId == "call-sec-1")
-        #expect(upd.draft.dock?.pendingSecretRequest?.name == "API_TOKEN")
-        #expect(upd.draft.dock?.pendingSecretRequest?.reason == "Needed for deploy check")
-        #expect(upd.draft.dock?.pendingSecretRequest?.more == 1)
-        #expect(upd.draft.dock?.pendingSecretRequest?.replace == true)
-        #expect(upd.draft.dock?.pendingSecretRequest?.routine?.id == "r-1")
+        #expect(upd.dock?.pendingSecretRequest?.id == "sec-1")
+        #expect(upd.dock?.pendingSecretRequest?.callId == "call-sec-1")
+        #expect(upd.dock?.pendingSecretRequest?.name == "API_TOKEN")
+        #expect(upd.dock?.pendingSecretRequest?.reason == "Needed for deploy check")
+        #expect(upd.dock?.pendingSecretRequest?.more == 1)
+        #expect(upd.dock?.pendingSecretRequest?.replace == true)
+        #expect(upd.dock?.pendingSecretRequest?.routine?.id == "r-1")
         #expect(payload.conversations.first?.runningJobs == 1)
         #expect(payload.conversations.first?.pendingJobs == 2)
 
-        // End-to-end live `gooko_dock` reduction against shared fixtures (submitting + cleared).
-        let liveSet = try #require(samples.first { $0.name == "live, dock attention set" })
-        guard
-            case .live(_, _, _, let setEvent) = try JSONDecoder().decode(
-                ServerMessage.self, from: JSONEncoder().encode(liveSet.message))
-        else {
-            Issue.record("expected live dock set")
-            return
+        let set = try #require(samples.first { $0.name == "dock attention set" })
+        let cleared = try #require(samples.first { $0.name == "dock cleared" })
+        let docks = try [set, cleared].map { sample -> Dock in
+            guard
+                case .dock(_, _, _, let dock) = try JSONDecoder().decode(
+                    ServerMessage.self, from: JSONEncoder().encode(sample.message))
+            else {
+                Issue.record("expected a dock")
+                throw CancellationError()
+            }
+            return dock
         }
-        let afterSet = ConversationReducer.applyLiveEvent(setEvent, to: .empty)
-        #expect(afterSet.draft.dock?.pendingDecision?.callId == "ask-2")
-        #expect(afterSet.draft.dock?.pendingDecision?.submitting == true)
-
-        let liveCleared = try #require(samples.first { $0.name == "live, dock cleared" })
-        guard
-            case .live(_, _, _, let clearedEvent) = try JSONDecoder().decode(
-                ServerMessage.self, from: JSONEncoder().encode(liveCleared.message))
-        else {
-            Issue.record("expected live dock cleared")
-            return
-        }
-        let afterClear = ConversationReducer.applyLiveEvent(clearedEvent, to: afterSet)
-        #expect(afterClear.draft.dock?.attention.isEmpty == true)
+        #expect(docks[0].pendingDecision?.callId == "ask-2")
+        #expect(docks[0].pendingDecision?.submitting == true)
+        #expect(docks[1].attention.isEmpty)
 
         // Verify all v12 ProjectedEntry variants, InputDetails, and queue/handoff metadata decode with exact cases.
-        let runningSample = try #require(samples.first { $0.name == "snapshot, running" })
+        let runningSample = try #require(samples.first { $0.name == "snapshot, running, with its turn" })
         guard
             case .snapshot(let running) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(runningSample.message))
@@ -196,11 +191,10 @@ struct ProtocolSamplesTests {
         } else {
             Issue.record("expected .user entry with a quote")
         }
-        #expect(running.draft.dock?.queue.first?.quote?.seq == 1)
-        #expect(running.draft.dock?.handoff.first?.asQueued.quote?.seq == 1)
+        #expect(running.dock?.queue.first?.quote?.seq == 1)
+        #expect(running.dock?.handoff.first?.asQueued.quote?.seq == 1)
         if case .assistant(let a) = running.entries[2] {
             #expect(a.todo == "Verify screenshot")
-            #expect(a.expectingTools == true)
             let reportId = String(repeating: "b", count: 64)
             #expect(a.files?[reportId]?.name == "report.md")
             #expect(a.files?[reportId]?.line == 3)
@@ -214,14 +208,14 @@ struct ProtocolSamplesTests {
             Issue.record("expected .assistant entry")
         }
         if case .assistant(let a2) = running.entries[3] {
-            #expect(a2.stop == .aborted(leakedToolCall: "ask_user", brokenOff: ["call-1"]))
+            #expect(a2.stop == .aborted(leakedToolCall: "ask_user"))
             #expect(a2.tooLarge == true)
         } else {
             Issue.record("expected leaked-tool-call .assistant entry")
         }
         if case .toolResult(let tr) = running.entries[4] {
             #expect(tr.durationMs == 1250)
-            #expect(tr.aborted == true)
+            #expect(tr.ended == .stopped)
             #expect(tr.nestedCalls?.calls.first?.name == "grep")
             #expect(tr.files?.first?.source == "inline")
         } else {
@@ -311,11 +305,11 @@ struct ProtocolSamplesTests {
         } else {
             Issue.record("expected .compaction entry")
         }
-        #expect(running.draft.dock?.queue.first?.intent == "answer")
-        #expect(running.draft.dock?.queue.first?.answers?.count == 1)
-        #expect(running.draft.dock?.handoff.first?.intent == "handover")
+        #expect(running.dock?.queue.first?.intent == "answer")
+        #expect(running.dock?.queue.first?.answers?.count == 1)
+        #expect(running.dock?.handoff.first?.intent == "handover")
         #expect(
-            running.draft.dock?.handoff.first?.trigger
+            running.dock?.handoff.first?.trigger
                 == SystemTrigger(line: .handover(name: "Ship v11", project: "App"), body: ""))
     }
 
@@ -349,13 +343,14 @@ struct ProtocolSamplesTests {
             return try JSONDecoder().decode(ServerMessage.self, from: JSONEncoder().encode(sample.message))
         }
 
-        guard case .entry(_, _, _, .assistant(let stored)) = try message("entry, tool calls with their step labels")
+        guard case .turn(_, _, _, let told) = try message("turn, tool calls with their step labels"),
+            case .assistant(let stored)? = told.entries?.first
         else {
             Issue.record("not an assistant entry")
             return
         }
         let labels = stored.parts.compactMap { part -> ToolStepLabel? in
-            if case .toolCall(_, _, _, let step, _) = part { step } else { nil }
+            if case .toolCall(_, _, _, let step, _, _, _) = part { step } else { nil }
         }
         #expect(
             labels == [
@@ -371,35 +366,21 @@ struct ProtocolSamplesTests {
         let entry = ProjectedEntry.assistant(stored)
         #expect(try JSONDecoder().decode(ProjectedEntry.self, from: JSONEncoder().encode(entry)) == entry)
 
-        guard case .snapshot(let snapshot) = try message("snapshot, running") else {
-            Issue.record("not a snapshot")
+        // Written, running: what the turn that goes on is at.
+        guard case .snapshot(let snapshot) = try message("snapshot, running, with its turn"),
+            case .turn(_, _, _, let goesOn) = try message("turn, its work goes on"),
+            case .turn(_, _, _, let over) = try message("turn, over")
+        else {
+            Issue.record("not a turn")
             return
         }
-        // What streams comes in order: the thought, the text, then the tool running now.
-        #expect(snapshot.draft.parts.map(\.type) == ["thinking", "text", "tool_call"])
-        #expect(snapshot.draft.tool("t1")?.step == ToolStepLabel(verb: .run, target: "pnpm test", activity: .test))
-        #expect(snapshot.draft.tool("t1")?.tail == "ok")
-        #expect(try JSONDecoder().decode(LiveDraft.self, from: JSONEncoder().encode(snapshot.draft)) == snapshot.draft)
-
-        // A tool starting, as the reducer keeps it: the label it came with is the running row's.
-        guard case .live(_, _, _, let started) = try message("live, 6 tool_execution_start") else {
-            Issue.record("not a live event")
-            return
-        }
-        var view = ConversationViewState.empty
-        _ = ConversationReducer.applyLiveEventInPlace(started, to: &view)
-        let running = try #require(view.draft.tool("call-1"))
-        #expect(running.step == ToolStepLabel(verb: .say, target: "Run the tests", activity: .test))
-        L10n.withLanguage(.en) {
-            guard case .process(_, let steps) = MessageParser.buildDraftSegments(from: view.draft).first,
-                case .tool(_, _, let summary, _, _, true, let detail) = steps.first
-            else {
-                Issue.record("no running tool step")
-                return
-            }
-            #expect(summary == "Run the tests")
-            #expect(detail?.label == running.step)
-        }
+        let turn = try #require(LiveTurn(wire: snapshot.turn))
+        #expect(turn.id == "u1" && turn.now == .working(calls: ["t1"]) && turn.parts.map(\.text) == ["On it"])
+        #expect(turn.steps["t1"]?.tail == "ok" && turn.steps["t1"]?.waitsForRoom == true)
+        #expect(snapshot.now == 1_765_000_002_000)
+        let atWork = try ConversationReducer.applyTurn(goesOn, to: .empty)
+        #expect(atWork.turn == snapshot.turn)
+        #expect(try ConversationReducer.applyTurn(over, to: atWork).turn == nil)
     }
 }
 
@@ -413,14 +394,14 @@ extension ProtocolSamplesTests {
         func entry(_ name: String) throws -> ProjectedEntry {
             let sample = try #require(samples.first { $0.name == name })
             let message = try JSONDecoder().decode(ServerMessage.self, from: JSONEncoder().encode(sample.message))
-            guard case .entry(_, _, _, let entry) = message else {
+            guard case .turn(_, _, _, let told) = message, let entry = told.entries?.first else {
                 Issue.record("\(name): not an entry")
                 throw CancellationError()
             }
             return entry
         }
         func receipt(_ kind: String) throws -> ToolReceipt {
-            let stored = try entry("entry, a result with its receipt (\(kind))")
+            let stored = try entry("turn, a result with its receipt (\(kind))")
             guard case .toolResult(let result) = stored else {
                 Issue.record("\(kind): not a tool result")
                 throw CancellationError()
@@ -457,7 +438,7 @@ extension ProtocolSamplesTests {
             try receipt("skill-delete")
                 == ToolReceipt(key: "skill-delete:assistant:review", kind: .skillDelete, target: "review"))
 
-        let sample = try #require(samples.first { $0.name == "snapshot, running" })
+        let sample = try #require(samples.first { $0.name == "snapshot, running, with its turn" })
         guard
             case .snapshot(let snapshot) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(sample.message))

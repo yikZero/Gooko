@@ -76,7 +76,7 @@ async function organizing(lab: Lab, done: readonly ProjectedEntry[], waits = tru
 export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknown>> => ({
   /**
    * A message sent while the model thinks: the answer gives way to it. The message landing changes nothing on screen,
-   * and the steps above it stay open until the run is over, when they fold with the rest of it.
+   * and the steps above it stay open until its answer is given, when they fold with the rest of it.
    */
   async sendWhileThinking() {
     await lab.mount(lab.history);
@@ -122,17 +122,23 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     await lab.reopen(liveTurn({ is: "thinking" }, { id: entry.id, after }));
     lab.atMost("also when the conversation is opened anew", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
     const [, next] = asServed([entry, { ...answer, seq: answer.seq + 1, id: "answer-to-it" }]);
-    await lab.apply(stores([next!], liveTurn({ is: "closing" }, { id: entry.id, after })));
+    const words = { type: "text" as const, id: "words", text: "It is on the settings page too." };
+    await lab.apply((v) => ({
+      ...v,
+      turn: liveTurn({ is: "saying", part: words.id }, { id: entry.id, after, answer: { at: answer.seq + 1, parts: [words] } }),
+    }));
     await lab.sleep(500);
     lab.atMost("also as the next is answered", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
-    await lab.apply((v) => ({ ...v, turn: undefined }));
+    const last = () => lab.box().scrollHeight - lab.box().scrollTop - lab.box().clientHeight;
+    await lab.apply(stores([next!], liveTurn({ is: "closing", answered: true }, { id: entry.id, after })));
     await lab.sleep(800);
     await lab.snap("answered");
-    lab.truthy(
-      "they fold once the run is over",
-      lab.row(above)!.getBoundingClientRect().height < kept - 24,
-      String(lab.row(above)!.getBoundingClientRect().height),
-    );
+    const folded = lab.row(above)!.getBoundingClientRect().height;
+    lab.truthy("they fold with the rest once the answer is given", folded < kept - 24, String(folded));
+    lab.atMost("its reader is still at the end", last(), lab.hold);
+    await lab.apply((v) => ({ ...v, turn: undefined }));
+    await lab.sleep(500);
+    lab.atMost("nothing more happens as the run ends", Math.abs(lab.row(above)!.getBoundingClientRect().height - folded), lab.hold);
   },
 
   /** The memory is organized mid-turn: after its steps, after words (such a turn shows no mark), and before it stored anything. */

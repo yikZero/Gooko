@@ -15,6 +15,7 @@ const at = (now: number, before: LiveTurn | undefined): ServerFacts => ({
   organizing: undefined,
   ends: false,
   stopping: false,
+  answered: false,
   waitsOn: () => false,
   unfinished: [],
   asks: () => false,

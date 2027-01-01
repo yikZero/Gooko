@@ -131,7 +131,7 @@ extension ChatScrollLabTests {
         lab.record()
         lab.send(fixture.next)
         await lab.pass(80)
-        lab.vm.applyEntry(.user(fixture.next.user))
+        lab.vm.tell(.user(fixture.next.user))
         await lab.pass(400)
         lab.stopRecording()
         let shown = lab.frames.compactMap { $0.opacity[fixture.next.user.id]?.shown }
@@ -149,7 +149,7 @@ extension ChatScrollLabTests {
         let row = try #require(
             lab.controller.rows.first { lab.controller.displayed[$0.id]?.containsImage(cacheKey: "fs:\(path)") == true }
         )
-        let key = try #require(row.expansionKeys.first { $0.hasPrefix("proc:") })
+        let key = try #require(row.expansionKeys.first { $0.hasPrefix("turn:") })
         await lab.scroll(toTop: try #require(lab.rowFrame(row.id)).minY - 150)
         lab.record()
         for _ in 0..<2 {

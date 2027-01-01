@@ -55,21 +55,35 @@ public struct NestedToolCall: Sendable, Equatable {
 }
 
 public struct ToolStepDetail: Sendable, Equatable {
+    /// What was thought before it, since the step before.
+    public struct Thought: Sendable, Equatable {
+        public let id: String
+        public let text: String
+        /// As the server worked it out (`assistant.thinkingMs`).
+        public let durationMs: Int?
+
+        public init(id: String, text: String, durationMs: Int? = nil) {
+            self.id = id
+            self.text = text
+            self.durationMs = durationMs
+        }
+    }
+
     public let label: ToolStepLabel
     public let input: String
-    public let given: ToolStepGiven
+    /// Its input is a command.
+    public let isCommand: Bool
+    /// What it counts as among others, and the file it is of.
+    public let counts: StepCount?
     public let tail: String?
+    /// It has not started: the computer has no room for it yet.
+    public let waitsForRoom: Bool
     /// Completed tool duration in milliseconds when timestamps are available.
     public let durationMs: Int?
-    /// The thinking block that led to this tool call (folded into its row, matching Desktop `foldThoughts`).
-    public let thought: String?
-    /// How long the thoughts right before this call took (`assistant.thinkingMs`): said with `thought` once it is folded here.
-    public let thoughtMs: Int?
+    public let thoughts: [Thought]
     /// What the call changed for good (`tool_result.receipt`): a turn shows its receipts under it.
     public let receipt: ToolReceipt?
-    /// True when a stored toolCall has no matching toolResult (cut off by restart/crash).
-    public let unanswered: Bool
-    /// True when the tool itself was aborted (e.g., cancelled parallel subagent).
+    /// Broken off by a stop or a restart rather than failing on its own.
     public let interrupted: Bool
     /// Calls made inside this tool (codemode `nestedCalls` or subagent `details.toolCalls`).
     public let nestedCalls: [NestedToolCall]
@@ -79,98 +93,41 @@ public struct ToolStepDetail: Sendable, Equatable {
     public init(
         label: ToolStepLabel,
         input: String,
-        given: ToolStepGiven = .other,
+        isCommand: Bool = false,
+        counts: StepCount? = nil,
         tail: String? = nil,
+        waitsForRoom: Bool = false,
         durationMs: Int? = nil,
-        thought: String? = nil,
-        thoughtMs: Int? = nil,
+        thoughts: [Thought] = [],
         receipt: ToolReceipt? = nil,
-        unanswered: Bool = false,
         interrupted: Bool = false,
         nestedCalls: [NestedToolCall] = [],
         nestedCallsComplete: Bool = true
     ) {
         self.label = label
         self.input = input
-        self.given = given
+        self.isCommand = isCommand
+        self.counts = counts
         self.tail = tail
+        self.waitsForRoom = waitsForRoom
         self.durationMs = durationMs
-        self.thought = thought
-        self.thoughtMs = thoughtMs
+        self.thoughts = thoughts
         self.receipt = receipt
-        self.unanswered = unanswered
         self.interrupted = interrupted
         self.nestedCalls = nestedCalls
         self.nestedCallsComplete = nestedCallsComplete
     }
 
-    public func withThought(_ thought: String) -> ToolStepDetail {
-        ToolStepDetail(
-            label: label,
-            input: input,
-            given: given,
-            tail: tail,
-            durationMs: durationMs,
-            thought: thought,
-            thoughtMs: thoughtMs,
-            receipt: receipt,
-            unanswered: unanswered,
-            interrupted: interrupted,
-            nestedCalls: nestedCalls,
-            nestedCallsComplete: nestedCallsComplete
-        )
+    public var thought: String { thoughts.map(\.text).joined(separator: "\n\n") }
+    public var thoughtMs: Int? {
+        let ms = thoughts.compactMap(\.durationMs).reduce(0, +)
+        return ms > 0 ? ms : nil
     }
 }
 
-/// How the steps and thoughts of a turn are read, mirroring Desktop `turnFolding.ts`.
+/// The words for how long steps and thoughts took.
 public enum ProcessLive {
-    /// Joins back-to-back thoughts and folds each finished thought into the tool call it led to (`detail.thought`),
-    /// so the timeline reads as actions ("Read → Edit → Run") instead of "thought, step, thought, step".
-    /// Matches Desktop `foldThoughts` (`apps/desktop/src/turnFolding.ts`).
-    public static func foldThoughts(_ steps: [ProcessStep]) -> [ProcessStep] {
-        var joined: [ProcessStep] = []
-        for step in steps {
-            if case .thinking(let id, let text) = step,
-                case .thinking(_, let prevText) = joined.last
-            {
-                let merged = [
-                    prevText.trimmingCharacters(in: .whitespacesAndNewlines),
-                    text.trimmingCharacters(in: .whitespacesAndNewlines),
-                ]
-                .filter { !$0.isEmpty }
-                .joined(separator: "\n\n")
-                joined[joined.count - 1] = .thinking(id: id, text: merged)
-            } else {
-                joined.append(step)
-            }
-        }
-        var out: [ProcessStep] = []
-        var idx = 0
-        while idx < joined.count {
-            let current = joined[idx]
-            if idx + 1 < joined.count,
-                case .thinking(_, let thoughtText) = current,
-                case .tool(let id, let name, let summary, let isError, let output, let isRunning, let detail) = joined[
-                    idx + 1]
-            {
-                let trimmed = thoughtText.trimmingCharacters(in: .whitespacesAndNewlines)
-                let baseDetail =
-                    detail ?? ToolStepDetail(label: .unlabeled(name), input: "")
-                let mergedDetail = trimmed.isEmpty ? baseDetail : baseDetail.withThought(trimmed)
-                out.append(
-                    .tool(
-                        id: id, name: name, summary: summary, isError: isError, output: output, isRunning: isRunning,
-                        detail: mergedDetail))
-                idx += 2
-                continue
-            }
-            out.append(current)
-            idx += 1
-        }
-        return out
-    }
-
-    /// The heading of a thought folded onto its call: "Thought for 5s" once it took a second (Desktop `thoughtLabel`).
+    /// The name of a thought: "Thought for 5s" once it took a second (Desktop `thoughtLabel`).
     public static func thoughtTitle(_ ms: Int?) -> String {
         guard let ms, ms >= 1000 else { return L10n.t("process.thought") }
         return L10n.t("process.thoughtFor", MessageParser.formatTurnDuration(ms))
@@ -184,50 +141,5 @@ public enum ProcessLive {
             return String(format: "%.1fs", Double(ms) / 1000.0)
         }
         return MessageParser.formatTurnDuration(ms)
-    }
-
-    private static let thoughtHeadingRegex = try? NSRegularExpression(
-        pattern: #"^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)"#)
-    private static let thoughtLinkRegex = try? NSRegularExpression(pattern: #"!?\[([^\]]*)\]\([^)]*\)"#)
-    private static let thoughtPrefixRegex = try? NSRegularExpression(
-        pattern: #"(?m)^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+"#)
-    private static let thoughtMarkupRegex = try? NSRegularExpression(pattern: #"`+|\*\*|~~"#)
-    private static let thoughtWhitespaceRegex = try? NSRegularExpression(pattern: #"\s+"#)
-    private static let thoughtSentenceEndRegex = try? NSRegularExpression(
-        pattern: #"[.?!]["'”’)]?(?=\s)|[。！？]["'”’）」』]?"#)
-
-    /// One line for a thought: its heading when it opens with one (`**Checking the layout**`), else its first sentence,
-    /// without Markdown. When `whole` is true (streaming thought), returns empty until the heading or first sentence
-    /// completes so half-typed words never flash. Matches Desktop `thoughtLine`.
-    public static func thoughtLine(_ text: String, max: Int = 80, whole: Bool = false) -> String {
-        func replace(_ regex: NSRegularExpression?, _ template: String, in string: String) -> String {
-            guard let regex else { return string }
-            return regex.stringByReplacingMatches(
-                in: string, range: NSRange(string.startIndex..., in: string), withTemplate: template)
-        }
-        let wholeRange = NSRange(text.startIndex..., in: text)
-        let heading = thoughtHeadingRegex?
-            .firstMatch(in: text, range: wholeRange)
-            .flatMap { Range($0.range(at: 1), in: text) }
-            .map { String(text[$0]) }
-        var plain = replace(thoughtLinkRegex, "$1", in: heading ?? text)
-        plain = replace(thoughtPrefixRegex, "", in: plain)
-        plain = replace(thoughtMarkupRegex, "", in: plain)
-        plain = replace(thoughtWhitespaceRegex, " ", in: plain).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !plain.isEmpty else { return "" }
-        // CJK sentences end in full-width marks with no space after them.
-        let end: Range<String.Index>? =
-            heading == nil
-            ? thoughtSentenceEndRegex?.firstMatch(in: plain, range: NSRange(plain.startIndex..., in: plain)).flatMap {
-                Range($0.range, in: plain)
-            }
-            : nil
-        if whole, heading == nil, end == nil, plain.count < max {
-            return ""
-        }
-        if let end {
-            plain = String(plain[..<end.upperBound])
-        }
-        return plain.count > max ? String(plain.prefix(max - 1)) + "…" : plain
     }
 }

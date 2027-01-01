@@ -21,8 +21,8 @@ struct ChatListTests {
     @Test("A failed turn's classified error kind reads in plain words; unknown errors keep the server message")
     func modelErrorText() {
         L10n.withLanguage(.zhHans) {
-            #expect(ModelErrorText.describe(kind: .rateLimit, message: "") == "模型服务请求过于频繁，稍等一会儿再试")
-            #expect(ModelErrorText.describe(kind: .overloaded, message: "") == "模型服务正忙，稍后再试")
+            #expect(ModelErrorText.describe(kind: .rateLimit, message: "") == "模型服务请求过于频繁")
+            #expect(ModelErrorText.describe(kind: .overloaded, message: "") == "模型服务正忙")
             #expect(ModelErrorText.describe(kind: .contextLength, message: "") == "对话超出了上下文上限")
             #expect(ModelErrorText.describe(kind: .network, message: "") == "连不上模型服务")
             #expect(ModelErrorText.describe(kind: nil, message: "Something odd") == "Something odd")
@@ -36,8 +36,9 @@ struct ChatListTests {
     func retryAndExtensionWarning() throws {
         let json = """
             {
-              "t":"snapshot","conversation":"c1","epoch":1,"seq":2,"total":1,"draft":{"parts":[]},
-              "state":{"running":true,"streaming":true,"retry":{"attempt":2,"maxAttempts":3,"delayMs":4000,"errorMessage":"Service unavailable"}},
+              "t":"snapshot","conversation":"c1","epoch":1,"seq":2,"total":1,"now":2000,"state":{},
+              "turn":{"clock":{"since":1000},"steps":{},
+                "now":{"is":"retrying","attempt":2,"of":3,"until":4000,"error":"Service unavailable","since":1000}},
               "entries":[{"seq":1,"id":"ext","kind":"notice","notice":{"kind":"extension_error","extensionPath":"/plugins/example.ts","event":"agent_start","body":"Hook failed"}}]
             }
             """
@@ -49,29 +50,19 @@ struct ChatListTests {
         let entry = try #require(snapshot.entries.first)
         try L10n.withLanguage(.zhHans) {
             let item = try #require(MessageParser.buildSingleNonAssistantItem(from: entry))
-            let rows = ChatRow.rows(items: [item], draft: [], isGenerating: true, retry: snapshot.state.retry)
-            #expect(rows.map(\.id) == ["ext", "live-draft"])
+            let rows = ChatRow.rows(items: [item], live: LiveTurn(wire: snapshot.turn))
+            #expect(rows.map(\.id) == ["ext", "live-next"])
             #expect(
                 rows.first?.kind
                     == .notice(
                         title: "扩展出错", preview: "Hook failed", body: "/plugins/example.ts / agent_start\n\nHook failed")
             )
             // Which one it is, in place of the step; the error only once it gave up.
-            func said(atLatest: Bool) -> [String] {
-                let rows = ChatRow.rows(
-                    items: [item], draft: [], isGenerating: true, retry: snapshot.state.retry, atLatest: atLatest)
-                let context = ChatLayoutContext(
-                    width: 393, palette: .resolve(UITraitCollection(userInterfaceStyle: .light)), expanded: [])
-                return rows.dropFirst().flatMap { ChatRowLayoutEngine.layout($0, context: context).nodes }.compactMap {
-                    if case .text(_, let text) = $0 { text.attributed.string } else { nil }
-                }
-            }
-            #expect(said(atLatest: true) == ["处理中…", "正在重试（2/3）…"])
-            #expect(!said(atLatest: false).contains { $0.contains("重试") })
+            #expect(rows.last?.lines() == ["处理中 5 秒", "正在重试（2/3）…"])
         }
         try L10n.withLanguage(.en) {
             let item = try #require(MessageParser.buildSingleNonAssistantItem(from: entry))
-            let rows = ChatRow.rows(items: [item], draft: [], isGenerating: true, retry: snapshot.state.retry)
+            let rows = ChatRow.rows(items: [item], live: LiveTurn(wire: snapshot.turn))
             #expect(
                 rows.first?.kind
                     == .notice(
@@ -95,7 +86,7 @@ struct ChatListTests {
         return window
     }
 
-    @Test("Rows keep message order, turn-aware gaps, and add the live draft or thinking row last")
+    @Test("Rows keep message order, turn-aware gaps, and have what goes on last")
     func rows() {
         let items: [DisplayItem] = [
             .user(id: "u1", text: "hi", files: [], answers: []),
@@ -103,76 +94,32 @@ struct ChatListTests {
                 id: "a1", segments: [.text(id: "t1", markdown: "hello")], toolImages: [], stop: nil, files: [:]),
             .user(id: "u2", text: "again", files: [], answers: []),
         ]
-        let rows = ChatRow.rows(items: items, draft: [], isGenerating: true)
-        #expect(rows.map(\.id) == ["u1", "a1", "u2", "live-thinking"])
-        #expect(rows.map(\.gapAbove) == [0, ChatRow.replyGap, ChatRow.turnGap, ChatRow.replyGap])
-        let streaming = ChatRow.rows(
-            items: items, draft: [.text(id: "draft-text-0", markdown: "par")], isGenerating: true)
-        #expect(streaming.last?.id == "live-draft")
-        #expect(streaming.last?.copyableText == "par")
+        // Taken, before its message is stored; then named, with nothing of it stored; then it writes.
+        for (live, id) in [
+            (LiveTurn.at(id: nil), ChatRow.nextId), (.at(id: "u2"), "turn:u2"), (.saying("par", id: "u2"), "turn:u2"),
+        ] {
+            let rows = ChatRow.rows(items: items, live: live)
+            #expect(rows.map(\.id) == ["u1", "a1", "u2", id])
+            #expect(rows.map(\.gapAbove) == [0, ChatRow.replyGap, ChatRow.turnGap, ChatRow.replyGap])
+            #expect(rows.last?.copyableText == live.parts.first?.text)
+        }
 
-        // The draft's steps continue the stored turn's timeline (one block, as on Desktop); text after them is the draft's
-        // row, with tight intra-turn spacing instead of the room between turns.
-        let trailingProcessTurn: [DisplayItem] = [
-            .user(id: "u1", text: "check", files: [], answers: []),
-            .assistant(
-                id: "a1",
-                segments: [
-                    .text(id: "t1", markdown: "先检查一下："),
-                    .process(
-                        id: "p1",
-                        steps: [
-                            .tool(
-                                id: "c1", name: "bash", summary: "git status", isError: false, output: "ok",
-                                isRunning: false)
-                        ]),
-                ],
-                toolImages: [],
-                stop: nil,
-                files: [:]
-            ),
-        ]
-        let continued = ChatRow.rows(
-            items: trailingProcessTurn,
-            draft: [
-                .process(
-                    id: "draft-proc-0",
-                    steps: [
-                        .tool(id: "c2", name: "bash", summary: "rg foo", isError: false, output: nil, isRunning: true)
-                    ])
-            ],
-            isGenerating: true
-        )
-        #expect(continued.map(\.id) == ["u1", "a1"])
-        guard case .assistant(let merged, _, _, _, let live, _, _, _) = continued[1].kind,
-            case .process("p1", let steps) = merged.last
+        // What is stored of it and what is being written is one row, and its steps one run.
+        let stored: DisplayItem = .assistant(
+            id: "turn:u1",
+            segments: [.text(id: "t1", markdown: "先检查一下："), .process(id: "p1", steps: [.command("c1")])],
+            toolImages: [], files: [:], facts: TurnFacts(turn: "u1"))
+        let writing = ChatRow.rows(
+            items: [items[0], stored],
+            live: .at(.saying(part: "p"), id: "u1", writes: [.thought("想好了"), .said("结果是")]))
+        #expect(writing.map(\.id) == ["u1", "turn:u1"])
+        guard case .assistant(let segments, _, _, _, let writes, _, _, _) = writing[1].kind,
+            case .process("p1", let steps) = segments[1]
         else {
-            Issue.record("the running tool did not join the stored timeline")
+            Issue.record("the thought did not join the stored steps")
             return
         }
-        #expect(live)
-        #expect(steps.map(\.id) == ["c1", "c2"])
-        let answering = ChatRow.rows(
-            items: trailingProcessTurn,
-            draft: [
-                .process(id: "draft-proc-0", steps: [.thinking(id: "th1", text: "想好了")]),
-                .text(id: "draft-text-1", markdown: "结果是"),
-            ],
-            isGenerating: true
-        )
-        #expect(answering.map(\.id) == ["u1", "a1", "live-draft"])
-        #expect(answering.last?.gapAbove == 10)
-
-        let trailingTextTurn: [DisplayItem] = [
-            .assistant(
-                id: "a1", segments: [.text(id: "t1", markdown: "继续看：")], toolImages: [], stop: nil, files: [:])
-        ]
-        let continuedAfterText = ChatRow.rows(
-            items: trailingTextTurn,
-            draft: [.process(id: "draft-proc-0", steps: [.thinking(id: "th1", text: "想一下")])],
-            isGenerating: true
-        )
-        #expect(continuedAfterText.last?.gapAbove == 8)
+        #expect(writes && segments.map(\.id) == ["t1", "p1", "p"] && steps.map(\.id) == ["c1", "th"])
     }
 
     @Test("An assistant's chat has the server's colors, or without them its own; a session and Gooko never do")
@@ -211,24 +158,20 @@ struct ChatListTests {
             .thinking(id: "th", text: "想一想"),
             .tool(id: "c1", name: "bash", summary: "ls", isError: false, output: "a\nb", isRunning: false),
         ]
-        let assistant = ChatRow(
-            id: "a",
-            kind: .assistant(
-                segments: [.process(id: "p", steps: steps), .text(id: "t", markdown: "**ok**\n\n```\ncode\n```")],
-                toolImages: [], stop: .error(errorKind: nil, message: "失败", raw: "失败"), files: [:], streaming: false),
-            gapAbove: 0
-        )
+        let assistant = ChatRow.turn(
+            [.process(id: "p", steps: steps), .text(id: "t", markdown: "**ok**\n\n```\ncode\n```")],
+            stop: .error(errorKind: nil, message: "失败", raw: "失败"), isLatest: false)
         let compaction = ChatRow(id: "c", kind: .compaction(summary: "整理后的对话要点", time: "12:00"), gapAbove: 0)
         for row in [
-            user, notice, compaction, assistant, ChatRow(id: "w", kind: .thinking(), gapAbove: 0),
-            ChatRow(id: "w2", kind: .thinking(label: "正在整理对话记忆…"), gapAbove: 0),
+            user, notice, compaction, assistant,
+            ChatRow(id: "w", kind: .organizing(label: "正在整理对话记忆"), gapAbove: 0),
         ] {
             let layout = ChatRowLayoutEngine.layout(row, context: context())
             #expect(layout.height > 0)
             #expect(!layout.nodes.isEmpty)
         }
         let closed = ChatRowLayoutEngine.layout(assistant, context: context())
-        let open = ChatRowLayoutEngine.layout(assistant, context: context(expanded: ["proc:p"]))
+        let open = ChatRowLayoutEngine.layout(assistant, context: context(expanded: [ChatRow.turnKey("a")]))
         #expect(open.height > closed.height)
         #expect(
             ChatRowLayoutEngine.layout(notice, context: context(expanded: ["notice:n"])).height
@@ -267,55 +210,6 @@ struct ChatListTests {
                     finding: ProjectedNotesFinding(title: "PR Review", text: "2 high-risk PRs"),
                     member: nil, count: 2) == "PR Review: 2 high-risk PRs (2 background notifications)")
         }
-    }
-
-    @Test(
-        "Live streaming trailing process auto-expands during work and auto-collapses once final text streams or turn finishes"
-    )
-    func liveProcessAutoExpandAndCollapse() {
-        let steps: [ProcessStep] = [
-            .thinking(id: "th", text: "先查一下代码再修改"),
-            .tool(id: "c1", name: "bash", summary: "git status", isError: false, output: nil, isRunning: true),
-        ]
-        // 1. Actively streaming with trailing process -> a line under its head says the step it is on.
-        let liveWorking = ChatRow(
-            id: "live-draft",
-            kind: .assistant(
-                segments: [.process(id: "draft-proc-0", steps: steps)], toolImages: [], stop: nil,
-                files: [:], streaming: true),
-            gapAbove: 0
-        )
-        let atWork = ChatRowLayoutEngine.layout(liveWorking, context: context())
-
-        // 2. Final text starts streaming after the process -> process auto-collapses cleanly.
-        let streamingAnswer = ChatRow(
-            id: "live-draft",
-            kind: .assistant(
-                segments: [.process(id: "draft-proc-0", steps: steps), .text(id: "draft-text-1", markdown: "已经查完了。")],
-                toolImages: [],
-                stop: nil,
-                files: [:],
-                streaming: true
-            ),
-            gapAbove: 0
-        )
-        let answerWithCollapsedProc = ChatRowLayoutEngine.layout(streamingAnswer, context: context())
-        let answerWithOpenProc = ChatRowLayoutEngine.layout(
-            streamingAnswer, context: context(expanded: ["proc:draft-proc-0"]))
-        #expect(answerWithOpenProc.height > answerWithCollapsedProc.height)
-
-        // 3. Turn finishes -> stays auto-collapsed by default.
-        let finished = ChatRow(
-            id: "turn-1",
-            kind: .assistant(
-                segments: [.process(id: "turn-1-proc-0", steps: steps)], toolImages: [], stop: nil,
-                files: [:], streaming: false),
-            gapAbove: 0
-        )
-        let finishedCollapsed = ChatRowLayoutEngine.layout(finished, context: context())
-        let finishedExpanded = ChatRowLayoutEngine.layout(finished, context: context(expanded: ["proc:turn-1-proc-0"]))
-        #expect(finishedExpanded.height > finishedCollapsed.height)
-        #expect(atWork.height > finishedCollapsed.height)
     }
 
     @Test("The collapse toggle appears only when ten lines really cut the message")
@@ -367,40 +261,25 @@ struct ChatListTests {
         }.compactMap { if case .file(let file) = $0.source { String(file.id.prefix(1)) } else { nil } }
     }
 
-    @Test(
-        "What a call returned to look at is only among the opened steps, whatever the turn is at: outside them it takes no room",
-        arguments: [
-            (stop: EntryStop?.none, streaming: true, answered: false),
-            (stop: nil, streaming: false, answered: true),
-            (stop: .aborted(), streaming: false, answered: false),
-        ])
-    func toolImagesStayInSteps(stop: EntryStop?, streaming: Bool, answered: Bool) {
+    @Test("What a call returned to look at is only in its details: in the conversation it takes no room")
+    func toolImagesStayInSteps() {
         let read = { (id: String) in
             ProcessStep.tool(id: id, name: "read", summary: "s.png", isError: false, output: nil, isRunning: false)
         }
-        // Two rounds, as a turn at work has them, and a lookup, which has no line of its own.
-        let lookup = ProcessStep.tool(
-            id: "c3", name: "tool_search", summary: "", isError: false, output: nil, isRunning: false,
-            detail: ToolStepDetail(label: ToolStepLabel(verb: .search, target: "x", minor: true), input: "x"))
-        var segments: [TurnSegment] = [
+        let segments: [TurnSegment] = [
             .process(id: "p1", steps: [read("c1")]), .text(id: "t1", markdown: "再看一张。"),
-            .process(id: "p2", steps: [lookup, read("c2")]),
+            .process(id: "p2", steps: [read("c2")]), .text(id: "t2", markdown: "好了"),
         ]
-        if answered { segments.append(.text(id: "t2", markdown: "好了")) }
-        if !streaming { segments = MessageParser.foldFinishedSegments(segments, stopped: stop != nil).segments }
-        func layout(_ images: [AssistantToolImage], expanded: Set<String> = []) -> ChatRowLayout {
-            var row = ChatRow(
-                id: "a",
-                kind: .assistant(
-                    segments: segments, toolImages: images, stop: stop, files: [:], streaming: streaming), gapAbove: 0)
-            row.isLatestTurn = true
-            return ChatRowLayoutEngine.layout(row, context: context(expanded: expanded))
+        let images = [shot("a", of: "c1"), shot("b", of: "c2")]
+        for (live, stop) in [(LiveTurn.at(.thinking(part: nil)), nil), (nil, nil), (nil, EntryStop.aborted())] {
+            for open in [false, true] {
+                let row = ChatRow.turn(segments, live: live, stop: stop, images: images)
+                #expect(pictures(row.drawn(open: open)).isEmpty)
+                #expect(
+                    row.drawn(open: open).height
+                        == ChatRow.turn(segments, live: live, stop: stop).drawn(open: open).height)
+            }
         }
-        let images = [shot("a", of: "c1"), shot("b", of: "c2"), shot("c", of: "c3")]
-        #expect(pictures(layout(images)).isEmpty)
-        #expect(layout(images).height == layout([]).height)
-        // At work the head holds what came before the latest words; the steps since are one line, with a sheet.
-        #expect(pictures(layout(images, expanded: ["proc:p1"])) == (streaming ? ["a"] : ["a", "c", "b"]))
     }
 
     @Test("A picture that a task's report shows is not shown again among the steps that looked at it")
@@ -418,21 +297,19 @@ struct ChatListTests {
         let read = { (id: String) in
             ProcessStep.tool(id: id, name: "read", summary: "s.png", isError: false, output: nil, isRunning: false)
         }
-        let steps = [read("c1"), .narration(id: "n", text: "再看一张。"), read("c2")]
         // The first is the report's own, made smaller for the model; the report does not show the other.
-        let row = ChatRow(
-            id: "a",
-            kind: .assistant(
-                segments: [.process(id: "p", steps: steps)],
-                toolImages: [shot("a", of: "c1"), shot("b", of: "c2", path: "/tmp/other.png")], stop: nil, files: [:],
-                streaming: true, triggers: [back]), gapAbove: 0)
-        #expect(pictures(ChatRowLayoutEngine.layout(row, context: context())) == ["e"])
-        let opened = ChatRowLayoutEngine.layout(row, context: context(expanded: ["proc:p"]))
-        #expect(pictures(opened) == ["e", "b"])
+        let row = ChatRow.turn(
+            [
+                .process(id: "p", steps: [read("c1")]), .text(id: "n", markdown: "再看一张。"),
+                .process(id: "q", steps: [read("c2")]), .text(id: "t", markdown: "都好。"),
+            ], images: [shot("a", of: "c1"), shot("b", of: "c2", path: "/tmp/other.png")], triggers: [back])
+        #expect(pictures(row.drawn()) == ["e"] && pictures(row.drawn(open: true)) == ["e"])
         // The step itself still has what it looked at, and its line opens though it has nothing else.
-        let lines = opened.nodes.compactMap { if case .tap(_, .openSteps(let ref), _) = $0 { ref.key } else { nil } }
-        #expect(lines == ["c:c1", "c:c2"])
-        let model = ChatStepsModel(ChatStepsRef(key: "c:c1", isGroup: false), rows: [row], names: StepNames())
+        let lines = row.drawn(open: true).nodes.compactMap {
+            if case .tap(_, .openSteps(let ref), _) = $0 { ref } else { nil }
+        }
+        #expect(lines == [.step("c1"), .step("c2")])
+        let model = ChatStepsModel(.step("c1"), rows: [row], names: StepNames())
         guard case .tool(let tool)? = model?.steps.first else { return #expect(Bool(false), "a call") }
         #expect(tool.images.map(\.file.name) == ["s.png"] && tool.hasDetail)
     }
@@ -478,16 +355,11 @@ struct ChatListTests {
                 }
             }
 
-            // Its answer streams in the row below: the stored row is not streaming, and still says nothing of it yet.
-            let live = ChatRow.rows(
-                items: items, draft: [.text(id: "draft-text-0", markdown: "Noted.")], isGenerating: true)
-            #expect(live.count == 2)
-            #expect(!live[0].settled)
-            #expect(!live.contains(where: says))
+            let live = ChatRow.turn(kept, live: .saying("Noted."))
+            #expect(live.isLive && !says(live))
 
-            let settled = ChatRow.rows(items: items, draft: [], isGenerating: false)
+            let settled = ChatRow.rows(items: items)
             #expect(settled.count == 1)
-            #expect(settled[0].settled)
             #expect(says(settled[0]))
         }
     }
@@ -507,7 +379,7 @@ struct ChatListTests {
                     id: "a1", segments: [.process(id: "p1", steps: [step("c1", memory), step("c2", skill)])],
                     toolImages: [], stop: nil, files: [:])
             ]
-            let rows = ChatRow.rows(items: items, draft: [], isGenerating: false)
+            let rows = ChatRow.rows(items: items)
             let said = ChatRowLayoutEngine.layout(rows[0], context: context()).nodes.compactMap { node -> String? in
                 if case .text(_, let text) = node { return text.attributed.string }
                 return nil
@@ -530,7 +402,7 @@ struct ChatListTests {
                     stop: nil, files: [:], durationMs: 3000, asks: TurnAsks(asked: true)),
                 .user(id: "u1", text: "", files: [], answers: answered),
             ]
-            let rows = ChatRow.rows(items: items, draft: [], isGenerating: false)
+            let rows = ChatRow.rows(items: items)
             #expect(rows.count == 1)
             #expect(rows[0].id == "a1")
             #expect(rows[0].decisionAnswers == answered)
@@ -543,9 +415,7 @@ struct ChatListTests {
                         id: "a0", segments: [.text(id: "t0", markdown: "前一条")], toolImages: [], stop: nil,
                         files: [:], asks: TurnAsks()),
                     .user(id: "u0", text: "", files: [], answers: answered),
-                ],
-                draft: [],
-                isGenerating: false
+                ]
             )
             #expect(unaskedRows.count == 2)
             #expect(unaskedRows[0].decisionAnswers.isEmpty)
@@ -564,17 +434,11 @@ struct ChatListTests {
                     .assistant(
                         id: "a2", segments: [.text(id: "t2", markdown: "好的")], toolImages: [], stop: nil,
                         files: [:])
-                ],
-                draft: [],
-                isGenerating: false
+                ]
             )
             #expect(settledFollowUp.count == 2)
             #expect(settledFollowUp[1].gapAbove == 16)
-            let streamingFollowUp = ChatRow.rows(
-                items: items,
-                draft: [.text(id: "draft-0", markdown: "好的")],
-                isGenerating: true
-            )
+            let streamingFollowUp = ChatRow.rows(items: items, live: .saying("好的", id: "u1"))
             #expect(streamingFollowUp.last?.gapAbove == 16)
 
             // Single short question receipt hugs content instead of forcing 220pt width.
@@ -586,9 +450,7 @@ struct ChatListTests {
                     .user(
                         id: "u-single", text: "", files: [],
                         answers: [AnsweredItem(header: "测试问题", question: "吃什么", answer: "火锅")]),
-                ],
-                draft: [],
-                isGenerating: false
+                ]
             )
             let singleLayout = ChatRowLayoutEngine.layout(singleRows[0], context: context())
             let singleCardWidth = singleLayout.nodes.compactMap { node -> CGFloat? in
@@ -608,9 +470,7 @@ struct ChatListTests {
                         toolImages: [], stop: nil, files: [:], durationMs: 3000,
                         asks: TurnAsks(asked: true)),
                     .user(id: "u2", text: "", files: [], answers: allSkipped),
-                ],
-                draft: [],
-                isGenerating: false
+                ]
             )
             let skippedLayout = ChatRowLayoutEngine.layout(skippedRows[0], context: context())
             let skippedTexts = skippedLayout.nodes.compactMap {
@@ -695,7 +555,7 @@ struct ChatListTests {
         vm.applySnapshot(
             SnapshotPayload(
                 conversation: "conv-1", epoch: 1, seq: entries.count, entries: entries, total: entries.count,
-                state: .idle, draft: .empty, unsent: []))
+                state: .idle, unsent: []))
         let window = try makeTestWindow()
         let controller = ChatHistoryController(appState: appState, viewModel: vm)
         window.rootViewController = controller
@@ -740,7 +600,6 @@ struct ChatListTests {
                 entries: entries,
                 total: entries.count,
                 state: .idle,
-                draft: .empty,
                 unsent: []
             ))
 
@@ -765,41 +624,33 @@ struct ChatListTests {
         #expect(abs(cv.contentOffset.y - maxY()) < 2, "after keyboard: offset=\(cv.contentOffset.y) maxY=\(maxY())")
 
         // User sends a message
-        vm.applyEntry(.user(ProjectedUserEntry(seq: 13, id: "e13", text: "你好 Gooko")))
+        vm.tell(.at(id: "e13"), [.user(ProjectedUserEntry(seq: 13, id: "e13", text: "你好 Gooko"))])
         controller.scrollToBottom()
-        controller.isGenerating = true
         await atRest(controller)
         #expect(
             abs(cv.contentOffset.y - maxY()) < 2, "after user+thinking: offset=\(cv.contentOffset.y) maxY=\(maxY())")
 
         // Streaming thinking + text
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("message_update"),
-                "assistantMessageEvent": .object(["type": .string("thinking_delta"), "delta": .string("思考一下")]),
-            ]))
+        vm.tell(.at(.thinking(part: "th"), id: "e13", writes: [.thought("思考一下")]))
         await atRest(controller)
         #expect(
             abs(cv.contentOffset.y - maxY()) < 2, "after thinking draft: offset=\(cv.contentOffset.y) maxY=\(maxY())")
 
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("message_update"),
-                "assistantMessageEvent": .object(["type": .string("text_delta"), "delta": .string("你好，我在。有什么要我做的？")]),
-            ]))
+        vm.tell(
+            .at(.saying(part: "p"), id: "e13", writes: [.thought("思考一下"), .said("你好，我在。有什么要我做的？")]))
         await atRest(controller)
         #expect(abs(cv.contentOffset.y - maxY()) < 2, "after text draft: offset=\(cv.contentOffset.y) maxY=\(maxY())")
 
         // Final stored assistant message arrives + streaming ends
-        vm.applyEntry(
-            .assistant(
-                ProjectedAssistantEntry(
-                    seq: 14,
-                    id: "e14",
-                    parts: [.thinking(text: "思考一下"), .text(text: "你好，我在。有什么要我做的？")]
-                )))
-        vm.applyState(.idle)
-        controller.isGenerating = false
+        vm.tell(
+            nil,
+            [
+                .assistant(
+                    ProjectedAssistantEntry(
+                        seq: 14, id: "e14",
+                        parts: [.thinking(text: "思考一下", id: "th"), .text(text: "你好，我在。有什么要我做的？", id: "p")],
+                        turn: "e13", reply: TurnReply(from: "p", done: true)))
+            ])
         await atRest(controller)
         #expect(
             abs(cv.contentOffset.y - maxY()) < 2, "after final assistant: offset=\(cv.contentOffset.y) maxY=\(maxY())")
@@ -830,7 +681,6 @@ struct ChatListTests {
                 entries: entries,
                 total: entries.count,
                 state: .idle,
-                draft: .empty,
                 unsent: []
             ))
 
@@ -858,7 +708,7 @@ struct ChatListTests {
         controller.scrollViewDidEndDecelerating(cv)
         #expect(reportedNearBottom, "scroll-to-bottom button should stay quiet for a small 40pt nudge")
         let offsetBeforeBackgroundReply = cv.contentOffset.y
-        vm.applyEntry(
+        vm.tell(
             .assistant(
                 ProjectedAssistantEntry(
                     seq: 13, id: "e13", parts: [.text(text: "一条新到达的后台回复\n\n第二行\n\n第三行")])))
@@ -870,31 +720,22 @@ struct ChatListTests {
 
         // Now reader sends a message (triggering scrollToBottom()) while AI reply streams in concurrently.
         controller.scrollToBottom()
-        vm.applyEntry(.user(ProjectedUserEntry(seq: 14, id: "e14", text: "你好 Gooko")))
-        controller.isGenerating = true
+        vm.tell(.at(id: "e14"), [.user(ProjectedUserEntry(seq: 14, id: "e14", text: "你好 Gooko"))])
         try? await Task.sleep(for: .milliseconds(40))
 
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("message_update"),
-                "assistantMessageEvent": .object(["type": .string("thinking_delta"), "delta": .string("思考中")]),
-            ]))
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("message_update"),
-                "assistantMessageEvent": .object(["type": .string("text_delta"), "delta": .string("你好，我在。有什么要我做的？")]),
-            ]))
+        vm.tell(.at(.thinking(part: "th"), id: "e14", writes: [.thought("思考中")]))
+        vm.tell(.at(.saying(part: "p"), id: "e14", writes: [.thought("思考中"), .said("你好，我在。有什么要我做的？")]))
         try? await Task.sleep(for: .milliseconds(80))
 
-        vm.applyEntry(
-            .assistant(
-                ProjectedAssistantEntry(
-                    seq: 15,
-                    id: "e15",
-                    parts: [.thinking(text: "思考中"), .text(text: "你好，我在。有什么要我做的？")]
-                )))
-        vm.applyState(.idle)
-        controller.isGenerating = false
+        vm.tell(
+            nil,
+            [
+                .assistant(
+                    ProjectedAssistantEntry(
+                        seq: 15, id: "e15",
+                        parts: [.thinking(text: "思考中", id: "th"), .text(text: "你好，我在。有什么要我做的？", id: "p")],
+                        turn: "e14", reply: TurnReply(from: "p", done: true)))
+            ])
 
         await atRest(controller)
         await waitUntil { abs(cv.contentOffset.y - maxY()) < 2 }
@@ -929,7 +770,6 @@ struct ChatListTests {
                 entries: makeEntries(51...80),
                 total: 80,
                 state: .idle,
-                draft: .empty,
                 unsent: []
             ))
 
@@ -997,7 +837,6 @@ struct ChatListTests {
                 entries: entries,
                 total: entries.count,
                 state: .idle,
-                draft: .empty,
                 unsent: []
             ))
 
@@ -1019,7 +858,6 @@ struct ChatListTests {
                     appState: appState,
                     viewModel: vm,
                     bubbleTone: .session,
-                    isGenerating: false,
                     scrollToBottomTick: scrollToBottomTick,
                     cover: ChatListCover(top: 100, bottom: 72),
                     onNearBottomChange: { value in
@@ -1027,7 +865,7 @@ struct ChatListTests {
                     },
                     onNearTopEdgeChange: { _ in },
                     onNeedOlder: {},
-                    onContinue: {},
+                    onRetry: {},
                     onSelectText: { _ in },
                     onOpenQuote: { _ in }
                 )
@@ -1216,7 +1054,6 @@ struct ChatListTests {
                 ],
                 total: 2,
                 state: .idle,
-                draft: .empty,
                 unsent: []
             ))
 
@@ -1233,9 +1070,7 @@ struct ChatListTests {
         let baselineReloads = controller.fullReloadCount
 
         // Turn starts: user prompt -> thinking placeholder -> streaming Markdown tokens that close syntax tokens.
-        vm.applyEntry(.user(ProjectedUserEntry(seq: 3, id: "e3", text: "展示 Markdown")))
-        vm.applyState(ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil))
-        controller.isGenerating = true
+        vm.tell(.at(id: "e3"), [.user(ProjectedUserEntry(seq: 3, id: "e3", text: "展示 Markdown"))])
         await atRest(controller)
         #expect(controller.fullReloadCount == baselineReloads, "appending user + thinking must stay incremental")
 
@@ -1246,20 +1081,17 @@ struct ChatListTests {
             "项一\n\n```swift\nlet answer = 42\n```",
         ]
         for delta in deltas {
-            vm.applyLiveEvent(
-                .object([
-                    "type": .string("message_update"),
-                    "assistantMessageEvent": .object([
-                        "type": .string("text_delta"),
-                        "contentIndex": .number(0),
-                        "delta": .string(delta),
-                    ]),
-                ]))
+            if delta == deltas.first {
+                vm.tell(.saying(delta, id: "e3"))
+            } else {
+                vm.write(delta)
+                vm.flushWords()
+            }
             await atRest(controller)
-            let draftCell = cv.visibleCells
+            let writing = cv.visibleCells
                 .compactMap { $0 as? ChatRowCell }
-                .first { $0.rowView.currentRowId == "live-draft" }
-            let cell = try #require(draftCell, "live-draft cell should be visible after streaming delta")
+                .first { $0.rowView.currentRowId == "turn:e3" }
+            let cell = try #require(writing, "what is being written is on screen")
             let textViews = cell.rowView.visibleTextViews
             #expect(!textViews.isEmpty)
             #expect(
@@ -1269,19 +1101,24 @@ struct ChatListTests {
                 controller.fullReloadCount == baselineReloads, "streaming transitions must never trigger reloadData")
         }
 
-        // Stored assistant message replaces live-draft in place.
+        // It is stored in the same row, which is not drawn anew.
         let fullText = deltas.joined()
-        vm.applyEntry(.assistant(ProjectedAssistantEntry(seq: 4, id: "e4", parts: [.text(text: fullText)])))
-        vm.applyState(.idle)
-        controller.isGenerating = false
+        vm.tell(
+            nil,
+            [
+                .assistant(
+                    ProjectedAssistantEntry(
+                        seq: 4, id: "e4", parts: [.text(text: fullText, id: "p")], turn: "e3",
+                        reply: TurnReply(from: "p", done: true)))
+            ])
         await atRest(controller)
 
         let storedCell = cv.visibleCells
             .compactMap { $0 as? ChatRowCell }
-            .first { $0.rowView.currentRowId == "e4" }
-        let finalCell = try #require(storedCell, "stored assistant row should replace live-draft")
+            .first { $0.rowView.currentRowId == "turn:e3" }
+        let finalCell = try #require(storedCell, "the stored answer is in the row it was written in")
         #expect(finalCell.rowView.visibleTextViews.allSatisfy { $0.hasRenderedContent })
-        #expect(controller.fullReloadCount == baselineReloads, "live-draft -> stored turn must not trigger reloadData")
+        #expect(controller.fullReloadCount == baselineReloads, "storing it must not trigger reloadData")
     }
 
     @MainActor
@@ -1331,42 +1168,22 @@ struct ChatListTests {
     }
 
     @MainActor
-    @Test(
-        "ConversationViewModel ignores no-op live events and cancels pending draft flush when assistant entry arrives")
-    func viewModelStreamingFlushCoalescing() async {
+    @Test("Letters that come close together are drawn together, and not again once the answer is stored")
+    func lettersAreDrawnTogether() async {
         let vm = ConversationViewModel(id: "conv-flush")
-        let triggerBefore = vm.scrollTrigger
+        vm.tell(.saying("你"))
+        let begun = vm.scrollTrigger
+        for letter in ["好", "，", "我在"] { vm.write(letter) }
+        #expect(vm.turn?.parts.first?.text == "你" && vm.scrollTrigger == begun)
+        await waitUntil { vm.turn?.parts.first?.text == "你好，我在" }
+        #expect(vm.turn?.parts.first?.text == "你好，我在" && vm.scrollTrigger == begun + 1)
 
-        // Tool-call argument deltas do not mutate `rawState.draft` and must not schedule wasted flushes.
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("message_update"),
-                "assistantMessageEvent": .object([
-                    "type": .string("toolcall_delta"),
-                    "contentIndex": .number(0),
-                    "delta": .string("{\"cmd\":\"ls\"}"),
-                ]),
-            ]))
-        try? await Task.sleep(for: .milliseconds(60))
-        #expect(vm.scrollTrigger == triggerBefore)
-        #expect(vm.draftSegments.isEmpty)
-
-        // Arm a 32ms draft flush, then immediately commit the stored assistant entry before the timer fires.
-        vm.applyLiveEvent(
-            .object([
-                "type": .string("message_update"),
-                "assistantMessageEvent": .object([
-                    "type": .string("text_delta"),
-                    "contentIndex": .number(0),
-                    "delta": .string("你好"),
-                ]),
-            ]))
-        vm.applyEntry(.assistant(ProjectedAssistantEntry(seq: 1, id: "e1", parts: [.text(text: "你好")])))
-        let triggerAfterEntry = vm.scrollTrigger
-        try? await Task.sleep(for: .milliseconds(60))
-        #expect(vm.draftSegments.isEmpty)
-        #expect(
-            vm.scrollTrigger == triggerAfterEntry, "stale pendingDraftFlush must be cancelled by assistant applyEntry")
+        vm.write("。")
+        vm.tell(
+            nil, [.assistant(ProjectedAssistantEntry(seq: 1, id: "e1", parts: [.text(text: "你好，我在。", id: "p")]))])
+        let stored = vm.scrollTrigger
+        try? await Task.sleep(for: .milliseconds(120))
+        #expect(vm.turn == nil && vm.scrollTrigger == stored)
     }
 
     @Test("An unread note from the afternoon says 14:05, also in a region with a 12-hour clock")
@@ -1393,7 +1210,7 @@ struct ChatListTests {
         ]
         L10n.withLanguage(.zhHans) {
             let rows = ChatRow.rows(
-                items: items, draft: [], isGenerating: false, pendingNotes: [note], assistantName: "Biscuit")
+                items: items, pendingNotes: [note], assistantName: "Biscuit")
             #expect(rows.last?.id == "pending-notes")
             if case .notice(_, let preview, _, _, let count, let tag) = rows.last?.kind {
                 #expect(preview == "Session「看看。再看」 停下了")
@@ -1401,13 +1218,13 @@ struct ChatListTests {
                 #expect(count == 1)
             }
             #expect(
-                ChatRow.rows(items: items, draft: [], isGenerating: false, atLatest: false, pendingNotes: [note]).last?
+                ChatRow.rows(items: items, atLatest: false, pendingNotes: [note]).last?
                     .id == "a1")
             // The headline is the first routine note with something to say, under its routine's name.
             let empty = PendingNoteSummary(id: 2, text: " ", priority: "info", createdAt: 0, routine: "早报")
             let found = PendingNoteSummary(id: 3, text: "CI 失败。主分支", priority: "info", createdAt: 0, routine: "夜检")
             let routineRows = ChatRow.rows(
-                items: items, draft: [], isGenerating: false, pendingNotes: [empty, found], assistantName: "Biscuit")
+                items: items, pendingNotes: [empty, found], assistantName: "Biscuit")
             if case .notice(let title, _, _, _, _, _) = routineRows.last?.kind {
                 #expect(title.contains("夜检") && title.contains("CI 失败"))
                 #expect(!title.contains("早报"))
@@ -1417,13 +1234,13 @@ struct ChatListTests {
         }
         L10n.withLanguage(.en) {
             let rows = ChatRow.rows(
-                items: items, draft: [], isGenerating: false, pendingNotes: [note], assistantName: "Biscuit")
+                items: items, pendingNotes: [note], assistantName: "Biscuit")
             if case .notice(_, _, _, _, _, let tag) = rows.last?.kind {
                 #expect(tag == "Unread by Biscuit")
             }
             // A coding session (no assistant name) takes them with the next message.
             let session = ChatRow.rows(
-                items: items, draft: [], isGenerating: false, pendingNotes: [note], assistantName: nil)
+                items: items, pendingNotes: [note], assistantName: nil)
             if case .notice(_, _, _, _, _, let tag) = session.last?.kind {
                 #expect(tag == "Read with your next message")
             }

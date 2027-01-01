@@ -25,6 +25,9 @@ enum LabFixture {
         /// Thinking, a line of text and two tool calls; then thinking and one more tool call.
         let rounds: [(assistant: ProjectedAssistantEntry, results: [ProjectedToolResultEntry])]
         let answer: ProjectedAssistantEntry
+        /// As on its entries, and the row it is drawn in.
+        var id: String { answer.turn ?? "" }
+        var row: String { MessageParser.turnRowId(id) }
         var entries: [ProjectedEntry] {
             [.user(user)] + rounds.flatMap { [.assistant($0.assistant)] + $0.results.map { .toolResult($0) } }
                 + [.assistant(answer)]
@@ -32,6 +35,15 @@ enum LabFixture {
     }
 
     static func imagePath(_ n: Int) -> String { "/Users/me/charts/chart-\(n).png" }
+
+    /// The last entry of turn `n`: its answer.
+    static func answers(_ n: Int, seq: Int, id: String, at timestamp: Double?, _ text: String)
+        -> ProjectedAssistantEntry
+    {
+        ProjectedAssistantEntry(
+            seq: seq, id: id, timestamp: timestamp, parts: [.text(text: text, id: "answer-\(n)")], turnMs: 24_000,
+            turn: "lab-turn-\(n)", reply: TurnReply(from: "answer-\(n)", done: true))
+    }
 
     static func answer(_ n: Int, long: Bool) -> String {
         var text = "## 结论 \(n)\n\n这一轮看完了。问题出在滚动位置的计算上：内容在读者上方变高时，偏移量没有跟着补。\n\n"
@@ -65,8 +77,8 @@ enum LabFixture {
         let a1 = ProjectedAssistantEntry(
             seq: a1s, id: a1id, timestamp: a1t,
             parts: [
-                .thinking(text: "先找到滚动相关的代码，看看提交时怎么保持位置。"),
-                .text(text: "我先看看相关代码。"),
+                .thinking(text: "先找到滚动相关的代码，看看提交时怎么保持位置。", id: "thought-\(n)-1"),
+                .text(text: "我先看看相关代码。", id: "said-\(n)-1"),
                 .toolCall(
                     callId: c1, name: "bash", args: .object(["command": .string("rg -n contentOffset apps/ios")]),
                     step: ToolStepLabel(
@@ -75,7 +87,7 @@ enum LabFixture {
                     callId: c2, name: "read", args: .object(["path": .string("ChatHistoryController.swift")]),
                     step: ToolStepLabel(
                         verb: .read, target: "ChatHistoryController.swift", group: .read, activity: .read)),
-            ])
+            ], turn: "lab-turn-\(n)")
         let (r1s, r1id, r1t) = next()
         let r1 = ProjectedToolResultEntry(
             seq: r1s, id: r1id, timestamp: r1t, callId: c1, toolName: "bash", output: "12 matches")
@@ -87,17 +99,16 @@ enum LabFixture {
         let a2 = ProjectedAssistantEntry(
             seq: a2s, id: a2id, timestamp: a2t,
             parts: [
-                .thinking(text: "找到了，改一下锚点的计算。"),
+                .thinking(text: "找到了，改一下锚点的计算。", id: "thought-\(n)-2"),
                 .toolCall(
                     callId: c3, name: "edit", args: .object(["path": .string("ChatHistoryController.swift")]),
                     step: ToolStepLabel(verb: .edit, target: "ChatHistoryController.swift", activity: .edit)),
-            ])
+            ], turn: "lab-turn-\(n)")
         let (r3s, r3id, r3t) = next()
         let r3 = ProjectedToolResultEntry(
             seq: r3s, id: r3id, timestamp: r3t, callId: c3, toolName: "edit", output: "ok")
         let (fs, fid, ft) = next()
-        let final = ProjectedAssistantEntry(
-            seq: fs, id: fid, timestamp: ft, parts: [.text(text: answer(n, long: long))])
+        let final = answers(n, seq: fs, id: fid, at: ft, answer(n, long: long))
         return (Turn(user: user, rounds: [(a1, [r1, r2]), (a2, [r3])], answer: final), s)
     }
 
@@ -226,7 +237,7 @@ final class ChatLab {
     {
         SnapshotPayload(
             conversation: "lab-\(name)", epoch: epoch, seq: entries.last?.seq ?? 0, entries: entries,
-            total: total ?? entries.count, state: .idle, draft: .empty, unsent: [])
+            total: total ?? entries.count, state: .idle, turn: nil, unsent: [])
     }
 
     /// The device turned: the window takes `size` and the bars their new heights.
@@ -385,7 +396,7 @@ final class ChatLab {
     /// the lab's frames gone on without them, a text drawn ahead of the screen in time would show blank there. A text
     /// asked for only once on screen still shows blank until the next settle: the lab's frames do not wait for it.
     func settle() async {
-        vm.flushPendingDraft()
+        vm.flushWords()
         let renderer = ChatTextRenderer.shared
         let deadline = ContinuousClock.now + .seconds(10)
         while true {
@@ -503,99 +514,75 @@ final class ChatLab {
         let run: @MainActor (ChatLab) -> Void
     }
 
-    private func live(_ event: [String: JSONValue]) {
-        vm.applyLiveEvent(.object(event))
-    }
-
-    private func delta(_ kind: String, _ index: Int, _ text: String) {
-        live([
-            "type": .string("message_update"),
-            "assistantMessageEvent": .object([
-                "type": .string("\(kind)_delta"), "contentIndex": .number(Double(index)), "delta": .string(text),
-            ]),
-        ])
-    }
-
     private static func chunks(_ text: String, _ count: Int) -> [String] {
         let chars = Array(text)
         let size = max(1, Int((Double(chars.count) / Double(count)).rounded(.up)))
         return stride(from: 0, to: chars.count, by: size).map { String(chars[$0..<min(chars.count, $0 + size)]) }
     }
 
-    /// The turn as the host streams it. Tags name the moments scenarios act at.
+    /// The turn as its server tells of it, a frame for each step. Tags name the moments scenarios act at.
     func steps(_ turn: LabFixture.Turn) -> [Step] {
         var steps: [Step] = []
-        steps.append(
-            Step(tags: ["user"]) { lab in
-                lab.vm.applyEntry(.user(turn.user))
-                lab.vm.applyState(ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil))
-                lab.controller.isGenerating = true
-            })
+        func tell(
+            _ tags: String..., now: LiveTurn.Now?, writes: [LiveTurn.Part] = [], runs: [String] = [],
+            waits: [String] = [], stores: ProjectedEntry? = nil
+        ) {
+            let live = now.map {
+                LiveTurn.at($0, id: turn.id, writes: writes, runs: runs, waits: waits, after: turn.user.seq - 1)
+            }
+            steps.append(Step(tags: tags) { $0.vm.tell(live, stores.map { [$0] } ?? []) })
+        }
+        /// A part comes in pieces: the first with what the turn is now at, the others as words alone.
+        func write(_ part: LiveTurn.Part, after written: [LiveTurn.Part], pieces: Int, tag: (Int) -> [String]) {
+            for (i, piece) in Self.chunks(part.text, pieces).enumerated() {
+                guard i == 0 else {
+                    steps.append(Step(tags: tag(i)) { $0.vm.write(piece) })
+                    continue
+                }
+                let begun = LiveTurn.Part(id: part.id, isThinking: part.isThinking, text: piece)
+                let live = LiveTurn.at(
+                    part.isThinking ? .thinking(part: part.id) : .saying(part: part.id), id: turn.id,
+                    writes: written + [begun], after: turn.user.seq - 1)
+                steps.append(Step(tags: tag(i)) { $0.vm.tell(live) })
+            }
+        }
+        tell("user", now: .starting(queued: false), stores: .user(turn.user))
         var resultCount = 0
         let totalResults = turn.rounds.reduce(0) { $0 + $1.results.count }
         for (roundIndex, round) in turn.rounds.enumerated() {
-            steps.append(
-                Step(tags: ["round\(roundIndex + 1)"]) { lab in
-                    lab.live(["type": .string("message_start"), "message": .object(["role": .string("assistant")])])
-                })
-            var index = 0
+            tell("round\(roundIndex + 1)", now: .thinking(part: nil))
+            var written: [LiveTurn.Part] = []
             for part in round.assistant.parts {
                 switch part {
-                case .thinking(let text):
-                    for (i, piece) in Self.chunks(text, 3).enumerated() {
-                        let at = index
-                        steps.append(Step(tags: ["thinking\(i)"]) { lab in lab.delta("thinking", at, piece) })
-                    }
-                    index += 1
-                case .text(let text):
-                    let at = index
-                    steps.append(Step(tags: ["text"]) { lab in lab.delta("text", at, text) })
-                    index += 1
-                case .toolCall:
-                    break
+                case .thinking(let text, let id):
+                    let part = LiveTurn.Part.thought(text, id ?? "")
+                    write(part, after: written, pieces: 3) { ["thinking\($0)"] }
+                    written.append(part)
+                case .text(let text, let id):
+                    let part = LiveTurn.Part.said(text, id ?? "")
+                    write(part, after: written, pieces: 1) { _ in ["text"] }
+                    written.append(part)
+                case .toolCall: break
                 }
             }
-            steps.append(Step(tags: ["stored"]) { lab in lab.vm.applyEntry(.assistant(round.assistant)) })
-            for part in round.assistant.parts {
-                guard case .toolCall(let callId, let name, let args, let step, _) = part else { continue }
-                steps.append(
-                    Step(tags: ["toolStart"]) { lab in
-                        lab.live([
-                            "type": .string("tool_execution_start"), "toolCallId": .string(callId),
-                            "toolName": .string(name), "args": args, "step": step.wire,
-                        ])
-                    })
-            }
+            var calls = round.results.map(\.callId)
+            tell("stored", now: .working(calls: calls), waits: calls, stores: .assistant(round.assistant))
+            tell("toolStart", now: .working(calls: calls), runs: calls)
             for result in round.results {
+                calls.removeFirst()
                 resultCount += 1
-                var tags = ["result\(resultCount)"]
-                if resultCount == totalResults { tags.append("lastResult") }
-                steps.append(
-                    Step(tags: tags) { lab in
-                        lab.live(["type": .string("tool_execution_end"), "toolCallId": .string(result.callId)])
-                        lab.vm.applyEntry(.toolResult(result))
-                    })
+                tell(
+                    "result\(resultCount)", resultCount == totalResults ? "lastResult" : "",
+                    now: calls.isEmpty ? .thinking(part: nil) : .working(calls: calls), runs: calls,
+                    stores: .toolResult(result))
             }
         }
-        steps.append(
-            Step(tags: ["answerStart"]) { lab in
-                lab.live(["type": .string("message_start"), "message": .object(["role": .string("assistant")])])
-            })
-        if case .text(let text) = turn.answer.parts.first {
-            let pieces = Self.chunks(text, 6)
-            for (i, piece) in pieces.enumerated() {
-                steps.append(
-                    Step(tags: ["answer\(i)"] + (i == pieces.count - 1 ? ["answerEnd"] : [])) { lab in
-                        lab.delta("text", 0, piece)
-                    })
-            }
+        tell("answerStart", now: .thinking(part: nil))
+        if case .text(let text, let id) = turn.answer.parts.first {
+            write(.said(text, id ?? ""), after: [], pieces: 6) { ["answer\($0)"] + ($0 == 5 ? ["answerEnd"] : []) }
         }
-        steps.append(Step(tags: ["answerStored"]) { lab in lab.vm.applyEntry(.assistant(turn.answer)) })
-        steps.append(
-            Step(tags: ["settle"]) { lab in
-                lab.vm.applyState(.idle)
-                lab.controller.isGenerating = false
-            })
+        tell("answerStored", now: .closing(answered: true), stores: .assistant(turn.answer))
+        tell("settle", now: nil)
         return steps
     }
 
@@ -612,7 +599,7 @@ final class ChatLab {
             let step = left.removeFirst()
             step.run(self)
             if hurried {
-                vm.flushPendingDraft()
+                vm.flushWords()
                 await Task.yield()
                 nextFrame()
             } else {
@@ -898,14 +885,14 @@ struct ChatScrollLabTests {
         defer { lab.close() }
         await lab.pass(800)
         await lab.scroll(by: -1800)
-        let rows = lab.controller.rows
-        let candidates = rows.compactMap { row -> (String, String)? in
-            guard let key = row.expansionKeys.first(where: { $0.hasPrefix("proc:") }), let top = lab.top(of: row.id),
-                top > 120, top < 700
+        let candidates = lab.controller.rows.compactMap { row -> (id: String, key: String, off: CGFloat)? in
+            guard let key = row.expansionKeys.first(where: { $0.hasPrefix("turn:") }), let top = lab.top(of: row.id)
             else { return nil }
-            return (row.id, key)
+            return (row.id, key, top - 400)
         }
-        let (rowId, key) = try #require(candidates.first, "a past turn with steps on screen")
+        let (rowId, key, off) = try #require(
+            candidates.min { abs($0.off) < abs($1.off) }, "a past turn with steps on screen")
+        await lab.scroll(by: off)
         let before = try #require(lab.top(of: rowId))
         lab.tracked = [rowId]
         lab.record()
@@ -1154,20 +1141,12 @@ struct ChatScrollLabTests {
             fixture.next,
             at: [
                 "result2": { lab in
-                    lab.vm.applyLiveEvent(
-                        .object([
-                            "type": .string("gooko_dock"),
-                            "dock": .object([
-                                "queue": .array([
-                                    .object([
-                                        "id": .string("q1"), "mode": .string("follow_up"),
-                                        "text": .string("顺便看看设置页"), "createdAt": .number(LabFixture.start),
-                                    ])
-                                ]),
-                                "handoff": .array([]), "notes": .array([]), "attention": .array([]),
-                                "notices": .array([]),
-                            ]),
-                        ]))
+                    lab.vm.applyDock(
+                        frame: try! .read(
+                            #"""
+                            {"queue":[{"id":"q1","mode":"follow_up","text":"顺便看看设置页","createdAt":1767603600000}],
+                             "handoff":[],"notes":[],"attention":[],"notices":[]}
+                            """#))
                     // The queue dock above the composer.
                     lab.setBar(60)
                 },
@@ -1193,10 +1172,17 @@ struct ChatScrollLabTests {
                 lab.tracked = [was!.id]
             }
             lab.record()
-            // Stopped: streaming ends with the draft still there; it clears after a moment.
-            lab.vm.applyState(.idle)
-            lab.controller.isGenerating = false
-            await lab.waitReal(1400)  // the view model clears a stopped draft after 1.2 s of its own time
+            lab.vm.tell(.at(.stopping, id: fixture.next.id))
+            await lab.pass(200)
+            let end = fixture.next.rounds[1].assistant
+            lab.vm.tell(
+                nil,
+                [
+                    .assistant(
+                        ProjectedAssistantEntry(
+                            seq: end.seq, id: end.id, parts: [], stop: .aborted(leakedToolCall: nil), turn: end.turn))
+                ])
+            await lab.pass(600)
             lab.stopRecording()
             lab.shot("stopped")
             if let was {
@@ -1308,7 +1294,7 @@ struct ChatScrollLabTests {
             defer { lab.close() }
             await lab.pass(900)
             await lab.scroll(toTop: -lab.cv.contentInset.top + (atTop ? 0 : 400))
-            // The page ends mid-turn: the turn's first row merges with what arrives (a new id), so watch a message.
+            // The page ends mid-turn: its row gets a head and steps above what was there of it.
             let was = try lab.firstVisible(userOnly: true)
             lab.tracked = [was.id]
             lab.record()
@@ -1429,8 +1415,7 @@ struct ChatScrollLabTests {
         await lab.scroll(by: -300)
         // The last answer is another one now, a line long.
         guard case .assistant(let last) = fixture.history.last else { return #expect(Bool(false)) }
-        let short = ProjectedAssistantEntry(
-            seq: last.seq, id: last.id, timestamp: last.timestamp, parts: [.text(text: "看完了，没有问题。")])
+        let short = LabFixture.answers(14, seq: last.seq, id: last.id, at: last.timestamp, "看完了，没有问题。")
         lab.vm.applyEntryUpdate(.assistant(short), mediaRev: 0)
         await lab.pass(500)
         #expect(lab.dist < 24, "the end is on screen now (dist \(lab.dist))")
@@ -1447,7 +1432,7 @@ struct ChatScrollLabTests {
         let lab = try ChatLab("fling-end", history: fixture.history)
         defer { lab.close() }
         await lab.pass(800)
-        lab.vm.applyEntry(.user(fixture.next.user))
+        lab.vm.tell(.user(fixture.next.user))
         await lab.scroll(by: -4000)
         #expect(lab.controller.reader.mode == .reading)
         // Goes in with the call that asks for it, whatever the machine's speed: the fling is on UIKit's time.
@@ -1509,7 +1494,7 @@ struct ChatScrollLabTests {
             controller.scheduleUpdate()
             changedInside = controller.rows.map(\.id) != rows
         }
-        lab.vm.applyEntry(.user(fixture.next.user))
+        lab.vm.tell(.user(fixture.next.user))
         await lab.settle()
         #expect(asked && !changedInside)
         #expect(controller.rows.last?.id == "sending-k-inside", "\(controller.rows.suffix(2).map(\.id))")
@@ -1564,7 +1549,7 @@ struct ChatScrollLabTests {
         await lab.pass(60)
         #expect(lab.controller.scroll.isGliding)
         let tapped = lab.controller.rows.compactMap { row -> (String, String, CGFloat)? in
-            guard let key = row.expansionKeys.first(where: { $0.hasPrefix("proc:") }), let top = lab.top(of: row.id),
+            guard let key = row.expansionKeys.first(where: { $0.hasPrefix("turn:") }), let top = lab.top(of: row.id),
                 top > -200, top < 700
             else { return nil }
             return (row.id, key, top)
@@ -1611,15 +1596,12 @@ struct ChatScrollLabTests {
         await lab.pass(900)
         lab.record()
         await lab.pass(50)
-        lab.vm.applyLiveEvent(
-            .object([
-                "type": .string("gooko_dock"),
-                "dock": .object([
-                    "queue": .array([]), "handoff": .array([]), "notes": .array([]), "attention": .array([]),
-                    "notices": .array([]),
-                    "next": .object(["callId": .string("c"), "replies": .array([.string("继续")])]),
-                ]),
-            ]))
+        lab.vm.applyDock(
+            frame: try .read(
+                #"""
+                {"queue":[],"handoff":[],"notes":[],"attention":[],"notices":[],
+                 "next":{"callId":"c","replies":["继续"]}}
+                """#))
         await lab.pass(700)
         lab.stopRecording()
         #expect(lab.controller.rows.last?.quickReplies != nil, "the buttons are there")
@@ -1902,10 +1884,10 @@ struct ChatScrollLabTests {
                 lab.tracked = [was!.id]
             }
             lab.record()
-            lab.vm.applyLiveEvent(.object(["type": .string("compaction_start"), "reason": .string("threshold")]))
+            lab.vm.tell(.at(.organizing(reason: "threshold"), id: fixture.next.id))
             await lab.pass(400)
             lab.shot("compacting")
-            lab.vm.applyLiveEvent(.object(["type": .string("compaction_end")]))
+            lab.vm.tell(.at(.thinking(part: nil), id: fixture.next.id))
             await lab.pass(400)
             try await lab.replay(fixture.next)
             lab.stopRecording()

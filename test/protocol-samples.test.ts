@@ -21,6 +21,7 @@ import {
   type SuggestionInfo,
   type TaskInfo,
 } from "../src/protocol.ts";
+import type { LiveTurn } from "../src/shared/live-turn.ts";
 import { receiptOf } from "../src/shared/receipts.ts";
 import type { RpcResult } from "../src/shared/rpc-contracts.ts";
 import type { SettingsSnapshot } from "../src/shared/rpc-results.ts";
@@ -332,6 +333,7 @@ const toolResultEntry = {
   toolName: "codemode",
   isError: false,
   aborted: true,
+  ended: "stopped",
   durationMs: 1250,
   output: "All checks green",
   nestedCalls: {
@@ -1245,6 +1247,41 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   { name: "pair_failed", message: { t: "pair_failed", reason: "expired" } },
   { name: "pair_share", message: { t: "pair_share", offers: [{ share: "s".repeat(43), proof: "p".repeat(86) }] } },
 ];
+
+/** What says these things to a subscriber of the turn (`SubscribeSpec.turn`) in the place of `live`, `entry` and the draft. */
+const TURN = {
+  id: "u1",
+  after: 12,
+  clock: { since: 1_765_000_000_000 },
+  now: { is: "working", calls: ["t1"], since: 1_765_000_001_000 },
+  answer: { at: 1_765_000_000_500, parts: [{ type: "text", id: "1765000000500:0", text: "On it" }] },
+  steps: { t1: { is: "runs", startedAt: 1_765_000_001_000, tail: "ok", waitsForRoom: true } },
+} satisfies LiveTurn;
+const now = 1_765_000_002_000;
+samples.push(
+  ...samples.flatMap(({ name, message }): typeof samples => {
+    if (message.t === "snapshot") {
+      const { dock, parts } = message.draft;
+      return [
+        {
+          name: `${name}, with its turn`,
+          message: { ...message, draft: { parts: [] }, now, ...(dock ? { dock } : {}), ...(parts.length > 0 ? { turn: TURN } : {}) },
+        },
+      ];
+    }
+    if (message.t === "live" && message.event.type === "gooko_dock") {
+      const { conversation, epoch, seq, event } = message;
+      return [{ name: name.replace("live, ", ""), message: { t: "dock", conversation, epoch, seq, dock: event.dock } }];
+    }
+    if (message.t === "entry") {
+      const { conversation, epoch, seq, entry } = message;
+      return [{ name: name.replace("entry", "turn"), message: { t: "turn", conversation, epoch, seq, now, entries: [entry] } }];
+    }
+    return [];
+  }),
+  { name: "turn, its work goes on", message: { t: "turn", conversation: "s-1", epoch: 3, seq: 30, now, ops: [["r", TURN]] } },
+  { name: "turn, over", message: { t: "turn", conversation: "s-1", epoch: 3, seq: 31, now, ops: [["r", null]] } },
+);
 
 test("the protocol samples the iOS tests decode are the ones written here", () => {
   const text = `${JSON.stringify(samples, null, 2)}\n`;
