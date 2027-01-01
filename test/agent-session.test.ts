@@ -11,7 +11,7 @@ import type { Message } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { readRetryAfter } from "../src/agent/requests.ts";
 import type { SentEntry } from "../src/agent/transcript.ts";
-import { agentLab } from "./fixtures/agent-lab.ts";
+import { agentLab, type Reply } from "./fixtures/agent-lab.ts";
 import { until, WAITS_FOR_GO } from "./helpers.ts";
 
 const COMPACTS = { compaction: { enabled: true, reserveTokens: 16_000, keepRecentTokens: 60 } };
@@ -205,6 +205,58 @@ test("a queued message is answered when an extension stops the run during the co
   assert.deepEqual(lab.said().slice(-2), ["user: steer", "assistant: ok"]);
   assert.deepEqual(await lab.session.clearQueue(), []);
   assert.equal(lab.events.filter(({ type }) => type === "agent_settled").length, 2, "once for each message that began a run");
+});
+
+/** With a message that waits for the run an extension is about to end. */
+async function endedByAnExtension(end: (ctx: ExtensionContext) => void) {
+  let ctx: ExtensionContext | undefined;
+  const lab = await agentLab({
+    replies: [{ hangs: true }],
+    extension: (pi) =>
+      pi.on("agent_start", (_event, given) => {
+        ctx = given;
+      }),
+  });
+  const { over } = lab.send("first");
+  await until(() => lab.requests.length === 1);
+  return { lab, over, end: () => end(ctx!), settled: () => lab.events.filter((event) => event.type === "agent_settled") };
+}
+
+test("what waits is answered before the compaction an extension asks for in the middle of a run", async () => {
+  const { lab, over, end, settled } = await endedByAnExtension((ctx) => ctx.compact());
+  await lab.send("second").became;
+  end();
+  await over;
+  assert.ok(lab.said().join().endsWith("user: second,assistant: ok"), lab.said().join());
+  assert.equal(settled().length, 1);
+});
+
+test("a run an extension ended is told as broken off when only a compaction had waited for it", async () => {
+  const { lab, over, end, settled } = await endedByAnExtension((ctx) => ctx.abort());
+  await lab.send("/compact").became;
+  end();
+  await over;
+  assert.deepEqual(settled(), [{ type: "agent_settled", aborted: true }]);
+});
+
+test("what waits is answered in the same run also when something fails in it", async () => {
+  const answered = Promise.withResolvers<Reply>();
+  const lab = await agentLab({ replies: () => (lab.requests.length === 1 ? answered.promise : { text: "ok" }) });
+  const { over } = lab.send("first");
+  await until(() => lab.requests.length === 1);
+  const steps: string[] = [];
+  const { push } = lab.events;
+  // The word that the model has nothing more to do does not get through, and a message came just then.
+  lab.events.push = (event) => {
+    if (event.type !== "agent_end" || steps.length > 0) return push.call(lab.events, event);
+    steps.push("failed");
+    void lab.send("second").became.catch(() => undefined);
+    throw new Error("nobody hears it");
+  };
+  answered.resolve({ text: "one" });
+  await assert.rejects(over, /nobody hears it/);
+  assert.ok(lab.said().join().endsWith("user: second,assistant: ok"), lab.said().join());
+  assert.equal(lab.events.filter((event) => event.type === "agent_settled").length, 1);
 });
 
 test("a Stop after an extension ended the run keeps what waited from being answered", async () => {
