@@ -149,7 +149,7 @@ public struct ChatComposerBar: View {
     }
 
     public var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: ChatDockHeights.spacing) {
             DictationNotice(dictation: dictation, onSave: onSaveCorrection)
             bar
         }

@@ -103,8 +103,9 @@ The table of what each color is for is `design-system.md` §3. Text a person rea
 
 **Gray.** What is read second is `.muted` (`Palette.muted`), the desktop's gray: black at 56%, white at 60% in the dark. It has
 4.6:1 or more on a page, a sheet and a block of gray, where the system's `secondaryLabel` has 3.1 to 3.4 in the light. On
-glass it stays the system's `.secondary`, which takes its light from what is behind: the composer and what stands on it, the
-title of a chat, the capsules over it. While Increase Contrast is on, the system's gray is the darker, and `muted` is that.
+glass it stays the system's `.secondary`, which takes its light from what is behind: the composer and what stands in it, the
+title of a chat, the capsules over it. The queue and the pill of background work have `.muted` all the same: the messages fade
+before they get behind them, and `.secondary` was 2.9:1 there in the light and 3.2:1 in the dark. While Increase Contrast is on, the system's gray is the darker, and `muted` is that.
 
 ## 4. Spacing
 
@@ -150,6 +151,12 @@ around it.
 | 24, the queue docked over it | the card's: they are as wide as each other, one above the other |
 | 17, the quote, a staged picture or file | 24 less the 7 around them. A round button is 34 and has the same 7, so all of them end on one line and the quote is a capsule |
 | 8, a picture or a file in the queue | `Radius.small`: they stand among the words, not in a corner |
+
+**What stands over the composer** keeps its lines. Bars are 8 apart and 8 from it (`ChatDockHeights.spacing`). Their words
+begin 16 in (`ComposerMetrics.wordsInset`), where its plus is drawn, and the two buttons of a queued message stand over its
+microphone and its round button. A queued message is one line, with what there is to know of it in one gray line above, so
+the page does not jump with its length. Of several, the title gives the number and the order of the rows which is next; to
+VoiceOver each row says its place.
 
 ## 6. What a finger can hit
 

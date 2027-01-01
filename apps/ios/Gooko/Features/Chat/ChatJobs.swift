@@ -10,8 +10,6 @@ struct ChatJobsPill: View {
     let name: String?
     @Binding var showJobs: Bool
 
-    /// The gray that `.secondary` beside it has on glass.
-    static let spinnerColor = UIColor.label.withAlphaComponent(0.4)
     static let spinnerGap: CGFloat = 6
     private static let reach = (44 - GookoButton.pillMinHeight) / 2
 
@@ -25,11 +23,11 @@ struct ChatJobsPill: View {
             showJobs = true
         } label: {
             HStack(spacing: Self.spinnerGap) {
-                if running > 0 { RunningSpinner(color: Self.spinnerColor) }
+                if running > 0 { RunningSpinner() }
                 Text(label)
                     .lineLimit(1)
                     .font(GookoFont.secondaryMedium)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .contentTransition(.numericText())
             }
             .padding(.horizontal, ComposerMetrics.wordsInset)

@@ -39,7 +39,7 @@ struct QueuedQuoteLine: View {
             Text(quote.line).lineLimit(1)
         }
         .font(GookoFont.meta)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
         .accessibilityElement(children: .combine)
     }
 }

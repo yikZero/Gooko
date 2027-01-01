@@ -19,6 +19,8 @@ private final class DockLab {
         let composer: CGFloat
         /// What the bar of a command shows, from its left to its lower edge; nil while there is none.
         let bar: CGPoint?
+        /// The messages that wait, in what shows of their card; nil while none do.
+        let queue: CGRect?
         /// The messages.
         let messages: CGFloat
         /// The line of the answer that is `watched`.
@@ -39,7 +41,7 @@ private final class DockLab {
 
     var chat: ConversationViewModel { app.viewModel(for: "s-1") }
 
-    init(jobs: Int, size: UIContentSizeCategory = .large) async throws {
+    init(jobs: Int, queue: Int = 0, size: UIContentSizeCategory = .large) async throws {
         let defaults = try #require(UserDefaults(suiteName: suite))
         app = AppState(
             storage: InMemoryPairingStorage(pairing: nil), historyCache: HistoryCacheStore(databaseURL: nil),
@@ -47,6 +49,7 @@ private final class DockLab {
         await app.handleTransportEvent(.statusChanged(.connected))
         app.conversations = [Self.conversation(jobs: jobs)]
         app.viewModel(for: "s-1").applySnapshot(ChatLab.snapshot("dock", LabFixture.conversation().history))
+        Self.wait(queue, in: app.viewModel(for: "s-1"))
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         window = UIWindow(windowScene: scene)
         window.traitOverrides.preferredContentSizeCategory = size
@@ -94,6 +97,17 @@ private final class DockLab {
         window.isHidden = true
         window.rootViewController = nil
         UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+
+    /// So many of the person's messages wait for the turn to end.
+    func wait(_ count: Int) { Self.wait(count, in: chat) }
+
+    private static func wait(_ count: Int, in chat: ConversationViewModel) {
+        chat.applyDock(
+            frame: Dock(
+                queue: (0..<count).map {
+                    QueuedMessage(id: "q\($0)", mode: "follow_up", text: "And then number \($0)", ownWords: true)
+                }))
     }
 
     private static func conversation(jobs: Int) -> ConversationInfo {
@@ -173,6 +187,15 @@ private final class DockLab {
         if isUp != on { Issue.record("The keyboard does not stay \(on ? "up" : "away"): \(scene)") }
     }
 
+    /// Nothing but time: what has just changed is laid out, and is over at the end.
+    func goOn() async {
+        for _ in 0..<20 {
+            await Task.yield()
+            pass(4)
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
     func scroll(by dy: CGFloat) {
         history.scrollViewWillBeginDragging(list)
         list.contentOffset.y += dy
@@ -226,9 +249,13 @@ private final class DockLab {
         }
         // The spinner turns: where it stands is where its parent does.
         let bar = Self.find(RunningSpinnerView.self, in: page.view)?.superview
+        // The rows scroll past a height: what they scroll in is as large as they are, and has no other name.
+        let card = Self.find(UIScrollView.self, in: page.view) { [list, field] in
+            !$0.isDescendant(of: list) && $0 !== field
+        }
         return Frame(
             keyboard: window.bounds.height - shown(keyboard).minY, composer: shown(field).maxY,
-            bar: bar.map { CGPoint(x: shown($0).minX, y: shown($0).maxY) },
+            bar: bar.map { CGPoint(x: shown($0).minX, y: shown($0).maxY) }, queue: card.map(shown),
             messages: -(list.layer.presentation() ?? list.layer).bounds.minY, answer: answer(shown))
     }
 
@@ -285,11 +312,28 @@ struct ChatDockTests {
         #expect(aside <= 10, "\(what): a bar moves \(aside)pt aside")
     }
 
+    /// The card of what waits is as far over the composer in every frame, as high and as far from the side.
+    private func expectQueueStays(_ lab: DockLab, _ what: String) throws {
+        let first = try #require(lab.frames.first)
+        let card = try #require(first.queue, "\(what): the queue shows")
+        for (index, frame) in lab.frames.enumerated() {
+            let now = try #require(frame.queue, "\(what), frame \(index): the queue shows")
+            let off = (frame.composer - now.maxY) - (first.composer - card.maxY)
+            #expect(abs(off) <= 1, "\(what), frame \(index): the queue is \(off)pt off the composer")
+            #expect(
+                abs(now.height - card.height) <= 0.5 && abs(now.minX - card.minX) <= 0.5,
+                "\(what), frame \(index): the queue is \(now), was \(card)")
+        }
+    }
+
     @Test(
         "The keyboard comes up and goes down: nothing falls behind",
-        arguments: [(0, UIContentSizeCategory.large), (1, .large), (1, .accessibilityExtraExtraExtraLarge)])
-    func upAndDown(jobs: Int, size: UIContentSizeCategory) async throws {
-        let lab = try await DockLab(jobs: jobs, size: size)
+        arguments: [
+            (0, 0, UIContentSizeCategory.large), (1, 0, .large), (1, 0, .accessibilityExtraExtraExtraLarge),
+            (0, 1, .large), (1, 3, .large),
+        ])
+    func upAndDown(jobs: Int, queue: Int, size: UIContentSizeCategory) async throws {
+        let lab = try await DockLab(jobs: jobs, queue: queue, size: size)
         defer { lab.close() }
         for up in [true, false] {
             await lab.rest(typing: !up)
@@ -298,6 +342,34 @@ struct ChatDockTests {
             lab.pass(30)
             try expectTogether(lab, up ? "up" : "down", barChanges: jobs > 0)
             if jobs > 0 { try expectBarStays(lab, up ? "up" : "down") }
+            if queue > 0 { try expectQueueStays(lab, up ? "up" : "down") }
+        }
+    }
+
+    @Test("Messages begin to wait and go: the composer stays, and the conversation moves once, one way, by as much")
+    func queueChanges() async throws {
+        let lab = try await DockLab(jobs: 1)
+        defer { lab.close() }
+        await lab.rest(typing: false)
+        for (from, to) in [(0, 1), (1, 2), (2, 3), (3, 1), (1, 0)] {
+            let what = "\(from) to \(to)"
+            lab.record()
+            lab.wait(to)
+            await lab.goOn()
+            let (first, last) = (try #require(lab.frames.first), try #require(lab.frames.last))
+            let end = last.messages - first.messages
+            // The pill stands on the card: it says by how much that takes more or less of the page.
+            let bar = try #require(last.bar).y - #require(first.bar).y
+            #expect(abs(end - bar) <= 1, "\(what): the messages move \(end)pt, the bars \(bar)pt")
+            #expect(to > from ? end < -30 : end > 30, "\(what): the messages move \(end)pt")
+            #expect((last.queue != nil) == (to > 0), "\(what): the card is there, or gone")
+            var before = first
+            for (index, frame) in lab.frames.enumerated() {
+                #expect(abs(frame.composer - first.composer) <= 0.5, "\(what), frame \(index): the composer moves")
+                let step = (frame.messages - before.messages) * (end > 0 ? 1 : -1)
+                #expect(step >= -0.5, "\(what), frame \(index): the messages turn back by \(-step)pt")
+                before = frame
+            }
         }
     }
 

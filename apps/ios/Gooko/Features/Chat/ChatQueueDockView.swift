@@ -87,13 +87,14 @@ public struct ChatQueueDockView: View {
         VStack(spacing: 0) {
             ForEach(Array(queue.enumerated()), id: \.element.id) { index, item in
                 if index > 0 { rowLine }
-                queueRow(item)
+                queueRow(item, rank: rank(index))
             }
             ForEach(Array(waiting.enumerated()), id: \.element.id) { index, item in
                 if index > 0 || !queue.isEmpty { rowLine }
                 // No actions until the agent has it.
-                rowWords(item, isWaiting: true)
+                rowWords(item, words(of: item), isWaiting: true)
                     .accessibilityElement(children: .combine)
+                    .accessibilityLabel { said(rank(queue.count + index), $0) }
             }
         }
     }
@@ -115,18 +116,19 @@ public struct ChatQueueDockView: View {
                         )
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.pressable)
+                .buttonStyle(.pressableFading)
                 .disabled(busyItemId != nil)
             }
         }
         .font(GookoFont.secondaryMedium)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.muted)
         .frame(minHeight: ComposerMetrics.target)
         .padding(.horizontal, ComposerMetrics.wordsInset)
     }
 
-    private func queueRow(_ item: QueuedMessage) -> some View {
+    private func queueRow(_ item: QueuedMessage, rank: String?) -> some View {
         let isOwn = item.sender == nil
+        let words = words(of: item)
         let isBusy = busyItemId == item.id || busyItemId == ChatQueueEditor.all
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let actions = rowActions(item, isBusy: isBusy).padding(.trailing, ComposerMetrics.rowPadding)
@@ -137,15 +139,19 @@ public struct ChatQueueDockView: View {
                     Button {
                         onEdit(item)
                     } label: {
-                        rowWords(item)
+                        rowWords(item, words)
                     }
                     .buttonStyle(.pressableFading)
                     .disabled(isBusy)
+                    .accessibilityLabel { said(rank, $0) }
                     .accessibilityHint(L10n.t("queue.editItemA11y"))
                 } else {
-                    rowWords(item)
+                    rowWords(item, words)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel { said(rank, $0) }
                 }
-                if isOwn && !isLarge { actions }
+                // In the middle of the words, whatever is under them.
+                if isOwn && !isLarge { actions.padding(.top, Self.wordsPadding - under(words, of: item)) }
             }
             if item.files?.isEmpty == false { rowFiles(item) }
             // Large text keeps the row's full width; the actions move under it.
@@ -162,14 +168,35 @@ public struct ChatQueueDockView: View {
         }
     }
 
-    private func rowWords(_ item: QueuedMessage, isWaiting: Bool = false) -> some View {
-        // A line or two, so without the marks of its Markdown, and no more of it than could show.
-        let words = item.trigger?.line.words ?? MarkdownPlainText.strip(String(item.text.prefix(600)))
+    private static let wordsPadding: CGFloat = 12
+
+    /// Its files are nearer to the words than the card's edge is.
+    private func under(_ words: String, of item: QueuedMessage) -> CGFloat {
+        item.files?.isEmpty == false && !words.isEmpty ? 8 : Self.wordsPadding
+    }
+
+    /// A line or two are shown, so without the marks of its Markdown, and no more of it than could show.
+    private func words(of item: QueuedMessage) -> String {
+        item.trigger?.line.words ?? MarkdownPlainText.strip(String(item.text.prefix(600)))
+    }
+
+    /// Its place in line among several. To the eye the order of the rows says it, to VoiceOver nothing else would.
+    private func rank(_ index: Int) -> String? {
+        isSeveral ? L10n.t("queue.rankA11y", index + 1) : nil
+    }
+
+    @ViewBuilder
+    private func said(_ rank: String?, _ label: some View) -> some View {
+        if let rank { Text(rank) }
+        label
+    }
+
+    private func rowWords(_ item: QueuedMessage, _ words: String, isWaiting: Bool = false) -> some View {
         let hasFiles = item.files?.isEmpty == false
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let hasActionsBeside = item.sender == nil && !isWaiting && !isLarge
         return VStack(alignment: .leading, spacing: 4) {
-            aboutLine(item, isWaiting: isWaiting)
+            aboutLine(item, isOnlyFiles: hasFiles && words.isEmpty, isWaiting: isWaiting)
             if !words.isEmpty {
                 Text(words)
                     .font(GookoFont.secondary)
@@ -179,21 +206,24 @@ public struct ChatQueueDockView: View {
             } else if isWaiting || !hasFiles {
                 Text(item.files?.first?.name ?? L10n.t("queue.emptyMessage"))
                     .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .lineLimit(1)
             }
         }
-        .padding(.vertical, 12)
+        .padding(.top, Self.wordsPadding)
+        .padding(.bottom, isWaiting ? Self.wordsPadding : under(words, of: item))
         .frame(maxWidth: .infinity, minHeight: ComposerMetrics.target, alignment: .leading)
         .padding(.leading, ComposerMetrics.wordsInset)
         .padding(.trailing, hasActionsBeside ? 0 : ComposerMetrics.wordsInset)
         .contentShape(Rectangle())
     }
 
-    /// When it goes, which the title says for several, who sent it and what it replies to.
+    /// When it goes, who sent it and what it replies to. Of several the title says when, except of one that is only files
+    /// and would have no line of its own.
     @ViewBuilder
-    private func aboutLine(_ item: QueuedMessage, isWaiting: Bool) -> some View {
-        if isWaiting || !isSeveral || item.sender != nil || item.quote != nil {
+    private func aboutLine(_ item: QueuedMessage, isOnlyFiles: Bool, isWaiting: Bool) -> some View {
+        let saysWhen = !isSeveral || (isOnlyFiles && item.sender == nil && item.quote == nil)
+        if isWaiting || saysWhen || item.sender != nil || item.quote != nil {
             let isLarge = dynamicTypeSize.isAccessibilitySize
             let layout =
                 isLarge
@@ -202,22 +232,22 @@ public struct ChatQueueDockView: View {
             layout {
                 if isWaiting {
                     HStack(spacing: ChatJobsPill.spinnerGap) {
-                        RunningSpinner(color: ChatJobsPill.spinnerColor)
-                        Text(waitingLabel).lineLimit(1)
+                        RunningSpinner()
+                        Text(waitingLabel).lineLimit(isLarge ? 2 : 1)
                     }
                     .layoutPriority(1)
-                } else if !isSeveral {
+                } else if saysWhen {
                     Text(L10n.t("queue.followUpPending"))
                         .lineLimit(isLarge ? 2 : 1)
                         .layoutPriority(1)
                 }
                 if let sender = item.sender {
-                    Text(L10n.t("queue.fromSender", sender.name)).lineLimit(1)
+                    Text(L10n.t("queue.fromSender", sender.name)).lineLimit(isLarge ? 2 : 1)
                 }
                 if let quote = item.quote { QueuedQuoteLine(quote: quote) }
             }
             .font(GookoFont.meta)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.muted)
         }
     }
 
@@ -226,7 +256,7 @@ public struct ChatQueueDockView: View {
         let pictures = (item.files ?? []).filter { $0.isRenderableInlineImage }
         let others = (item.files ?? []).filter { !$0.isRenderableInlineImage }
         return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 ForEach(Array(pictures.enumerated()), id: \.element.id) { index, file in
                     QueueThumbButton(appState: appState, file: file) {
                         onPreviewImages(
@@ -246,7 +276,7 @@ public struct ChatQueueDockView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .padding(.horizontal, 10)
                     .frame(maxWidth: 180, minHeight: QueueThumbButton.side)
                     .background(
@@ -255,15 +285,14 @@ public struct ChatQueueDockView: View {
                 }
             }
             .padding(.horizontal, ComposerMetrics.wordsInset)
-            .frame(minHeight: ComposerMetrics.target)
+            .frame(minHeight: ComposerMetrics.target, alignment: .top)
         }
-        // From the words to what is drawn 8, and 12 under it.
-        .padding(.top, -8)
-        .padding(.bottom, 8)
+        // 12 from what is drawn to the card's edge.
+        .padding(.bottom, 4)
     }
 
     /// A menu with edit and delete, over the composer's microphone and as quiet; send now, over its round button, without
-    /// the ink that one has.
+    /// the ink that one has. As the composer's, they stay as large as they are.
     private func rowActions(_ item: QueuedMessage, isBusy: Bool) -> some View {
         HStack(spacing: 0) {
             Menu {
@@ -271,7 +300,8 @@ public struct ChatQueueDockView: View {
             } label: {
                 Image(icon: .dotGrid1x3Horizontal)
                     .font(GookoFont.secondaryMedium)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
+                    .dynamicTypeSize(.large)
                     .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
                     .contentShape(Rectangle())
             }
@@ -283,6 +313,7 @@ public struct ChatQueueDockView: View {
                 Image(icon: .arrowUp)
                     .font(GookoFont.metaMedium)
                     .foregroundStyle(.primary)
+                    .dynamicTypeSize(.large)
                     .frame(width: 30, height: 30)
                     .background(Color(.tertiarySystemFill), in: Circle())
                     .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
@@ -291,8 +322,6 @@ public struct ChatQueueDockView: View {
             .buttonStyle(.pressable)
             .accessibilityLabel(L10n.t("queue.steerNowA11y"))
         }
-        // As the composer's, they stay as large as they are.
-        .dynamicTypeSize(.large)
         .disabled(isBusy)
         .opacity(isBusy ? 0.45 : 1)
     }
@@ -341,7 +370,7 @@ private struct QueueThumbButton: View {
                     } else {
                         Image(icon: .images)
                             .font(GookoFont.badge)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.muted)
                             .allowsHitTesting(false)
                     }
                 }
@@ -350,11 +379,13 @@ private struct QueueThumbButton: View {
                 .overlay {
                     shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
                 }
-                // With half of the space to the next one on every side, 44.
-                .padding(4)
+                // 44 to the finger: half of the way to the next one, and down, where nothing else is.
+                .padding(.horizontal, 4)
+                .padding(.bottom, ComposerMetrics.target - Self.side)
                 .contentShape(Rectangle())
-                .padding(-4)
         }
+        .padding(.horizontal, -4)
+        .padding(.bottom, Self.side - ComposerMetrics.target)
         .buttonStyle(.pressable)
         .accessibilityLabel(L10n.t("queue.previewImageA11y", file.name))
         .task(id: file.id) {
