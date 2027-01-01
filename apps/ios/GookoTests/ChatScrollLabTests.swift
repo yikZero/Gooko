@@ -415,7 +415,11 @@ final class ChatLab {
     /// The very next frame: whatever was not drawn by now is blank in it.
     func nextFrame() {
         clock.advance()
-        if holdsUIKitTime { controller.view.layer.timeOffset += LabClock.frame }
+        if holdsUIKitTime {
+            // What was set until now begins with this frame, whether or not it is recorded.
+            CATransaction.flush()
+            controller.view.layer.timeOffset += LabClock.frame
+        }
         sampleIfRecording()
     }
 
@@ -452,6 +456,15 @@ final class ChatLab {
     }
 
     private func setInsets(top: CGFloat? = nil) {
+        // The list slides the way the last keyboard said, and hears of every one in the app, also of one that another
+        // test brings up just now. In the lab it is the lab that says how.
+        let slide: [AnyHashable: Any] = [
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0.25,
+            UIResponder.keyboardAnimationCurveUserInfoKey: UInt(UIView.AnimationCurve.easeOut.rawValue),
+        ]
+        controller.perform(
+            NSSelectorFromString("keyboardWillChangeFrame:"),
+            with: Notification(name: UIResponder.keyboardWillChangeFrameNotification, userInfo: slide))
         controller.setInsets(
             top: top ?? cv.contentInset.top - 16, bottom: bottomInset + bar + written, bars: bar, written: written)
         sampleIfRecording()
@@ -1252,8 +1265,9 @@ struct ChatScrollLabTests {
         let lab = try ChatLab("menu-keyboard", history: fixture.history)
         defer { lab.close() }
         await lab.pass(800)
+        lab.holdUIKitTime()
         lab.setBottomInset(390)
-        await lab.waitReal(400)  // the slide up is UIKit's
+        await lab.pass(300)
         let was = try lab.firstVisible()
         lab.tracked = [was.id]
         let menu = UIContextMenuConfiguration()

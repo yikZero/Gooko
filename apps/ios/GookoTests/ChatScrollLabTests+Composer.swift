@@ -100,8 +100,9 @@ extension ChatScrollLabTests {
         let lab = try ChatLab("line-written", history: fixture.history)
         defer { lab.close() }
         await lab.pass(800)
+        lab.holdUIKitTime()
         lab.setBar(36, bottom: 390)
-        await lab.waitReal(400)
+        await lab.pass(300)
         for written in [CGFloat(22), 44, 22] {
             lab.record()
             lab.setWritten(written)
@@ -110,8 +111,7 @@ extension ChatScrollLabTests {
             #expect(abs(shown.offset - lab.maxY) <= ChatLab.pixel, "\(shown.offset), not \(lab.maxY)")
         }
         lab.setWritten(88)
-        await lab.waitReal(400)
-        lab.holdUIKitTime()
+        await lab.pass(300)
         lab.record()
         lab.nextFrame()
         lab.setWritten(0)
