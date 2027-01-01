@@ -420,12 +420,7 @@
 "dictation.heard" = "听错的词";
 "dictation.meant" = "替换为";
 "attach.photo" = "照片";
-"attach.media" = "照片和视频";
-"attach.library" = "查看图库";
-"attach.manage" = "管理";
-"attach.recentHere" = "在这里直接选最近的照片";
-"attach.allowAccess" = "允许访问照片";
-"attach.accessOff" = "照片权限已关闭";
+"attach.empty" = "没有照片或视频";
 "attach.openSettings" = "前往系统设置";
 "attach.video" = "视频";
 "attach.addPhotos.one" = "添加 %lld 张照片";

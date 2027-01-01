@@ -506,10 +506,8 @@ public struct ChatView: View {
                             },
                             onAbort: { Task { await performAbort() } },
                             attachNotice: $attachNotice,
-                            onPickPhotos: handlePickedPhotos,
-                            onPickFiles: { urls in Task { await handlePickedFiles(urls) } },
+                            onAttach: handleAttached,
                             onPasteImages: { images in Task { await handlePastedImages(images) } },
-                            onCapturePhoto: { image in Task { await handleCapturedPhoto(image) } },
                             onRetryAttachment: { id in retryStagedAttachment(id: id) },
                             onRemoveAttachment: { id in
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
