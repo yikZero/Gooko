@@ -10,7 +10,7 @@ import { Dot } from "@/components/ui/Dot";
 import { Facts } from "@/components/ui/Facts";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
+import { colors, fontSize, layout, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 import type { LiveTurn } from "../../../../src/shared/live-turn.ts";
 import type { GookoClient } from "../client.ts";
 import { language, useT } from "../i18n.ts";
@@ -164,7 +164,9 @@ export function TurnWork({
 
   const of: LineOf = { client, scopeKey };
   const rows: ReactNode[] = [];
+  /** Whether a row stands above the next one, and whether one is drawn there: what closes keeps its room while it does. */
   let hasAbove = false;
+  let hasDrawnAbove = false;
   const addCards = (from: number, to: number, rails: boolean) => {
     for (const card of cards.filter(({ at }) => at >= from && at <= to)) {
       rows.push(
@@ -173,6 +175,7 @@ export function TurnWork({
         </div>,
       );
       hasAbove = true;
+      hasDrawnAbove = true;
     }
   };
   for (const [i, group] of groups.entries()) {
@@ -186,6 +189,9 @@ export function TurnWork({
     const hasSaid = group.words !== undefined || hasLine;
     const hasWoken = i === 0 && isFolded && triggers.length > 0 && !isKept;
     const hasRow = hasSaid || hasWoken;
+    // With more after them, the last words are a row like any other.
+    const isOutside = isKept && isLast;
+    const rails = isKept ? isOpen && !isLast : isRailed;
     const line = (
       <div {...stylex.props(group.words !== undefined && hasLine && styles.stepsUnder)}>
         <GroupLine
@@ -209,8 +215,8 @@ export function TurnWork({
       >
         {(stands || drawn) && (
           <div
-            data-turn-railed={(hasRow && isRailed && !isKept) || undefined}
-            {...stylex.props(...(hasRow ? rowStyles(hasAbove, isRailed && !isKept) : []), isKept && isOpen && styles.answer)}
+            data-turn-railed={(hasRow && rails) || undefined}
+            {...stylex.props(...(hasRow ? rowStyles(isKept ? hasAbove : hasDrawnAbove, rails) : []), isOutside && isOpen && hasAbove && styles.answer)}
           >
             {hasWoken && (
               <div {...stylex.props(styles.woken, hasSaid && styles.wokenOver)}>
@@ -224,21 +230,24 @@ export function TurnWork({
       </Fold>,
     );
     hasAbove ||= hasRow && stands;
+    hasDrawnAbove ||= hasRow && (stands || drawn);
   }
-  addCards(last ? last.at + 1 : 0, Number.POSITIVE_INFINITY, isOpen && kept === undefined);
+  addCards(last ? last.at + 1 : 0, Number.POSITIVE_INFINITY, isOpen && kept !== last?.key);
 
   return (
     <div {...stylex.props(styles.root)} data-active={isWorking || undefined}>
       <Fold open={hasHead} clip={styles.unclipped}>
         {drawsHead && (
-          <TurnHead
-            facts={facts}
-            active={isWorking}
-            still={isAsking}
-            failed={live === undefined && unanswered && anyFailed(lines)}
-            open={isOpen}
-            onToggle={hides ? () => onOpenChange(!isOpen) : undefined}
-          />
+          <div {...stylex.props(styles.headRoom)}>
+            <TurnHead
+              facts={facts}
+              active={isWorking}
+              still={isAsking}
+              failed={live === undefined && unanswered && anyFailed(lines)}
+              open={isOpen}
+              onToggle={hides ? () => onOpenChange(!isOpen) : undefined}
+            />
+          </div>
         )}
       </Fold>
       {/* The agent is told that they are seen here. While it works, its steps name what came back without its report. */}
@@ -360,8 +369,6 @@ const styles = stylex.create({
     // As high as its words, so what is around it decides the room; a press a little beside them counts too, 24 px high.
     position: "relative",
     height: lineHeight.body,
-    // The other lines are 24 high and 8 apart: with the 6 over the first of them, it looks as far from it as they do.
-    marginBottom: 4,
     "::after": { content: '""', position: "absolute", insetInline: 0, insetBlock: -2 },
     paddingBlock: 0,
     paddingLeft: 0,
@@ -418,6 +425,8 @@ const styles = stylex.create({
     gridTemplateRows: { default: "1fr", "@starting-style": "0fr" },
     opacity: { default: 1, "@starting-style": 0 },
   },
+  // The other lines are 24 high and 8 apart: with the 6 over the first of them, it looks as far from the head as they do.
+  headRoom: { paddingBottom: 4 },
   row: { paddingTop: 6 },
   // Everything in a turn is 8 from what is above it, words and steps alike: what belongs together is told by ink.
   rowNext: { paddingTop: 8 },
@@ -432,7 +441,14 @@ const styles = stylex.create({
   railedFirst: { paddingTop: 0, marginTop: 6 },
   // Further from how it got there than that is from itself.
   answer: { paddingTop: 12 },
-  card: { display: "flex", flexDirection: "column" },
+  // It stays as what is around it closes, and moves back to the edge meanwhile.
+  card: {
+    display: "flex",
+    flexDirection: "column",
+    transitionProperty: "padding-left",
+    transitionDuration: { default: motion.panel, "@media (prefers-reduced-motion: reduce)": "0s" },
+    transitionTimingFunction: layout.ease,
+  },
   woken: { display: "flex", flexDirection: "column", gap: 8 },
   wokenOver: { paddingBottom: 8 },
 });

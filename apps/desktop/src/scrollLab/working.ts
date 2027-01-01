@@ -332,8 +332,14 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
       truthy("it ends before the answer", railed().at(-1)!.getBoundingClientRect().bottom < top(said(ANSWER)), "");
       lines()[0]!.click();
       await sleep(400);
-      const steps3 = lines().slice(0, 4);
-      atMost("steps are closer to each other and to their line", max(rooms(steps3).map((room) => Math.abs(room - 4))), 0);
+      atMost("steps are closer to each other and to their line", max(rooms(lines().slice(0, 4)).map((room) => Math.abs(room - 4))), 0);
+      // As it closes, the rows that go keep the line and the room they had.
+      const margins = () => [...turn().querySelectorAll("[data-turn-group] > * > [data-turn-railed]")].map((row) => getComputedStyle(row).marginTop);
+      const was = margins().join();
+      head().click();
+      await frame();
+      await frame();
+      truthy("nothing opens in it as it closes", margins().join() === was, `${was} -> ${margins().join()}`);
     },
 
     /** Left while it was kept open, and opened again: folded, as any turn that is over. */

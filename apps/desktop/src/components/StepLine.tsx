@@ -204,12 +204,12 @@ export const StepLine = memo(function StepLine({ step, bare, ...of }: LineOf & {
   const words = useLineWords();
   const [open, setOpen] = usePersistedOpen(stepKeyOf(of.scopeKey, step));
   return (
-    <>
+    <div>
       <Line {...words.ofStep(step)} bare={bare} open={open} onToggle={opensOn(step) ? () => setOpen(!open) : undefined}>
         <StepBody {...of} step={step} />
       </Line>
       <StepImages {...of} step={step} />
-    </>
+    </div>
   );
 });
 
@@ -265,5 +265,5 @@ const styles = stylex.create({
     transitionDuration: motion.fast,
   },
   thought: { paddingInline: 0, lineHeight: lineHeight.body },
-  images: { paddingBlock: 4 },
+  images: { paddingTop: 4 },
 });
