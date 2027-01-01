@@ -435,7 +435,6 @@
 "queue.clear" = "Clear";
 "queue.sending" = "Sending…";
 "queue.afterCompaction" = "Sends after memory is organized";
-"queue.rank" = "#%lld in line";
 "queue.followUpPending" = "Sends after this turn";
 "queue.edit" = "Edit";
 "queue.fromSender" = "From %@";

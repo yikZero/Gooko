@@ -435,7 +435,6 @@
 "queue.clear" = "清空";
 "queue.sending" = "发送中…";
 "queue.afterCompaction" = "整理完记忆后发出";
-"queue.rank" = "排队第 %lld 条";
 "queue.followUpPending" = "本轮结束后发送";
 "queue.edit" = "编辑";
 "queue.fromSender" = "来自 %@";

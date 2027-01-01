@@ -38,7 +38,7 @@ struct QueuedQuoteLine: View {
             Image(icon: .textQuote).imageScale(.small)
             Text(quote.line).lineLimit(1)
         }
-        .font(GookoFont.badge)
+        .font(GookoFont.meta)
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
     }

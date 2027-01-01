@@ -16,6 +16,8 @@ enum ComposerMetrics {
     static let radius = (target + 2 * rowPadding) / 2
     /// From the card's edge to what is drawn along it: a round button, the quote, a staged file.
     static let inset = rowPadding + (target - buttonSize) / 2
+    /// To where its plus has its ink, and where the words on the glass over it begin.
+    static let wordsInset: CGFloat = 16
     /// Of what stands there, around the same point as the card's: half of a round button.
     static let innerRadius = radius - inset
 }

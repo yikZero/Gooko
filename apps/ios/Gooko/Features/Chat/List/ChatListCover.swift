@@ -34,7 +34,7 @@ struct ChatListCover: Equatable {
 /// The heights in the area under the messages (`chatDock`), measured where each is laid out.
 struct ChatDockHeights: Equatable {
     /// Between two bars, and between them and the composer.
-    static let spacing: CGFloat = 6
+    static let spacing: CGFloat = 8
     /// Over all of it.
     private static let top: CGFloat = 10
 
