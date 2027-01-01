@@ -339,6 +339,33 @@ test("installed by Gooko: apps wait for the permissions, then the daemon starts 
   assert.deepEqual([now.accessibility, now.screenRecording, now.connected], [true, true, true]);
 });
 
+test("asked again after it would not start: its daemon starts again only when asking is not enough, and a new failure is said", async (t) => {
+  let repair = false;
+  const { bin, state, computer, install } = setUp(t, "control-start-failed", (path) => {
+    if (repair) driver(path, true);
+    return true;
+  });
+  const broken = () => {
+    writeFileSync(bin, `#!/bin/sh\n[ "$1" = --version ] && echo "cua-driver ${CUA_DRIVER_VERSION}" && exit 0\necho "no daemon at its socket" >&2\nexit 1\n`);
+    chmodSync(bin, 0o755);
+  };
+  state.macos = ALLOWED;
+  await install();
+  broken();
+  assert.match((await computer.status()).error ?? "", /no daemon at its socket/);
+  const { forgotten } = state;
+  await Promise.all([computer.restart(), computer.restart()]);
+  assert.deepEqual([state.restarts, state.forgotten - forgotten], [1, 1]);
+  assert.match((await computer.status()).error ?? "", /no daemon at its socket/);
+  repair = true;
+  await computer.restart();
+  const now = await computer.status();
+  assert.deepEqual([now.error, now.connected, state.restarts], [undefined, true, 2]);
+  // One that answers is left alone: a conversation may be using it.
+  await computer.restart();
+  assert.equal(state.restarts, 2);
+});
+
 test("another release of the driver is used for nothing until Settings has put Gooko's in its place, whose daemon then starts anew", async (t) => {
   const { bin, state, computer, install, use } = setUp(t, "control-other-release", () => false);
   driver(bin, true, "", "0.78.0");

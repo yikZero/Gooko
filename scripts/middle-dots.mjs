@@ -47,13 +47,6 @@ const TO_CLEAR = {
   "apps/desktop/src/views/SecretsSettingsView.tsx": ['.join(" · ") || t("secrets.updatedAt", { time: ago(item.updatedAt) });', "{` · ${ago(item.createdAt)}`}"],
   "apps/desktop/src/views/conversation/ReceiptChanges.tsx": ["const label = folder ? `${name} · ${folder}` : name;"],
   "apps/desktop/src/views/mcp/McpServerCard.tsx": ['.join(" · ");'],
-  "apps/desktop/src/views/routines/RoutineDetail.tsx": [
-    'const why = first.summary ? ` · ${first.summary}` : "";',
-    'nextAt !== undefined && `${t(schedule.enabled && !allPaused ? "routines.nextLabel" : "routines.pausedNext")} ${when(nextAt, now)} · ${rel(nextAt, now)}`;',
-  ],
-  "apps/desktop/src/views/routines/RunDaysCard.tsx": [
-    '{amiss > 0 && <span {...stylex.props(styles.amissWords)}> · {t("routines.unfinished", { count: amiss })}</span>}',
-  ],
   "apps/desktop/src/views/session/CommitTrail.tsx": ['<span aria-hidden="true">·</span>', '<span aria-hidden="true">·</span>'],
   "apps/desktop/src/views/settings/HostSection.tsx": ['? `${t("automation.hostRemoteShort")} · ${serverHost}`'],
   "apps/desktop/src/views/tasks/NewTaskBranchControls.tsx": [

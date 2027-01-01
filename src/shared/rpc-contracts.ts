@@ -486,6 +486,7 @@ export interface RpcContracts {
   "browser.openLogin": { params: None; result: AutomationStatusResponse };
   "browser.stop": { params: None; result: AutomationStatusResponse };
   "computer.install": { params: None; result: AutomationStatusResponse };
+  "computer.restart": { params: None; result: AutomationStatusResponse };
   "computer.grant": { params: None; result: AutomationStatusResponse };
 
   // Devices, people and this connection

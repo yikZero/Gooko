@@ -374,6 +374,10 @@ export function settingsAnswers(ctx: GookoRequestContext, { client }: RequestCal
       ctx.computer.install();
       return ctx.automationStatus();
     },
+    "computer.restart": async () => {
+      await ctx.computer.restart();
+      return ctx.automationStatus();
+    },
     "computer.grant": () => {
       ctx.computer.grant();
       return ctx.automationStatus();

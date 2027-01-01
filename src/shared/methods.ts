@@ -222,6 +222,7 @@ export const METHODS = {
   "browser.openLogin": { area: "settings", access: "self", whileRestarting: "allow" },
   "browser.stop": { area: "settings", access: "self", whileRestarting: "allow" },
   "computer.install": { area: "settings", access: "owner", whileRestarting: "refuse" },
+  "computer.restart": { area: "settings", access: "owner", whileRestarting: "refuse" },
   "computer.grant": { area: "settings", access: "owner", whileRestarting: "refuse" },
 
   // Devices, people and this connection

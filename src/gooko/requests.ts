@@ -69,7 +69,7 @@ export interface GookoRequestContext {
   readonly modelsReady: () => void;
   readonly firstModel: Pick<FirstModel, "choose" | "view">;
   readonly browser: BrowserController;
-  readonly computer: Pick<ComputerController, "install" | "grant">;
+  readonly computer: Pick<ComputerController, "install" | "grant" | "restart">;
   readonly macApps: MacApps;
   readonly machines: Machines;
   readonly keepAwake: KeepAwakeController;

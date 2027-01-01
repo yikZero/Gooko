@@ -187,6 +187,10 @@ export class ComputerController {
     this.#driver.grant();
   }
 
+  restart(): Promise<void> {
+    return this.#driver.restart();
+  }
+
   async status(options: { connect?: boolean } = {}): Promise<ComputerStatus> {
     return { ...(await this.#driver.status(options)), lease: this.#leases.inspect("computer") };
   }

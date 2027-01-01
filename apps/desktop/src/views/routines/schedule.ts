@@ -1,7 +1,4 @@
 // What the routine list and the detail dialog show of a routine, apart from the server's ScheduleInfo.
-import * as stylex from "@stylexjs/stylex";
-import type { BadgeTone } from "@/components/ui/Badge";
-import { colors } from "@/theme/tokens.stylex";
 import type { ScheduleAmiss } from "../../../../../src/protocol.ts";
 
 export type RunOutcome = "done" | "needs" | "blocked" | "failed" | "skipped" | "running";
@@ -12,6 +9,8 @@ export type RunEntry = {
   at: number;
   outcome: RunOutcome;
   summary: string;
+  /** How many skipped runs in a row it stands for, when it is more than one. */
+  times?: number;
   duration?: string;
   /** After the time: by hand, caught up late. */
   note?: string;
@@ -33,25 +32,3 @@ export type ScheduleItem = {
   /** How its last run went wrong, as the server says it (`ScheduleInfo.lastAmiss`). */
   amiss?: ScheduleAmiss;
 };
-
-export const outcomeTone: Record<RunOutcome, BadgeTone> = {
-  done: "success",
-  needs: "warning",
-  blocked: "warning",
-  failed: "warning",
-  skipped: "neutral",
-  running: "neutral",
-};
-
-/** The small square before a routine says how its last run went (faint before any run). */
-export const markTone = stylex.create({
-  done: { backgroundColor: colors.ok },
-  needs: { backgroundColor: colors.dotWait },
-  blocked: { backgroundColor: colors.dotWait },
-  failed: { backgroundColor: colors.dotWait },
-  skipped: { backgroundColor: colors.faint },
-  running: { backgroundColor: colors.accent },
-  none: { backgroundColor: colors.faint },
-});
-
-export const markOf = (item: ScheduleItem): keyof typeof markTone => (item.running ? "running" : (item.last?.outcome ?? "none"));
