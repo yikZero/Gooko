@@ -1,6 +1,7 @@
 // The scroll lab's scenarios about a message sent while a turn runs: what is on screen stays where it is.
 import { flushSync } from "react-dom";
 import type { ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
+import type { LiveTurn } from "../../../../src/shared/live-turn.ts";
 import { toolStepOf } from "../../../../src/shared/tool-step.ts";
 import type { ConversationView } from "../clientTypes.ts";
 import { asServed } from "./fixture.ts";
@@ -19,6 +20,8 @@ interface Lab {
   /** A person's message, and the turn it begins. */
   readonly turn: ProjectedEntry[];
   readonly mount: (entries: ProjectedEntry[]) => Promise<void>;
+  /** The conversation left and opened again while `turn` is at work. */
+  readonly reopen: (turn: LiveTurn) => Promise<void>;
   readonly sendEcho: (turn: ProjectedEntry[]) => Promise<void>;
   readonly apply: (change: Change) => Promise<unknown>;
   readonly setView: (change: Change) => void;
@@ -116,9 +119,7 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     lab.truthy("that it thinks is said once", thinking === 1, String(thinking));
     lab.atMost("the steps above stay open", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
     // Opened anew in the middle of it, as after a restart of the app.
-    await lab.unmount();
-    await lab.mount([...lab.entries()], liveTurn({ is: "thinking" }, { id: entry.id, after }));
-    await lab.sleep(300);
+    await lab.reopen(liveTurn({ is: "thinking" }, { id: entry.id, after }));
     lab.atMost("also when the conversation is opened anew", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
     const [, next] = asServed([entry, { ...answer, seq: answer.seq + 1, id: "answer-to-it" }]);
     await lab.apply(stores([next!], liveTurn({ is: "closing" }, { id: entry.id, after })));

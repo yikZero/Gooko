@@ -126,7 +126,14 @@ for (const scene of scenes) {
 /** The turns before the one at work that stay open with it, as the app of someone who opened the conversation just now has them. */
 function openAbove({ entries, turn }: View): readonly string[] {
   const last = new Map(entries.flatMap((entry) => (entry.kind === "assistant" && entry.turn !== undefined ? [[entry.turn, entry] as const] : [])));
-  return turn ? [...turnsGoingOn([...last].map(([id, entry]) => ({ id, last: entry })), turn)] : [];
+  return turn
+    ? [
+        ...turnsGoingOn(
+          [...last].map(([id, entry]) => ({ id, last: entry })),
+          turn,
+        ),
+      ]
+    : [];
 }
 
 for (const [name, stays] of [

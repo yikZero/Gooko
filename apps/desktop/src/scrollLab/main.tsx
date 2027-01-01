@@ -154,8 +154,8 @@ const viewOf = (entries: Entry[], total = entries.length): V => ({
   unsent: [],
   loadingHistory: false,
 });
-async function mount(entries: Entry[], opts: { total?: number; settle?: number; loaded?: boolean } = {}) {
-  flushSync(() => root.render(<Harness initial={{ ...viewOf(entries, opts.total), loaded: opts.loaded ?? true }} />));
+async function mount(entries: Entry[], opts: { total?: number; settle?: number; loaded?: boolean; turn?: V["turn"] } = {}) {
+  flushSync(() => root.render(<Harness initial={{ ...viewOf(entries, opts.total), loaded: opts.loaded ?? true, turn: opts.turn }} />));
   await frames(2);
   await sleep(opts.settle ?? 1200);
 }
@@ -646,6 +646,11 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     history: LAB.history,
     turn: LAB.turn,
     mount,
+    reopen: async (turn) => {
+      const { entries } = current;
+      await unmount();
+      await mount([...entries], { turn });
+    },
     sendEcho,
     apply,
     setView: (change) => setView(change),

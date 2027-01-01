@@ -19,10 +19,17 @@ frames, which also bring the entries stored by then. Until protocol 22 both ways
   the turn goes on without them, and the log says so. There is no timer in this, and one sync at a time is asked for.
 - **The agent says where a turn begins** (`agent_start.after`, `Run.fromSeq`), never what is stored by then: a sync can
   have brought the turn's own message already, and a turn that seems to have none is not gone on with when its agent dies.
+- **What is of the run that goes on, the server says** (`LiveTurn.after`): a turn stored after that entry, without its
+  answer (`reply.done`), goes on in the one its person wrote next. An answer that gave way to them (`gaveWay`) is none.
 - **Ids last.** A part of a message has the same `id` while it is written and once it is stored.
 - **Every step of the turn has a state.** While no agent is up, its steps stand as they did.
 - **A failed result says how it ended** (`ended`). For results from before agents said so, `src/shared/turn-tally.ts`
   alone works it out.
+- **Until it is decided what follows** (`between`), a turn is said to be at what it was at last, though that is over.
+  Read as thinking, it thought for a moment under a whole answer.
+- **How long a state shows says nothing.** On a busy machine two that follow each other arrive together, and one that is
+  over by then is not told at all. Tests hold the order: nothing the turn was not doing, and never back (`strayIn`,
+  `TurnWatch`).
 - **The name of a step being written** comes from arguments that are whole; what is risky in it, from the whole call.
 
 ## Tests

@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { AgentProcess } from "../../src/agent/process.ts";
 import { FileProjectionScanner } from "../../src/files/projection.ts";
 import type { RealPi } from "./harness.ts";
-import { type Played, playScene, SCENES } from "./turn-scenes.ts";
+import { type Played, playScene, SCENES, strayIn } from "./turn-scenes.ts";
 
 type Answer = { readonly entries: readonly { readonly id: string; readonly type: string; readonly message?: { readonly role: string } }[] };
 const scene = (name: string) => SCENES.find((one) => one.name === name)!;
@@ -32,7 +32,7 @@ describe("a turn whose entries are slow, or are never stored", () => {
         await sleep(200 + ((nth * 97) % 250));
         return answer;
       });
-      const played = await playScene(scene(name), { late: 2 * 450 });
+      const played = await playScene(scene(name));
       assert.equal(played.watch.problems.join("\n"), "");
       assert.equal(played.watch.nows.at(-1), "-");
     });
@@ -56,7 +56,7 @@ describe("a turn whose entries are slow, or are never stored", () => {
         });
       };
       const played = await playScene(scene("usual"), { first });
-      assert.deepEqual(played.watch.nows.slice(1), scene("usual").goes);
+      assert.equal(strayIn(played.watch.nows.slice(1), scene("usual").goes), undefined);
       assert.deepEqual(
         last(played)
           .turns.at(-1)!
@@ -77,7 +77,7 @@ describe("a turn whose entries are slow, or are never stored", () => {
         await prescan.apply(this, args);
         await sleep(600);
       });
-      const played = await playScene(scene(name), { late: 2 * 600 });
+      const played = await playScene(scene(name));
       assert.equal(played.watch.problems.join("\n"), "");
       assert.equal(played.watch.nows.at(-1), "-");
     });
@@ -100,7 +100,7 @@ describe("a turn whose entries are slow, or are never stored", () => {
     t.mock.restoreAll();
     const count = syncs(t, (answer) => ({ ...answer, entries: answer.entries.filter(({ message }) => message?.role !== "toolResult") }));
     const played = await playScene(scene("usual"));
-    assert.deepEqual(played.watch.nows.slice(1), scene("usual").goes);
+    assert.equal(strayIn(played.watch.nows.slice(1), scene("usual").goes), undefined);
     assert.ok(count.asked <= usual.asked + 2, `${count.asked} times asked, ${usual.asked} with it`);
   });
 });
