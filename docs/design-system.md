@@ -470,7 +470,13 @@ a second nothing stands in its place, not even an empty line.
 
 Live operational state (such as running background commands) belongs in the header while it lasts, not in
 chat messages. There it is a `HeaderButton`: words beside the icon buttons, as high and as quiet as they are; only the
-task's next step is a framed button.
+task's next step is a framed button. Background work stands right after the title and not among the buttons at the other
+end, whose widths change as files change and steps come up: there is always the same room before it. It says how many run
+and nothing else, in the same words for one and for several (`1 running`): a name would change its width with every
+command, and the names are in the list it opens. With nothing running it is not there, whatever the turn does: it fades
+out and in, and since nothing stands after it, nothing moves. Only its open list keeps it, saying `Ended` in the same
+width. That a command has ended and the assistant has not read how is said in the list only, as the assistant's to do and
+never the person's.
 
 **Adding a new event type:** register every new `customType` in `CUSTOM_MESSAGE_POLICIES` and every new
 input intent in `INTENT_POLICIES` inside `src/shared/timeline-events.ts` (`scripts/guard.mjs`
