@@ -231,9 +231,10 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     a.send({ t: "command", key: "k5", conversation: conv, command: { type: "prompt", message: "[SLOW_STREAM] mountains" } });
     await killedDelta;
     const died = host.pgid(conv);
+    // It can come as soon as the death is noticed.
+    const resumedSnap = a.next((m) => m.t === "snapshot");
     host.kill(conv);
     await until(() => host.pgid(conv) !== died, "the death to be noticed");
-    const resumedSnap = a.next((m) => m.t === "snapshot");
     const resumedDone = settled(a);
     a.send({ t: "command", key: "k6", conversation: conv, command: { type: "prompt", message: "Reply OMEGA" } });
     await resumedSnap;

@@ -33,7 +33,7 @@ extension AppState {
     public func sendCommand(
         conversation id: String, command: Command, key: String = UUID().uuidString, sentAt: Date? = nil
     ) async -> CommandAckResult {
-        guard connectionStatus == .connected || sentAt != nil else {
+        guard takesCommands || sentAt != nil else {
             return .notSent(L10n.t("error.notConnected"))
         }
         let result = await withTaskCancellationHandler {
@@ -43,7 +43,7 @@ extension AppState {
                 pendingCommands[key] = PendingCommand(
                     continuation: continuation, conversation: id, command: command, sentAt: sentAt ?? Date(),
                     order: commandCount)
-                if connectionStatus == .connected { ask([key]) } else { giveUpOnOld() }
+                if takesCommands { ask([key]) } else { giveUpOnOld() }
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.settle(key, .unknown(L10n.t("error.waitCancelled"))) }
@@ -92,7 +92,12 @@ extension AppState {
         for key in vm.storedKeys.intersection(mine.keys) { settle(key, .accepted) }
     }
 
+    /// A host of another version refuses every command without looking whether the one before it took it: for what is on its
+    /// way it is as good as none, and one of this version is asked under the same key.
+    private var takesCommands: Bool { connectionStatus == .connected && serverCompat == .ok }
+
     func commandsConnected() {
+        guard takesCommands else { return }
         asking = nil
         ask(pendingCommands.sorted { $0.value.order < $1.value.order }.map(\.key))
         for vm in viewModels.values { askWhatCame(in: vm) }
@@ -152,7 +157,7 @@ extension AppState {
     }
 
     private func ask(_ key: String) async {
-        guard connectionStatus == .connected, let pending = pendingCommands[key] else { return }
+        guard takesCommands, let pending = pendingCommands[key] else { return }
         if isOld(pending) {
             Task { await askWhetherItCame(key, pending) }
             return

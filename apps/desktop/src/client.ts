@@ -842,7 +842,7 @@ export class GookoClient {
       // What was tried without a connection said so; that is over.
       if (this.#failure?.unsent) this.#failure = undefined;
       for (const id of this.#subscribed) this.#sendSubscribe(id);
-      this.#commands.connected();
+      if (this.compat === "ok") this.#commands.connected();
       // What waits for the snapshot moves on with it.
       this.#earlier.advanceAll();
       void this.#bridge?.state().then((state) => {
@@ -881,11 +881,12 @@ export class GookoClient {
       this.hostInfo = message.host;
       this.selfInfo = message.self;
       this.#liveFields.add("host").add("self");
+      // It refuses every command without looking whether the one before it took it: for what is on its way it is as good as
+      // none, and a server of this version is asked under the same key (commands.ts).
+      this.#commands.disconnected(false);
       this.#emit();
       return;
     }
-    // It refuses every command without looking whether the one before it took it: a message on its way waits for a server
-    // of this version, which is asked under the same key (commands.ts).
     if (this.compat !== "ok" && message.t !== "welcome" && message.t !== "response") return;
     switch (message.t) {
       case "welcome": {

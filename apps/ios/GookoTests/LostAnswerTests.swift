@@ -174,8 +174,7 @@ struct LostAnswerTests {
         await phone.close()
     }
 
-    @Test(
-        "A host of another version refuses it without knowing of it: it waits for one of this version, asked once more")
+    @Test("A host of another version refuses it without knowing of it: it waits for one of this version")
     func refusedByAnotherVersion() async throws {
         let phone = try await Phone()
         let field = try await phone.openChat()
