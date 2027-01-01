@@ -7,7 +7,6 @@ import {
   createBashToolDefinition,
   createEditToolDefinition,
   createFindToolDefinition,
-  createGrepToolDefinition,
   createLsToolDefinition,
   createReadToolDefinition,
   createSyntheticSourceInfo,
@@ -22,6 +21,7 @@ import type { ToolNamespace, ToolRegistration } from "@earendil-works/pi-durable
 import { isMcpInputSchemaDeclarable } from "@earendil-works/pi-mcp";
 import type { AgentSetup } from "./channel.ts";
 import { TOOL_SEARCH } from "./durable-tools.ts";
+import { createGrepTool } from "./grep.ts";
 import { plain } from "./transcript.ts";
 
 export type AgentTool = ReturnType<typeof wrapRegisteredTools>[number];
@@ -66,7 +66,7 @@ function builtinTools(cwd: string, settings: SettingsManager): Registered[] {
     createBashToolDefinition(cwd, { commandPrefix: settings.getShellCommandPrefix(), shellPath: settings.getShellPath() }),
     createEditToolDefinition(cwd),
     createWriteToolDefinition(cwd),
-    createGrepToolDefinition(cwd),
+    createGrepTool(cwd),
     createFindToolDefinition(cwd),
     createLsToolDefinition(cwd),
   ].map(builtin);
