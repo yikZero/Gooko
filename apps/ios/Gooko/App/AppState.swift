@@ -681,9 +681,11 @@ public final class AppState {
 
     private func handleServerMessage(_ message: ServerMessage) async {
         if serverCompat != .ok {
-            // A server of another version: only its next hello and the answers to what was asked.
+            // A server of another version: only its next hello and the answers to what was asked. It refuses every command
+            // without looking whether the one before it took it, so a message on its way waits for a server of this
+            // version, which is asked under the same key.
             switch message {
-            case .welcome, .response, .ack, .error: break
+            case .welcome, .response, .error: break
             default: return
             }
         }

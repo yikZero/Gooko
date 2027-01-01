@@ -199,6 +199,35 @@ test("a server of another version is only named: what the app holds stays, and i
   assert.deepEqual([client.compat, client.conversations], ["ok", []]);
 });
 
+test("a server of another version refuses a message it knows nothing of: it waits for one of this version, asked under the same key", async (ctx) => {
+  const asked: string[] = [];
+  const { client, bridge } = await fakeClient(ctx, (message) => {
+    if (message.t === "command") asked.push(message.key);
+  });
+  const hello = (protocol: number) => {
+    bridge.onStatus("offline");
+    bridge.onStatus("connected");
+    bridge.onMessage({ t: "welcome", conversations: [], projects: [], tasks: [], suggestions: [], host: { name: "host.local", protocol } as HostInfo });
+  };
+  hello(PROTOCOL_VERSION);
+  let result: unknown;
+  void client.command("s1", { type: "prompt", message: "Go on" }, "k1").then((said) => {
+    result = said;
+  });
+  hello(PROTOCOL_VERSION + 1);
+  bridge.onMessage({ t: "ack", key: "k1", status: "failed", error: "Another version" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(result, undefined, "that it was not there is not known");
+
+  asked.length = 0;
+  hello(PROTOCOL_VERSION);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(asked, ["k1"]);
+  bridge.onMessage({ t: "ack", key: "k1", status: "duplicate" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(result, { status: "duplicate" });
+});
+
 test("a window opened after a server of another version said hello shows that page too, not an empty workspace", async (ctx) => {
   const host = { name: "host.local", protocol: PROTOCOL_VERSION + 1 } as HostInfo;
   const { client } = await fakeClient(ctx, () => undefined, { state: async () => ({ status: "connected", conversations: [], host }) });

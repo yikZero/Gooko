@@ -884,7 +884,9 @@ export class GookoClient {
       this.#emit();
       return;
     }
-    if (this.compat !== "ok" && message.t !== "welcome" && message.t !== "response" && message.t !== "ack") return;
+    // It refuses every command without looking whether the one before it took it: a message on its way waits for a server
+    // of this version, which is asked under the same key (commands.ts).
+    if (this.compat !== "ok" && message.t !== "welcome" && message.t !== "response") return;
     switch (message.t) {
       case "welcome": {
         const prevGen = this.hostInfo?.historyGeneration;

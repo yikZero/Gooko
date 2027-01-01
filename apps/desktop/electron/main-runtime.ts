@@ -375,8 +375,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     conn.on("message", (message) => {
       if (connection !== conn) return;
       if (message.t === "welcome") hostInfo = message.host;
-      if (message.t === "ack") replies.acked(message);
       const otherVersion = hostInfo !== undefined && hostInfo.protocol !== PROTOCOL_VERSION;
+      if (message.t === "ack" && !otherVersion) replies.acked(message);
       if (message.t === "welcome") {
         conn.mergeHostUrls(message.host);
         // What the host announced (another network, a mesh VPN, a public name) is kept for the app's next start.
@@ -385,7 +385,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         place.said(message.self?.isLocal);
       }
       // Of a server of another version only who it is and its answers are read: its empty lists are not this person's.
-      if (otherVersion) return void (["welcome", "response", "ack"].includes(message.t) && messageBatcher.push(message));
+      if (otherVersion) return void (["welcome", "response"].includes(message.t) && messageBatcher.push(message));
       if (message.t === "welcome") {
         initialSubscribe.reconcileAfterWelcome((conv) => conn.send({ t: "unsubscribe", conversation: conv }));
         machineAccess.reachable();

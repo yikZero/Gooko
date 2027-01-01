@@ -22,12 +22,7 @@ struct LostAnswerTests {
         init(
             outbox: Outbox = Outbox(), connects: Bool = true, shown: ShownConnection = ShownConnection()
         ) async throws {
-            let host = HostInfo(
-                name: "host", platform: "darwin", lanAddresses: [], publicUrls: [],
-                protocol: AppIdentity.protocolVersion, uploads: UploadLimits(maxFileBytes: 1_000_000, maxFiles: 3))
-            let info = try #require(String(data: JSONEncoder().encode(host), encoding: .utf8))
-            reachable = .succeedAfter(
-                .zero, incoming: [#"{"t":"welcome","host":\#(info),"projects":[],"conversations":[],"tasks":[]}"#])
+            reachable = try Self.reachable(speaking: AppIdentity.protocolVersion)
             dialer = MockDialer(behaviors: [
                 Self.url: connects ? reachable : .fail(TransportError.disconnected)
             ])
@@ -43,6 +38,15 @@ struct LostAnswerTests {
             app.bootstrap()
             let app = app
             if connects { await waitUntil { app.connectionStatus == .connected && app.hostInfo != nil } }
+        }
+
+        private static func reachable(speaking version: Int) throws -> MockDialer.Behavior {
+            let host = HostInfo(
+                name: "host", platform: "darwin", lanAddresses: [], publicUrls: [], protocol: version,
+                uploads: UploadLimits(maxFileBytes: 1_000_000, maxFiles: 3))
+            let info = try #require(String(data: JSONEncoder().encode(host), encoding: .utf8))
+            return .succeedAfter(
+                .zero, incoming: [#"{"t":"welcome","host":\#(info),"projects":[],"conversations":[],"tasks":[]}"#])
         }
 
         var chat: ConversationViewModel { app.viewModel(for: "s-1") }
@@ -81,6 +85,14 @@ struct LostAnswerTests {
             await waitUntil { self.app.connectionStatus != .connected || self.dialer.createdSockets.count > sockets }
             guard comesBack else { return }
             await waitUntil { self.dialer.createdSockets.count > sockets && self.app.connectionStatus == .connected }
+        }
+
+        /// The host comes back as another version of itself.
+        func comeBack(speaking version: Int) async throws {
+            dialer.now(Self.url, try Self.reachable(speaking: version))
+            let sockets = dialer.createdSockets.count
+            dialer.createdSockets.last?.lose()
+            await waitUntil { self.dialer.createdSockets.count > sockets && self.app.hostInfo?.protocol == version }
         }
 
         private func sent(on sockets: [MockWebSocketHandle], _ type: String) -> [[String: Any]] {
@@ -162,6 +174,28 @@ struct LostAnswerTests {
         await phone.close()
     }
 
+    @Test(
+        "A host of another version refuses it without knowing of it: it waits for one of this version, asked once more")
+    func refusedByAnotherVersion() async throws {
+        let phone = try await Phone()
+        let field = try await phone.openChat()
+        try await phone.write("The first", in: field)
+        let first = key(phone.commands()[0])
+        try await phone.comeBack(speaking: AppIdentity.protocolVersion + 1)
+        #expect(phone.app.serverCompat == .appOlder)
+        phone.receive(#"{"t":"ack","key":"\#(first)","status":"failed","error":"Another version"}"#)
+        phone.receive(#"{"t":"conversations","conversations":[]}"#)
+
+        try await phone.comeBack(speaking: AppIdentity.protocolVersion)
+        await waitUntil { phone.commandsNow().map(key) == [first] }
+        #expect(phone.draft.isEmpty && phone.chat.sends.error == nil)
+        #expect(phone.chat.sending.map(\.text) == ["The first"])
+        phone.receive(#"{"t":"ack","key":"\#(first)","status":"duplicate"}"#)
+        await waitUntil { phone.app.outbox.messages.isEmpty }
+        #expect(phone.draft.isEmpty && phone.chat.sends.error == nil)
+        await phone.close()
+    }
+
     @Test("In the conversation by its key, it arrived: no answer is waited for")
     func storedIsArrived() async throws {
         let phone = try await Phone()
@@ -170,7 +204,7 @@ struct LostAnswerTests {
         let key = key(phone.commands()[0])
         await phone.lose(comesBack: true)
         phone.receive(
-            #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"The first","key":"\#(key)"}],"total":1,"state":{"running":false,"streaming":false},"draft":{"parts":[]},"unsent":[]}"#
+            #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"The first","key":"\#(key)"}],"total":1,"state":{},"unsent":[]}"#
         )
         await waitUntil { phone.app.outbox.messages.isEmpty }
         #expect(phone.chat.sending.isEmpty && phone.chat.outgoing.isEmpty)
@@ -200,7 +234,7 @@ struct LostAnswerTests {
         // stays, as no one can say any more what of it is whose.
         await phone.lose(comesBack: true)
         phone.receive(
-            #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"The first","key":"\#(first)"}],"total":1,"state":{"running":false,"streaming":false},"draft":{"parts":[]},"unsent":[]}"#
+            #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"The first","key":"\#(first)"}],"total":1,"state":{},"unsent":[]}"#
         )
         await waitUntil { phone.chat.sends.error == nil }
         #expect(field.text == "The first\n\nThe second\n\nsince" && phone.draft == field.text)
@@ -250,7 +284,7 @@ struct LostAnswerTests {
         switch known {
         case .stored:
             phone.receive(
-                #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"Hi there","key":"k-old"}],"total":1,"state":{"running":false,"streaming":false},"draft":{"parts":[]},"unsent":[]}"#
+                #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"Hi there","key":"k-old"}],"total":1,"state":{},"unsent":[]}"#
             )
         case .asked:
             await waitUntil { phone.asked(.conversationsCommandsGet).count == 1 }
@@ -471,7 +505,7 @@ struct LostAnswerTests {
         #expect(phone.commands().map(key) == ["k-old"])
         field.insertText("Hi there")
         phone.receive(
-            #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"Hi there","key":"k-old"}],"total":1,"state":{"running":false,"streaming":false},"draft":{"parts":[]},"unsent":[]}"#
+            #"{"t":"snapshot","conversation":"s-1","epoch":1,"seq":1,"entries":[{"seq":1,"id":"e1","kind":"user","text":"Hi there","key":"k-old"}],"total":1,"state":{},"unsent":[]}"#
         )
         await waitUntil { phone.app.outbox.messages.isEmpty && !phone.chat.sends.message.hasLost }
         #expect(field.text == "Hi there" && phone.draft == "Hi there" && phone.chat.sends.error == nil)
