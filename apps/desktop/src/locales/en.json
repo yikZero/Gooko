@@ -340,7 +340,7 @@
   "chat.modelErrorLine": "{title}: {hint}",
   "chat.checkProxy": "Check the network proxy",
   "chat.signInAgain": "Sign in again",
-  "chat.modelError.rateLimit": "Model service rate-limited",
+  "chat.modelError.rateLimit": "Too many requests to the model service",
   "chat.modelError.quota": "Model quota reached",
   "chat.modelError.overloaded": "Model service busy",
   "chat.modelError.server": "Model service error",

@@ -43,14 +43,13 @@ extension ChatRowLayoutEngine.Builder {
 
     /// What a turn did and said. `broken`: it did not finish, and nothing else says so.
     mutating func work(
-        _ row: ChatRow, segments: [TurnSegment], files: [String: FileObject], triggers: [SystemTriggerItem],
+        _ row: ChatRow, files: [String: FileObject], triggers: [SystemTriggerItem],
         broken: String?
     ) {
         guard case .assistant(_, _, _, _, let isWriting, let durationMs, let folded, _) = row.kind else { return }
         let fold = folded ? row.fold : nil
         let kept = fold?.kept
-        var groups = WorkGroup.of(segments, cards: row.cards.map(\.at))
-        if let kept { groups = WorkGroup.answerLast(groups, kept) }
+        var groups = row.groups
         // What it is at has its place from the start, when nothing was said or done yet.
         if groups.isEmpty, row.work != nil { groups = [WorkGroup(key: "after:", at: 0)] }
         let isFolded = fold.map { $0.hasWork || !triggers.isEmpty } ?? false
@@ -97,6 +96,7 @@ extension ChatRowLayoutEngine.Builder {
             }
         }
 
+        if isOpened, !triggers.isEmpty { begin(rails: true, { $0.woken(triggers) }, in: &self) }
         for (index, group) in groups.enumerated() {
             cards(
                 (index == 0 ? 0 : groups[index - 1].at + 1)...max(group.at, index == 0 ? 0 : groups[index - 1].at + 1),
@@ -105,9 +105,6 @@ extension ChatRowLayoutEngine.Builder {
             let isKept = group.key == kept
             guard !isFolded || isOpened || isKept else { continue }
             let rails = isOpened && !(isKept && isLast)
-            if index == 0, isOpened, !triggers.isEmpty {
-                begin(rails: true, { $0.woken(triggers) }, in: &self)
-            }
             if let words = group.words {
                 begin(
                     rails: rails, extra: isOpened && !rails ? Self.answerMargin : 0,
@@ -252,8 +249,13 @@ extension ChatRowLayoutEngine.Builder {
             let width = contentRight - contentLeft - (rails ? Self.railInset : 0)
             return line(
                 words.of(steps) { said in
-                    Self.measureWidth(said.words, font: palette.typography.secondary)
-                        <= stepWordsWidth(width, rest: said, opens: list != nil)
+                    let (font, room) = (
+                        palette.typography.secondary, stepWordsWidth(width, rest: said, opens: list != nil)
+                    )
+                    // No letter is wider than the font is high: most lines need no measuring, which every line of a turn
+                    // at work would with each letter that is written.
+                    return CGFloat(said.words.utf16.count) * font.pointSize <= room
+                        || Self.measureWidth(said.words, font: font) <= room
                 }, list)
         }
     }

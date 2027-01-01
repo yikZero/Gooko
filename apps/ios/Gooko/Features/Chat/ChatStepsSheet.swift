@@ -41,23 +41,29 @@ struct ChatStepsSheet: View {
 
 private struct ChatStepRow: View {
     let step: ChatStep
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // At the sizes for accessibility it would leave the name a column two words wide.
+        let isStatusBelow = typeSize.isAccessibilitySize
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(words)
                     .font(GookoFont.body)
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    .lineLimit(isStatusBelow ? 4 : 2)
                 // Never cut, and nothing of the name is cut for it.
                 if case .tool(let tool) = step, !tool.risks.isEmpty {
                     Text(tool.risks)
                         .font(GookoFont.secondary)
                         .foregroundStyle(.muted)
                 }
+                if isStatusBelow, let status {
+                    Text(status).font(GookoFont.secondaryDigits).foregroundStyle(.muted)
+                }
             }
             Spacer(minLength: 0)
-            if case .tool(let tool) = step, let status = tool.status {
+            if !isStatusBelow, let status {
                 Text(status)
                     .font(GookoFont.bodyDigits)
                     .foregroundStyle(.muted)
@@ -67,6 +73,8 @@ private struct ChatStepRow: View {
         .frame(minHeight: 28)
         .accessibilityElement(children: .combine)
     }
+
+    private var status: String? { if case .tool(let tool) = step { tool.status } else { nil } }
 
     private var words: String {
         switch step {

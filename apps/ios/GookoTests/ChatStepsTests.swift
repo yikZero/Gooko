@@ -54,6 +54,15 @@ struct ChatStepsTests {
         #expect(models.map(\.isList) == [true, false])
     }
 
+    @Test("So does the line of steps that came after the answer, which stands above it")
+    func stepsAfterTheAnswer() throws {
+        let row = ChatRow.turn([
+            .text(id: "m", markdown: "Done."),
+            .process(id: "p", steps: [call("a", reads: "a.swift"), call("b", reads: "b.swift")]),
+        ])
+        #expect(words(try opened([row])) == ["a.swift", "b.swift"])
+    }
+
     @Test("A call opened while it runs gets its output in the open sheet")
     func runningCallEnds() throws {
         let model = try opened(turn([call("a", reads: "a.swift", running: true)], live: .working("a")))

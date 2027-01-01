@@ -582,7 +582,7 @@
 /* Model Errors */
 "modelError.quota" = "Model quota reached";
 "modelError.contextLength" = "Conversation reached the context limit";
-"modelError.rateLimit" = "Model service rate-limited";
+"modelError.rateLimit" = "Too many requests to the model service";
 "modelError.overloaded" = "Model service busy";
 "modelError.auth" = "Model sign-in expired. It has to be renewed on the computer.";
 "modelError.timeout" = "Model request timed out";

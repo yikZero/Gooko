@@ -121,7 +121,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         reportEdges()
         floatingDatePill.scheduleHide()
         // A turn that is over waited for its reader to follow again.
-        if flush || (folds.isWaiting && reader.sticksToBottom) { scheduleUpdate() }
+        if flush || (foldsWait && reader.sticksToBottom) { scheduleUpdate() }
     }
     private(set) var nearBottom = true
     private var nearTop = false
@@ -135,6 +135,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     private typealias LayoutKey = ChatLayoutKey
     private var folds = TurnFolds()
+    /// A turn is over and has not folded: its reader looks at it, or holds it.
+    private var foldsWait = false
     private var places: [String: String] = [:]
 
     /// The list's own animations run on it: the display's frames, a stepped clock in the scroll lab.
@@ -435,14 +437,18 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let follows =
             reader.sticksToBottom && !scroll.isGoingDown && !collectionView.isTracking && !collectionView.isDragging
             && !collectionView.isDecelerating
-        folds.begin()
+        foldsWait = false
         var rows = ChatRow.rows(
             items: items, live: live, now: viewModel.serverNow, organized: viewModel.organizedFirst,
             organizing: (
                 viewModel.isOrganizing && (viewModel.isOrganizingByHand || waiting),
                 viewModel.turn?.now == .organizing(reason: "overflow")
             ),
-            folds: { folds.folds($0, isDue: $1, follows: follows) },
+            folds: {
+                let isFolded = folds.folds($0, isDue: $1, follows: follows)
+                if $1, !isFolded { foldsWait = true }
+                return isFolded
+            },
             atLatest: !viewModel.showsOlderPart, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.
             assistantName: info?.kind == "session" ? nil : (info?.title ?? "Gooko"), sending: outgoing,
@@ -671,6 +677,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // The rest follows now that this part goes in; one put off (above) goes in when the scroll ends.
         if partial { updates.askAgain() }
         rows = newRows
+        folds.shown(newRows)
         displayed = Dictionary(
             uniqueKeysWithValues: newRows.compactMap { row in prepared[row.id].map { (row.id, $0.layout) } })
         listLayout.heights = newRows.map { displayed[$0.id]?.height ?? 0 }
@@ -1102,7 +1109,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             return reader.holdBegan()
         }
         guard reader.holding else { return }
-        if reader.holdEnded(nearBottom: scroll.isNearBottom, resume: resume) { scrollToBottom() }
+        if reader.holdEnded(nearBottom: scroll.isNearBottom, resume: resume) {
+            scrollToBottom()
+        } else if foldsWait, reader.sticksToBottom {
+            scheduleUpdate()
+        }
         if !committing { reportEdges() }
     }
 

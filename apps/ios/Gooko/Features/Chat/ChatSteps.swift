@@ -88,7 +88,7 @@ final class ChatStepsModel: Identifiable {
             guard case .assistant(let segments, let images, _, _, _, _, _, _) = row.kind else { continue }
             if case .group(let id, let key) = ref {
                 guard row.id == id || row.absorbedIds.contains(id) else { continue }
-                return WorkGroup.of(segments, cards: row.cards.map(\.at)).first { $0.key == key }?.steps
+                return row.groups.first { $0.key == key }?.steps
                     .compactMap { ChatStep($0, names: names, images: images) }
             }
             for case .process(_, let steps) in segments {

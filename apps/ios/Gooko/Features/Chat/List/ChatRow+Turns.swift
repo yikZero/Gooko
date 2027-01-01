@@ -43,29 +43,32 @@ struct TurnAtWork: Equatable, Sendable {
 /// while its reader follows the bottom, where the answer stays as the rest goes. Who scrolled up to read keeps all of it
 /// until they are back at the bottom, or leave.
 struct TurnFolds {
-    /// The rows that were drawn with all they did.
+    /// The rows that show all they did.
     private var standing: Set<String> = []
-    /// One of them is over, and folds once its reader follows.
-    private(set) var isWaiting = false
-
-    mutating func begin() { isWaiting = false }
 
     /// `isDue`: it is over, and nothing keeps it open. First seen so, it is folded from the start.
-    mutating func folds(_ row: String, isDue: Bool, follows: Bool) -> Bool {
-        guard isDue else {
-            standing.insert(row)
-            return false
+    func folds(_ row: String, isDue: Bool, follows: Bool) -> Bool {
+        isDue && (follows || !standing.contains(row))
+    }
+
+    /// These rows are on screen. Not before: until then their reader may still take hold of what would fold.
+    mutating func shown(_ rows: [ChatRow]) {
+        for row in rows {
+            guard case .assistant(_, _, _, _, _, _, let isFolded, _) = row.kind else { continue }
+            if isFolded { standing.remove(row.id) } else { standing.insert(row.id) }
         }
-        if standing.contains(row), !follows {
-            isWaiting = true
-            return false
-        }
-        standing.remove(row)
-        return true
     }
 }
 
 extension ChatRow {
+    /// What a turn said and did, in the groups its row draws.
+    var groups: [WorkGroup] {
+        guard case .assistant(let segments, _, _, _, _, _, let isFolded, _) = kind else { return [] }
+        let groups = WorkGroup.of(segments, cards: cards.map(\.at))
+        guard isFolded, let kept = fold?.kept else { return groups }
+        return WorkGroup.answerLast(groups, kept)
+    }
+
     /// The row of a turn that has nothing stored yet and no name: it begins below what its person wrote.
     static let nextId = "live-next"
 

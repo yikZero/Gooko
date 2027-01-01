@@ -156,21 +156,19 @@ struct LiveTurnTests {
     @Test("What its reader scrolled up to does not fold under them, and does once they are back")
     func foldWaitsForTheReader() {
         var folds = TurnFolds()
-        func isFolded(due: Bool, follows: Bool) -> Bool {
-            folds.begin()
-            return folds.folds("a", isDue: due, follows: follows)
-        }
+        func isFolded(due: Bool, follows: Bool) -> Bool { folds.folds("a", isDue: due, follows: follows) }
+        let open = ChatRow.turn([steps("one"), said("First.")], follows: false)
         #expect(!isFolded(due: false, follows: true))
-        #expect(!isFolded(due: true, follows: false) && folds.isWaiting)
+        folds.shown([open])
         #expect(!isFolded(due: true, follows: false))
-        #expect(isFolded(due: true, follows: true) && !folds.isWaiting)
+        #expect(isFolded(due: true, follows: true))
+        // Worked out and not shown yet: who takes hold of the list now still has it open.
+        #expect(!isFolded(due: true, follows: false))
         // Once folded it is not opened by who scrolls up.
+        folds.shown([.turn([steps("one"), said("First.")])])
         #expect(isFolded(due: true, follows: false))
         // One that was over as the conversation was opened was never seen open.
-        var fresh = TurnFolds()
-        fresh.begin()
-        let isFolded = fresh.folds("old", isDue: true, follows: false)
-        #expect(isFolded)
+        #expect(TurnFolds().folds("old", isDue: true, follows: false))
     }
 
     @Test("The words that are read stand where they stood while the step under them changes and is followed by others")

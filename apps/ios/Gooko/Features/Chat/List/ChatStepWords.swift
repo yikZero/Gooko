@@ -62,8 +62,9 @@ struct ChatStepWords {
     /// The line for `steps`. Where it does not fit, the second kind goes: no number is ever cut.
     func of(_ steps: [ProcessStep], fits: (ChatStepLine) -> Bool = { _ in true }) -> ChatStepLine? {
         guard let only = steps.first else { return nil }
-        let tools = steps.compactMap { ChatToolRow($0, names: names) }
-        guard let first = tools.first, steps.count > 1 else { return of(only) }
+        // Without the words of each: a turn at work is worded anew with every letter it writes.
+        let tools = steps.compactMap(Call.init)
+        guard steps.count > 1, let first = steps.first(where: \.isTool) else { return of(only) }
         let said = StepCount.Kind.allCases.compactMap { kind -> String? in
             let count = Self.count(kind, tools)
             return count > 0 ? Self.words(kind, count) : nil
@@ -71,9 +72,9 @@ struct ChatStepWords {
         guard !said.isEmpty else {
             // Nothing to count: the first by its name, which says itself what it deletes, and how many they are.
             return ChatStepLine(
-                words: first.words,
+                words: ChatToolRow(first, names: names)?.words ?? "",
                 count: tools.count > 1 ? L10n.plural("process.ofSteps", count: tools.count) : "",
-                risks: Self.risks(tools, but: first.deletes))
+                risks: Self.risks(tools, but: tools[0].deletes))
         }
         let risks = Self.risks(tools)
         func line(_ kinds: Int) -> ChatStepLine {
@@ -85,7 +86,7 @@ struct ChatStepWords {
     }
 
     /// What must not go unsaid, once each: what of the person's they delete, then the risks of commands.
-    private static func risks(_ tools: [ChatToolRow], but named: [String] = []) -> String {
+    private static func risks(_ tools: [Call], but named: [String] = []) -> String {
         var risks: [String] = []
         for risk in tools.flatMap(\.deletes) + tools.flatMap({ $0.detail?.label.notedRisks.map(\.words) ?? [] })
         where !risks.contains(risk) && !named.contains(risk) {
@@ -95,11 +96,11 @@ struct ChatStepWords {
     }
 
     /// How many of a kind. Of files, those the calls went through for.
-    private static func count(_ kind: StepCount.Kind, _ tools: [ChatToolRow]) -> Int {
+    private static func count(_ kind: StepCount.Kind, _ tools: [Call]) -> Int {
         let tools = tools.filter { $0.detail?.counts?.kind == kind }
         guard kind == .edit || kind == .read else { return tools.count }
         return Set(
-            tools.filter { !$0.isError && !$0.isInterrupted && !$0.isRunning }.compactMap { $0.detail?.counts?.file }
+            tools.filter(\.wentThrough).compactMap { $0.detail?.counts?.file }
         ).count
     }
 
@@ -112,6 +113,29 @@ struct ChatStepWords {
         case .integration: L10n.plural("process.did.integration", count: count)
         case .read: L10n.plural("process.did.read", count: count)
         case .search: L10n.plural("process.did.search", count: count)
+        }
+    }
+}
+
+/// What of a call is counted.
+private struct Call {
+    let detail: ToolStepDetail?
+    let wentThrough: Bool
+
+    init?(_ step: ProcessStep) {
+        guard case .tool(_, _, _, let isError, _, let isRunning, let detail) = step else { return nil }
+        self.detail = detail
+        wentThrough = !isError && !isRunning && detail?.interrupted != true
+    }
+
+    /// What of the person's it deletes, which its own words say too.
+    var deletes: [String] {
+        switch detail?.label.verb {
+        case .deleteRoutine?: [L10n.t("tool.risk.deleteRoutine")]
+        case .deleteSkill?: [L10n.t("tool.risk.deleteSkill")]
+        case .deleteReminder?: [L10n.t("tool.risk.deleteReminder")]
+        case .deleteEvent?: [L10n.t("tool.risk.deleteEvent")]
+        default: []
         }
     }
 }
@@ -145,16 +169,5 @@ struct ChatToolRow: Equatable {
         self.isRunning = isRunning
         self.detail = detail
         self.images = images.filter { $0.callId == id }
-    }
-
-    /// What of the person's it deletes, which its own words say too.
-    fileprivate var deletes: [String] {
-        switch detail?.label.verb {
-        case .deleteRoutine?: [L10n.t("tool.risk.deleteRoutine")]
-        case .deleteSkill?: [L10n.t("tool.risk.deleteSkill")]
-        case .deleteReminder?: [L10n.t("tool.risk.deleteReminder")]
-        case .deleteEvent?: [L10n.t("tool.risk.deleteEvent")]
-        default: []
-        }
     }
 }

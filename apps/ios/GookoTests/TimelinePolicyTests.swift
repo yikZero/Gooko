@@ -160,6 +160,13 @@ struct TimelinePolicyTests {
         }
     }
 
+    @Test("Opened, a turn that failed before it did anything says what woke it")
+    func wokenForNothing() {
+        let woke = SystemTriggerItem(id: "t1", line: .pr(number: 42), body: "CI failed on main", absorbable: true)
+        let row = ChatRow.turn([], stop: .error(message: "Out of service", raw: ""), triggers: [woke], isLatest: false)
+        #expect(row.lines(open: true).contains { $0.contains("CI failed on main") })
+    }
+
     @Test("A background command's outcome opens under its line, any other wake-up opens on its body")
     func triggerDetail() {
         let job = JobOutcomeDetail(

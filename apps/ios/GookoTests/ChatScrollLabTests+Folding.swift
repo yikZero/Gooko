@@ -90,6 +90,28 @@ extension ChatScrollLabTests {
         lab.expectCleanFrames("folding once back")
     }
 
+    @Test("A menu opens in the moment it is done: nothing folds under it, and it does once that is closed")
+    func foldsOnceLetGo() async throws {
+        let lab = try ChatLab("folds-once-let-go", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.send(fixture.next)
+        try await lab.replay(fixture.next, until: "answerEnd")
+        let (row, words) = (fixture.next.row, "补充说明 6")
+        let (was, height) = (try #require(lab.line(words, in: row)), lab.height(of: row))
+        lab.vm.tell(.at(.closing(answered: true), id: fixture.next.id), [.assistant(fixture.next.answer)])
+        // Its rows are being laid out, folded.
+        lab.controller.scheduleUpdate()
+        lab.controller.holdStill(true)
+        await lab.pass(600)
+        #expect(abs(lab.height(of: row) - height) < 1, "it stays: \(height) → \(lab.height(of: row))")
+        #expect(abs(try #require(lab.line(words, in: row)) - was) <= ChatLab.pixel)
+        lab.controller.holdStill(false)
+        await lab.pass(600)
+        #expect(lab.height(of: row) < height - 50, "it folds with nothing else to bring it about")
+        #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
+    }
+
     @Test(
         "Something else in the moment it folds: nothing is blank, doubled or off its place, and it ends where it should",
         arguments: LabMeanwhile.allCases)

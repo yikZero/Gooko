@@ -612,7 +612,7 @@ enum ChatRowLayoutEngine {
                 isError || isLeaked
                 ? (head: nil, line: nil)
                 : Self.endWords(stop: stop, isCut: isCut, isLatest: isLatest, hasWork: hasWork)
-            work(row, segments: segments, files: files, triggers: triggers, broken: ended.head)
+            work(row, files: files, triggers: triggers, broken: ended.head)
             if !row.decisionAnswers.isEmpty { decisionReceipt(row.decisionAnswers, hasContentAbove: y > 0) }
 
             if isLeaked {
