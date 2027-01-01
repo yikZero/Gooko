@@ -50,12 +50,11 @@ function ask(command, ...args) {
   }
 }
 
-/** The checkout `folder` is in, by its last two names: worktrees of several tasks differ in the one before the last. */
+/** The checkout `folder` is in, by its last two names: worktrees of several tasks differ in the one before the last. In none, the folder. */
 function checkout(folder) {
   let root = folder;
   while (root !== dirname(root) && !existsSync(join(root, ".git"))) root = dirname(root);
-  if (root === dirname(root)) root = folder;
-  return { root, name: `${basename(dirname(root))}/${basename(root)}` };
+  return root === dirname(root) ? { root: folder, name: folder } : { root, name: `${basename(dirname(root))}/${basename(root)}` };
 }
 
 /** The process that took the lock last and when, which is when the file was written. */

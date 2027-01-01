@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -138,15 +138,20 @@ test("a checkout from before there was a line never runs at the same time as one
   assert.equal(readFileSync(log, "utf8"), "start\nend\n".repeat(5));
 });
 
-test("one that waits says for whom, what that runs and how many are before it", { skip: !onMac }, async () => {
-  const dir = scratch("turn");
-  const lock = join(dir, "turn.lock");
-  const folder = join(dir, "fix-login", "app");
-  mkdirSync(join(folder, ".git"), { recursive: true });
+/** One that has the turn in `folder`, and has had it for three minutes. */
+async function holderIn(folder: string) {
+  const lock = join(scratch("turn"), "turn.lock");
   const first = task(lock, `touch started; ${WAITS_FOR_GO}`, folder);
   await until(() => existsSync(join(folder, "started")));
   // The lock file is as old as the turn.
   utimesSync(lock, Date.now() / 1000 - 200, Date.now() / 1000 - 200);
+  return { lock, first };
+}
+
+test("one that waits says for whom, what that runs and how many are before it", { skip: !onMac }, async () => {
+  const folder = join(scratch("turn"), "fix-login", "app");
+  mkdirSync(join(folder, ".git"), { recursive: true });
+  const { lock, first } = await holderIn(folder);
   const second = task(lock, "true");
   await until(() => second.said.text.endsWith("\n"));
   const third = task(lock, "true");
@@ -158,4 +163,14 @@ test("one that waits says for whom, what that runs and how many are before it", 
   assert.doesNotMatch(second.said.text.slice(0, second.said.text.indexOf("\n")), /in line/);
   assert.match(third.said.text, whom);
   assert.match(third.said.text.slice(0, third.said.text.indexOf("\n")), /with 1 more in line before this one/);
+});
+
+test("a turn of a copy that is no checkout is told by its whole folder", { skip: !onMac }, async () => {
+  const folder = realpathSync(scratch("copy-of-fix-login"));
+  const { lock, first } = await holderIn(folder);
+  const second = task(lock, "true");
+  await until(() => second.said.text.endsWith("\n"));
+  letGo(folder);
+  await Promise.all([first.ended, second.ended]);
+  assert.ok(second.said.text.startsWith(`Waiting for ${folder}, which has run`), second.said.text);
 });
