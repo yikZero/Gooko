@@ -21,7 +21,9 @@ interface Lab {
   readonly box: () => HTMLElement;
   readonly rows: () => HTMLElement[];
   readonly topOf: (el: Element | null | undefined) => number | null;
+  /** How far the bottom is below the list, which is there at once; `left` is how far what shows still has to glide. */
   readonly dist: () => number;
+  readonly left: () => number;
   readonly firstVisible: () => Place;
   readonly driftOf: (was: Place) => number;
   readonly note: (info: unknown) => void;
@@ -29,6 +31,9 @@ interface Lab {
   readonly atLeast: (name: string, value: number, limit: number) => void;
   readonly limits: { readonly bottom: number; readonly hold: number };
 }
+
+/** This close to the bottom, a list going down by itself is followed again (`NEAR` in views/conversation/readerPlace.ts). */
+const NEAR = 80;
 
 export function glidingScenarios(lab: Lab): Record<string, () => Promise<void>> {
   const { atLeast, atMost, limits, sleep, topOf } = lab;
@@ -116,15 +121,14 @@ export function glidingScenarios(lab: Lab): Record<string, () => Promise<void>> 
     /** An up key as the message sent has almost come in: they left the bottom, and the reply does not take them back. */
     async keyAsItLands() {
       await lab.open();
-      const row = lab.rows().at(-1);
-      const from = topOf(row)!;
       void lab.send();
-      // Until it is on its way, and not yet there.
-      while (Math.abs(topOf(row)! - from) < 55) await frame();
+      // By what is left of the way, not by what is behind it: how long it is depends on how high the rows are.
+      while (lab.left() <= limits.bottom) await frame();
+      while (lab.left() > NEAR) await frame();
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
       await frame();
       atLeast("stopped on the way", lab.dist(), 2);
-      atMost("just above the bottom", lab.dist(), 80);
+      atMost("just above the bottom", lab.dist(), NEAR);
       const was = lab.firstVisible();
       await lab.replay();
       atMost("what they see stays", lab.driftOf(was), limits.hold);

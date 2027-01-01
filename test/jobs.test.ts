@@ -15,7 +15,7 @@ import { type JobRecord, Jobs, MAX_RUNNING_PER_CONVERSATION } from "../src/jobs/
 import { waitedFor } from "../src/jobs/wait.ts";
 import type { InputDetails } from "../src/protocol.ts";
 import { isAlive } from "../src/signals.ts";
-import { letGo, noSubagents, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
+import { endJobs, letGo, noSubagents, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
 
 interface Sent {
   readonly id: string;
@@ -24,7 +24,7 @@ interface Sent {
   readonly details?: InputDetails;
 }
 
-function setup(t: { after(fn: () => void): void }, name: string, options: { refuse?: boolean } = {}) {
+function setup(t: { after(fn: () => Promise<void>): void }, name: string, options: { refuse?: boolean } = {}) {
   const root = scratch(name);
   const home = testHome(root);
   const store = testStore(join(root, "app.sqlite"));
@@ -110,16 +110,9 @@ function setup(t: { after(fn: () => void): void }, name: string, options: { refu
     activePump = pump;
     return jobs;
   };
-  t.after(() => {
+  t.after(async () => {
     for (const pump of pumps) pump.dispose();
-    for (const jobs of all) {
-      for (const pid of jobs.pgids()) {
-        try {
-          process.kill(-pid, "SIGKILL");
-        } catch {}
-      }
-      jobs.stop();
-    }
+    await endJobs(all, [row("s1"), row("s2")]);
     store.close();
     rmSync(root, { recursive: true, force: true });
   });
