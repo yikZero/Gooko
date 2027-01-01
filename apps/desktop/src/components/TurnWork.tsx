@@ -156,6 +156,7 @@ export function TurnWork({
   const facts = [triggerWords(lines, t, { outcome: unanswered }), label, broken];
   // Words alone have none once they are all there is.
   const hasHead = (folded === undefined || isFolded) && facts.some(Boolean);
+  const drawsHead = useDrawn(hasHead || live !== undefined);
 
   const of: LineOf = { client, scopeKey };
   const shownCards = (from: number, to: number) =>
@@ -218,7 +219,7 @@ export function TurnWork({
   return (
     <div {...stylex.props(styles.root)} data-active={isWorking || undefined}>
       <Fold open={hasHead} clip={styles.unclipped}>
-        {(hasHead || live !== undefined) && (
+        {drawsHead && (
           <TurnHead
             facts={facts}
             active={isWorking}

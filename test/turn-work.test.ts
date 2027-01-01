@@ -93,13 +93,20 @@ describe("what stands of a turn", () => {
 });
 
 describe("the line of what a turn is at", () => {
-  const live = (now: NowIs): LiveTurn => ({ clock: { since: T0 }, now: { ...now, since: T0 }, steps: {} });
+  const live = (now: NowIs, steps: LiveTurn["steps"] = {}): LiveTurn => ({ clock: { since: T0 }, now: { ...now, since: T0 }, steps });
   const group = (...steps: ProcessStep[]) => workGroups(turn(steps))[0];
   const at = (now: NowIs, ms: number, ...steps: ProcessStep[]) => nowLine(live(now), group(...steps), T0 + ms);
 
-  it("is the last of the steps that run, and how many more do", () => {
-    const line = at({ is: "working", calls: ["a", "b"] }, 0, tool("a", { status: "running" }), tool("b", { status: "running" }), tool("c")).line;
-    assert.deepEqual(line?.is === "step" && [line.step.key, line.others], ["b", 1]);
+  it("is the last of the steps that run, and how many more do; one that waits for them is not at work", () => {
+    const now: NowIs = { is: "working", calls: ["a", "b", "c"] };
+    const all = group(...["a", "b", "c"].map((id) => tool(id, { status: "running" })));
+    const said = (steps: LiveTurn["steps"]) => {
+      const { line } = nowLine(live(now, steps), all, T0);
+      return line?.is === "step" && [line.step.key, line.others];
+    };
+    assert.deepEqual(said({ a: { is: "runs" }, b: { is: "runs" }, c: { is: "waits" } }), ["b", 1]);
+    assert.deepEqual(said({ a: { is: "runs" }, b: { is: "waits" }, c: { is: "waits" } }), ["a", 0]);
+    assert.deepEqual(said({ a: { is: "waits" }, b: { is: "waits" }, c: { is: "waits" } }), ["a", 0], "the first is next");
   });
 
   it("stays the step before for a moment, then is that it thinks", () => {

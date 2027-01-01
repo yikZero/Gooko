@@ -72,23 +72,31 @@ async function play(ctx: test.TestContext, { frames }: Scene, each: (view: View,
   return client.view(conversation);
 }
 
+/** Holds each view to the one before it: what was said stays, grows and stands once. */
+function keepsWords({ name }: Scene, how: string): (view: View, at: number) => void {
+  let before = new Map<string, string>();
+  return (view, at) => {
+    const groups = drawn(view).flatMap((turn) => turn.groups);
+    const keys = groups.map(({ key }) => key).filter((key) => key !== "after:");
+    assert.equal(new Set(keys).size, keys.length, `${how}, frame ${at}: something stands twice: ${keys}`);
+    const now = new Map(groups.flatMap(({ key, words }) => (words ? [[key, words.text] as const] : [])));
+    // An answer whose agent died was never stored: the model writes it anew.
+    const isLost = name === "died-writing" && view.turn?.now.is === "starting";
+    if (!isLost)
+      for (const [key, text] of before) assert.ok(now.get(key)?.startsWith(text.trimEnd()), `${how}, frame ${at}: "${text}" became "${now.get(key)}"`);
+    before = now;
+  };
+}
+
 for (const scene of scenes) {
   test(`${scene.name}: what was said stays, and there is always a line for what goes on`, async (ctx) => {
     const shows = new Map(scene.shows.map(({ after, facts }) => [after, facts]));
-    let before = new Map<string, string>();
+    const keeps = keepsWords(scene, "nothing lost");
     await play(ctx, scene, (view, at) => {
       const expected = shows.get(at);
       if (expected) assert.equal(wordsOf(facts(view)), wordsOf(expected), `frame ${at}`);
+      keeps(view, at);
       const turns = drawn(view);
-      const said = turns.flatMap(({ groups }) => groups.flatMap(({ key, words }) => (words ? [[key, words.text] as const] : [])));
-      const keys = turns.flatMap(({ groups }) => groups.map(({ key }) => key)).filter((key) => key !== "after:");
-      assert.equal(new Set(keys).size, keys.length, `frame ${at}: something stands twice: ${keys}`);
-      const now = new Map(said);
-      // An answer whose agent died was never stored: the model writes it anew.
-      const isLost = scene.name === "died-writing" && view.turn?.now.is === "starting";
-      if (!isLost) for (const [key, text] of before) assert.ok(now.get(key)?.startsWith(text.trimEnd()), `frame ${at}: "${text}" became "${now.get(key)}"`);
-      before = now;
-
       for (const { live, groups } of turns) {
         if (!live) continue;
         const last = groups.at(-1);
@@ -109,7 +117,8 @@ for (const scene of scenes) {
       const { kept, answered } = foldedTurn(groups, base.reply, false);
       assert.ok(answered && groups.at(-1)?.key === kept, `the answer is not its last words: ${kept}`);
     }
+    // Not the last one: that it is missing shows with the next.
     for (let lost = 1; lost < scene.frames.length - 1; lost += 1)
-      assert.equal(wordsOf(facts(await play(ctx, scene, () => {}, lost))), wordsOf(facts(whole)), `frame ${lost} was lost`);
+      assert.equal(wordsOf(facts(await play(ctx, scene, keepsWords(scene, `frame ${lost} lost`), lost))), wordsOf(facts(whole)), `frame ${lost} was lost`);
   });
 }

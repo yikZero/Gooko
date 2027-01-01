@@ -133,8 +133,18 @@ test("Stop says that it is on its way until the turn has ended, however soon the
   assert.equal(isStopping(client.view("s1")), true);
   snapshot();
   assert.equal(isStopping(client.view("s1")), false);
-  answer = "failed";
+  // Pressed before its message was stored, it is of that turn alone.
+  const { id: _, ...unnamed } = saying("On it");
+  snapshot(unnamed);
+  await client.stop("s1");
+  assert.equal(isStopping(client.view("s1")), true);
   snapshot(saying("On it", "u2"));
+  assert.equal(isStopping(client.view("s1")), true, "its message is stored by now");
+  snapshot();
+  snapshot(unnamed);
+  assert.equal(isStopping(client.view("s1")), false, "the next one goes on");
+  answer = "failed";
+  snapshot(saying("On it", "u3"));
   await client.stop("s1");
   assert.equal(isStopping(client.view("s1")), false);
 });

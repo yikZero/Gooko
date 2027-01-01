@@ -56,6 +56,7 @@ import {
   type SearchRequestParams,
   stoppableIn,
   type UnpairResult,
+  withStopOf,
 } from "./clientTypes.ts";
 import { whileRestarting } from "./commandRetry.ts";
 import { fileBridge } from "./files/fileBridge.ts";
@@ -851,7 +852,7 @@ export class GookoClient {
 
   #update(id: string, change: (view: ConversationView) => ConversationView, coalesce = false): void {
     const prev = this.view(id);
-    const next = change(prev);
+    const next = withStopOf(change(prev));
     if (next === prev) return;
     // Refresh insertion order for LRU eviction.
     this.views.delete(id);

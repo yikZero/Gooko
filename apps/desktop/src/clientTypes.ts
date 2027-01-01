@@ -132,6 +132,13 @@ export const isAtWork = (view: Pick<ConversationView, "turn">): boolean => view.
 /** What Stop would end: that turn, or something that is none. */
 export const stoppableIn = (view: Pick<ConversationView, "turn">): string => (isAtWork(view) ? (view.turn?.id ?? "new") : "");
 
+/** `view`, without a Stop of something that has ended, and with the id of the turn it is of once that has one. */
+export function withStopOf(view: ConversationView): ConversationView {
+  if (!view.stoppedHere) return view;
+  if (!isAtWork(view)) return { ...view, stoppedHere: undefined };
+  return view.stoppedHere === "new" && view.turn?.id ? { ...view, stoppedHere: view.turn.id } : view;
+}
+
 /** Stop was pressed and what it ends has not ended yet. Said at once where it was pressed, before the server does. */
 export const isStopping = (view: ConversationView): boolean => view.turn?.now.is === "stopping" || view.stoppedHere === stoppableIn(view);
 

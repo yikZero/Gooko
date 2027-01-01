@@ -248,7 +248,7 @@ export function assembleTurnBase({ entries, results, steps, triggers, compaction
           ...(part.file ? { file: part.file } : {}),
           status: result ? (result.isError ? "error" : "success") : live ? "running" : "error",
           result: result?.output ?? live?.tail,
-          startedAt: live?.startedAt ?? storedAt,
+          startedAt: live ? live.startedAt : storedAt,
           duration: result?.durationMs,
           ...(live?.waitsForRoom && !result ? { waitsForRoom: true } : {}),
           ...(before.length > 0

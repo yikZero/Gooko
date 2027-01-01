@@ -194,7 +194,7 @@ export const StepBody = memo(function StepBody({ step, client, scopeKey }: LineO
   }
 });
 
-export const StepImages = memo(function StepImages({ step, client, scopeKey }: LineOf & { step: ProcessStep }) {
+const StepImages = memo(function StepImages({ step, client, scopeKey }: LineOf & { step: ProcessStep }) {
   if (!isTool(step) || !step.images?.length) return null;
   return <ToolImageStrip images={step.images} client={client} stateKey={scopedPersistKey(scopeKey, "images", step.key)} xstyle={styles.images} />;
 });

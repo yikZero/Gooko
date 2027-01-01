@@ -96,6 +96,13 @@ export class ChatScroll {
     return box ? box.scrollHeight - box.scrollTop - box.clientHeight : 0;
   }
 
+  /** Whether some of it is in view. */
+  shows(el: HTMLElement): boolean {
+    const box = this.#box?.getBoundingClientRect();
+    const { top, bottom } = el.getBoundingClientRect();
+    return box !== undefined && bottom > box.top && top < box.bottom;
+  }
+
   /**
    * Whether the browser may hold a row as what is above it grows. Not while something opens: the row it holds may be one
    * from before, below what was clicked (the answer, once its turn folded), and the click would move from the pointer.

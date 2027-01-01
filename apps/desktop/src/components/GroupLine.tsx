@@ -92,7 +92,7 @@ export const GroupLine = memo(function GroupLine({
     const el = list.current;
     if (wasBare.current && !isBare && isListed && el) {
       const scroll = chatScrollOf(el);
-      if (scroll && !scroll.following) scroll.correct(el.querySelector("button")?.offsetHeight ?? 0);
+      if (scroll && !scroll.following && scroll.shows(el)) scroll.correct(el.querySelector("button")?.offsetHeight ?? 0);
     }
     wasBare.current = isBare;
   }, [isBare, isListed]);

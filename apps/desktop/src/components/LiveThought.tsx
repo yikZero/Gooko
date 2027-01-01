@@ -1,6 +1,6 @@
 // What is being thought, in a box that keeps its height and follows the newest words.
 import * as stylex from "@stylexjs/stylex";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { layout, lineHeight, motion } from "@/theme/tokens.stylex";
 import type { GookoClient } from "../client.ts";
 import { chatScrollOf } from "../views/conversation/chatScroll.ts";
@@ -48,6 +48,28 @@ export function LiveThought({
     sizes.observe(box.current!);
     sizes.observe(content.current!);
     return () => sizes.disconnect();
+  }, []);
+  // Who selected some of it is done with it once nothing is selected.
+  const onEndRef = useRef(onEnd);
+  useLayoutEffect(() => {
+    onEndRef.current = onEnd;
+  });
+  useEffect(() => {
+    let selected = false;
+    const onSelect = () => {
+      const was = selected;
+      selected = box.current !== null && hasSelection(box.current);
+      if (was && !selected && follows.current) onEndRef.current();
+    };
+    document.addEventListener("selectionchange", onSelect);
+    return () => document.removeEventListener("selectionchange", onSelect);
+  }, []);
+  // Closed while it was read, it has the conversation go on as before.
+  useLayoutEffect(() => {
+    const scroll = box.current ? chatScrollOf(box.current) : undefined;
+    return () => {
+      if (!follows.current) scroll?.tell({ type: "toggleSettled", dist: scroll.dist });
+    };
   }, []);
   useLayoutEffect(() => {
     reads.current = () => box.current !== null && (!follows.current || hasSelection(box.current));

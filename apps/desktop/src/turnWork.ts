@@ -130,7 +130,7 @@ export type NowLine =
  * What the turn is at, in the one line there is for it. None where the head says it (it waits for its person), or the
  * words themselves. `changesIn`: after how long it is another, with nothing new from the server.
  */
-export function nowLine({ now }: LiveTurn, group: WorkGroup | undefined, at: number): { readonly line?: NowLine; readonly changesIn?: number } {
+export function nowLine({ now, steps }: LiveTurn, group: WorkGroup | undefined, at: number): { readonly line?: NowLine; readonly changesIn?: number } {
   const tools = (group?.steps ?? []).filter(isTool);
   const before = tools.at(-1);
   const waits = SAYS_AFTER_MS - (at - now.since);
@@ -141,8 +141,11 @@ export function nowLine({ now }: LiveTurn, group: WorkGroup | undefined, at: num
     case "writing":
       return now.step ? { line: { is: "writing", step: now.step } } : soon({ is: "writing" });
     case "working": {
-      const step = tools.findLast(({ id }) => now.calls.includes(id));
-      return step ? { line: { is: "step", step, others: now.calls.length - 1 } } : {};
+      // Calls of one message may have to wait for each other.
+      const runs = now.calls.filter((id) => steps[id]?.is === "runs");
+      const calls = runs.length > 0 ? runs : now.calls.slice(0, 1);
+      const step = tools.findLast(({ id }) => calls.includes(id));
+      return step ? { line: { is: "step", step, others: calls.length - 1 } } : {};
     }
     case "organizing":
       return { line: { is: "organizing", overflow: now.reason === "overflow" } };

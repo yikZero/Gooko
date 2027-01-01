@@ -138,8 +138,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **Chromium does not anchor at `scrollTop` 0.** An older page prepended while the reader is at the very top moves
   everything down unless `AnchorKeeper` restores the place.
 - **A key that counts from the start of a turn.** An older page can begin the turn earlier: its segments would all get
-  new keys, and what is on screen would be built again and lose what was opened. They count from the entry the turn goes
-  by (`countFromNext` in `turnAssembly.ts`).
+  new keys, and what is on screen would be built again and lose what was opened. They go by the server's ids of what was
+  said and of the calls.
 - **Unpinning on any `scroll` event.** A handler that looks only at `dist >= 80` and skips `isReaderScroll()` takes
   the reader off the bottom whenever a picture decodes or a code block grows during streaming.
 - **`setContentOffset` on iOS stops a fling.** Use it only where stopping the motion is intended (the bottom anchor,

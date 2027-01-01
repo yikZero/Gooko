@@ -334,6 +334,26 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
       await lab.snap("work-opened-step-over");
     },
 
+    /** A step opened below what is read gets a line of its own over it as the next one comes: not a pixel of that is above. */
+    async openedStepBelowTheReader() {
+      const { steps, run, at } = await begin();
+      await run(steps.slice(0, at("stored")));
+      const opened = line();
+      opened.click();
+      await sleep(400);
+      await readerScroll(-2500);
+      await sleep(300);
+      const view = box().getBoundingClientRect();
+      const read = [...box().querySelectorAll<HTMLElement>("p")].find((p) => p.getBoundingClientRect().top > view.top + 80)!;
+      truthy("it is out of view", opened.getBoundingClientRect().top > view.bottom, "");
+      const place = await moved(
+        () => read.getBoundingClientRect().top,
+        300,
+        () => run(steps.slice(at("stored"), at("result:3"))),
+      );
+      atMost("what is read stays", place, lab.hold);
+    },
+
     /** The thought opened before anything is stored: it follows the newest words, closes once it is over, and one who
      *  scrolled back in it keeps it, also as the first message is stored. */
     async openedThought() {
@@ -374,6 +394,29 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
         box.scrollTop = box.scrollHeight;
         await sleep(200);
         truthy("until they are at its end", live() === null, "");
+      }
+      // Selected in, it stays until nothing is; closed in the middle of reading, the conversation goes on at its bottom.
+      for (const how of ["selected", "closed"] as const) {
+        await lab.unmount();
+        const { steps, run, at } = await begin(withThought);
+        await run(steps.slice(0, at("thinking:100")));
+        await sleep(700);
+        line().click();
+        await sleep(300);
+        const live = () => turn().querySelector<HTMLElement>("[data-live-thought]");
+        const selection = document.getSelection()!;
+        if (how === "selected") selection.selectAllChildren(live()!);
+        else live()!.scrollTop = 30;
+        await sleep(100);
+        if (how === "closed") line().click();
+        await run(steps.slice(at("thinking:100"), at("result:2")));
+        if (how === "selected") {
+          truthy("what is selected in it stays", live() !== null, "");
+          selection.removeAllRanges();
+        }
+        await sleep(300);
+        truthy(`${how}: closed by now`, live() === null, "");
+        if (how === "closed") atMost("closed: the conversation is at its bottom", lab.dist(), 2);
       }
     },
 
