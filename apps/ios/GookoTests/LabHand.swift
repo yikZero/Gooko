@@ -141,12 +141,17 @@ final class LabHand {
 /// find the shortest way there.
 @MainActor
 enum LabRefusals {
-    private final class Notes: @unchecked Sendable { var said: String? }
+    private final class Notes: @unchecked Sendable {
+        var said: String?
+        weak var list: AnyObject?
+    }
     private static let notes = Notes()
 
-    /// From now on it is noted, and what was is forgotten.
-    static func note() {
+    /// From now on it is noted of this list, and what was is forgotten. Of anything else it stops the app as ever: the
+    /// tests of other suites run in between.
+    static func note(_ list: UICollectionView) {
         notes.said = nil
+        notes.list = list
         Thread.main.threadDictionary[NSAssertionHandlerKey] = handler
     }
 
@@ -166,7 +171,11 @@ enum LabRefusals {
         else { return handler }
         let kept = notes
         let note: @convention(block) (AnyObject, Selector, AnyObject?, NSString?, Int, NSString?) -> Void = {
-            _, method, _, _, _, text in
+            _, method, object, _, _, text in
+            guard let list = kept.list, object === list else {
+                NSException(name: .internalInconsistencyException, reason: text as String?).raise()
+                return
+            }
             if kept.said == nil { kept.said = "\(NSStringFromSelector(method)): \(text ?? "")" }
         }
         class_addMethod(puppet, selector, imp_implementationWithBlock(note), types)

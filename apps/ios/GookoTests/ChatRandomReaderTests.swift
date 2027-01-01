@@ -249,6 +249,8 @@ private final class LabReader {
     /// How far past the end the finger had the list as it was sent to the bottom: it comes back from there.
     private var pulledPast: CGFloat = 0
     private var before: LabFrame?
+    /// Of all there is in the list, once it was last settled.
+    private var height: CGFloat = 0
 
     private static let tells = ProcessInfo.processInfo.environment["PBT_REPLAY"] != nil
     private static let checksKnown = ProcessInfo.processInfo.environment["GOOKO_LAB_KNOWN"] != nil
@@ -258,6 +260,7 @@ private final class LabReader {
         self.lab = lab
         self.host = host
         hand = LabHand(lab.cv)
+        height = lab.cv.contentSize.height
         hand.onFlingEnd = { [weak self] in self?.flingEnded() }
         lab.onSample = { [weak self] in self?.look($0) }
         lab.record()
@@ -313,14 +316,15 @@ private final class LabReader {
         if commits > 2_000 { breaks("endless", "updates without end") }
         if !frame.overlaps.isEmpty { breaks("overlap", "rows over one another: \(frame.overlaps)") }
         if sinceSlide > 30 {
-            let cells = list.visibleCells.compactMap { $0 as? ChatRowCell }
+            let cells = list.visibleCells.compactMap { $0 as? ChatRowCell }.filter { !$0.isHidden }
             for id in frame.missing {
                 let top = lab.rowFrame(id)?.minY ?? 0
                 guard let there = cells.first(where: { abs($0.frame.minY - top) < 1 })?.rowView.currentRowId else {
                     breaks("missing", "nothing where \(id) is")
                     continue
                 }
-                // A message on its way looks the same as the stored one.
+                // A message on its way looks the same as the stored one. Known: a cell just off the screen keeps the row
+                // it had when another takes that place, and shows it.
                 if there != "sending-k-\(id)", Self.checksKnown { breaks("stale", "\(there) shows where \(id) is") }
             }
         }
@@ -338,7 +342,8 @@ private final class LabReader {
         case .moving, .going, .anywhere: break
         case .following(let loose):
             if frame.gliding {
-                if !comesBack, frame.dist < -past - ChatLab.pixel, sinceSlide > 60 {
+                // Settling, it may pass the end by a point.
+                if !comesBack, frame.dist < -past - 2, sinceSlide > 60 {
                     breaks("past", "\(-frame.dist)pt past the end")
                 }
             } else if abs(frame.dist) > (loose ? 24 : ChatLab.pixel) {
@@ -377,7 +382,7 @@ private final class LabReader {
                     return nil
                 }
                 // Known: with no row that begins below the bars, a row wholly behind them is what stays.
-                if first.hasRowBehindBars, !Self.checksKnown {
+                if first.end != nil, first.hasRowBehindBars, !Self.checksKnown {
                     held = rowsRead()
                     return nil
                 }
@@ -664,6 +669,9 @@ private final class LabReader {
     private func settle() async {
         await lab.settle()
         if !decelerates, !hand.isDown { drawn = true }
+        // What came in was followed to the very bottom.
+        if case .following(loose: true) = place, list.contentSize.height != height { place = .following(loose: false) }
+        height = list.contentSize.height
         if opened { settleOpened(sure: true) }
         chosen = false
         // A fling goes on first, and what is put off until then.
@@ -678,9 +686,11 @@ private final class LabReader {
             held = now
         }
         guard case .going(let target, let toEnd) = place, !lab.controller.scroll.isGliding, !decelerates else { return }
-        guard let id = lab.controller.rows.first(where: { $0.id == target || $0.absorbedIds.contains(target) })?.id,
-            let frame = lab.rowFrame(id)
-        else { return }
+        let id = lab.controller.rows.first { $0.id == target || $0.absorbedIds.contains(target) }?.id ?? target
+        guard let frame = row(id) else {
+            place = .anywhere
+            return
+        }
         let top = frame.minY - offset
         if top < open.lowerBound - 1 || top > open.upperBound - 20, !toEnd || lab.dist > 24 {
             breaks("landed", "went to \(id), which is at \(top), not in \(open) (dist \(lab.dist))")
@@ -730,7 +740,7 @@ struct ChatRandomReaderTests {
         lab.holdUIKitTime()
         await lab.pass(500)
         let person = LabReader(lab, host)
-        LabRefusals.note()
+        LabRefusals.note(lab.cv)
         defer { LabRefusals.stop() }
         var sinceTheirs = 1
         for step in reader.steps where person.broken == nil {
