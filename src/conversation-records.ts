@@ -16,9 +16,10 @@ import type {
   MessageRecord,
   RecordKind,
 } from "./protocol.ts";
-import { buildFtsQuery, buildSnippet, entityHaystack, escapeLike, matchesAllTerms, type SearchDocKind, type SearchIndex } from "./search.ts";
+import { buildFtsQuery, entityHaystack, escapeLike, type SearchDocKind, type SearchIndex } from "./search.ts";
 import { convKeyOf } from "./search-fts.ts";
 import { isLongTermId } from "./shared/conversation-ids.ts";
+import { buildSnippet, matchesAllTerms } from "./shared/search-match.ts";
 import { INTENT_POLICIES, isHiddenCustomMessage, type TimelineEntryLike } from "./shared/timeline-events.ts";
 
 export const RECORD_KINDS: readonly RecordKind[] = ["message", "media", "file", "link"];

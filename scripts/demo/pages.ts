@@ -284,6 +284,30 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
     await page.keyboard.press("ControlOrMeta+n");
     await page.getByRole("dialog").waitFor(WAIT);
   });
+  // Enter takes the project found, not what the menu offers beside them; the one that ends a composition takes none.
+  await visit("project of a new task found by its name", async () => {
+    const [, wanted] = story(language).projects;
+    const pill = (name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true });
+    const menu = page.locator("[data-menu]");
+    await pill(words["new.project"]!)
+      .or(pill(story(language).projects[0]!.title))
+      .click(WAIT);
+    const search = menu.getByLabel(words["new.searchProjects"]!, { exact: true });
+    // It takes the focus a frame after it is there; until then the keys are the button's.
+    await search.and(page.locator(":focus")).waitFor(WAIT);
+    const input = await page.context().newCDPSession(page);
+    await input.send("Input.imeSetComposition", { text: wanted!.title, selectionStart: 1, selectionEnd: 1 });
+    await input.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 229 });
+    await sleep(SETTLE_MS);
+    if (!(await search.isVisible())) throw new Error("the Enter of an input method picked a project");
+    await input.send("Input.insertText", { text: wanted!.title });
+    await menu.getByRole("menuitemradio").filter({ hasText: wanted!.title }).and(menu.locator("[data-highlighted]")).waitFor(WAIT);
+    await page.keyboard.press("ArrowDown");
+    if (!(await search.evaluate((field) => field === document.activeElement))) throw new Error("the arrow key took the focus from the search");
+    await page.keyboard.press("Enter");
+    await menu.waitFor({ state: "hidden", ...WAIT });
+    await pill(wanted!.title).waitFor(WAIT);
+  });
   await page.keyboard.press("Escape");
   await visit("inbox", async () => {
     await button(words["nav.inbox"]!).click(WAIT);

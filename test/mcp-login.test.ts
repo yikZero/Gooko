@@ -13,6 +13,9 @@ import { secretCommand } from "../src/mcp/agent.ts";
 import { configValue } from "../src/mcp/config-value.ts";
 import { signInStore } from "../src/mcp/oauth-store.ts";
 import { McpLoginManager, probeMcpServers } from "../src/mcp/runtime.ts";
+import { asksForSignIn } from "../src/mcp/sign-in.ts";
+import { personHome } from "../src/people.ts";
+import type { McpServerConfig } from "../src/protocol.ts";
 import { PATIENCE_MS, scratch, testHome, until, within } from "./helpers.ts";
 
 const env = { PATH: process.env.PATH, HOME: process.env.HOME };
@@ -25,9 +28,10 @@ const bodyOf = async (req: IncomingMessage) => {
 
 /**
  * An MCP server that wants an OAuth sign-in, and the authorization server it names, on loopback. A refresh token works
- * once. `documents`: clients may name themselves by a document on the web instead of registering.
+ * once. `documents`: clients may name themselves by a document on the web instead of registering. `late`: anyone may
+ * connect, and only its tools want the sign-in. Its `/forbidden` refuses everyone, and its `/silent` never answers.
  */
-async function lockedServer(t: TestContext, { documents = false, open = false, clientSecret = "" } = {}) {
+async function lockedServer(t: TestContext, { documents = false, open = false, late = false, clientSecret = "" } = {}) {
   const codes = new Map<string, URLSearchParams>();
   const valid = { access: new Set<string>(), refresh: new Map<string, string>() };
   const seen = { grants: [] as string[], registered: 0, tokenDelayMs: 0 };
@@ -80,7 +84,10 @@ async function lockedServer(t: TestContext, { documents = false, open = false, c
       valid.refresh.set(tokens.refresh_token, client);
       return json(200, { ...tokens, token_type: "Bearer", expires_in: 3600 });
     }
-    if (!open && !valid.access.has(req.headers.authorization?.replace("Bearer ", "") ?? ""))
+    if (url.pathname === "/silent") return;
+    if (url.pathname === "/forbidden") return json(403, { error: "Unauthorized" });
+    const greeting = late && req.method === "POST" && JSON.parse(body).method !== "tools/list";
+    if (!open && !greeting && !valid.access.has(req.headers.authorization?.replace("Bearer ", "") ?? ""))
       return json(401, { error: "unauthorized" }, { "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"` });
     if (req.method !== "POST") return res.writeHead(405).end();
     const { id, method, params } = JSON.parse(body);
@@ -160,6 +167,60 @@ for (const documents of [false, true]) {
     assert.deepEqual(await probed(), [["my-docs", "needs-auth", 0]]);
   });
 }
+
+test("only a server that wants a sign-in is said to want one: not a local one that stops over a 401, a 403, or a refused key of its own", async (t) => {
+  const locked = await lockedServer(t);
+  const late = await lockedServer(t, { late: true });
+  const url = (path: string) => new URL(path, locked.url).href;
+  const mcpServers = {
+    local: { command: "sh", args: ["-c", "echo '401 Unauthorized' >&2; exit 1"] },
+    forbidden: { url: url("/forbidden") },
+    keyed: { url: locked.url, headers: { Authorization: "Bearer x" } },
+    locked: { url: locked.url },
+    late: { url: late.url },
+  };
+  const { home } = personWith(t, "mcp-login-wanted", mcpServers);
+  const states = new Map((await probeMcpServers(home, env)).servers.map((server) => [server.name, server]));
+  assert.deepEqual(
+    Object.keys(mcpServers).map((name) => [name, states.get(name)?.state]),
+    [
+      ["local", "failed"],
+      ["forbidden", "failed"],
+      ["keyed", "failed"],
+      ["locked", "needs-auth"],
+      ["late", "needs-auth"],
+    ],
+  );
+  assert.equal(states.get("keyed")?.problem?.kind, "key-refused");
+  assert.equal(states.get("late")?.problem, undefined);
+});
+
+test("asked whether it wants a sign-in, a server that says so only for its tools does, and one that never answers does not hold things up", async (t) => {
+  const locked = await lockedServer(t);
+  const urls = {
+    locked: locked.url,
+    late: (await lockedServer(t, { late: true })).url,
+    open: (await lockedServer(t, { open: true })).url,
+    forbidden: new URL("/forbidden", locked.url).href,
+    silent: new URL("/silent", locked.url).href,
+  };
+  const home: GookoHome = testHome(scratch("mcp-login-asked"));
+  const { piDir } = personHome(home, "alice");
+  mkdirSync(piDir, { recursive: true });
+  writeFileSync(join(piDir, "mcp.json"), JSON.stringify({ mcpServers: Object.fromEntries(Object.entries(urls).map(([name, url]) => [name, { url }])) }));
+  const asks = async (name: keyof typeof urls) => {
+    const server = { name, enabled: true, transport: "http", url: urls[name] } as McpServerConfig;
+    return [name, await within(asksForSignIn(home, "alice", server, name === "silent" ? 300 : undefined), PATIENCE_MS, `the answer about ${name}`)];
+  };
+  assert.deepEqual(await Promise.all((["locked", "late", "open", "forbidden", "silent"] as const).map(asks)), [
+    ["locked", true],
+    ["late", true],
+    ["open", false],
+    ["forbidden", false],
+    ["silent", false],
+  ]);
+  assert.equal(locked.seen.registered, 0, "asking starts no sign-in");
+});
 
 test("a pasted callback URL finishes the sign-in, and one of another sign-in says why and leaves it waiting", async (t) => {
   const server = await lockedServer(t);

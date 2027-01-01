@@ -88,5 +88,10 @@
     "why": "code still open at the end",
     "markdown": "a\n```\n__x__",
     "text": "a\n__x__"
+  },
+  {
+    "why": "a title after an address, and an address in <…> with spaces, go with the link",
+    "markdown": "[docs](https://e.com \"Title\") ![shot](</tmp/a b.png>) [](</tmp/c d.pdf>) [two](/a.md 'T')",
+    "text": "docs shot /tmp/c d.pdf two"
   }
 ]

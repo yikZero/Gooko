@@ -9,6 +9,7 @@ import { colors } from "@/theme/tokens.stylex";
 import { away, floatingStyles, Glide, Tick } from "./floating.tsx";
 import { Glyph, type GlyphSource } from "./glyph.tsx";
 import { sx } from "./sx.ts";
+import { TextField } from "./TextField.tsx";
 
 // Menus: a dropdown on a trigger (DropdownMenu) and the right-click menu of an area (ContextMenu). Both take a plain
 // list of items; Base UI does the keyboard, focus, type-ahead, dismissal and placement.
@@ -58,6 +59,7 @@ function useOptionKey(onOpenChange: ((open: boolean) => void) | undefined) {
     };
   }, [open]);
   return {
+    open,
     held,
     onOpenChange: (next: boolean, { event }: { event: Event }) => {
       setOpen(next);
@@ -144,28 +146,10 @@ function Items({ items, hover = false, optionHeld }: { items: MenuItem[]; hover?
 
 const isDanger = (row: HTMLElement) => row.hasAttribute("data-danger");
 
-/** Keyboard handler for a search field inside `DropdownMenu`'s `header`: keeps typing/IME out of menu type-ahead and hands ArrowDown/Enter to the first enabled item. */
-export function onMenuSearchKeyDown(radioOnly = false) {
-  return (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") return;
-    // Stop propagation before checking IME composition so CJK composition keys never trigger Base UI type-ahead.
-    e.stopPropagation();
-    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-    const menu = e.currentTarget.closest<HTMLElement>("[data-menu]");
-    const selector = radioOnly ? "[role='menuitemradio']:not([aria-disabled='true'])" : "[role^='menuitem']:not([aria-disabled='true'])";
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      menu?.querySelector<HTMLElement>(selector)?.focus();
-      return;
-    }
-    if (e.key === "Enter") {
-      e.preventDefault();
-      menu?.querySelector<HTMLElement>(selector)?.click();
-    }
-  };
-}
+/** A field over the items that says which of them are shown: `items` are those of `value`, filtered by the caller. */
+export type MenuSearch = { label: string; value: string; onChange: (value: string) => void };
 
-/** Keeps typing inside a menu header input (search, branch, date) from bubbling to Base UI's menu type-ahead. */
+/** Keeps typing inside a menu header input (branch, date) from bubbling to Base UI's menu type-ahead. */
 function shieldHeaderInput(e: ReactKeyboardEvent<HTMLDivElement>) {
   if (e.key === "Escape") return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) e.stopPropagation();
@@ -176,18 +160,19 @@ type PanelProps = {
   optionHeld: boolean;
   title?: string;
   header?: ReactNode;
+  search?: MenuSearch;
   empty?: ReactNode;
   width?: number | string;
   tallHeader?: number;
   label?: string;
 };
 
-function Panel({ items: given, optionHeld, title, header, empty, width, tallHeader, label }: PanelProps) {
+function Panel({ items: given, optionHeld, title, header, search, empty, width, tallHeader, label }: PanelProps) {
   // Only an open menu has a panel.
   const items = typeof given === "function" ? given() : given;
   const popup = useRef<HTMLDivElement>(null);
   // A header's field (a search) takes the focus on opening, so typing filters; Base UI would put it on the list.
-  const hasHeader = header != null;
+  const hasHeader = header != null || search != null;
   useEffect(() => {
     if (!hasHeader) return;
     const frame = requestAnimationFrame(() => {
@@ -213,6 +198,18 @@ function Panel({ items: given, optionHeld, title, header, empty, width, tallHead
         // biome-ignore lint/a11y/noStaticElementInteractions: shields header inputs from Base UI menu type-ahead
         <div onKeyDown={shieldHeaderInput}>{header}</div>
       )}
+      {search && (
+        <div {...stylex.props(styles.search)}>
+          {/* It keeps the focus while the arrow keys go through the items, and Enter picks the first one found. */}
+          <Menu.Input
+            aria-label={search.label}
+            placeholder={search.label}
+            // A pointer passing over it leaves the focus in a field of the header.
+            onMouseEnter={(e) => e.preventBaseUIHandler()}
+            render={<TextField clearable />}
+          />
+        </div>
+      )}
       {/* The menu role is on the list, so a header (a search field) isn't inside a menu. */}
       <Menu.List aria-label={label ?? title} className={sx(floatingStyles.list, hasHeader && styles.listUnderHeader)}>
         <Glide danger={isDanger} />
@@ -235,8 +232,10 @@ export type DropdownMenuProps = {
   side?: "bottom" | "top";
   /** A small heading above the items. */
   title?: string;
-  /** Anything above the items (a search field). */
+  /** Anything above the items (a calendar, a field). */
   header?: ReactNode;
+  /** A search field above the items, under the header. It is empty again once the menu closes. */
+  search?: MenuSearch;
   onOpenChange?: (open: boolean) => void;
   width?: number | string;
   /**
@@ -258,6 +257,7 @@ export function DropdownMenu({
   side = "bottom",
   title,
   header,
+  search,
   onOpenChange,
   width,
   tallHeader,
@@ -266,8 +266,19 @@ export function DropdownMenu({
   ...rest
 }: DropdownMenuProps) {
   const option = useOptionKey(onOpenChange);
-  return (
-    <Menu.Root disabled={disabled} highlightItemOnHover={tallHeader == null} onOpenChange={option.onOpenChange}>
+  const menu = (
+    // Its state is out here: a menu whose search comes or goes while it is open is another `Root`.
+    <Menu.Root
+      open={option.open}
+      disabled={disabled}
+      highlightItemOnHover={tallHeader == null}
+      onOpenChange={(open, details) => {
+        // Opened again while it was still fading.
+        if (open && search?.value) search.onChange("");
+        option.onOpenChange(open, details);
+      }}
+      onOpenChangeComplete={(open) => !open && search?.onChange("")}
+    >
       <Menu.Trigger render={(props, state) => trigger({ open: state.open, triggerProps: props as ComponentPropsWithRef<"button"> }) as ReactElement} />
       <Menu.Portal className={sx(floatingStyles.layer)}>
         <Menu.Positioner side={side} align={align} sideOffset={6} collisionPadding={8} className={sx(floatingStyles.positioner)}>
@@ -276,6 +287,7 @@ export function DropdownMenu({
             optionHeld={option.held}
             title={title}
             header={header}
+            search={search}
             empty={empty}
             width={width}
             tallHeader={tallHeader}
@@ -284,6 +296,18 @@ export function DropdownMenu({
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
+  );
+  if (!search) return menu;
+  return (
+    <Menu.FilterProvider
+      filter={null}
+      value={search.value}
+      // Not as it closes: the items found would become all of them while they fade.
+      onValueChange={(value) => option.open && search.onChange(value)}
+      autoHighlight
+    >
+      {menu}
+    </Menu.FilterProvider>
   );
 }
 
@@ -322,6 +346,14 @@ export function ContextMenu({ children, items, title, onOpenChange, width, ...re
 }
 
 const styles = stylex.create({
+  search: {
+    flex: "none",
+    paddingBottom: 6,
+    marginBottom: 4,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: colors.line,
+  },
   // Where the pointer does not move the highlight (`tallHeader`).
   hover: { backgroundColor: { default: null, ":hover": colors.hover } },
   // Its rows scroll under a header; where a tall header (a calendar) leaves them no room, the header does, and they stay in sight.

@@ -3,24 +3,22 @@
 // (src/push/notice.ts). The server sends the line; the apps only cut it to the room they have.
 
 import { humanizeGookoUris } from "./gooko-uri.ts";
+import { LINK_TARGET } from "./markdown-text.ts";
 import { cut, safeSlice } from "./message-format.ts";
 
 /** The row under a table's head (`|---|:--:|`), a line of its own; with a `|`, or it is a rule across the page. */
 const TABLE_RULE = /^(?=.*\|)[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t\r]*$/m;
-/** The same where a stored preview already joined the lines. */
-const JOINED_RULE = /\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?/;
 
 /** A table's cells as they stand, for a text that is nothing else. */
 const withoutRules = (text: string): string =>
   text
     .replace(new RegExp(TABLE_RULE, "gm"), "")
-    .replace(new RegExp(JOINED_RULE, "g"), "\n")
     .replace(/^[ \t]*\||\|[ \t\r]*$/gm, "")
     .replace(/\|[ \t]+\|/g, " ");
 
-/** `text` without its tables, which say little on one line: from the row over the rule to the last row with a `|`. Where the lines were joined nothing tells its rows from the words around them: those stay. */
+/** `text` without its tables, which say little on one line: from the row over the rule to the last row with a `|`. */
 export function withoutTables(text: string): string {
-  if (!TABLE_RULE.test(text) && !JOINED_RULE.test(text)) return text;
+  if (!TABLE_RULE.test(text)) return text;
   const kept: string[] = [];
   let inTable = false;
   for (const line of text.split("\n")) {
@@ -30,15 +28,13 @@ export function withoutTables(text: string): string {
       continue;
     }
     inTable &&= line.includes("|");
-    if (!inTable) kept.push(JOINED_RULE.test(line) ? withoutRules(line) : line);
+    if (!inTable) kept.push(line);
   }
   return kept.join("\n");
 }
 
-/** Where a link or picture goes: an address, or one in `<…>` for a path with spaces, and a title in quotes after it. */
-const TARGET = String.raw`(?:<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?`;
-const IMAGE = new RegExp(String.raw`!\[([^[\]\n]*)\]\(${TARGET}\)`, "g");
-const LINK = new RegExp(String.raw`\[([^[\]\n]*)\]\(${TARGET}\)`, "g");
+const IMAGE = new RegExp(String.raw`!\[([^[\]\n]*)\]\(${LINK_TARGET}\)`, "g");
+const LINK = new RegExp(String.raw`\[([^[\]\n]*)\]\(${LINK_TARGET}\)`, "g");
 
 /** A path or an address written with spaces and without `<…>`, as people and models do. */
 const SPACED_LINK = /\[([^[\]\n]*)\]\((?=[~/.]|[a-z]+:)(?:[^()\n]|\([^()\n]*\))*\)/gi;

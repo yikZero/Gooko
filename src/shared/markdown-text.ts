@@ -15,8 +15,10 @@ const HELD_RE = /\u{f0000}(\d+)\u{f0000}/gu;
 /** An escaped character, or a code span: a run of backticks up to the next run of as many. */
 const ESCAPE_OR_CODE = /\\([\\`*_{}[\]()#+\-.!|>~])|(?<!`)(`+)(?!`)(.*?[^`])\2(?!`)/g;
 const TAGS = /<\/?(?:details|summary|sup|sub|kbd|mark|span|div|p|strong|em|b|i|code|pre|del|ins)\b[^<>]*>/gi;
-const IMAGE = /!\[([^[\]]*)\]\((?:[^()\s]|\([^()\s]*\))*\)/g;
-const LINK = /\[([^[\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g;
+/** Where a link or picture goes: an address, or one in `<…>` for a path with spaces, and a title in quotes after it. Its groups: `angled`, `bare`. */
+export const LINK_TARGET = String.raw`(?:<(?<angled>[^<>\n]*)>|(?<bare>(?:[^()\s]|\([^()\s]*\))*))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?`;
+const IMAGE = new RegExp(String.raw`!\[([^[\]]*)\]\(${LINK_TARGET}\)`, "g");
+const LINK = new RegExp(String.raw`\[([^[\]]*)\]\(${LINK_TARGET}\)`, "g");
 /** In `<…>`, or bare up to a mark that closes emphasis around it. */
 const ADDRESS = /<(https?:\/\/[^\s<>]+)>|https?:\/\/[^\s<>*~|]*[^\s<>*~|_]/gi;
 /** A line across, or the row under a table's head. */
@@ -46,7 +48,7 @@ function proseLine(line: string): string {
       .replace(/<br\s*\/?>/gi, " ")
       .replace(TAGS, " ")
       .replace(IMAGE, "$1")
-      .replace(LINK, (_, label: string, url: string) => (label.trim() ? label : url))
+      .replace(LINK, (_, label: string, angled: string | undefined, bare: string | undefined) => (label.trim() ? label : (angled ?? bare ?? "")))
       .replace(ADDRESS, (bare, bracketed: string | undefined) => hold(bracketed ?? bare))
       .replace(BLOCK_MARK, "")
       .replace(TABLE_ROW, (_, row: string) => cells(row))

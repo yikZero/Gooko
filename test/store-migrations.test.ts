@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Store } from "../src/store.ts";
 import { applyMigrations, MIGRATIONS, type Migration, SCHEMA_VERSION } from "../src/store-migrations.ts";
-import { scratch } from "./helpers.ts";
+import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 /** The oldest version this server opens: the one its first migration starts from. */
 const OLDEST = (MIGRATIONS[0]?.version ?? SCHEMA_VERSION + 1) - 1;
@@ -78,6 +78,38 @@ test("an old database whose tables lack today's columns is refused by its versio
     assert.throws(() => new Store(path), new RegExp(`schema version ${old}; this server opens version ${OLDEST}`));
     assert.deepEqual(tables(), before);
     assert.equal(version(db), old);
+  }
+  db.close();
+});
+
+test("the line of a conversation stored under an older rule is made again from its newest message, once", () => {
+  const path = join(scratch("migrate-previews"), "app.sqlite");
+  const store = testStore(path);
+  const said = (id: string, text: string) => ({ id, type: "message", message: { role: "assistant", content: [{ type: "text", text }] } }) as { id: string };
+  const texts = { table: "按人数算。\n\n| 方案 | 离线 |\n|---|---|\n| 自己托管 | 支持 |", code: "改了 `__init__`", empty: "" };
+  for (const [id, text] of Object.entries(texts)) {
+    store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id, kind: "session", cwd: "/tmp", title: id });
+    store.appendEntries(id, [said("a1", "before"), ...(text ? [said("a2", text)] : [])]);
+  }
+  store.close();
+  const db = new DatabaseSync(path);
+  const set = db.prepare("UPDATE conversations SET last_preview = ? WHERE id = ?");
+  set.run("按人数算。 | 方案 | 离线 | |---|---| | 自己托管 | 支持 |", "table");
+  set.run(null, "empty");
+  db.prepare("DELETE FROM entries WHERE conversation_id = 'empty'").run();
+  const lines = () =>
+    db
+      .prepare("SELECT id, last_preview AS line FROM conversations ORDER BY id")
+      .all()
+      .map(({ id, line }) => [id, line]);
+  for (let round = 0; round < 2; round += 1) {
+    db.exec("PRAGMA user_version = 21");
+    assert.equal(applyMigrations(db, { fresh: false }), SCHEMA_VERSION);
+    assert.deepEqual(lines(), [
+      ["code", "改了 __init__"],
+      ["empty", null],
+      ["table", "按人数算。"],
+    ]);
   }
   db.close();
 });

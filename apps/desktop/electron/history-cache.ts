@@ -6,6 +6,7 @@ import path from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { ProjectedEntry } from "../../../src/protocol.ts";
 import { safeSlice } from "../../../src/shared/message-format.ts";
+import { buildSnippet, parseSearchQuery, searchMatcher } from "../../../src/shared/search-match.ts";
 import type { CachedHistorySlice, LocalCacheSearchResult } from "../src/clientTypes.ts";
 import { contiguousRuns, extractSearchIndexFields, type SeqRun } from "./history-search.ts";
 import { PROTOCOL_VERSION } from "./transport.ts";
@@ -461,96 +462,60 @@ export class HistoryCache {
       .map((r) => ({ minSeq: Number(r.min_seq), maxSeq: Number(r.max_seq) }));
   }
 
-  /** Local offline substring search across cached entries, or those of `conversationIds` (falls back seamlessly when server is unreachable). */
+  /**
+   * Searches the cached entries, or those of `conversationIds`, when the server is out of reach. What it finds and marks
+   * is the server's rule (src/shared/search-match.ts), applied to the text as it was stored, so a change of it needs no
+   * new cache.
+   */
   searchLocal(rawQuery: unknown, options: { readonly conversationIds?: readonly string[]; readonly limit?: number } = {}): LocalCacheSearchResult {
     const started = performance.now();
     const query = typeof rawQuery === "string" ? safeSlice(rawQuery.trim(), 0, 120) : "";
     if (!query) return { query: "", tookMs: 0, messages: [] };
     const limit = typeof options.limit === "number" && Number.isFinite(options.limit) ? Math.max(1, Math.min(200, Math.floor(options.limit))) : 25;
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
-    if (terms.length === 0) return { query, tookMs: 0, messages: [] };
-
-    const escapeLike = (s: string) => s.replace(/[\\%_]/g, "\\$&");
-    const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-    // Pick the longest query term to prune candidates directly against the pre-flattened plain-text column.
-    const primary = [...terms].sort((a, b) => b.length - a.length)[0] ?? "";
-    const likePattern = `%${escapeLike(primary)}%`;
+    const parsed = parseSearchQuery(query);
+    const matches = searchMatcher(parsed);
 
     const db = this.#open();
-    const within = options.conversationIds ? "e.conversation_id IN (SELECT value FROM json_each(?)) AND " : "";
-    const rows = this.#stmt(
+    const within = options.conversationIds ? " WHERE conversation_id IN (SELECT value FROM json_each(?))" : "";
+    // One conversation after the other, each in the order it is kept in: sorting the texts of all of them costs more
+    // than reading them, and a search ends at the newest it was asked for.
+    const conversations = this.#stmt(db, `SELECT conversation_id, epoch FROM conversations${within} ORDER BY updated_at DESC`).all(
+      ...(options.conversationIds ? [JSON.stringify(options.conversationIds)] : []),
+    );
+    const entries = this.#stmt(
       db,
-      `SELECT e.conversation_id, e.seq, e.search_role, e.search_text, e.search_ts, e.entry_id
-       FROM entries e
-       JOIN conversations c ON c.conversation_id = e.conversation_id AND c.epoch = e.epoch
-       WHERE ${within}e.search_role != '' AND LOWER(e.search_text) LIKE ? ESCAPE '\\'
-       ORDER BY c.updated_at DESC, e.seq DESC
-       LIMIT 1000`,
-    ).all(...(options.conversationIds ? [JSON.stringify(options.conversationIds)] : []), likePattern);
+      `SELECT seq, search_role, search_text, search_ts, entry_id FROM entries
+       WHERE conversation_id = ? AND epoch = ? AND search_role != '' ORDER BY seq DESC`,
+    );
 
-    const termRegexes = [...new Set(terms)].sort((a, b) => b.length - a.length).map((t) => new RegExp(escapeRegExp(t), "gi"));
     const messages: LocalCacheSearchResult["messages"][number][] = [];
-    for (const row of rows) {
-      const flat = typeof row.search_text === "string" ? row.search_text : "";
-      if (!flat) continue;
-      const lower = flat.toLowerCase();
-      if (!terms.every((t) => lower.includes(t))) continue;
-
-      let firstHit = -1;
-      for (const re of termRegexes) {
-        re.lastIndex = 0;
-        const m = re.exec(flat);
-        if (m && (firstHit === -1 || m.index < firstHit)) firstHit = m.index;
+    let total = 0;
+    search: for (const { conversation_id, epoch } of conversations) {
+      for (const row of entries.iterate(conversation_id!, epoch!)) {
+        const text = String(row.search_text);
+        if (!matches(text)) continue;
+        total += 1;
+        if (messages.length === limit) continue;
+        const ts = Number(row.search_ts);
+        messages.push({
+          conversationId: String(conversation_id),
+          seq: Number(row.seq),
+          entryId: String(row.entry_id || row.seq),
+          // Written by `save` from `extractSearchIndexFields`, and the query leaves out rows without a role.
+          role: row.search_role as SearchRole,
+          timestampMs: ts > 0 ? ts : Date.now(),
+          ...buildSnippet(text, parsed.terms),
+        });
+        // Only a conversation's own search says how many there are.
+        if (messages.length === limit && !options.conversationIds) break search;
       }
-      const maxLen = 148;
-      let start = 0;
-      let end = Math.min(flat.length, maxLen);
-      if (firstHit > 42 && flat.length > maxLen) {
-        start = Math.max(0, firstHit - 42);
-        end = Math.min(flat.length, start + maxLen);
-        if (end - start < maxLen) start = Math.max(0, end - maxLen);
-      }
-      const snippet = `${start > 0 ? "…" : ""}${safeSlice(flat, start, end)}${end < flat.length ? "…" : ""}`;
-      const spans: [number, number][] = [];
-      for (const re of termRegexes) {
-        re.lastIndex = 0;
-        let m = re.exec(snippet);
-        while (m !== null) {
-          if (m[0].length === 0) break;
-          spans.push([m.index, m.index + m[0].length]);
-          m = re.exec(snippet);
-        }
-      }
-      spans.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
-      const highlights: [number, number][] = [];
-      for (const span of spans) {
-        const prev = highlights[highlights.length - 1];
-        if (prev && span[0] <= prev[1]) {
-          if (span[1] > prev[1]) prev[1] = span[1];
-        } else {
-          highlights.push(span);
-        }
-      }
-      const ts = Number(row.search_ts);
-      messages.push({
-        conversationId: String(row.conversation_id),
-        seq: Number(row.seq),
-        entryId: String(row.entry_id || row.seq),
-        // Written by `save` from `extractSearchIndexFields`, and the query leaves out rows without a role.
-        role: row.search_role as SearchRole,
-        timestampMs: ts > 0 ? ts : Date.now(),
-        snippet,
-        highlights,
-      });
     }
 
-    const totalMessages = options.conversationIds ? messages.length : undefined;
     return {
       query,
       tookMs: Math.max(0, Math.round((performance.now() - started) * 10) / 10),
-      messages: messages.slice(0, limit),
-      ...(totalMessages !== undefined ? { totalMessages } : {}),
+      messages,
+      ...(options.conversationIds ? { totalMessages: total } : {}),
     };
   }
 
