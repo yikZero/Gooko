@@ -127,7 +127,7 @@ function withLines(entry: ProjectedEntry, lines: readonly TriggerLine[]): Projec
 function tallyEntry(before: TurnTally, given: ProjectedEntry): { readonly tally: TurnTally; readonly entry: ProjectedEntry } {
   const counted = countEntry(before, given);
   const { entry } = counted;
-  if (entry.kind === "hidden" && counted.tally === before) return counted;
+  if (entry.kind === "hidden" && !entry.begins) return counted;
   const tally = { ...counted.tally, upTo: entry.seq };
   const begins = tally.turn === undefined && !(entry.kind === "compaction" && entry.asked);
   const turn = tally.turn ?? (begins ? entry.id : undefined);
@@ -172,8 +172,8 @@ const replyOf = ({ reply }: TurnTally): { readonly reply?: TurnReply } => (reply
 function countEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: TurnTally; readonly entry: ProjectedEntry } {
   switch (entry.kind) {
     case "hidden":
-      // Beside another wake-up, or before anything was done about a message, it adds nothing.
-      if (!entry.begins || (tally.askedAt !== undefined && tally.firstAt === undefined)) return { tally, entry };
+      // Right after a wake-up that is shown it is of the turn that one began.
+      if (!entry.begins || tally.said) return { tally, entry };
       return { tally: { ...NEW_TURN, ...(isTime(entry.timestamp) ? { askedAt: entry.timestamp } : {}) }, entry };
     case "trigger":
     case "user":

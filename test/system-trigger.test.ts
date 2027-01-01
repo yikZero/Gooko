@@ -134,8 +134,13 @@ test("results a turn takes in are said with its other wake-ups, and the turn cou
   assert.equal(lastTurnStart([notice("n1", 3, run("Fix login"), false), reply]), 0);
 });
 
-test("a wake-up nobody is shown begins a turn of its own, hours after the one before; beside something shown it adds nothing", () => {
+test("a wake-up nobody is shown begins a turn of its own, hours after the one before; right after one that is shown it is of its turn", () => {
   const unseen = (seq: number): ProjectedEntry => ({ seq, id: `w${seq}`, timestamp: seq * 1000, kind: "hidden", begins: true });
+  const shown: ProjectedEntry = {
+    ...{ seq: 1, id: "t", timestamp: 1000, kind: "trigger", intent: "job", name: "Name", absorb: true },
+    ...systemTriggerOf({ details: jobs(job()), text: "raw" }),
+  };
+  const notice: ProjectedEntry = { seq: 1, id: "r", timestamp: 1000, kind: "notice", notice: { kind: "routine_result", body: "Nothing new." } };
   const user: ProjectedEntry = { seq: 1, id: "u", timestamp: 1000, kind: "user", text: "Look it up." };
   const says = (seq: number): ProjectedEntry => ({ seq, id: `a${seq}`, timestamp: seq * 1000, kind: "assistant", parts: [{ type: "text", text: "Here." }] });
   const told = (...entries: ProjectedEntry[]) =>
@@ -147,7 +152,11 @@ test("a wake-up nobody is shown begins a turn of its own, hours after the one be
   ]);
   // A page is counted from there without what came before it.
   assert.equal(lastTurnStart(page), 2);
-  assert.deepEqual(told(user, unseen(2), says(3)), [["u", 2000]]);
+  assert.deepEqual(told(shown, unseen(2), says(3)), [["t", 2000]]);
+  // Known from the moment it is stored, before anything is said.
+  assert.deepEqual([tallyEntries([shown, unseen(2)]).tally.turn, tallyEntries([shown, unseen(2)]).tally.upTo], ["t", 2]);
+  // Something its person was only shown is no start of it.
+  assert.deepEqual(told(notice, unseen(600), says(603)), [["w600", 3000]]);
   // A note that is read in the turn begins nothing.
   assert.deepEqual(told(user, says(3), { seq: 4, id: "n", timestamp: 4000, kind: "hidden" }, says(5)), [
     ["u", 2000],

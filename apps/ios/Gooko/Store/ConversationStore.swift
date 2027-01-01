@@ -675,7 +675,7 @@ public final class ConversationViewModel {
     private func rebuildTrailingAssistantIndex() {
         trailingAssistantEntries.removeAll(keepingCapacity: true)
         trailingCompactions.removeAll()
-        // Past the start of the turn, compactions with no reply before them are still its own.
+        // Before its first reply, or past its start, they are its own only when no other turn's reply comes before them.
         var isPastStart = false
         var earlier: [ProjectedCompactionEntry] = []
         scan: for projected in rawState.entries.reversed() {
@@ -683,7 +683,11 @@ public final class ConversationViewModel {
             case .hidden, .toolResult:
                 continue
             case .compaction(let compaction) where !compaction.asked:
-                if isPastStart { earlier.append(compaction) } else { trailingCompactions.append(compaction) }
+                if isPastStart || !trailingAssistantEntries.isEmpty {
+                    earlier.append(compaction)
+                } else {
+                    trailingCompactions.append(compaction)
+                }
             case .compaction, .notice, .trigger, .user:
                 isPastStart = true
                 trailingCompactions += earlier
@@ -696,6 +700,8 @@ public final class ConversationViewModel {
                     earlier.removeAll()
                     break scan
                 }
+                trailingCompactions += earlier
+                earlier.removeAll()
                 trailingAssistantEntries.append(a)
             }
         }

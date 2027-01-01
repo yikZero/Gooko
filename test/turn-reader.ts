@@ -296,9 +296,10 @@ export class TurnWatch {
     this.#at = id;
   }
 
-  /** What goes on is a turn of its own, never one that was over. */
+  /** What goes on is a turn of its own, never one that was over. One that put a question last is not: it goes on from the answer. */
   #isNew({ now, turn, turns }: Facts): void {
-    if (!now) for (const { id, reply, stop } of turns) if (reply?.done || stop) this.#ended.add(id);
+    const asks = (last: TurnItem | undefined) => last?.is === "step" && last.name === "ask_user";
+    if (!now) for (const { id, items, reply, stop } of turns) if ((reply?.done || stop) && !asks(items.at(-1))) this.#ended.add(id);
     if (!now || turn === null || !this.#ended.has(turn)) return;
     this.#say(`a turn that was over is at work again: ${turn}`);
     this.#ended.delete(turn);
