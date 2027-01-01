@@ -142,7 +142,7 @@ export function TurnEndLine({
     </>
   );
   return (
-    <div>
+    <div {...stylex.props(styles.root)}>
       {details ? (
         <button
           type="button"
@@ -178,6 +178,8 @@ export function TurnEndLine({
 }
 
 const styles = stylex.create({
+  // With the gap of the reply, 10 over a line 20 high: as far from the turn as its rows look from each other.
+  root: { marginTop: 4 },
   line: {
     display: "flex",
     alignItems: "baseline",
