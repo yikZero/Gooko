@@ -586,6 +586,8 @@ test("asked what became of a message, the host says why it was refused, and noth
     await host.command("k2", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
     assert.deepEqual(host.received("k2", "c1"), { received: true });
     assert.deepEqual(host.received("k2", "c2"), { received: false });
+    const elsewhere = await host.command("k1", "c2", { type: "prompt", message: "refuse this" }, device, undefined, true);
+    assert.ok(elsewhere.t === "ack" && elsewhere.status === "failed" && !/No API key/.test(elsewhere.error ?? ""));
   } finally {
     await host.drainAll(1000);
     store.close();

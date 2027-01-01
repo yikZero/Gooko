@@ -514,13 +514,7 @@ export class ConversationHost {
     const refuse = (text: LocalText, extra?: { restarting?: true }) => failedAck(key, pick(text, client?.language), extra);
     // A key seen before is answered from its record first (a retry after a lost answer), before any refusal.
     const previous = this.#store.commandState(key);
-    // Nobody hears what became of a command of another conversation.
-    if (previous && previous.conversation !== id) return refuse(REFUSALS.notSent);
-    if (previous) {
-      const ack = convInput.previousCommandAck(key, previous, this.#inFlight, client?.language);
-      if (ack.status === "duplicate") this.#runtimes.get(id)?.handoff.toldAccepted(key);
-      return ack;
-    }
+    if (previous) return convInput.previousCommandAck(key, id, previous, this.#inFlight, this.#runtimes.get(id)?.handoff, client?.language);
     if (this.#draining) return refuse(REFUSALS.restarting, { restarting: true });
     const row = this.#store.conversation(id);
     const writes = row?.kind === "session" && command.type !== "abort" && command.type !== "answer" && !meta?.onlyIfRunning && !meta?.onlyIfOpen;
@@ -632,8 +626,7 @@ export class ConversationHost {
   received(key: string, id: string, language?: ClientContext["language"]): { readonly received: boolean; readonly error?: string } {
     const previous = this.#store.commandState(key);
     if (previous?.conversation !== id) return { received: false };
-    const { status, error } = convInput.previousCommandAck(key, previous, this.#inFlight, language);
-    if (status === "duplicate") this.#runtimes.get(id)?.handoff.toldAccepted(key);
+    const { status, error } = convInput.previousCommandAck(key, id, previous, this.#inFlight, this.#runtimes.get(id)?.handoff, language);
     return { received: status === "duplicate", ...(error ? { error } : {}) };
   }
 

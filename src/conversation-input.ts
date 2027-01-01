@@ -174,11 +174,18 @@ const TAKEN = new Set(["sent", "delivered", "interrupted", "dismissed"]);
 /** Answers a retried command key from its stored state, before checking live refusal conditions. */
 export function previousCommandAck(
   key: string,
-  previous: { readonly state: string; readonly error: string | null },
+  conversation: string,
+  previous: { readonly state: string; readonly error: string | null; readonly conversation: string },
   inFlight: ReadonlySet<string>,
+  handoff: { toldAccepted(key: string): void } | undefined,
   language?: ClientContext["language"],
 ): Extract<ServerMessage, { readonly t: "ack" }> {
-  if (TAKEN.has(previous.state) || (previous.state === "pending" && inFlight.has(key))) return { t: "ack", key, status: "duplicate" };
+  // Nobody hears what became of a command of another conversation.
+  if (previous.conversation !== conversation) return failedAck(key, pick(REFUSALS.notSent, language));
+  if (TAKEN.has(previous.state) || (previous.state === "pending" && inFlight.has(key))) {
+    handoff?.toldAccepted(key);
+    return { t: "ack", key, status: "duplicate" };
+  }
   const known = previous.state === "failed" || previous.state === "cancelled";
   return failedAck(key, (known && previous.error) || pick(known ? REFUSALS.notSent : REFUSALS.unconfirmed, language));
 }
