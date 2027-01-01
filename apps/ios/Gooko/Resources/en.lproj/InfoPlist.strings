@@ -2,4 +2,4 @@
 "NSLocalNetworkUsageDescription" = "Used to connect directly to the computer running Gooko on your local network.";
 "NSMicrophoneUsageDescription" = "Used to dictate messages. Your voice stays on this device.";
 "NSPhotoLibraryAddUsageDescription" = "Save pictures and videos from a conversation to your photo library.";
-"NSPhotoLibraryUsageDescription" = "Show recent photos and videos so you can choose which ones to attach to a message.";
+"NSPhotoLibraryUsageDescription" = "Used to show your photos and videos so you can choose which ones to attach to a message.";

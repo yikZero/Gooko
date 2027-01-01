@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// The system camera, for a photo to attach: hands back the shot (orientation baked in) or nothing when cancelled.
+/// The system camera, for a photo to attach: hands back the shot (orientation baked in) and is closed by who
+/// gets it, or goes by itself when cancelled.
 struct CameraPicker: UIViewControllerRepresentable {
     let onPhoto: (UIImage) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -27,8 +28,8 @@ struct CameraPicker: UIViewControllerRepresentable {
         func imagePickerController(
             _: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
-            if let image = info[.originalImage] as? UIImage { parent.onPhoto(image) }
-            parent.dismiss()
+            guard let image = info[.originalImage] as? UIImage else { return parent.dismiss() }
+            parent.onPhoto(image)
         }
 
         func imagePickerControllerDidCancel(_: UIImagePickerController) {

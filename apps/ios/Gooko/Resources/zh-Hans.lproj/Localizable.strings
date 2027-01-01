@@ -420,12 +420,7 @@
 "dictation.heard" = "听错的词";
 "dictation.meant" = "替换为";
 "attach.photo" = "照片";
-"attach.media" = "照片和视频";
-"attach.library" = "查看图库";
-"attach.manage" = "管理";
-"attach.recentHere" = "在这里直接选最近的照片";
-"attach.allowAccess" = "允许访问照片";
-"attach.accessOff" = "照片权限已关闭";
+"attach.empty" = "没有照片或视频";
 "attach.openSettings" = "前往系统设置";
 "attach.video" = "视频";
 "attach.addPhotos.one" = "添加 %lld 张照片";
@@ -689,14 +684,19 @@
 "secrets.inject.action" = "保存并授权";
 
 /* Tool Steps & Live Status */
-"tool.risk.delete" = "删除文件";
+"tool.risk.said" = "含%@";
+"tool.risk.delete" = "删除文件或分支";
 "tool.risk.kill" = "结束进程";
 "tool.risk.push" = "推送代码";
 "tool.risk.discard" = "丢弃改动";
-"tool.risk.github" = "改动 GitHub";
-"tool.risk.publish" = "发布包";
-"tool.risk.admin" = "用管理员权限";
-"tool.risk.system" = "改动系统";
+"tool.risk.github" = "更改 GitHub 内容";
+"tool.risk.publish" = "发布 npm 包";
+"tool.risk.admin" = "管理员权限操作";
+"tool.risk.system" = "系统级操作";
+"tool.risk.deleteRoutine" = "删除定时任务";
+"tool.risk.deleteSkill" = "删除技能";
+"tool.risk.deleteReminder" = "请求删除提醒";
+"tool.risk.deleteEvent" = "请求删除日程";
 "tool.listSeparator" = "、";
 "tool.pairSeparator" = "，";
 "tool.quoteFormat" = "「%@」";
@@ -760,8 +760,8 @@
 "tool.verb.checkRuns.running" = "正在查看运行记录%@";
 "tool.verb.checkRun.done" = "查看运行记录 %@";
 "tool.verb.checkRun.running" = "正在查看运行记录 %@";
-"tool.verb.startJob.done" = "后台运行 %@";
-"tool.verb.startJob.running" = "正在后台运行 %@";
+"tool.verb.startJob.done" = "后台运行：%@";
+"tool.verb.startJob.running" = "正在后台运行：%@";
 "tool.verb.checkJobs.done" = "查看后台工作 %@";
 "tool.verb.checkJobs.running" = "正在查看后台工作 %@";
 "tool.verb.waitJobs.done" = "等后台工作结束";

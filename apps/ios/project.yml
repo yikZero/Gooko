@@ -60,7 +60,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         # Localized in Resources/*.lproj/InfoPlist.strings; these are the fallback.
-        NSPhotoLibraryUsageDescription: "Show recent photos and videos so you can choose which ones to attach to a message."
+        NSPhotoLibraryUsageDescription: "Used to show your photos and videos so you can choose which ones to attach to a message."
         NSPhotoLibraryAddUsageDescription: "Save pictures and videos from a conversation to your photo library."
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSCameraUsageDescription: "Used to scan pairing QR codes from Gooko Desktop and take photos in chat."

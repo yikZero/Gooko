@@ -53,7 +53,7 @@ extension ChatRow {
             var shown = triggers.flatMap(\.cards).map { names.session[$0.conversationId] ?? "" }
             for case .process(_, let steps) in segments {
                 for case .tool(_, _, _, _, _, _, let detail?) in steps where detail.label.ref != nil {
-                    shown.append(detail.label.shownTarget(names))
+                    shown.append(detail.label.shownTarget(names, upTo: .max))
                 }
             }
             // A receipt says a changed project by its name too.

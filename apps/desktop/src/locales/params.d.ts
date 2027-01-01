@@ -117,6 +117,7 @@ export interface MessageParams {
   "chat.step.named": { readonly name: string | number; readonly subject: string | number };
   "chat.step.thoughtFor": { readonly duration: string | number };
   "chat.step.thinkingFor": { readonly duration: string | number };
+  "chat.step.risk.said": { readonly risks: string | number };
   "chat.step.lines": { readonly count: number };
   "chat.step.moreLines": { readonly count: number };
   "chat.step.earlierLines": { readonly count: number };
