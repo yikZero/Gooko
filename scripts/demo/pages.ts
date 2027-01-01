@@ -267,10 +267,13 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     const sample = page.locator("[id=Conversation]");
     await sample.getByText("Thinking", { exact: true }).click(WAIT);
     const turn = sample.locator("article").last();
-    // The thought before what it says, in the first steps, and the one still coming in, under the last.
-    await turn.locator("button[aria-expanded=false]").first().click(WAIT);
-    await turn.getByText("先弄清是哪一行在动", { exact: false }).waitFor(WAIT);
+    // The one still coming in, under the line that says it thinks; and the one before, in the step it led to.
+    const closed = turn.locator("[data-step-line][aria-expanded=false]");
+    await closed.last().click(WAIT);
     await turn.getByText("行高带小数", { exact: false }).waitFor(WAIT);
+    await turn.locator("[data-turn-head]").click(WAIT);
+    await closed.last().click(WAIT);
+    await turn.getByText("先弄清是哪一行在动", { exact: false }).waitFor(WAIT);
   });
   return { seen, failures };
 }

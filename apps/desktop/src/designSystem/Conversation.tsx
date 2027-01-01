@@ -141,7 +141,7 @@ function thinkingSample(words: Words): ConversationView {
       },
       { ...at(5), ...result("thinking-b") },
     ],
-    state: { running: true, streaming: true },
+    state: { running: true, streaming: true, turnStartedAt: Date.now() - 12_000 },
     draft: { parts: [{ type: "thinking", text: words.thinking }], dock: { queue: [], handoff: [], notes: [], attention: [], notices: [] } },
   };
 }
