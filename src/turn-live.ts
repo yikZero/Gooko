@@ -226,6 +226,15 @@ export class TurnTeller {
     return diffRevisions((before ?? null) as never, next as never) as Op[];
   }
 
+  /**
+   * The newest entry from before a run. None while its agent has not said where it begins, or that entry is not stored yet:
+   * what is stored by then is of before, also a summary of the conversation that was made for the message.
+   */
+  #beganAfter(id: string, run: runState.Run): number | undefined {
+    if (run.phase === "starting" && run.resumes === undefined) return undefined;
+    return run.after === undefined ? run.fromSeq : this.#store.entryById(id, run.after)?.seq;
+  }
+
   #now(runtime: rt.Runtime): LiveTurn | undefined {
     const store = this.#store;
     const hearing = this.#hearing(runtime);
@@ -237,7 +246,8 @@ export class TurnTeller {
     const now = Date.now();
     // Until something of it is stored, the newest turn is the one before, also when Gooko stored something of its own meanwhile.
     const newest = run && newestTally(this.#home, store, runtime.id);
-    const isStored = run !== undefined && (run.goesOnFrom !== undefined || (newest?.upTo ?? 0) > run.fromSeq);
+    const from = run && this.#beganAfter(runtime.id, run);
+    const isStored = run?.goesOnFrom !== undefined || (from !== undefined && (newest?.upTo ?? 0) > from);
     const tally = isStored ? newest : undefined;
     const began = tally && beganAt(tally);
     // The time its person took is known once their answer is stored.
@@ -248,7 +258,7 @@ export class TurnTeller {
       now,
       before,
       id: tally?.turn,
-      after: isStored ? run.fromSeq : undefined,
+      after: isStored ? (from ?? run?.fromSeq) : undefined,
       since: began === undefined || rests ? undefined : began + (tally?.waitedMs ?? 0),
       tookMs: tally && tookMs(tally),
       queued: runtime.awaitingRoom && store.conversation(runtime.id)?.status !== "preparing",

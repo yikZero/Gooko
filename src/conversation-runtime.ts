@@ -489,14 +489,9 @@ export function adoptQueueUpdate(runtime: Runtime, store: Store, { waiting, take
   const { inFlight } = runtime;
   const read = runtime.queuedItems.find((item) => item.id === taken);
   if (read) {
-    // It is of the run that goes on. Between two it begins the next, which may have a compaction to wait for before its
-    // `agent_start`; a prompt on its way that counted on beginning that one will wait for it.
-    if (inFlight?.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) inFlight.runId = undefined;
-    const isNext = !hasActiveRun(runtime.runs);
-    const run = activeRunOf(runtime.runs) ?? beginStartingRun(runtime.runs, "prompt", store.lastSeq(runtime.id));
-    store.setCommandRunId(read.commandKey, run?.id ?? null);
+    // It is of the run that goes on: one is not over while a message waits for it.
+    store.setCommandRunId(read.commandKey, activeRunOf(runtime.runs)?.id ?? null);
     runtime.handoff.took(read);
-    if (isNext) onRunningChanged?.();
   }
   runtime.queuedItems = arrangeAs(waiting, [...runtime.queuedItems, ...(inFlight ? [inFlight.item] : [])]);
   if (!inFlight || inFlight.taken || !runtime.queuedItems.some((item) => item.id === inFlight.item.id)) return;

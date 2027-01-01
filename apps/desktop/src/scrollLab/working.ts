@@ -386,6 +386,25 @@ export const workingScenarios = (lab: Lab): Record<string, () => Promise<unknown
       truthy("then it folds", [...row.querySelectorAll("[data-step-line]")].filter(shows).length === 0, "");
     },
 
+    /** Woken by something nobody is shown: what it says then is a turn of its own, with its own time, and the one before stays. */
+    async wokenUnseen() {
+      const { entries, steps, run } = await begin();
+      await run(steps);
+      const before = turn();
+      const last = entries.at(-1)!;
+      const at = Date.now() + 7_200_000;
+      const woken = asServed([
+        ...entries,
+        { seq: last.seq + 1, id: "woken", timestamp: at, kind: "hidden", begins: true },
+        { seq: last.seq + 2, id: "later", timestamp: at + 3000, kind: "assistant", parts: [{ type: "text", text: "You are signed in." }] },
+      ]).slice(-2);
+      await lab.apply((v) => ({ ...v, entries: [...v.entries, ...woken], total: v.total + 2 }));
+      await sleep(600);
+      await lab.snap("work-woken-unseen");
+      truthy("it is not the turn before", turn() !== before && !before.textContent.includes("You are signed in."), turn().textContent);
+      truthy("that one is as it was", before.isConnected && before.textContent.includes(ANSWER), before.textContent);
+    },
+
     /** A line opened at work stays open through the next steps, the next thing said, the end, and when one comes back. */
     async openedStepStaysOpen() {
       const { steps, run, at } = await begin();

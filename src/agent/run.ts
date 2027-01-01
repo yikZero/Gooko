@@ -5,7 +5,8 @@ import type { Input } from "./notes.ts";
 
 /** From a run's first message until nothing is left to do. */
 export interface Run {
-  readonly stop: AbortController;
+  /** Another one once an extension has stopped the model and the run goes on with what waits. */
+  stop: AbortController;
   /** Where it is. `answering`: Durable is at work on it. */
   at: RunStep;
   /** All it has left is a question to its person (`Rests`): what goes on after that is another run. */

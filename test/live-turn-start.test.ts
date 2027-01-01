@@ -52,6 +52,7 @@ test("a turn goes on from the moment its run opens, and counts from its own mess
 
   const run = beginStartingRun(runtime.runs, "prompt", 2)!;
   assert.deepEqual([turn()?.now.is, turn()?.id, turn()?.clock], ["starting", undefined, { ms: 0 }], "not from the turn before");
+  onRunAgentStart(runtime.runs, 2);
   say("user", run.startedAt + 400);
   assert.deepEqual([turn()?.id, turn()?.clock], ["e3", { since: run.startedAt + 400 }]);
   say("assistant", run.startedAt + 5_000);
@@ -73,6 +74,7 @@ test("something hidden that is stored before the message does not make the turn 
   const run = beginStartingRun(runtime.runs, "prompt", 2)!;
   keep();
   assert.deepEqual([turn()?.now.is, turn()?.id, turn()?.after, turn()?.clock], ["starting", undefined, undefined, { ms: 0 }]);
+  onRunAgentStart(runtime.runs, 3);
   say("user", run.startedAt + 400);
   assert.deepEqual([turn()?.id, turn()?.clock], ["e4", { since: run.startedAt + 400 }]);
   store.close();
@@ -93,6 +95,7 @@ test("a turn that ended goes on for the apps until its answer is stored, also wh
   assert.equal(turn(), undefined);
   const next = beginStartingRun(runtime.runs, "prompt", 2, "r2", RUN + 3_000)!;
   assert.deepEqual([turn()?.now.is, turn()?.id], ["starting", undefined]);
+  onRunAgentStart(runtime.runs, 2);
   say("user", next.startedAt);
   finishSettlingRun(runtime.runs, "r1");
   assert.equal(turn()?.id, "e3");

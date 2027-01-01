@@ -195,7 +195,7 @@ private struct ChatJobDetail: View {
     var body: some View {
         GookoForm {
             Section {
-                ChatStepCode(code: job.command, font: GookoFont.metaMono).sheetBlockRow()
+                ChatStepCode(code: job.command).sheetBlockRow()
             } header: {
                 HStack {
                     gookoSectionHeader(L10n.t("jobs.command"))
@@ -205,7 +205,7 @@ private struct ChatJobDetail: View {
             }
             Section {
                 if let tail = job.tail {
-                    ChatStepCode(code: tail, font: GookoFont.metaMono).sheetBlockRow()
+                    ChatStepCode(code: tail).sheetBlockRow()
                 } else {
                     Text(L10n.t("jobs.noOutput")).font(GookoFont.body).foregroundStyle(.muted)
                 }
