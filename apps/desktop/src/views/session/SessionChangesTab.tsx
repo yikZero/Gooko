@@ -1,8 +1,7 @@
 // Changes tab inside SessionDetails: working/branch diff scope switch, collapsible file tree, and inline DiffViewer.
 
 import * as stylex from "@stylexjs/stylex";
-import { useQueryClient } from "@tanstack/react-query";
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CodeHead, CopyCodeButton } from "@/components/ui/CodeHead";
@@ -14,17 +13,14 @@ import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconChevronDownMedium, IconChevronTopMedium, IconExclamationTriangle, IconFileText, IconFolder1, IconFolderOpen } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { ConversationInfo, GookoClient, SessionDiffFile, SessionDiffResponse } from "../../client.ts";
+import type { ConversationInfo, GookoClient, SessionDiffFile } from "../../client.ts";
 import { DiffViewer } from "../../components/DiffViewer.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { useRetryOnReconnect } from "../../retryOnReconnect.ts";
 import { FileTree, type TreeNode } from "./FileTree.tsx";
 import { sessionStyles } from "./session.styles.ts";
 import { fileTone } from "./sessionInfo.ts";
-import { useReadAfter } from "./useReadAfter.ts";
-
-type DiffScope = "working" | "branch";
+import { type DiffScope, useSessionDiff } from "./useSessionDiff.ts";
 
 interface DirBuilder {
   name: string;
@@ -162,69 +158,23 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   const [scopeChosen, setScopeChosen] = useState(false);
   if (hasOnlyCommits && !scopeChosen && diffScope === "working") setDiffScope("branch");
 
-  // The last answer shows while it is asked again, as the session's own facts do (useSessionInfo.ts).
-  const queryClient = useQueryClient();
-  const lastKey = useCallback((scope: DiffScope) => ["session-diff", conversationId, workspace ?? "", scope], [conversationId, workspace]);
-  // By scope, so that an answer for the one just left has no part in the one shown.
-  const [diffs, setDiffs] = useState<Partial<Record<DiffScope, SessionDiffResponse>>>(() => ({
-    working: queryClient.getQueryData(lastKey("working")),
-    branch: queryClient.getQueryData(lastKey("branch")),
-  }));
-  const [errors, setErrors] = useState<Partial<Record<DiffScope, string>>>({});
-  const [picked, setPicked] = useState<Partial<Record<DiffScope, string>>>({});
-  const activeDiff = diffs[diffScope];
-  const diffError = errors[diffScope] ?? "";
-  const selectedFile = picked[diffScope] ?? activeDiff?.selectedFile;
-  const pickFile = (path: string) => {
-    setPicked((prev) => ({ ...prev, [diffScope]: path }));
-    loadDiff(diffScope, path, true);
-  };
-  const selectedFileRef = useRef(selectedFile);
-  useLayoutEffect(() => {
-    selectedFileRef.current = selectedFile;
-  }, [selectedFile]);
+  const {
+    diff: activeDiff,
+    error: diffError,
+    selectedFile,
+    pickFile,
+    reload,
+  } = useSessionDiff(client, {
+    conversationId,
+    workspace,
+    scope: diffScope,
+    setup,
+    refreshTick,
+    loading,
+    asking,
+  });
   /** Folders are open until closed, new ones too. */
   const [closedDirs, setClosedDirs] = useState<readonly string[]>([]);
-  const diffReqRef = useRef(0);
-  const fullRefreshInFlightRef = useRef(false);
-
-  const loadDiff = useCallback(
-    (scope: DiffScope, file?: string, fileOnly = false) => {
-      if (setup !== "ready") return;
-      // Never let a fast fileOnly click suppress an in-flight full refresh (which would leave the file list stale).
-      const effectiveFileOnly = fileOnly && !fullRefreshInFlightRef.current;
-      const seq = ++diffReqRef.current;
-      if (!effectiveFileOnly) fullRefreshInFlightRef.current = true;
-      setErrors((prev) => ({ ...prev, [scope]: "" }));
-      client
-        .request("sessions.diff.get", {
-          id: conversationId,
-          ...(workspace ? { workspace } : {}),
-          scope,
-          ...(file ? { file } : {}),
-          ...(effectiveFileOnly ? { fileOnly: true } : {}),
-        })
-        .then((res) => {
-          if (seq !== diffReqRef.current) return;
-          if (!effectiveFileOnly) fullRefreshInFlightRef.current = false;
-          setDiffs((prev) => ({ ...prev, [scope]: res }));
-          queryClient.setQueryData(lastKey(scope), res);
-          setPicked((prev) => ({ ...prev, [scope]: res.selectedFile }));
-        })
-        .catch((reason) => {
-          if (seq !== diffReqRef.current) return;
-          if (!effectiveFileOnly) fullRefreshInFlightRef.current = false;
-          setErrors((prev) => ({ ...prev, [scope]: reason instanceof Error ? reason.message : String(reason) }));
-        });
-    },
-    [client, conversationId, workspace, setup, queryClient, lastKey],
-  );
-
-  // Whenever the tab is seen (React <Activity> suspends effects while it is hidden), and after each answer about the session.
-  useReadAfter(setup === "ready" ? `${diffScope} ${refreshTick}` : undefined, { asking, shown: activeDiff !== undefined, loading }, () =>
-    loadDiff(diffScope, selectedFileRef.current),
-  );
-  useRetryOnReconnect(client, diffError !== "", () => loadDiff(diffScope, selectedFileRef.current));
 
   const fileTree = useMemo(() => buildDiffFileTree(activeDiff?.files ?? []), [activeDiff]);
   const expandedDirs = useMemo(() => fileTree.folderIds.filter((id) => !closedDirs.includes(id)), [fileTree, closedDirs]);
@@ -291,7 +241,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
           title={t("session.diffLoadFailed")}
           error={diffError}
           action={
-            <Button size="sm" variant="secondary" onClick={() => loadDiff(diffScope, selectedFileRef.current)}>
+            <Button size="sm" variant="secondary" onClick={reload}>
               {t("session.refresh")}
             </Button>
           }
@@ -316,7 +266,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
           {diffError && (
             <div {...stylex.props(sessionStyles.diffInlineError)} role="alert">
               <span {...stylex.props(sharedStyles.note, sharedStyles.noteError, sessionStyles.diffInlineErrorNote)}>{diffError}</span>
-              <Button size="sm" variant="ghost" onClick={() => loadDiff(diffScope, selectedFileRef.current)}>
+              <Button size="sm" variant="ghost" onClick={reload}>
                 {t("session.refresh")}
               </Button>
             </div>
