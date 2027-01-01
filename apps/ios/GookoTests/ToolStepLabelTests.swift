@@ -51,7 +51,7 @@ struct ToolStepLabelTests {
             #expect(ToolStepLabel.rawInput(args) == "cd ~/x && pnpm test")
             #expect(ToolStepLabel(verb: .script).text == "运行脚本")
             let cleanUp = ToolStepLabel(verb: .say, target: "清理并重新出图", risks: [.kill], activity: .command)
-            #expect([cleanUp.text, cleanUp.riskWords] == ["清理并重新出图", "结束进程"])
+            #expect([cleanUp.text, cleanUp.riskWords] == ["清理并重新出图", "含结束进程"])
         }
         L10n.withLanguage(.en) {
             let run = ToolStepLabel(verb: .run, target: "pnpm test", activity: .test)
@@ -60,7 +60,9 @@ struct ToolStepLabelTests {
             #expect(ToolStepLabel(verb: .script).text == "Run script")
             let ship = ToolStepLabel(verb: .startJob, target: "Build and ship", risks: [.delete, .push])
             #expect(
-                [ship.text, ship.riskWords] == ["Start background job Build and ship", "Deletes files, Pushes code"])
+                [ship.text, ship.riskWords] == [
+                    "Start background job: Build and ship", "Deletes files or branches, pushes code",
+                ])
         }
     }
 
@@ -140,6 +142,9 @@ struct ToolStepLabelTests {
                     if case .tools(let tools) = row { tools.map(\.words) } else { [] }
                 }
             }
+            // Cut where it is shown, to the room there is.
+            let long = String(repeating: "x", count: 80)
+            #expect(words(StepNames(session: ["s_1": long])) == ["发消息给任务「\(long)」"])
             #expect(words(StepNames()) == ["发消息给任务「s_1」"])
             #expect(words(names) == ["发消息给任务「Fix login flow」"])
             // Only a row that names an id gets a new layout key when names arrive.

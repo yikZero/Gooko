@@ -138,6 +138,7 @@ export interface MessageParams {
   "chat.step.service.readingTarget": { readonly server: string | number; readonly target: string | number };
   "chat.step.service.readTarget": { readonly server: string | number; readonly target: string | number };
   "chat.step.service.tool": { readonly server: string | number; readonly tool: string | number };
+  "chat.step.risk.said": { readonly risks: string | number };
   "chat.step.lines": { readonly count: number };
   "chat.step.moreLines": { readonly count: number };
   "chat.step.earlierLines": { readonly count: number };

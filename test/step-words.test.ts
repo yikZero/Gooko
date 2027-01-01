@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { labelText, riskText, type StepNames, stepKey, stepNamesOf, stepTarget, stepText } from "../apps/desktop/src/components/stepWords.ts";
+import { labelText, notedRiskText, riskText, type StepNames, stepKey, stepNamesOf, stepTarget, stepText } from "../apps/desktop/src/components/stepWords.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zh from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { describeToolStep, type StepVerb, type ToolStep, toolStepOf } from "../src/shared/tool-step.ts";
@@ -56,6 +56,15 @@ describe("a tool step's wording", () => {
       assert.deepEqual({ zh: riskText(say(zh), label), en: riskText(say(en), label) }, risks);
     });
   }
+
+  it("says on the step's own line what reaches others, and that a process ended only in its details", () => {
+    const label = { verb: "say", target: "Start over", risks: ["kill", "push"] } as const;
+    assert.equal(notedRiskText(say(en), label), "Pushes code");
+    assert.equal(notedRiskText(say(zh), { ...label, risks: ["kill"] }), "");
+    assert.equal(riskText(say(zh), label), "含结束进程、推送代码");
+    // A newer server knows another.
+    assert.equal(riskText(say(en), { ...label, risks: ["network" as "push"] }), "");
+  });
 
   it("keeps a described command's own words", () => {
     assert.equal(labelText(say(zh), { verb: "say", target: "Build the app" }, true), "Build the app");

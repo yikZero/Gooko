@@ -14,6 +14,7 @@ import { usePersistedOpen } from "../views/conversation/expandState.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { stepDetailStyles as styles } from "./stepDetail.styles.ts";
+import { riskText } from "./stepWords.ts";
 
 const INPUT_LINES = 4;
 const INPUT_CHARS = 300;
@@ -43,7 +44,9 @@ export const ToolRowDetail = memo(function ToolRowDetail({ step, client, scopeKe
     <div {...stylex.props(styles.detail)}>
       {step.thought && <DetailThought thought={step.thought} client={client} persistKey={persist("toolThought")} />}
       <div {...stylex.props(styles.detailTitle, styles.detailTitleBar, step.thought && styles.detailRule)}>
-        <span {...stylex.props(styles.detailTitleText)}>{command ? t("chat.step.command") : <Facts of={[step.name, t("chat.step.input")]} />}</span>
+        <span {...stylex.props(styles.detailTitleText)}>
+          <Facts of={[...(command ? [t("chat.step.command")] : [step.name, t("chat.step.input")]), riskText(t, step.label)]} />
+        </span>
         {command && <CopyButton value={command} label={t("chat.step.copyCommand")} />}
       </div>
       <DetailText text={input} lines={INPUT_LINES} chars={INPUT_CHARS} from="head" persistKey={persist("toolWhole")} />

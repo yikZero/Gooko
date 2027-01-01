@@ -19,7 +19,7 @@ import { TriggerDetailContent } from "../views/conversation/systemTriggers.tsx";
 import { ToolImageStrip } from "../views/conversation/ToolImageStrip.tsx";
 import { triggerWords } from "../views/conversation/triggerWords.ts";
 import { scopedPersistKey, ThoughtText, ToolRowDetail, thoughtLabel } from "./StepDetail.tsx";
-import { labelText, listedTarget, riskText, type StepNames, stepPlaces, stepText } from "./stepWords.ts";
+import { labelText, lineRiskText, listedTarget, runRiskText, type StepNames, stepPlaces, stepText } from "./stepWords.ts";
 
 /** The names the app knows for the ids tools are given (sessions, assistants, projects), for the lines' words. */
 export const StepNamesContext = createContext<StepNames>({});
@@ -153,7 +153,7 @@ export const StepLine = memo(function StepLine({
       <Line
         text={labelText(t, step.label, running, names) || step.name}
         isNow={isNow}
-        risks={riskText(t, step.label)}
+        risks={lineRiskText(t, step.label)}
         facts={[
           others > 0 && t("chat.step.othersRunning", { count: others }),
           step.waitsForRoom && t("chat.step.waitsForRoom"),
@@ -185,12 +185,15 @@ export const RunLine = memo(function RunLine({ steps, ...of }: LineOf & { steps:
   const first = steps[0]!;
   const [open, setOpen] = usePersistedOpen(scopedPersistKey(of.scopeKey, "run", first.key));
   if (steps.length === 1) return <OwnStepLine {...of} step={first} />;
-  const words = tallyWords(t, steps) ?? `${labelText(t, first.label, false, names) || first.name} ${t("chat.step.ofSteps", { count: steps.length })}`;
+  const tally = tallyWords(t, steps);
+  // Nothing to count: the first by its words, and how many they are.
+  const words = tally ?? `${labelText(t, first.label, false, names) || first.name} ${t("chat.step.ofSteps", { count: steps.length })}`;
+  const labels = steps.map((step) => step.label);
   return (
     <>
       <Line
         text={words}
-        risks={riskText(t, { verb: "say", risks: [...new Set(steps.flatMap((step) => step.label.risks ?? []))] })}
+        risks={runRiskText(t, labels, tally === undefined ? first.label : undefined)}
         facts={[steps.some((step) => step.interrupted) && t("chat.step.interrupted")]}
         open={open}
         onToggle={() => setOpen(!open)}

@@ -149,9 +149,45 @@ function integrationText(t: T, label: Worded, running: boolean): string {
   return stepText(t, "mcp", stepTarget(t, { ...label, subject }), running);
 }
 
-/** A step's line. What it risks is said beside it (`riskText`). */
+/** A step's line. What it risks is said beside it (`lineRiskText`). */
 export const labelText = (t: T, label: Worded, running = false, names: StepNames = {}): string =>
   label.verb === "mcp" ? integrationText(t, label, running) : stepText(t, label.verb, stepTarget(t, label, names), running, stepPlaces(t, [label]));
 
-/** What a described command also does (deleting, pushing…), which its description must not hide; "" for none. */
-export const riskText = (t: T, label: ToolStepLabel): string => (label.risks ?? []).map((risk) => t(RISK_KEY[risk])).join(t("common.listJoin"));
+const riskWords = (t: T, risks: readonly ShellRisk[]): string[] =>
+  // One that only a newer server knows is not said.
+  risks.flatMap((risk) => (RISK_KEY[risk] ? [t(RISK_KEY[risk])] : []));
+
+const notedRisks = (t: T, label: ToolStepLabel): string[] =>
+  riskWords(
+    t,
+    (label.risks ?? []).filter((risk) => risk !== "kill"),
+  );
+
+/** A statement about the command, whether it is over or not: as verbs alone they read as something to click. */
+function said(t: T, risks: readonly string[]): string {
+  if (risks.length === 0) return "";
+  const words = t("chat.step.risk.said", { risks: risks.join(t("common.listJoin")) });
+  return words[0]!.toUpperCase() + words.slice(1);
+}
+
+/** All that a command does beside what its words say (deleting, pushing…), for its details; "" for none. */
+export const riskText = (t: T, label: ToolStepLabel): string => said(t, riskWords(t, label.risks ?? []));
+
+/** What its own words say it deletes: among other steps nothing else would. */
+const DELETES: Partial<Record<StepVerb, PlainMessageKey>> = {
+  deleteRoutine: "chat.step.risk.deleteRoutine",
+  deleteSkill: "chat.step.risk.deleteSkill",
+  deleteReminder: "chat.step.risk.deleteReminder",
+  deleteEvent: "chat.step.risk.deleteEvent",
+};
+
+/** What of it stands on the step's own line: what cannot be taken back, or reaches others. That a command ends a process
+ * is only in its details: nearly always it is one that the same work started. */
+export const lineRiskText = (t: T, label: ToolStepLabel): string => said(t, notedRisks(t, label));
+
+/** What several steps do that how many they are must not hide, each once. `named`: the step whose own words stand there. */
+export function runRiskText(t: T, labels: readonly ToolStepLabel[], named?: ToolStepLabel): string {
+  const key = named && DELETES[named.verb];
+  const deleted = labels.flatMap((label) => DELETES[label.verb] ?? []).filter((each) => each !== key);
+  return said(t, [...new Set([...deleted.map((each) => t(each)), ...labels.flatMap((label) => notedRisks(t, label))])]);
+}
