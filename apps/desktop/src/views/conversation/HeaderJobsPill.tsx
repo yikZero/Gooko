@@ -1,9 +1,10 @@
-// Transient header pill for running background commands: appears only while one or more commands run (or while its
-// popover stays open), showing live elapsed time, recent log tail, and an in-place Stop control.
+// How many background commands run, beside the conversation's title, over a list of them: what each does, how long it has
+// run, the end of its log, and a button to stop it. It says a number and no name, and stays between two commands of one
+// turn: commands follow one another every few seconds, and the header is to stand still meanwhile.
 
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dot } from "@/components/ui/Dot";
 import { Facts } from "@/components/ui/Facts";
@@ -34,12 +35,6 @@ const styles = stylex.create({
     animationDuration: "1.6s",
     animationTimingFunction: "ease-in-out",
     animationIterationCount: "infinite",
-  },
-  pillLabel: {
-    maxWidth: "220px",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
   },
   popup: {
     userSelect: "text",
@@ -225,48 +220,40 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
   client,
   conversationId,
   count,
-  name,
   pendingCount = 0,
-  onOpenChange,
+  turnRuns,
 }: {
   client: GookoClient;
   conversationId: string;
   count: number;
-  /** What the one that runs does; none while several do. */
-  name?: string;
+  /** Ended, and the assistant has not read how: until the turn lets it, or the person answers what it asked. */
   pendingCount?: number;
-  onOpenChange?: (open: boolean) => void;
+  /** Whether the assistant is at work: what has ended is often followed by the next. */
+  turnRuns: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(false);
 
-  const handleOpenChange = useCallback(
-    (next: boolean) => {
-      setOpen(next);
-      onOpenChange?.(next);
-    },
-    [onOpenChange],
-  );
+  const shows = count > 0 || pendingCount > 0 || (shown && (turnRuns || open));
+  if (shows !== shown) setShown(shows);
+  if (!shows) return null;
 
-  if (count <= 0 && pendingCount <= 0 && !open) return null;
-
-  const running = count > 0 && t("chat.runningJobsActive", { count });
-  const waiting = pendingCount > 0 && t("chat.pendingJobsActive", { count: pendingCount });
-  const pillLabel = (count === 1 && name) || running || waiting || t("chat.fromJobs");
+  const running = t("chat.runningJobsActive", { count });
 
   return (
-    <Popover.Root open={open} onOpenChange={handleOpenChange}>
+    <Popover.Root open={open} onOpenChange={setOpen}>
       <Tooltip content={t("chat.fromJobs")} side="bottom" disabled={open}>
         <Popover.Trigger render={<HeaderButton pressed={open} />}>
           <Dot tone="idle" xstyle={count > 0 && styles.liveDot} />
-          <span {...stylex.props(styles.pillLabel)}>{pillLabel}</span>
+          <span>{running}</span>
         </Popover.Trigger>
       </Tooltip>
-      <Popover.Panel align="end" data-menu="" xstyle={styles.popup}>
+      <Popover.Panel data-menu="" xstyle={styles.popup}>
         <div {...stylex.props(styles.popupHead)}>
           <span>{t("chat.fromJobs")}</span>
           <span>
-            <Facts of={[running, waiting]} />
+            <Facts of={[count > 0 && running, pendingCount > 0 && t("chat.pendingJobsActive", { count: pendingCount })]} />
           </span>
         </div>
         <div {...stylex.props(styles.list)}>

@@ -281,9 +281,17 @@ export const ConversationHeader = memo(function ConversationHeader({
   // Until the server's first answer about this session, the room of the button it is likely to bring.
   const awaited = ready && !sessionInfo && !finished && !readOnly && !info?.pr?.open ? (info?.pr ? STEP_LABEL.merge : STEP_LABEL.open_pr) : undefined;
 
-  const [jobsOpenState, setJobsOpenState] = useState<{ readonly id?: string; readonly open: boolean }>({ open: false });
-  const jobsOpen = jobsOpenState.id === info?.id && jobsOpenState.open;
-  const handleJobsOpenChange = useCallback((open: boolean) => setJobsOpenState({ id: info?.id, open }), [info?.id]);
+  // Right after the title, which begins where it always does: what changes on the other side does not push it.
+  const jobsPill = info && !readOnly && (
+    <HeaderJobsPill
+      key={info.id}
+      client={client}
+      conversationId={info.id}
+      count={info.runningJobs ?? 0}
+      pendingCount={info.pendingJobs ?? 0}
+      turnRuns={running}
+    />
+  );
 
   const offlineBadge =
     collapsed && status && status !== "connected" ? <ConnectionBadge status={status} paused={localPaused} onOpen={() => onOpenSettings?.("devices")} /> : null;
@@ -319,18 +327,9 @@ export const ConversationHeader = memo(function ConversationHeader({
             {specialist ? <SpecialistAvatar id={specialist.id} name={specialist.name} avatar={specialist.avatar} size={20} /> : <AssistantAvatar size={20} />}
           </HeaderReveal>
           <HeaderText heading text={assistantName} tip={specialist?.description} xstyle={shellStyles.pageTitleHeading} />
+          {jobsPill}
         </div>
         <div {...stylex.props(shellStyles.pageActions)}>
-          {info && (
-            <HeaderJobsPill
-              key={info.id}
-              client={client}
-              conversationId={info.id}
-              count={info.runningJobs ?? 0}
-              name={info.runningJob}
-              pendingCount={info.pendingJobs ?? 0}
-            />
-          )}
           {historyButton}
           {detailsButton}
         </div>
@@ -339,9 +338,7 @@ export const ConversationHeader = memo(function ConversationHeader({
   }
 
   const dirtyCount = git?.dirty ?? 0;
-  const runningJobs = info?.runningJobs ?? 0;
-  const pendingJobs = info?.pendingJobs ?? 0;
-  const hasContextActions = dirtyCount > 0 || runningJobs > 0 || pendingJobs > 0 || jobsOpen || Boolean(next);
+  const hasContextActions = dirtyCount > 0 || Boolean(next);
 
   const pausedReason = openTask && openTask.attention === "parked" ? openTask : undefined;
   const doneDisabled = Boolean(running || merging || info?.setup === "preparing");
@@ -381,23 +378,13 @@ export const ConversationHeader = memo(function ConversationHeader({
             onOpenDetails={() => onOpenDetailsOn("branch")}
           />
         )}
+        {jobsPill}
       </div>
       {readOnly && <div {...stylex.props(shellStyles.pageActions)}>{historyButton}</div>}
       {info && !readOnly && (
         <div {...stylex.props(shellStyles.pageActions)}>
           {hasContextActions && (
             <div {...stylex.props(pillStyles.actionTools)}>
-              {info && (
-                <HeaderJobsPill
-                  key={info.id}
-                  client={client}
-                  conversationId={info.id}
-                  count={runningJobs}
-                  name={info.runningJob}
-                  pendingCount={pendingJobs}
-                  onOpenChange={handleJobsOpenChange}
-                />
-              )}
               {dirtyCount > 0 && (
                 <Tooltip content={t("session.uncommittedChanges", { count: dirtyCount })} side="bottom">
                   <HeaderButton onClick={() => onOpenDetailsOn("changes")}>
