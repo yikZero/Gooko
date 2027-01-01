@@ -196,6 +196,22 @@ struct PhotoSelectionTests {
     }
 
     @MainActor
+    @Test("Only a tile of the first row reaches above itself, under the bar, and no longer once it stands lower")
+    func firstRow() {
+        let cell = PhotoCell(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        func top(at y: CGFloat) -> CGFloat? {
+            let place = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: 0, section: 0))
+            place.frame = CGRect(x: 0, y: y, width: 100, height: 100)
+            cell.apply(place)
+            cell.layoutIfNeeded()
+            return cell.contentView.subviews.filter { !$0.isHidden }.map(\.frame.minY).min()
+        }
+        #expect(top(at: 0) == -100)
+        #expect(top(at: 102) == 0)
+        #expect(top(at: 0) == -100)
+    }
+
+    @MainActor
     @Test("Three pictures in a row on every upright iPhone, and no larger ones on its side")
     func columns() {
         for width in [320, 375, 386, 402, 440] { #expect(PhotoGridLayout.columns(in: CGFloat(width)) == 3) }

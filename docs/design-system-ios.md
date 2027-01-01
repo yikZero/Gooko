@@ -186,6 +186,10 @@ page:
   come from are icons at the end of the bar, there before and after a choice; the button that adds it stands over the
   pictures, so nothing moves when it comes. What opens over the sheet and is left with nothing goes back to it, with the
   choice as it was.
+- Nor has that sheet a strip of plain ground behind its bar: the pictures go out of focus and pale towards the top, with the
+  blur a chat has under its own bar (`ChatEdgeBlurView`). It ends where the bar does, so the first row, with what was taken a
+  moment ago, is sharp as the sheet opens; what is behind the bar then is that row mirrored upwards. With Reduce Transparency
+  the bar is plain ground. The system's picker cannot be mirrored: its bar is plain until it is scrolled.
 - What is under way turns in the button that asked for it (`busy`).
 - Whatever draws its own button dims while a finger is on it: `.pressable`, or `.pressableFading` if it also fades while it
   cannot be used. Glass that is `.interactive()` answers the finger itself, and a `Menu` does too. In a chat what shows

@@ -75,6 +75,7 @@ struct AttachSheet: View {
         NavigationStack {
             photos
                 .ignoresSafeArea()
+                .overlay { AttachHead() }
                 .overlay(alignment: .bottom) { confirmation.onHeight { confirmationHeight = $0 } }
                 .sheetGround()
                 .navigationBarTitleDisplayMode(.inline)
@@ -146,6 +147,34 @@ struct AttachSheet: View {
 
     private func isOpen(_ source: AttachModel.Source) -> Binding<Bool> {
         Binding(get: { model.source == source }, set: { if !$0, model.source == source { model.source = nil } })
+    }
+}
+
+/// Behind the sheet's bar: the photos go out of focus and pale towards the top, as a chat does under its own bar. The
+/// system's effect for this is not there until something is scrolled, and the sheet is mostly used as it opens.
+private struct AttachHead: View {
+    @Environment(\.accessibilityReduceTransparency) private var isSolid
+
+    var body: some View {
+        GeometryReader { page in
+            let bar = page.safeAreaInsets.top
+            Group {
+                if isSolid { Color(uiColor: PageMetrics.sheetGround) } else { EdgeBlur() }
+            }
+            .frame(height: bar)
+            .offset(y: -bar)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private struct EdgeBlur: UIViewRepresentable {
+        func makeUIView(context _: Context) -> ChatEdgeBlurView {
+            let view = ChatEdgeBlurView(edge: .top)
+            view.fadeLength = 28
+            return view
+        }
+
+        func updateUIView(_: ChatEdgeBlurView, context _: Context) {}
     }
 }
 
