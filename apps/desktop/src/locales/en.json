@@ -612,6 +612,7 @@
   "new.base": "Base branch",
   "new.searchBranches": "Search branches",
   "new.noBranches": "No branches found",
+  "new.noProjects": "No projects found",
   "new.extraDirs": "Extra folders",
   "new.extraDirsHint": "Also give the assistant access to other project folders",
   "new.projectSettings": "Project settings",

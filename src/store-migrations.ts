@@ -5,6 +5,7 @@
 // columns. Once a release has a migration it is never changed (scripts/guard-migrations.mjs): a fix is a new one.
 import type { DatabaseSync } from "node:sqlite";
 import { migration as oneShape } from "./migrations/021-one-shape.ts";
+import { migration as previewLines } from "./migrations/022-preview-lines.ts";
 
 export interface Migration {
   /** One more than the entry before it; never reused or reordered. */
@@ -19,7 +20,7 @@ export interface Migration {
  */
 const BASELINE = 20;
 
-export const MIGRATIONS: readonly Migration[] = [oneShape];
+export const MIGRATIONS: readonly Migration[] = [oneShape, previewLines];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? BASELINE;
 

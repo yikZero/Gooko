@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { buildConversationInfo } from "../src/conversation-runtime.ts";
 import { contextTokens } from "../src/memory/recall.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
@@ -460,6 +461,18 @@ test("conversation preview strips markdown links and images before truncating", 
     } as { id: string },
   ]);
   assert.equal(store.conversation("c")?.lastPreview, "PR #12345 已经处理到只差人工审批，截图 详情见 CI。");
+});
+
+test("a conversation's line keeps what was code: its marks are not taken off a second time where it is shown", () => {
+  const store = testStore(join(scratch("store-preview-code"), "app.sqlite"));
+  store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "c", kind: "main", cwd: "/tmp", title: "c" });
+  store.appendEntries("c", [
+    { id: "a1", type: "message", message: { role: "assistant", content: [{ type: "text", text: "改了 `__init__` 和 `**/*.ts`" }] } } as { id: string },
+  ]);
+  const line = "改了 __init__ 和 **/*.ts";
+  assert.equal(store.conversation("c")?.lastPreview, line);
+  assert.equal(buildConversationInfo(store.conversation("c")!, undefined).preview, line, "in the lists");
+  assert.equal(store.searchIndex.search({ query: "__init__", kinds: ["conversation"] }).conversations[0]?.preview, line, "in the search");
 });
 
 test("a task's pull requests survive a restart", () => {

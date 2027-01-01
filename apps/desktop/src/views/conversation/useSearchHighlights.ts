@@ -2,39 +2,9 @@
 // without changing what React renders, so rows an older page adds later and a reply still streaming get them
 // too: the ranges are found again whenever the messages change.
 import { type RefObject, useEffect } from "react";
-import type { SearchMessageHit } from "../../client.ts";
+import { foldWidth } from "../../../../../src/shared/search-match.ts";
 
 const NAME = "gooko-search";
-const CJK_RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu;
-
-/** Full-width letters and digits as ASCII, one UTF-16 unit for one (as the server's search folds them). */
-const foldWidth = (text: string) => text.replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
-
-/**
- * What to highlight: the query's words, the ones with CJK in pieces as the server checks them (`修复OAuth登录` ->
- * 修复, OAuth, 登录), and what the server marked in the snippets it found.
- */
-export function searchTerms(query: string, hits: readonly Pick<SearchMessageHit, "snippet" | "highlights">[]): string[] {
-  const terms: string[] = [];
-  const piece = (text: string) => text.replace(/^[^\p{L}\p{N}#]+|[^\p{L}\p{N}]+$/gu, "");
-  for (const word of foldWidth(query).trim().split(/\s+/).filter(Boolean)) {
-    if (!word.match(CJK_RUN)) {
-      terms.push(word);
-      continue;
-    }
-    let cursor = 0;
-    for (const m of word.matchAll(CJK_RUN)) {
-      terms.push(piece(word.slice(cursor, m.index)), m[0]);
-      cursor = m.index + m[0].length;
-    }
-    terms.push(piece(word.slice(cursor)));
-  }
-  for (const hit of hits) for (const [start, end] of hit.highlights) terms.push(hit.snippet.slice(start, end));
-  const words = terms.map((term) => foldWidth(term).trim().toLowerCase()).filter(Boolean);
-  return [...new Set(words)].sort((a, b) => b.length - a.length);
-}
-
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Highlights `terms` in the messages (`[data-item-id]`) of the chat column in `page`, until they change or the caller goes. */
 export function useSearchHighlights(page: RefObject<HTMLElement | null>, terms: readonly string[]): void {
@@ -45,7 +15,7 @@ export function useSearchHighlights(page: RefObject<HTMLElement | null>, terms: 
       CSS.highlights.delete(NAME);
       return;
     }
-    const pattern = new RegExp(terms.map(escapeRegExp).join("|"), "gi");
+    const pattern = new RegExp(terms.map((term) => RegExp.escape(term)).join("|"), "gi");
     const itemCache = new WeakMap<Element, Range[]>();
     const dirtyItems = new Set<Element>();
     let fullRescan = true;

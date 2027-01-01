@@ -6,7 +6,7 @@ import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import { DropdownMenu, type DropdownMenuItem, onMenuSearchKeyDown } from "@/components/ui/Menu";
+import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
@@ -152,18 +152,20 @@ export function NewTaskBranchControls({
     }
     if (branchesLoading) return [...topItems, { label: t("chat.loading"), divider: true, disabled: true }];
     const query = branchSearch.trim().toLowerCase();
-    const list = branches.branches.filter((b) => !query || b.toLowerCase().includes(query)).slice(0, 60);
-    if (!list.length) return [...topItems, { label: t("new.noBranches"), divider: true, disabled: true }];
-    return [
-      ...topItems,
-      ...list.map((b, i) => ({
+    const found = branches.branches
+      .filter((b) => !query || b.toLowerCase().includes(query))
+      .slice(0, 60)
+      .map((b, i) => ({
         label: b,
         type: "radio" as const,
-        divider: i === 0,
+        divider: i === 0 && !query,
         checked: b === baseLabel,
         onSelect: () => onChange({ ...options, base: b }),
-      })),
-    ];
+      }));
+    // A search is for a branch: what else the menu offers does not stand before the one found.
+    if (query) return found;
+    if (!found.length) return [...topItems, { label: t("new.noBranches"), divider: true, disabled: true }];
+    return [...topItems, ...found];
   }, [options, onChange, firstGitFolder?.setupFile, branchesLoading, branches.branches, branchSearch, baseLabel, t]);
 
   const activeWorktreeCount = useMemo(() => {
@@ -249,12 +251,11 @@ export function NewTaskBranchControls({
           aria-label={t("new.base")}
           items={branchItems}
           width={260}
-          onOpenChange={(open) => {
-            if (!open) setBranchSearch("");
-          }}
+          empty={t("new.noBranches")}
+          search={options.worktree ? { label: t("new.searchBranches"), value: branchSearch, onChange: setBranchSearch } : undefined}
           header={
             options.worktree ? (
-              <div {...stylex.props(newTaskPillStyles.menuHead)}>
+              <div {...stylex.props(styles.branchName)}>
                 <TextField
                   inputXstyle={sharedStyles.mono}
                   aria-label={t("new.customBranchPlaceholder", { prefix: project.branchPrefix || "feat/" })}
@@ -264,15 +265,6 @@ export function NewTaskBranchControls({
                   clearable
                   onClear={() => onChange({ ...options, branchName: "" })}
                   onChange={(e) => onChange({ ...options, branchName: e.target.value })}
-                />
-                <TextField
-                  aria-label={t("new.searchBranches")}
-                  placeholder={t("new.searchBranches")}
-                  value={branchSearch}
-                  clearable
-                  onClear={() => setBranchSearch("")}
-                  onChange={(e) => setBranchSearch(e.target.value)}
-                  onKeyDown={onMenuSearchKeyDown(true)}
                 />
               </div>
             ) : undefined
@@ -409,6 +401,7 @@ export function NewTaskBranchControls({
 }
 
 const styles = stylex.create({
+  branchName: { paddingBottom: 6 },
   pillWarm: { display: "inline-flex", flex: "none", color: colors.warn },
   configureList: { display: "flex", flexDirection: "column", gap: 12 },
   configureRow: {

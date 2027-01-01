@@ -5,8 +5,8 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { stripAssistantPrefix, stripCommandKeyMarker } from "../gooko/input-format.ts";
-import { foldWidth } from "../search.ts";
 import { safeSlice } from "../shared/message-format.ts";
+import { foldWidth } from "../shared/search-match.ts";
 
 export interface RelatedMemoryScope {
   readonly conversationId: string;

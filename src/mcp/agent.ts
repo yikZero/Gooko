@@ -199,7 +199,7 @@ export const endpoint = (url: string | undefined) => {
   return `${u.protocol}//${u.host}${u.pathname}${u.search ? "?…" : ""}`;
 };
 
-/** One that signs in (`signsIn`) and has not: whether it needs to shows only when it is asked (`pi mcp list` reports `needs-auth`). */
+/** One that signs in (`signsIn`) and has not: whether it needs to shows only when it is asked (src/mcp/sign-in.ts). */
 export function maySignIn(server: Pick<McpServerConfig, "enabled" | "transport" | "headers" | "hasOAuthToken">): boolean {
   return server.enabled && signsIn(server) && !server.hasOAuthToken;
 }

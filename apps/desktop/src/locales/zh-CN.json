@@ -612,6 +612,7 @@
   "new.base": "基础分支",
   "new.searchBranches": "搜索分支",
   "new.noBranches": "没有找到分支",
+  "new.noProjects": "没有找到项目",
   "new.extraDirs": "附加目录",
   "new.extraDirsHint": "同时开放其他项目目录给助手",
   "new.projectSettings": "项目设置",
