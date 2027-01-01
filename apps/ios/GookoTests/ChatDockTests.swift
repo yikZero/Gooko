@@ -59,7 +59,7 @@ private final class DockLab {
         root.view.keyboardLayoutGuide.usesBottomSafeArea = false
         NSLayoutConstraint.activate([
             keyboard.topAnchor.constraint(equalTo: root.view.keyboardLayoutGuide.topAnchor),
-            keyboard.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
+            keyboard.leadingAnchor.constraint(equalTo: root.view.keyboardLayoutGuide.leadingAnchor),
             keyboard.widthAnchor.constraint(equalToConstant: 1), keyboard.heightAnchor.constraint(equalToConstant: 1),
         ])
         let view = page.view!
@@ -76,7 +76,16 @@ private final class DockLab {
             !history.rows.isEmpty && list.contentOffset.y > 0 && keyboard.frame.minY >= root.view.bounds.height
         }
         await history.settled()
-        await settle()
+        // A page left in another window may have taken the keyboard out at the side. It is back in its place once it was away
+        // for as long as that takes, which the frames below do not give it.
+        var isAside = false
+        repeat {
+            await type(true)
+            await settle()
+            isAside = keyboard.frame.minX != 0
+            await type(false)
+            await settle()
+        } while isAside
         let layer = root.view.layer
         CATransaction.flush()
         layer.timeOffset = layer.convertTime(CACurrentMediaTime(), from: nil)
@@ -108,7 +117,7 @@ private final class DockLab {
 
     /// SwiftUI's own animations run on the time of the Mac: they are over after this.
     private func settle() async {
-        try? await Task.sleep(for: .milliseconds(400))
+        try? await Task.sleep(for: .milliseconds(600))
         page.view.layoutIfNeeded()
         CATransaction.flush()
     }
