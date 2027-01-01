@@ -27,6 +27,8 @@ export type MakeScene = (l: (en: string, zh: string) => string) => Scene;
 
 const step = (description: string, command = "true"): Block => ({ tool: "bash", input: { description, command } });
 
+const untilFile = (name: string) => `until [ -e ${name} ]; do sleep 0.1; done`;
+
 export const SCENES: Readonly<Record<string, MakeScene>> = {
   handback: (l) => ({
     about: "tasks report back to Gooko: one with pictures, then two together, one of them failed",
@@ -276,6 +278,25 @@ export const SCENES: Readonly<Record<string, MakeScene>> = {
               { label: l("On Sunday", "周日"), description: l("Time to announce it first", "可以提前发公告") },
             ],
           },
+        ],
+      },
+    ],
+  }),
+
+  jobs: (l) => ({
+    about: "commands in the background that come and go: `next` starts one, then another, and a file `.first` or `.second` in the task's folder ends it",
+    sessions: [
+      {
+        id: "scene-jobs",
+        title: l("Test the search", "测试搜索"),
+        project: "scenes",
+        branch: "alice/search-tests",
+        createdMinutesAgo: 2,
+        runs: l("Run the search tests in the background.", "在后台跑一下搜索的测试。"),
+        answers: [
+          { held: true, blocks: [{ tool: "start_job", input: { command: untilFile(".first"), description: l("Run the unit tests", "跑单元测试") } }] },
+          { held: true, blocks: [{ tool: "start_job", input: { command: untilFile(".second"), description: l("Build the app", "构建应用") } }] },
+          { held: true, blocks: [{ text: l("Both are done.", "两项都跑完了。") }] },
         ],
       },
     ],

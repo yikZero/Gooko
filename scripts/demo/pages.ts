@@ -3,13 +3,16 @@
 // an update loops; the built app is silent about it.
 //   pnpm test:pages [--lang zh-CN]
 //   pnpm test:pages --shots <dir>    # also a picture of each in light and dark; in English and Chinese without --lang
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import type { Locator, Page } from "playwright-core";
-import { type DemoLanguage, story } from "./story.ts";
-import { startDemo, wordsOf } from "./window.ts";
+import type { Locator } from "playwright-core";
+import { askDemo } from "./control.ts";
+import { SCENES } from "./scenes.ts";
+import { demoPlaces } from "./seed.ts";
+import { type DemoLanguage, type DemoSession, story } from "./story.ts";
+import { type RunningDemo, startDemo, wordsOf } from "./window.ts";
 
 const { values: options } = parseArgs({ options: { lang: { type: "string" }, shots: { type: "string" } } });
 const languages = (options.lang ? [options.lang] : options.shots ? ["en", "zh-CN"] : ["en"]) as DemoLanguage[];
@@ -22,7 +25,7 @@ interface Failure {
   readonly error: string;
 }
 
-async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ readonly seen: number; readonly failures: readonly Failure[] }> {
+async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage): Promise<{ readonly seen: number; readonly failures: readonly Failure[] }> {
   const words = wordsOf(language);
   const failures: Failure[] = [];
   let seen = 0;
@@ -82,6 +85,9 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     }
   };
   const button = (name: string) => page.getByRole("button", { name, exact: true });
+  /** The header's button over the background work, while it says that `count` run. */
+  const background = (count: number) =>
+    button(count === 1 ? words["chat.runningJobsActiveOne"]! : words["chat.runningJobsActive"]!.replace("{count}", String(count)));
 
   // Again from the start, now that somebody listens.
   const start = async () => {
@@ -153,7 +159,7 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     };
     await page.getByRole("tab", { name: words["session.tabBranch"]!, exact: true }).click(WAIT);
     await endInView(page.getByText(new RegExp(`^~/.*/${working.id}$`)), new RegExp(`^~/\\S+/${working.id}$`));
-    await button(story(language).working.job).click(WAIT);
+    await background(1).click(WAIT);
     await endInView(page.getByText(/^\/.*\/job_\w+\.log$/), /^\/\S+\/job_\w+\.log$/);
     await page.keyboard.press("Escape");
   });
@@ -179,6 +185,85 @@ async function walk(page: Page, url: string, language: DemoLanguage): Promise<{ 
     if (!(await box.innerText()).includes("queued")) throw new Error("the message is gone");
     await box.press("ControlOrMeta+a");
     await box.press("Backspace");
+  });
+  // Commands follow one another all day: were the header to make room for each, a press would land beside what it was
+  // meant for.
+  const places = (parts: Readonly<Record<string, Locator>>) =>
+    Promise.all(Object.entries(parts).map(async ([part, el]) => [part, (await el.boundingBox(WAIT))!] as const));
+  /** That these stand where they did `before`, those of them that were there. */
+  const stand = async (when: string, parts: Readonly<Record<string, Locator>>, before: Awaited<ReturnType<typeof places>>) => {
+    await sleep(SETTLE_MS);
+    for (const [part, now] of await places(parts)) {
+      const was = before.find(([name]) => name === part)![1];
+      // The list grows and shrinks with what is in it.
+      const moved = [now.x - was.x, now.y - was.y, part === "the list" ? 0 : now.width - was.width];
+      if (moved.some((by) => Math.abs(by) > 0.5)) throw new Error(`${when}, ${part} moved (x, y, width): ${moved.map((by) => by.toFixed(1)).join(", ")}`);
+    }
+  };
+  const header = (title: string) => ({
+    "the title": page.getByRole("heading", { level: 1, name: title, exact: true }),
+    search: button(words["history.title"]!),
+    "the menu": page.locator("header").getByRole("button", { name: words["session.more"]!, exact: true }),
+  });
+  const ended = button(words["chat.jobsEnded"]!);
+  const inFolder = (session: DemoSession, ...path: string[]) => join(demoPlaces(folder).home, "worktrees", session.project!, session.id, ...path);
+  await visit("background work comes and goes", async () => {
+    const scene = SCENES.jobs!((en, zh) => (language === "zh-CN" ? zh : en)).sessions![0]!;
+    /** The model gives its next answer, as soon as it is asked for one. */
+    const next = async () => {
+      for (const deadline = Date.now() + WAIT.timeout; ; await sleep(100)) {
+        try {
+          return await askDemo(dirname(folder), basename(folder), "next");
+        } catch (error) {
+          if (Date.now() > deadline) throw error;
+        }
+      }
+    };
+    await page.locator(`button[data-conversation-id="${scene.id}"]`).click(WAIT);
+    const around = header(scene.title);
+    await around["the title"].waitFor(WAIT);
+    await sleep(SETTLE_MS);
+    const before = await places(around);
+    await next();
+    await background(1).waitFor(WAIT);
+    await stand("with a command begun", around, before);
+    const withOne = [...before, ...(await places({ "the button": background(1) }))];
+    await next();
+    await background(2).waitFor(WAIT);
+    await stand("with a second one", { ...around, "the button": background(2) }, withOne);
+    writeFileSync(inFolder(scene, ".first"), "");
+    await background(1).waitFor(WAIT);
+    await stand("with one of two ended", { ...around, "the button": background(1) }, withOne);
+    writeFileSync(inFolder(scene, ".second"), "");
+    // The turn goes on, and the header is not to speak of work that is over.
+    await background(1).waitFor({ state: "hidden", ...WAIT });
+    await stand("with none left", around, before);
+    for (const left of [background(0), ended]) if (await left.isVisible()) throw new Error("the button is there with nothing running");
+    await next();
+  });
+  await visit("background work ends while its list is open", async () => {
+    const working = story(language).sessions.find((session) => session.runs)!;
+    await page.locator(`button[data-conversation-id="${working.id}"]`).click(WAIT);
+    const around = header(working.title);
+    const list = page.locator("[data-menu]").filter({ hasText: story(language).working.job });
+    await background(1).click(WAIT);
+    await list.waitFor(WAIT);
+    await sleep(SETTLE_MS);
+    const before = await places({ ...around, "the button": background(1), "the list": list });
+
+    writeFileSync(inFolder(working, "src", "prepared.ts"), "export {};\n");
+    // As the window does when one comes back to it: that is when it asks for the changes of a task at work.
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.locator("header").getByText("+1", { exact: true }).waitFor(WAIT);
+    await stand("with files changed", { ...around, "the button": background(1), "the list": list }, before);
+
+    await list.getByRole("button", { name: words["composer.stop"]!, exact: true }).click(WAIT);
+    await ended.waitFor(WAIT);
+    await stand("with the last command ended", { ...around, "the button": ended, "the list": list }, before);
+
+    await page.keyboard.press("Escape");
+    await ended.waitFor({ state: "hidden", ...WAIT });
+    await stand("with the list closed", around, before);
   });
   // By the time it is let go of, the row has slid under the pointer: were it not taken there, the drop would be called off.
   await visit("assistant dragged to the end", async () => {
@@ -283,9 +368,9 @@ if (options.shots) mkdirSync(options.shots, { recursive: true });
 // One after the other: in a new checkout the first start downloads Electron, which two at once would write over each other.
 for (const language of languages) {
   try {
-    const demo = await startDemo(language);
+    const demo = await startDemo(language, "jobs");
     try {
-      const { seen, failures } = await walk(demo.page, demo.url, language);
+      const { seen, failures } = await walk(demo, language);
       for (const { page: name, error } of failures) console.error(`✗ ${name}: ${error}`);
       console.log(failures.length ? `${failures.length} errors on ${seen} pages (${language})` : `✓ ${seen} pages, no errors (${language})`);
       failed ||= failures.length > 0;
