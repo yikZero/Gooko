@@ -716,8 +716,7 @@ export class Session {
     this.#tools.calls.endRun();
     if (aborted) this.#ended(false);
     await this.#core.told;
-    // It failed beside a question, on which it rests now.
-    if (this.#run !== run) return;
+    if (this.#run !== run) return; // It failed beside a question, on which it rests now.
     this.#turn.to({ is: "settling", after: [] });
     let after: ReturnType<Turn["ended"]>;
     try {
@@ -728,10 +727,11 @@ export class Session {
       after = this.#turn.ended();
     }
     for (const send of after) await send();
-    // Also what came since it was last asked what waits; a Stop leaves it where it is.
-    const left = (!aborted && stops === this.#stops) || this.#goesOn ? await this.#reading.peek(["steer", "followUp"]) : undefined;
-    // A run begun during a compaction in between takes what waits.
-    if (!left || this.#run || this.#turn.isEnding) return this.#becameIdle();
+    // What waits is left where it is seen until a compaction is over, by a Stop, and to a run that began meanwhile.
+    await this.#compactor.over();
+    const goesOn = () => ((!aborted && stops === this.#stops) || this.#goesOn) && !this.#ends && !this.#run && !this.#turn.isEnding;
+    const left = goesOn() ? await this.#reading.peek(["steer", "followUp"]) : undefined;
+    if (!left || !goesOn()) return this.#becameIdle();
     await this.#startQueued(left);
   }
 

@@ -104,13 +104,13 @@ struct InTurnAskTests {
                 }
             }
             let waits = LiveTurn.at(.asking(callId: "ask"), waits: ["ask"])
-            #expect(said([asking], waits) == ["still", "等你回答", "读样式"])
-            #expect(said([asking], .at(.thinking(part: nil))) == ["moves", "处理中 5 秒", "思考中"])
+            #expect(said([asking], waits) == ["等你回答", "still", "读样式"])
+            #expect(said([asking], .at(.thinking(part: nil))) == ["处理中 5 秒", "moves", "思考中"])
             // One that asked and did nothing else has its head alone.
             let bare: DisplayItem = .assistant(
                 id: "a1", segments: [], toolImages: [], files: [:], asks: TurnAsks(asked: true),
                 facts: TurnFacts(turn: "t", cardAt: 0))
-            #expect(said([bare], waits) == ["still", "等你回答"])
+            #expect(said([bare], waits) == ["等你回答", "still"])
         }
     }
 }

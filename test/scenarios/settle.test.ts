@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { SETTLE_CHECK_SYSTEM_PROMPT } from "../../extensions/settle-check.ts";
 import type { ScriptedCall, WireReply } from "../fixtures/mock-anthropic.ts";
 import { systemText } from "../fixtures/mock-anthropic.ts";
-import { dock, gate, idle, inFolder, settled, shown, status, taken, waiting } from "./control.ts";
+import { dock, gate, idle, inFolder, settled, shown, status, taken } from "./control.ts";
 import { type Stage, scenario } from "./stage.ts";
 import { newResults } from "./work.ts";
 
@@ -99,18 +99,33 @@ scenario("settle/stopped-during-the-check", ON, async (lab) => {
 
 scenario("settle/a-message-during-the-check", ON, async (lab) => {
   const id = await lab.session();
-  const verdict = gate();
-  lab.plan(id, [{ calls: [WRITE] }, "It is done and tested.", { text: ["VERDICT: concern", "\n- No test ran."], hold: verdict.opened }]);
+  const never = new Promise<void>(() => {});
+  lab.plan(id, [
+    { calls: [WRITE] },
+    "It is done and tested.",
+    { text: ["VERDICT: concern", "\n- too late"], hold: never },
+    "That is done too.",
+    "VERDICT: concern\n- No test ran.",
+    "I ran it now.",
+  ]);
   await lab.send(id, { type: "prompt", message: "write the file and test it" });
   await lab.until(() => checks(lab, id) === 1, "the check to start");
   const before = lab.seen(id, "agent_settled");
   assert.equal(taken(await lab.send(id, { type: "follow_up", message: "one more thing" })), "queued");
-  assert.deepEqual(waiting(lab, id), ["follow_up: one more thing"]);
-  verdict.open();
+  // The answer was given: who writes now is answered without waiting for the check, which comes once all of it is done.
   await settled(lab, id, before);
-  assert.ok(JSON.stringify(lab.requests(id)[3]?.body.messages).includes("No test ran"), "the concern first");
-  assert.equal(shown(lab, id).at(-1), "assistant: echo: one more thing");
-  assert.equal(shown(lab, id).filter((line) => line === "user: one more thing").length, 1);
+  const [, , , answer, check, last] = lab.requests(id).map(({ body }) => JSON.stringify(body.messages));
+  assert.match(answer!, /one more thing/);
+  assert.equal(checks(lab, id), 2);
+  assert.match(check!, /write the file and test it.*one more thing/, "it reads both");
+  assert.match(last!, /No test ran/, "what it found is not lost");
+  assert.deepEqual(shown(lab, id).slice(-4), [
+    "assistant: It is done and tested.",
+    "user: one more thing",
+    "assistant: That is done too.",
+    "assistant: I ran it now.",
+  ]);
+  assert.doesNotMatch(last!, /too late/);
 });
 
 // --- The closing message, read for the task's list ---------------------------------------------------------------------
