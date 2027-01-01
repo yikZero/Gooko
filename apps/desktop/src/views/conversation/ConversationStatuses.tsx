@@ -5,14 +5,12 @@ import { IconExclamationTriangle } from "@/icons/central";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import type { QueuedMessage } from "../../../../../src/protocol.ts";
 import { cut } from "../../../../../src/shared/message-format.ts";
-import { type ProcessStep, TurnProcess } from "../../components/TurnProcess.tsx";
+import { TurnHead } from "../../components/TurnWork.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { conversationStyles as styles } from "./conversation.styles.ts";
 import { EntryBoundary, Gap } from "./EntryBoundary.tsx";
 import { NotesLine } from "./NotesLine.tsx";
-
-const EMPTY_PROCESS_STEPS: readonly ProcessStep[] = [];
 
 /** Between two turns: the line that says so once it is done (`CompactionItem`), in its place from the start. */
 export function CompactionStatus({ gap, overflow }: { gap: number; overflow: boolean }) {
@@ -21,7 +19,7 @@ export function CompactionStatus({ gap, overflow }: { gap: number; overflow: boo
     <>
       <Gap px={gap} />
       <div {...stylex.props(styles.msgAssistant)}>
-        <TurnProcess steps={EMPTY_PROCESS_STEPS} active activeLabel={overflow ? t("chat.organizingMemoryOverflow") : t("chat.organizingMemory")} />
+        <TurnHead active facts={[overflow ? t("chat.organizingMemoryOverflow") : t("chat.organizingMemory")]} />
       </div>
     </>
   );

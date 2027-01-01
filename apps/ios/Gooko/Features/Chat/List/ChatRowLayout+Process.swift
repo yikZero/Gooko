@@ -78,7 +78,7 @@ enum ChatProcessRow {
                 let words = detail?.label.text(running: isRunning, names: names, upTo: .max) ?? summary
                 let tool = ChatToolRow(
                     id: id, name: name, words: words,
-                    risks: ToolStepLabel.said(detail?.label.notedRisks.map(\.words) ?? []), isError: isError,
+                    risks: ToolStepLabel.said(detail?.label.lineRisks.map(\.words) ?? []), isError: isError,
                     output: output, isRunning: isRunning,
                     detail: detail, images: imagesByCall[id] ?? [])
                 if case .tools(let previous) = rows.last {
@@ -155,7 +155,7 @@ extension ChatRowLayoutEngine.Builder {
         if !spinning { label = Facts.line([label, stoppedSuffix]) }
         let triggerFailedDot: UIColor? =
             unanswered && !spinning && triggers.last?.turnFailed == true ? .tertiaryLabel : nil
-        // Finished headers always stay icon-less (clean text + subtle chevron, matching Desktop TurnProcess).
+        // Finished headers always stay icon-less (clean text + subtle chevron, matching Desktop TurnWork).
         disclosureHeader(
             key: key,
             title: label,

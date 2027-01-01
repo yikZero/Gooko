@@ -58,7 +58,7 @@ export function TurnEndLine({
   onRetry?: () => Promise<unknown>;
   /** The turn's say in how far the replies stand from what is above them. */
   repliesXstyle?: XStyle;
-  /** True when the turn has a visible TurnProcess header that already carries historical stopped/cut/truncated labels. */
+  /** True when the turn has a visible head (TurnWork.tsx) that already carries historical stopped/cut/truncated labels. */
   hasProcess?: boolean;
   /** The owner's way to the proxy setting (Computer & devices) or the sign-ins (Models); none for a member. */
   onOpenSettings?: (section: "devices" | "models") => void;

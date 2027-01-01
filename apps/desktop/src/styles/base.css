@@ -1,4 +1,4 @@
-/* The step window's edge fades (TurnProcess): registered so their lengths animate instead of jumping */
+/* The step window's edge fades (TurnWork): registered so their lengths animate instead of jumping */
 @property --gooko-fade-top {
   syntax: "<length>";
   inherits: false;

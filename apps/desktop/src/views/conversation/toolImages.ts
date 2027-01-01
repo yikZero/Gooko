@@ -3,7 +3,7 @@
 import type { FileObject, ProjectedEntry } from "../../../../../src/protocol.ts";
 import { isRenderableInlineImageMime } from "../../../../../src/shared/media-type.ts";
 
-/** A picture for the strip (the same shape as TurnProcess's `ProcessImage`). */
+/** A picture for the strip (the same shape as `ProcessImage`, turnAssembly.ts). */
 export interface ToolImage {
   readonly key: string;
   readonly file: FileObject;

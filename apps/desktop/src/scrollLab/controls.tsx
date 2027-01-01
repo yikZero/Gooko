@@ -5,12 +5,12 @@ import type { PendingDecision } from "../../../../src/protocol.ts";
 import type { GookoClient } from "../client.ts";
 import { DecisionCard } from "../components/DecisionCard.tsx";
 import { Markdown } from "../components/Markdown.tsx";
-import { TurnProcess } from "../components/TurnProcess.tsx";
 import { Select } from "../components/ui/Select.tsx";
 import { DecisionDrafts, decisionDrafts, type SendAnswers, type Sent } from "../decisionDraft.ts";
 import { t } from "../i18n.ts";
 import { Composer } from "../views/Composer.tsx";
 import { useDecisionDock } from "../views/conversation/useDecisionDock.ts";
+import { OverTurn } from "./overTurn.tsx";
 
 interface Lab {
   readonly root: Root;
@@ -49,8 +49,8 @@ export const controlScenarios = ({ root, client, sleep, truthy, atMost }: Lab): 
 
   /** Many steps show in a window that scrolls: closing it, the page never grows to the height of them all. */
   async manyStepsClose() {
-    const steps = Array.from({ length: 40 }, (_, i) => ({ kind: "narration" as const, key: `n${i}`, text: `Step ${i}` }));
-    flushSync(() => root.render(<TurnProcess client={client} steps={steps} durationMs={52_000} />));
+    const segments = Array.from({ length: 40 }, (_, i) => ({ kind: "text" as const, key: `n${i}`, text: `Step ${i}` }));
+    flushSync(() => root.render(<OverTurn client={client} segments={segments} />));
     await sleep(100);
     const head = document.querySelector<HTMLElement>("button[aria-expanded]")!;
     const height = () => head.parentElement!.getBoundingClientRect().height;
@@ -65,21 +65,6 @@ export const controlScenarios = ({ root, client, sleep, truthy, atMost }: Lab): 
     }
     truthy("the steps were open, and closed", open > 300 && height() < 60, `${open}, then ${height()}`);
     atMost("no higher than when they were open", most - open, 0.5);
-  },
-
-  /** A turn that only thinks so far shows its head and the thought, with no piece of the steps' line between them. */
-  async thinkingHasNoRows() {
-    const thought = { kind: "thinking" as const, key: "t", text: "Checking what is left in the folder first.", streaming: true, startedAt: Date.now() };
-    const done = { kind: "narration" as const, key: "n", text: "Looked through the folder." };
-    const draw = (steps: Parameters<typeof TurnProcess>[0]["steps"]) =>
-      flushSync(() => root.render(<TurnProcess client={client} steps={steps} active autoOpen startedAt={Date.now()} />));
-    const rows = () => document.querySelector<HTMLElement>("button[aria-expanded]")!.nextElementSibling!.getBoundingClientRect().height;
-    draw([thought]);
-    await sleep(400);
-    atMost("nothing between the head and the thought", rows(), 0);
-    draw([done, thought]);
-    await sleep(400);
-    truthy("the first step shows", rows() > 20, `${rows()}`);
   },
 
   /** A diagram taller than a message gives it is made to fit: its last step is not cut off. */

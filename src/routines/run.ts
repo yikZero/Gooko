@@ -326,31 +326,33 @@ export function endForModel(ended: RunEnd): Record<string, unknown> {
   return { run: runId, ...rest };
 }
 
-const OVER = {
-  running: { en: "Running", zh: "运行中" },
-  ok: { en: "Done", zh: "完成" },
-  notified: { en: "Done", zh: "完成" },
-  proceed: { en: "Done", zh: "完成" },
-  skipped: { en: "Skipped", zh: "已跳过" },
-  skip: { en: "Skipped", zh: "已跳过" },
-  blocked: { en: "Blocked", zh: "受阻" },
-  error: { en: "Failed", zh: "失败" },
-} as const satisfies Record<RunEnd["status"], { en: string; zh: string }>;
+/** In words that follow the routine's name and a colon ("Morning brief: Manual run finished"), so with none of their own. */
+const RUN_OVER = {
+  running: { en: "Manual run is still in progress", zh: "手动运行仍在进行中" },
+  ok: { en: "Manual run finished", zh: "手动运行已完成" },
+  notified: { en: "Manual run finished", zh: "手动运行已完成" },
+  skipped: { en: "Manual run was skipped", zh: "手动运行已跳过" },
+  blocked: { en: "Manual run was blocked", zh: "手动运行受阻" },
+  error: { en: "Manual run failed", zh: "手动运行失败" },
+} as const;
+const PRECHECK_OVER = {
+  proceed: { en: "Pre-check test finished (would run)", zh: "前置检查试运行已完成，会继续执行" },
+  skip: { en: "Pre-check test finished (would skip)", zh: "前置检查试运行已完成，会跳过" },
+  error: { en: "Pre-check test failed", zh: "前置检查试运行失败" },
+} as const;
 
 /**
  * What the assistant that ran a routine by hand is told once a run that outlasted its call is over. The first line is the
  * one its person sees (see above). `here`: the routine's results go to that assistant's conversation.
  */
 export function runOverNote(schedule: ScheduleInfo, ended: RunEnd, here: boolean, language: ClientLanguage | undefined): string {
-  const over = OVER[ended.status];
   if ("output" in ended) {
-    const line = pick({ en: `Pre-check tried: ${over.en}`, zh: `前置检查试运行：${over.zh}` }, language);
-    return `${line}\nThe precheck of routine ${schedule.id} you tried is over: ${ended.status}, exit code ${ended.exitCode ?? "none"}.\n${cut(ended.output, 4000)}`;
+    return `${pick(PRECHECK_OVER[ended.status], language)}\nThe precheck of routine ${schedule.id} you tried is over: ${ended.status}, exit code ${ended.exitCode ?? "none"}.\n${cut(ended.output, 4000)}`;
   }
   const went = ended.status === "ok" || ended.status === "notified";
   const shown = here && went && (schedule.delivery === "conversation" || ended.status === "notified");
   return [
-    pick({ en: `Run by hand: ${over.en}`, zh: `手动运行：${over.zh}` }, language),
+    pick(RUN_OVER[ended.status], language),
     `The run of routine ${schedule.id} you started is over: ${ended.status}.${ended.runId ? ` list_schedules with run: ${ended.runId} reads all of it.` : ""}`,
     ...(shown ? ["What it found is in this conversation already: do not repeat it to your person."] : ended.summary ? [cut(ended.summary, 1000)] : []),
   ].join("\n");

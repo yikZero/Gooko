@@ -8,7 +8,7 @@ import { latestReceipts, type ToolReceipt } from "../../../src/shared/receipts.t
 import type { ToolStep } from "../../../src/shared/tool-step.ts";
 import type { AskQuestion } from "./decisions.ts";
 import type { NestedCalls } from "./toolSummary.ts";
-import { type NarrationThought, resolveTurnStop, type TurnStop } from "./turnFolding.ts";
+import { resolveTurnStop, type TurnStop } from "./turnFolding.ts";
 import { collectCallImages, shownInAnswer } from "./views/conversation/toolImages.ts";
 import type { TriggerTimelineItem } from "./views/conversation/triggerLinking.ts";
 import type { TriggerView } from "./views/conversation/triggerWords.ts";
@@ -47,14 +47,6 @@ export type ProcessStep =
       duration?: number;
       /** When the thought now streaming began. */
       startedAt?: number;
-    }
-  | {
-      kind: "narration";
-      key: string;
-      text: string;
-      files?: Readonly<Record<string, FileObject>>;
-      /** The thought it was written after (folded onto it, settled turns only). */
-      thought?: NarrationThought;
     }
   | {
       kind: "tool";

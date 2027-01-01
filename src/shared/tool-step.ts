@@ -88,7 +88,7 @@ const NAMED_FIELDS = [
 ];
 const OPAQUE_FIELD = /(id|uuid|token|secret|password|authorization|key|cursor)$/i;
 
-/** Extracts a single quiet summary line from tool arguments so TurnProcess rows show what ran instead of empty labels. */
+/** Extracts a single quiet summary line from tool arguments so a step's line shows what ran instead of an empty label. */
 export function summarizeToolCall(name: string, args: unknown): string | undefined {
   const record = asRecord(args);
   if (!record) {
@@ -344,7 +344,7 @@ export interface ToolStepLabel {
   readonly group?: StepGroup;
   /** Preparation the owner need not see once it worked: looking up a tool. */
   readonly minor?: boolean;
-  /** What a described command does that a description must not hide (deleting, pushing, ending processes). */
+  /** What a command does that neither a description nor a count of steps must hide (deleting, pushing, ending processes). */
   readonly risks?: readonly ShellRisk[];
 }
 
@@ -360,10 +360,11 @@ export function describeToolStep(name: string, args: unknown): ToolStepLabel {
   if (SHELL_NAMES.has(lower) || lower.endsWith("_bash")) {
     const command = record ? (stringField(record, ["command", "cmd", "script"]) ?? "") : typeof args === "string" ? args : "";
     const said = record ? stringField(record, ["description"]) : undefined;
-    if (!said) return describeShell(command);
-    // A description never hides a command that deletes, pushes or kills: said in words, the command in the details.
+    // Neither a description nor the number of steps hides a command that deletes, pushes or kills. Without a description
+    // the line is the command itself: the apps say its risks among others, where it does not show.
+    const label: ToolStepLabel = said ? { verb: "say", target: firstLine(said, 96) } : describeShell(command);
     const risks = shellRisks(command);
-    return { verb: "say", target: firstLine(said, 96), ...(risks.length ? { risks } : {}) };
+    return risks.length ? { ...label, risks } : label;
   }
   if (lower === "codemode") {
     const source = typeof args === "string" ? args : record ? (stringField(record, ["code", "script", "source", "input"]) ?? "") : "";
