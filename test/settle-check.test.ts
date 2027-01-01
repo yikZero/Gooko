@@ -220,6 +220,7 @@ function harness(config: unknown, answer: { text?: string; stopReason?: string; 
   const ctx = {
     model,
     signal: undefined,
+    hasPendingMessages: () => false,
     modelRegistry: {
       find: () => undefined,
       getAvailable: () => [model],

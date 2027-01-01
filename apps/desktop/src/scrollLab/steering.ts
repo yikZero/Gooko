@@ -122,7 +122,7 @@ export const steeringScenarios = (lab: Lab): Record<string, () => Promise<unknow
     await lab.reopen(liveTurn({ is: "thinking" }, { id: entry.id, after }));
     lab.atMost("also when the conversation is opened anew", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
     const [, next] = asServed([entry, { ...answer, seq: answer.seq + 1, id: "answer-to-it" }]);
-    await lab.apply(stores([next!], liveTurn({ is: "closing" }, { id: entry.id, after })));
+    await lab.apply(stores([next!], liveTurn({ is: "closing", answered: true }, { id: entry.id, after })));
     await lab.sleep(500);
     lab.atMost("also as the next is answered", Math.abs(lab.row(above)!.getBoundingClientRect().height - kept), lab.hold);
     await lab.apply((v) => ({ ...v, turn: undefined }));

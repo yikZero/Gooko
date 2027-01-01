@@ -213,6 +213,8 @@ export function settleCheck(pi: ExtensionAPI, host: HostCall, current = recordRu
       message: checkRequest(requests, run.messages),
       timeoutMs: CHECK_TIMEOUT_MS,
     });
+    // A message came meanwhile, and the run goes on with it: it is checked where that ends.
+    if (answer === undefined && ctx.hasPendingMessages()) checked = undefined;
     const verdict = parseVerdict(answer ?? "");
     if (verdict.verdict === "ok") return undefined;
     return {

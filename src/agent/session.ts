@@ -135,7 +135,7 @@ export class Session {
       note: (message, options) => this.#sendCustom(message, options),
       say: (text, images, mode, expand) => this.prompt(text, { images, queue: mode && { mode }, source: "extension" }, expand),
       isIdle: () => this.#isIdle,
-      getSignal: () => this.#run?.stop.signal,
+      getSignal: () => this.#boundaries.signal(this.#run?.stop.signal),
       abort: () => void this.abort(this.#goesOn || (this.#run !== undefined && !this.#stopped)),
       hasPendingMessages: () => this.pendingCount > 0,
       getContextUsage: () => this.#compactor.usage(),

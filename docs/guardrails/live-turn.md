@@ -25,6 +25,10 @@ frames, which also bring the entries stored by then. Until protocol 22 both ways
 - **Every step of the turn has a state.** While no agent is up, its steps stand as they did.
 - **A failed result says how it ended** (`ended`). For results from before agents said so, `src/shared/turn-tally.ts`
   alone works it out.
+- **A turn is over for its person with its answer** (`closing` with `answered`), not with its run, which may ask a model
+  for seconds more whose turn it is. Both apps take the head, the fold, Stop and the check mark from that one word.
+  What is written then is the next turn, and ends that asking (`Boundaries.signal`); a task finished then waits for the
+  run to end (`TurnTeller.answeredEnds`).
 - **Until it is decided what follows** (`between`), a turn is said to be at what it was at last, though that is over.
   Read as thinking, it thought for a moment under a whole answer.
 - **How long a state shows says nothing.** On a busy machine two that follow each other arrive together, and one that is

@@ -4,6 +4,9 @@
 
 import type { ToolStep } from "./tool-step.ts";
 
+/** Whether its person has nothing more to wait for, though its run is not over: the apps show it as one that has ended. */
+export const isAnswered = (turn: Pick<LiveTurn, "now"> | undefined): boolean => turn?.now.is === "closing" && turn.now.answered === true;
+
 /** What is being done. Exactly one at a time, and since when (server clock). */
 export type TurnNow = { readonly since: number } & NowIs;
 export type NowIs =
@@ -19,8 +22,8 @@ export type NowIs =
   | { readonly is: "organizing"; readonly reason: string }
   | { readonly is: "retrying"; readonly attempt: number; readonly of: number; readonly until: number; readonly error: string }
   | { readonly is: "stopping" }
-  /** The answer is given; what is left is Gooko's own. */
-  | { readonly is: "closing" };
+  /** What is left is Gooko's own. `answered`: its answer is given and stored, so for its person the turn is over. */
+  | { readonly is: "closing"; readonly answered?: true };
 
 /** Going since `since`, or standing at `ms`. */
 export type TurnClock = { readonly since: number } | { readonly ms: number };
@@ -89,6 +92,8 @@ export interface ServerFacts {
   /** Its run is over for the agent, and is being stored. */
   readonly ends: boolean;
   readonly stopping: boolean;
+  /** The last of it that is stored is its answer (`TurnReply.done`). */
+  readonly answered: boolean;
   /** Whether the card of a call is open and the turn waits on it. */
   readonly waitsOn: (callId: string) => boolean;
   /** The steps of the turn's last message that have no result. */
@@ -154,10 +159,11 @@ const LASTS: ReadonlySet<NowIs["is"]> = new Set(["thinking", "saying", "writing"
 function nowIs(agent: AgentLive | undefined, answer: AgentLive["answer"], calls: readonly AgentCall[], f: ServerFacts): NowIs {
   if (f.stopping) return { is: "stopping" };
   if (f.organizing) return { is: "organizing", reason: f.organizing };
-  if (f.ends) return { is: "closing" };
+  const closing: NowIs = { is: "closing", ...(f.answered ? { answered: true as const } : {}) };
+  if (f.ends) return closing;
   if (!agent || agent.at === "preparing") return { is: "starting", ...(f.queued ? { queued: true as const } : {}) };
   if (agent.retry) return { is: "retrying", ...agent.retry };
-  if (!agent.at || agent.at === "closing") return { is: "closing" };
+  if (!agent.at || agent.at === "closing") return closing;
   // Any step may ask before it goes on (a yes to what cannot be taken back), not only the tool that is for asking.
   const open = calls.filter((call) => call.is !== "over");
   const card = open.find((call) => f.waitsOn(call.id));

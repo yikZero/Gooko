@@ -12,7 +12,7 @@ import type { GookoHome } from "./home.ts";
 import { log } from "./log.ts";
 import type { ConversationState, Dock, ProjectedEntry, ServerMessage } from "./protocol.ts";
 import { asksPerson } from "./shared/asks.ts";
-import { type AgentLive, type LiveTurn, liveTurn } from "./shared/live-turn.ts";
+import { type AgentLive, isAnswered, type LiveTurn, liveTurn } from "./shared/live-turn.ts";
 import { beganAt, tookMs } from "./shared/turn-tally.ts";
 import { WRAP_UP_TOOL } from "./shared/wrap-up.ts";
 import type { Store } from "./store.ts";
@@ -129,6 +129,19 @@ export class TurnTeller {
     this.tell(runtime, (epoch, seq) => ({ t: "turn", conversation: runtime.id, epoch, seq, now: Date.now(), ...said }));
   }
 
+  /** Resolves once a turn whose answer is given has ended, or goes on after all; undefined when there is none. */
+  answeredEnds({ turnFeed }: rt.Runtime): Promise<void> | undefined {
+    if (!isAnswered(turnFeed.turn)) return undefined;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const look = () => {
+      if (isAnswered(turnFeed.turn)) return;
+      turnFeed.listeners.delete(look);
+      resolve();
+    };
+    turnFeed.listeners.add(look);
+    return promise;
+  }
+
   tell({ turnFeed, epoch }: rt.Runtime, build: Frame): void {
     turnFeed.seq += 1;
     if (turnFeed.listeners.size === 0) return;
@@ -236,6 +249,7 @@ export class TurnTeller {
       queued: runtime.awaitingRoom && store.conversation(runtime.id)?.status !== "preparing",
       organizing,
       ends: run?.phase === "settling",
+      answered: tally?.reply?.done === true,
       stopping: runtime.stopping !== undefined || run?.abortedBy !== undefined,
       waitsOn: (callId) => {
         const card = callId === run?.goesOnFrom ? undefined : store.attention.get(callId);

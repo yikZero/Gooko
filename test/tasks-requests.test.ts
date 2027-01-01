@@ -28,8 +28,11 @@ function setup(name: string, watched = false) {
   const store = testStore(join(root, "app.sqlite"));
   let signedIn = true;
   const running = new Set<string>();
+  const ending: { now?: Promise<void> } = {};
   const host = {
     isRunning: (id: string) => running.has(id),
+    /** None whose answer is given, but for what `ending` is set to. */
+    answeredEnds: () => ending.now,
     listChanged: () => undefined,
     conversationInfo: () => undefined,
     watchList: () => () => undefined,
@@ -70,6 +73,7 @@ function setup(name: string, watched = false) {
     (await handleGookoRequest(ctx, method as never, params, `k${++n}`, { userId, language: "zh-CN", deviceId: "d1" } as never)) as Record<string, unknown>;
   const request = async (method: string, params: Record<string, unknown>, userId = TEST_USER) => (await ask(method, params, userId)).task as TaskInfo;
   return {
+    ending,
     root,
     store,
     tasks,
@@ -98,6 +102,20 @@ test("a person finishes a task and takes it up again; one that runs is stopped f
   running.add(id);
   await assert.rejects(request("tasks.complete", { id }), zhError(/^任务还在运行，请先停止再完成$/));
   assert.equal(tasks.get(id)?.doneAt, null);
+});
+
+test("a task whose answer is given is finished though its run is not over: the rest of that is waited for", async () => {
+  const { tasks, request, make, running, ending } = setup("task-requests-answered");
+  const { id } = make({ title: "续签域名" });
+  running.add(id);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  ending.now = promise;
+  const done = request("tasks.complete", { id });
+  await Promise.resolve();
+  assert.equal(tasks.get(id)?.doneAt, null);
+  running.delete(id);
+  resolve();
+  assert.equal((await done).attention, "done");
 });
 
 test("a finished task whose folder is gone has it made again when taken up; refused, it stays finished", async () => {

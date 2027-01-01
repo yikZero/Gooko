@@ -319,6 +319,8 @@ export class ConversationHost {
     return runState.hasActiveRun(this.#runtimes.get(id)?.runs);
   }
 
+  /** `TurnTeller.answeredEnds`. */
+  readonly answeredEnds = (id: string): Promise<void> | undefined => this.#turns.answeredEnds(this.#runtime(id));
   /** Whether a turn has ended and is still being settled (stored, reported) before the conversation counts as stopped. */
   readonly isSettling = (id: string): boolean => runState.hasSettlingRun(this.#runtimes.get(id)?.runs);
   /** Whether a conversation other than `id` and `except` is running a turn now. */

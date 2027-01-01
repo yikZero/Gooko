@@ -168,11 +168,12 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
     return result;
   };
   return {
-    "tasks.complete": ({ need }) => {
+    "tasks.complete": async ({ need }) => {
       // What it said stays, to be written in again (which opens it again); its folder is put away later
       // (src/tasks/cleanup.ts). What it left running stops with it (`Tasks.close`). A turn in progress is its person's
-      // to stop first.
+      // to stop first; one whose answer is given is over for them, and what is left of it is soon done.
       const task = own(need("id"));
+      await ctx.host.answeredEnds(task.id);
       if (ctx.host.isRunning(task.id) || ctx.store.conversation(task.id)?.status === "preparing")
         throw clientError("This task is still running. Stop it before finishing it.", "任务还在运行，请先停止再完成", "conflict");
       return shown({ task: taskInfoOf(tasks.close(task.id, "person")) });
