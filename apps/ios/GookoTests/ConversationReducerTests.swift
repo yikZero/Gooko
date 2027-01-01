@@ -483,23 +483,36 @@ struct ConversationReducerTests {
         #expect(vm.displayItems == MessageParser.buildDisplayItems(from: entries, live: live))
     }
 
-    /// Every order of four kinds of entry: what is shown must not depend on where a page ended or what came live.
+    /// Every order of four entries of six kinds, each with the turn its server says it is of: what is shown must not
+    /// depend on where a page ended or what came live.
     @Test("Items built from a page, live entries and an older page are those built from all at once")
     @MainActor
     func anyOrderOfEntriesBuildsTheSame() async {
-        func entry(_ kind: Int, _ seq: Int) -> ProjectedEntry {
+        func entry(_ kind: Int, _ seq: Int, _ turn: String?) -> ProjectedEntry {
             switch kind {
             case 0: .user(ProjectedUserEntry(seq: seq, id: "u\(seq)", text: "go"))
-            case 1: .assistant(ProjectedAssistantEntry(seq: seq, id: "a\(seq)", parts: [.text(text: "one")]))
+            case 1:
+                .assistant(ProjectedAssistantEntry(seq: seq, id: "a\(seq)", parts: [.text(text: "one")], turn: turn))
             case 2: .notice(ProjectedNoticeEntry(seq: seq, id: "n\(seq)", notice: .dream(body: "News")))
+            case 5: .hidden(seq: seq, id: "h\(seq)")
             default:
                 .compaction(ProjectedCompactionEntry(seq: seq, id: "k\(seq)", summary: "so far", asked: kind == 4))
             }
         }
         var wrong: [String] = []
-        for number in 0..<625 {
-            let kinds = [number / 125, number / 25 % 5, number / 5 % 5, number % 5]
-            let entries = kinds.enumerated().map { entry($1, $0 + 1) }
+        for number in 0..<1296 {
+            let kinds = [number / 216, number / 36 % 6, number / 6 % 6, number % 6]
+            // What wakes it unseen (5) begins a turn as a message does; a compaction asked for (4) ends one that answered.
+            var turn: String?
+            var hasAnswered = false
+            let entries = kinds.enumerated().map { at, kind in
+                let one = entry(kind, at + 1, turn ?? "a\(at + 1)")
+                if [0, 2, 5].contains(kind) { turn = one.entryId }
+                if kind == 1 { turn = turn ?? one.entryId }
+                if kind == 4, hasAnswered { turn = nil }
+                if kind != 3 { hasAnswered = kind == 1 }
+                return one
+            }
             let whole = MessageParser.buildDisplayItems(from: entries)
             for page in 0..<4 {
                 for cut in (page + 1)...4 {
