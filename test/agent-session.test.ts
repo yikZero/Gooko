@@ -308,6 +308,37 @@ test("a message sent at any moment while a run ends is answered", async () => {
   }
 });
 
+test("a Stop while the extensions hear that a run is over leaves what came just before where it waits", async () => {
+  let wasWaiting = 0;
+  for (let steps = 0; steps < 120; steps += 3) {
+    const [ending, settling, settled] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const lab = await agentLab({
+      replies: [{ text: "one" }, { text: "two" }],
+      extension: (pi) => {
+        pi.on("agent_before_settle", () => ending.resolve());
+        pi.on("agent_settled", () => {
+          settling.resolve();
+          return settled.promise;
+        });
+      },
+    });
+    const { over } = lab.send("first");
+    await ending.promise;
+    for (let step = 0; step < steps; step += 1) await undefined;
+    const late = lab.send("second");
+    await settling.promise;
+    const waits = lab.session.pendingCount === 1;
+    const stopped = waits ? lab.session.stop() : undefined;
+    settled.resolve();
+    await Promise.all([over, late.over, stopped]);
+    if (!waits) continue;
+    wasWaiting += 1;
+    await sleep(20);
+    assert.deepEqual(lab.said(), ["user: first", "assistant: one"]);
+  }
+  assert.ok(wasWaiting > 0, "one of them came at that moment");
+});
+
 test("a store that cannot be written any more is reported, not talked past", async (t) => {
   const lab = await agentLab({ replies: [] });
   await lab.send("first").over;

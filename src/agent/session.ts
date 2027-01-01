@@ -711,7 +711,7 @@ export class Session {
   async #settle(run: Run): Promise<void> {
     if (this.#run !== run) return;
     this.#at(run, "closing");
-    const aborted = this.#stopped;
+    const [aborted, stops] = [this.#stopped, this.#stops];
     this.#answers.settled();
     this.#tools.calls.endRun();
     if (aborted) this.#ended(false);
@@ -729,7 +729,7 @@ export class Session {
     }
     for (const send of after) await send();
     // Also what came since it was last asked what waits; a Stop leaves it where it is.
-    const left = !aborted || this.#goesOn ? await this.#reading.peek(["steer", "followUp"]) : undefined;
+    const left = (!aborted && stops === this.#stops) || this.#goesOn ? await this.#reading.peek(["steer", "followUp"]) : undefined;
     // A run begun during a compaction in between takes what waits.
     if (!left || this.#run || this.#turn.isEnding) return this.#becameIdle();
     await this.#startQueued(left);

@@ -167,6 +167,10 @@ struct LiveTurnTests {
         // Once folded it is not opened by who scrolls up.
         folds.shown([.turn([steps("one"), said("First.")])])
         #expect(isFolded(due: true, follows: false))
+        // Over while another part of the conversation was on screen: nobody was reading it.
+        folds.shown([open])
+        folds.shown([])
+        #expect(isFolded(due: true, follows: false))
         // One that was over as the conversation was opened was never seen open.
         #expect(TurnFolds().folds("old", isDue: true, follows: false))
     }

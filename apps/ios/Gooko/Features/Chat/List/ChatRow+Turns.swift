@@ -43,7 +43,7 @@ struct TurnAtWork: Equatable, Sendable {
 /// while its reader follows the bottom, where the answer stays as the rest goes. Who scrolled up to read keeps all of it
 /// until they are back at the bottom, or leave.
 struct TurnFolds {
-    /// The rows that show all they did.
+    /// The rows on screen that show all they did.
     private var standing: Set<String> = []
 
     /// `isDue`: it is over, and nothing keeps it open. First seen so, it is folded from the start.
@@ -53,10 +53,8 @@ struct TurnFolds {
 
     /// These rows are on screen. Not before: until then their reader may still take hold of what would fold.
     mutating func shown(_ rows: [ChatRow]) {
-        for row in rows {
-            guard case .assistant(_, _, _, _, _, _, let isFolded, _) = row.kind else { continue }
-            if isFolded { standing.remove(row.id) } else { standing.insert(row.id) }
-        }
+        standing = Set(
+            rows.compactMap { if case .assistant(_, _, _, _, _, _, false, _) = $0.kind { $0.id } else { nil } })
     }
 }
 
