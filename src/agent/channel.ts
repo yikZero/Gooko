@@ -139,7 +139,7 @@ export interface TurnState {
 /** It is at work on a run. Said again when that goes on after an answer that had ended the work. */
 export interface AgentStart {
   readonly type: "agent_start";
-  /** The newest entry before the run. What is stored by the time this is read tells nothing: it may be of the run already. */
+  /** The newest entry by then: the first time, none is of the run yet. What is stored by the time this is read may be. */
   readonly after?: string | undefined;
 }
 

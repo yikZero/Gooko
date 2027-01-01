@@ -437,7 +437,6 @@ export class Session {
     const run = newRun("preparing");
     if (!this.restsOn) this.#turn.to({ is: "running", run });
     else if (!(await this.#endRest(run))) run.stop.abort();
-    run.after = this.transcript.getLeafEntry()?.id;
     this.#retries.reset();
     this.#goesOn = false;
     let first: Given | LeftRun;
@@ -484,7 +483,9 @@ export class Session {
   async #began(): Promise<void> {
     this.#boundaries.begin();
     await this.#core.tell((runner) => runner.emit({ type: "agent_start" }));
-    this.#core.emit({ type: "agent_start", after: this.#run?.after });
+    // What was noted while it was prepared is of no turn.
+    await this.#core.written;
+    this.#core.emit({ type: "agent_start", after: this.transcript.getLeafEntry()?.id });
   }
 
   /** A message that came while the extensions heard of the end. */
