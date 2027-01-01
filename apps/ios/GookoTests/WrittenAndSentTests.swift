@@ -5,7 +5,7 @@ import UIKit
 @testable import Gooko
 
 /// What was written goes to a server that answers when the test says, or not as hoped: nothing of it is lost.
-@Suite("Written, and sent", .serialized)
+@Suite("Written, and sent", .serialized, .keyboard)
 @MainActor
 struct WrittenAndSentTests {
     /// The app, paired with a server that is only a socket, and a page of it.

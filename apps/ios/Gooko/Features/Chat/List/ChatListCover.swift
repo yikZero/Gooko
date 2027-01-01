@@ -31,13 +31,22 @@ struct ChatListCover: Equatable {
     }
 }
 
-/// The heights in the area under the messages, measured where each is laid out.
+/// The heights in the area under the messages (`chatDock`), measured where each is laid out.
 struct ChatDockHeights: Equatable {
-    /// All of it: the bars and the composer.
-    var dock: CGFloat = 0
+    /// Between two bars, and between them and the composer.
+    static let spacing: CGFloat = 6
+    /// Over all of it.
+    private static let top: CGFloat = 10
+
+    /// Where it ends on the screen: at the keyboard, or over the app's bar.
+    var bottom: CGFloat = 0
     /// The composer alone.
     var composer: CGFloat = 0
+    /// What stands over it, with the space between.
+    var bars: CGFloat = 0
     var written: CGFloat = 0
+    /// All of it.
+    var dock: CGFloat { Self.top + bars + composer }
 }
 
 extension View {

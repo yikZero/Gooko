@@ -200,7 +200,7 @@ struct ImageViewerTests {
         #expect(small.presence == 1)
     }
 
-    @Test("The keyboard steps aside while a picture is open, and is back with the one who typed")
+    @Test("The keyboard steps aside while a picture is open, and is back with the one who typed", .keyboard)
     func keyboardComesBack() async throws {
         let stage = try Stage()
         let field = UITextField(frame: CGRect(x: 0, y: 700, width: 300, height: 40))

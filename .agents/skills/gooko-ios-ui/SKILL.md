@@ -127,6 +127,8 @@ the rest on an iPhone.
   Running state uses `RunningSpinner`. A pull request shows as its number in its state's color (`PrNumberLabel`).
 - A `.transition` does nothing without an animation on the value that brings it. A new bar over the composer goes into
   `barsOverComposer` (`ChatView`), or it is gone in one frame.
+- An `.animation(_:value:)` also takes what something else moves in that moment, the keyboard for one. What is moved from
+  outside gets a `.geometryGroup()` around the animation, on an edge that stays (`chatDock`, I20 of the guardrail).
 - What a chat row shows is ready before the row is on screen: its text drawn (I17 of the guardrail), its pictures loaded
   (`ChatPicturesAhead`, by source, for a row's number changes as older messages come in). A new kind of content that
   takes time belongs there too, not in the cell's first load.

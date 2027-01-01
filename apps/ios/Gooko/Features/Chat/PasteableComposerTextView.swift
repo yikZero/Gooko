@@ -65,12 +65,13 @@ struct PasteableComposerTextView: UIViewRepresentable {
         }
         if uiView.text == text { context.coordinator.shown = text }
 
-        if isFocused, !uiView.isFirstResponder, uiView.window != nil {
-            uiView.becomeFirstResponder()
-        } else if !isFocused, uiView.isFirstResponder {
-            // After this update: in it, the composer drops behind the keyboard at once instead of going down with it.
+        // After this update: the keyboard has the page laid out again at once, and in the middle of an update that puts the
+        // composer where it will be, without the way there.
+        if uiView.window != nil, isFocused != uiView.isFirstResponder {
             Task { @MainActor in
-                if !context.coordinator.parent.isFocused { uiView.resignFirstResponder() }
+                let isFocused = context.coordinator.parent.isFocused
+                guard uiView.window != nil, isFocused != uiView.isFirstResponder else { return }
+                if isFocused { uiView.becomeFirstResponder() } else { uiView.resignFirstResponder() }
             }
         }
     }

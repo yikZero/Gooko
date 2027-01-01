@@ -7,15 +7,15 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - Desktop: `apps/desktop/src/views/Conversation.tsx` and, under `apps/desktop/src/views/conversation/`,
   `chatScroll.ts`, `glide.ts`, `readerPlace.ts`, `anchorKeeper.ts`, `settleAnchor.ts`, `useReaderScroll.ts`,
   `renderWindow.ts`, `scrollMemory.ts`, `turnMemo.ts`.
-- iOS: under `apps/ios/Gooko/Features/Chat/List/`, `ChatHistoryController.swift`, `ChatReader.swift`,
-  `ChatListLayout.swift`, `ChatScroll.swift`, `ChatUpdateGate.swift`, `ChatRowChange.swift`, `ChatTextSelection.swift`.
+- iOS: `ChatDock.swift` in `apps/ios/Gooko/Features/Chat/` and, in its `List/`, `ChatHistoryController.swift`,
+  `ChatReader.swift`, `ChatListLayout.swift`, `ChatScroll.swift`, `ChatUpdateGate.swift`, `ChatRowChange.swift`,
+  `ChatTextSelection.swift`.
 
 ## Vocabulary
 
 - **Following and reading.** Following: new content keeps the list at the bottom. Reading: the row the reader looks at
-  stays where it is. Desktop holds this in `ChatScroll.place` (`readerPlace.ts`: `following`,
-  `reading`, `jumping`); iOS in `ChatReader.Mode` (`following`,
-  `reading`, `jumping`).
+  stays where it is. Desktop holds this in `ChatScroll.place` (`readerPlace.ts`), iOS in `ChatReader.Mode`:
+  `following`, `reading`, `jumping`.
 - **In hand (iOS, `ChatReader.inHand`).** From the first drag to the end of its fling, or until the list is sent
   elsewhere. Only then does where a scroll is, or ends, say whether the reader follows or reads.
 - **Holding (iOS, `ChatReader.holding`).** A message has its menu open or some of its text selected: updates keep the
@@ -121,7 +121,10 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I19 iOS moves by what changed under the messages, not by how much** (`ChatListCover`). One line more or less of what
   is being written is there with the key. The keyboard, the composer and many lines at once take the messages along on
   the system's curve. A bar over the composer moves only who follows, by the list's own glide, together with what
-  arrives with it. By size (over 40 pt slid), the 36 pt of a command's bar fell through.
+  arrives with it; while the keyboard is on its way, that glide would fall behind, and its height adds to the slide.
+- **I20 On iOS only the keyboard moves the composer, and only the composer the bars over it** (`chatDock`). Each hangs by
+  its lower edge on a line that no change of theirs moves, in a `geometryGroup`. In one stack under one
+  `.animation(value:)` the composer went up on the curve of a bar that left just then, and the bar stayed behind.
 
 ## Before you change it
 
@@ -135,15 +138,13 @@ Read this before changing how a conversation scrolls or lays out its rows:
 
 ## Pitfalls
 
-- **Chromium does not anchor at `scrollTop` 0.** An older page prepended while the reader is at the very top moves
-  everything down unless `AnchorKeeper` restores the place.
+- **Chromium does not anchor at `scrollTop` 0.** There `AnchorKeeper` restores the place as an older page is prepended.
 - **A key that counts from the start of a turn.** An older page can begin the turn earlier: its segments would all get
   new keys, and what is on screen would be built again and lose what was opened. They go by the server's ids of what was
   said and of the calls.
-- **Unpinning on any `scroll` event.** A handler that looks only at `dist >= 80` and skips `isReaderScroll()` takes
-  the reader off the bottom whenever a picture decodes or a code block grows during streaming.
-- **`setContentOffset` on iOS stops a fling.** Use it only where stopping the motion is intended (the bottom anchor,
-  a jump). Everywhere else, move `bounds.origin.y`.
+- **Unpinning on any `scroll` event.** Without `isReaderScroll()`, `dist >= 80` takes the reader off the bottom whenever
+  a picture decodes or a code block grows during streaming.
+- **`setContentOffset` on iOS stops a fling.** Only where that is intended; everywhere else, move `bounds.origin.y`.
 - **Taking a call to UIKit for silent.** `setContentOffset(_:animated: false)`, also to where the list is, ends a fling or
   a scroll animation, and `scrollViewDidEndDecelerating` or `scrollViewDidEndScrollingAnimation` runs before it returns.
   A lab that calls the delegate by hand never meets that: `LabFling` flings the list for real.
@@ -155,8 +156,7 @@ Read this before changing how a conversation scrolls or lays out its rows:
   left the picture stuck. `sendEcho` does it in the app's order.
 - **Asking whether a text has anything drawn.** Of a long one, a strip far off the screen is something. The lab asks
   `ChatBitmapView.isFilled(in:)` for the part on screen.
-- **Cutting the render window at any entry.** A window that starts mid-turn shows steps without the message that
-  asked for them. Go through `initialRenderFrom` and `revealOlder`; do not slice the entries yourself.
+- **Cutting the render window at any entry (I4).** Go through `initialRenderFrom` and `revealOlder`.
 - **Leaning on a scroll to load older history.** A conversation whose steps fold into a short turn does not fill the
   window and never scrolls. Older history is asked for as it mounts and when its history or `loadingHistory` changes
   (iOS: near the top, after each commit and after a page that ended without one); the apps keep every request until it
@@ -170,7 +170,7 @@ Read this before changing how a conversation scrolls or lays out its rows:
   `test/conversation-settle-anchor.test.ts`, `test/conversation-rhythm.test.ts`, `test/turn-folding.test.ts`,
   `test/turnMemo.test.ts`.
 - `pnpm verify:ios`: `apps/ios/GookoTests/ChatScrollLabTests.swift` (what opens in place:
-  `ChatScrollLabTests+Opening.swift`), and beside it `ChatReaderTests.swift`, `ChatListTests.swift`,
+  `ChatScrollLabTests+Opening.swift`), and beside it `ChatDockTests.swift` (I20), `ChatReaderTests.swift`, `ChatListTests.swift`,
   `ChatRowChangeTests.swift`, `ChatTextSelectionTests.swift` and `ChatScrollLabTests+AnyReader.swift` (the rules, random acts).
 
   The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far

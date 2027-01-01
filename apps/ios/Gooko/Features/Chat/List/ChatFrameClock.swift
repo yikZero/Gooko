@@ -14,10 +14,15 @@ protocol ChatFrameClock: AnyObject {
 /// The display's frames (`CADisplayLink`).
 @MainActor
 final class DisplayFrameClock: ChatFrameClock {
+    /// How long a frame lasts.
+    private var frame: CFTimeInterval = 1 / 60
     var now: CFTimeInterval { CACurrentMediaTime() }
 
     func frames(_ tick: @escaping (CFTimeInterval) -> Void) -> () -> Void {
-        let proxy = DisplayLinkProxy(tick: tick)
+        let proxy = DisplayLinkProxy { [weak self] link in
+            self?.frame = link.targetTimestamp - link.timestamp
+            tick(link.targetTimestamp)
+        }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.step(_:)))
         link.add(to: .main, forMode: .common)
         return { link.invalidate() }
@@ -32,10 +37,14 @@ final class DisplayFrameClock: ChatFrameClock {
         } completion: { _ in
             runner.removeFromSuperview()
         }
-        return { [weak runner] in
-            guard let runner else { return 0 }
-            // Not on screen yet: it has not begun.
-            return min(1, max(0, runner.layer.presentation()?.frame.minX ?? 1))
+        return { [weak self, weak runner] in
+            guard let layer = runner?.layer else { return 0 }
+            let hasBegun = layer.animationKeys()?.contains { (layer.animation(forKey: $0)?.beginTime ?? 0) > 0 }
+            // Not on screen yet.
+            guard hasBegun == true else { return 1 }
+            // A frame ahead: what is set by it now is on screen with the next frame, when the keyboard is there.
+            if layer.timeOffset == 0 { layer.timeOffset = self?.frame ?? 0 }
+            return min(1, max(0, layer.presentation()?.frame.minX ?? 1))
         }
     }
 }
@@ -43,11 +52,11 @@ final class DisplayFrameClock: ChatFrameClock {
 /// `CADisplayLink` retains its target: the proxy holds only the closure, whose owner holds it weakly.
 @MainActor
 private final class DisplayLinkProxy: NSObject {
-    let tick: (CFTimeInterval) -> Void
+    let tick: (CADisplayLink) -> Void
 
-    init(tick: @escaping (CFTimeInterval) -> Void) {
+    init(tick: @escaping (CADisplayLink) -> Void) {
         self.tick = tick
     }
 
-    @objc func step(_ link: CADisplayLink) { tick(link.targetTimestamp) }
+    @objc func step(_ link: CADisplayLink) { tick(link) }
 }

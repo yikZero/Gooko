@@ -6,7 +6,7 @@ import UIKit
 
 /// The connection goes before the host has answered: whether it has the message is not known then, and only the host
 /// says so.
-@Suite("A message whose answer was lost", .serialized)
+@Suite("A message whose answer was lost", .serialized, .keyboard)
 @MainActor
 struct LostAnswerTests {
     /// The app with a host that answers what the test says, over connections that come and go.
