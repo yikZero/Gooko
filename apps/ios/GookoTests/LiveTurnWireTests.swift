@@ -136,6 +136,15 @@ struct LiveTurnWireTests {
                 }
             }
             #expect(end.turn == nil, "\(scene.name) is over")
+            // Each turn has a row of its own, also when nothing is shown between two of them.
+            let rows = end.displayItems.compactMap { item -> String? in
+                guard case .assistant(_, _, _, _, _, _, _, _, _, let facts) = item else { return nil }
+                return facts.turn
+            }
+            let turns = end.rawState.entries.compactMap { entry -> String? in
+                if case .assistant(let reply) = entry { reply.turn } else { nil }
+            }
+            #expect(Set(rows) == Set(turns), "\(scene.name): \(rows)")
             for (row, groups) in Self.drawn(end) where row.fold?.answered == true {
                 #expect(groups.last?.key == row.fold?.kept, "\(scene.name): the answer is not its last words")
             }

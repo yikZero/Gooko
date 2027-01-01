@@ -241,6 +241,8 @@ export class TurnWatch {
 
   /** The longest it took from when something was stored by the agent until it was told (ms): until then the clock could not know of it. */
   #late = 0;
+  /** The turns that had an end or an answer while nothing went on. */
+  readonly #ended = new Set<string>();
   /** The part or the step being written that it is at, and all it has been at. */
   #at: string | undefined;
   readonly #been = new Set<string>();
@@ -263,6 +265,7 @@ export class TurnWatch {
     this.#stays(shown, now);
     this.#times(now, at);
     this.#goesOn();
+    this.#isNew(now);
     this.#before = shown;
     return now;
   }
@@ -291,6 +294,14 @@ export class TurnWatch {
     if (id !== undefined && this.#been.has(id)) this.#say(`it went back to ${id}`);
     if (id !== undefined) this.#been.add(id);
     this.#at = id;
+  }
+
+  /** What goes on is a turn of its own, never one that was over. */
+  #isNew({ now, turn, turns }: Facts): void {
+    if (!now) for (const { id, reply, stop } of turns) if (reply?.done || stop) this.#ended.add(id);
+    if (!now || turn === null || !this.#ended.has(turn)) return;
+    this.#say(`a turn that was over is at work again: ${turn}`);
+    this.#ended.delete(turn);
   }
 
   /** The clock of a turn never goes back, and stands at what the turn is said to have taken. */

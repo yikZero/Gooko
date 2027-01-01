@@ -485,6 +485,8 @@ public final class ConversationViewModel {
                 toolResults[extracted.callId] = extracted.summary
             }
         case .assistant(let assistantEntry):
+            // What woke it for another turn may be nothing that is shown.
+            if let last = trailingAssistantEntries.last, last.turn != assistantEntry.turn { endTrailingTurn() }
             if trailingAssistantEntries.isEmpty {
                 let row = assistantEntry.turn.map(MessageParser.turnRowId)
                 trailingItemId =
@@ -495,13 +497,18 @@ public final class ConversationViewModel {
         case .compaction(let compaction) where !compaction.asked:
             trailingCompactions.append(compaction)
         case .compaction, .notice, .trigger, .user:
-            refreshTrailingAssistantTurn()
             // The turn before ends here, also when the entry itself has nothing to show.
-            if !trailingAssistantEntries.isEmpty || entry.isUser { trailingCompactions.removeAll() }
-            trailingAssistantEntries.removeAll(keepingCapacity: true)
-            trailingAssistantItemIndex = nil
+            endTrailingTurn()
+            if entry.isUser { trailingCompactions.removeAll() }
             if let item = MessageParser.buildSingleNonAssistantItem(from: entry) { displayItems.append(item) }
         }
+    }
+
+    private func endTrailingTurn() {
+        refreshTrailingAssistantTurn()
+        if !trailingAssistantEntries.isEmpty { trailingCompactions.removeAll() }
+        trailingAssistantEntries.removeAll(keepingCapacity: true)
+        trailingAssistantItemIndex = nil
     }
 
     /// Replaces an already-loaded entry in place (after background media ingestion emits `entry_updated`)
@@ -684,7 +691,8 @@ public final class ConversationViewModel {
                 if projected.isUser { break scan }
             case .assistant(let a):
                 // Those after the turn before are that turn's.
-                if isPastStart {
+                let isOther = trailingAssistantEntries.last.map { $0.turn != a.turn } ?? false
+                if isPastStart || isOther {
                     earlier.removeAll()
                     break scan
                 }

@@ -82,10 +82,12 @@ export function turnBegan(runtime: Runtime, store: Store, after?: string): void 
   const before = () => (after === undefined ? undefined : store.entryById(id, after)?.seq) ?? handedOver;
   const { run, firstStart } = onRunAgentStart(runs, before());
   if (!firstStart) return;
+  run.after = after;
   saveOpenTurn(store, id, run);
   run.fromSeqReady = runtime.sync.then(() => {
     const seq = before();
     run.fromSeq = seq;
+    run.after = undefined;
     if (isRunActive(runs, run.id)) containIn(id, "storing where a turn began", () => saveOpenTurn(store, id, run));
     return seq;
   });

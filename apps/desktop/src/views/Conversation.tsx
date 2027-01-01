@@ -676,7 +676,8 @@ export function Conversation({
           break;
         case "assistant": {
           const prev = out[out.length - 1];
-          if (prev && prev.kind === "assistant") {
+          // What woke it for another turn may be nothing that is shown.
+          if (prev?.kind === "assistant" && prev.entries.at(-1)!.turn === entry.turn) {
             prev.entries.push(entry);
           } else {
             // By its turn, which it has before any of it is stored, and which an older page does not change.

@@ -384,10 +384,12 @@ export class Session {
   }
 
   async #sendCustom(message: CustomMessage, options: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" } = {}): Promise<void> {
+    const begins = { ...message, begins: true as const };
     if (options.deliverAs === "nextTurn") this.#forNextTurn.push(message);
     else if (options.triggerTurn && this.#turn.isEnding) await this.#turn.later(() => this.#sendCustom(message, options));
-    else if (this.#run && options.triggerTurn !== false) this.#queue.push({ mode: options.deliverAs ?? "steer", custom: message });
-    else if (options.triggerTurn) await this.#start({ messageType: "custom", message });
+    else if (this.#run && options.triggerTurn !== false)
+      this.#queue.push(options.deliverAs === "followUp" ? { mode: "followUp", custom: begins } : { mode: "steer", custom: message });
+    else if (options.triggerTurn) await this.#start({ messageType: "custom", message: begins });
     else if (this.#run || this.#turn.left) this.#atTurnEnd.push(message);
     else if (this.restsOn) await this.#writeAfterCalls(message);
     else this.#core.write(customEntry(message));
@@ -451,7 +453,7 @@ export class Session {
       if (late) await this.#drive(run, () => this.#go(late)).catch(this.#core.onProblem);
       throw error;
     } finally {
-      if (await this.#isOver(run)) await this.#settle(run, this.#stopped);
+      if (await this.#isOver(run)) await this.#settle(this.#stopped);
     }
   }
 
@@ -462,7 +464,7 @@ export class Session {
       aborted ||= this.#stopped;
       // Not after a Stop, nor in an agent that closes. From this look until no message can join the run nothing is awaited.
       const waits = this.#queue.items.length > 0 && !this.#ends && (!this.#stopped || this.#goesOn);
-      if (!waits) return void (await this.#settle(run, aborted));
+      if (!waits) return void (await this.#settle(aborted));
       // An extension ended what the model did, not what waits.
       if (this.#stopped) run.stop = new AbortController();
       const late = await this.#reading.take(["steer", "followUp"], () => this.#beforeNextRequest());
@@ -705,7 +707,7 @@ export class Session {
   }
 
   /** As Pi has it, `agent_settled` says that nothing goes on by itself: whoever hears it may stop this process. */
-  async #settle(run: Run, aborted: boolean): Promise<void> {
+  async #settle(aborted: boolean): Promise<void> {
     this.#turn.to({ is: "settling", after: [] });
     this.#instructions.end();
     this.#answers.settled();

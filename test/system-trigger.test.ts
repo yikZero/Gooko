@@ -134,6 +134,27 @@ test("results a turn takes in are said with its other wake-ups, and the turn cou
   assert.equal(lastTurnStart([notice("n1", 3, run("Fix login"), false), reply]), 0);
 });
 
+test("a wake-up nobody is shown begins a turn of its own, hours after the one before; beside something shown it adds nothing", () => {
+  const unseen = (seq: number): ProjectedEntry => ({ seq, id: `w${seq}`, timestamp: seq * 1000, kind: "hidden", begins: true });
+  const user: ProjectedEntry = { seq: 1, id: "u", timestamp: 1000, kind: "user", text: "Look it up." };
+  const says = (seq: number): ProjectedEntry => ({ seq, id: `a${seq}`, timestamp: seq * 1000, kind: "assistant", parts: [{ type: "text", text: "Here." }] });
+  const told = (...entries: ProjectedEntry[]) =>
+    tallyEntries(entries).entries.flatMap((entry) => (entry.kind === "assistant" ? [[entry.turn, entry.turnMs]] : []));
+  const page = [user, says(3), unseen(9000), says(9004)];
+  assert.deepEqual(told(...page), [
+    ["u", 2000],
+    ["w9000", 4000],
+  ]);
+  // A page is counted from there without what came before it.
+  assert.equal(lastTurnStart(page), 2);
+  assert.deepEqual(told(user, unseen(2), says(3)), [["u", 2000]]);
+  // A note that is read in the turn begins nothing.
+  assert.deepEqual(told(user, says(3), { seq: 4, id: "n", timestamp: 4000, kind: "hidden" }, says(5)), [
+    ["u", 2000],
+    ["u", 4000],
+  ]);
+});
+
 test("the desktop's offline search finds a wake-up by its command, what that printed, and a task's title", () => {
   const indexed = (intent: "job" | "handover", details: InputDetails) =>
     extractSearchIndexFields(
