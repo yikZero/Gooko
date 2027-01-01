@@ -62,8 +62,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I7 iOS commit.** A commit that is not a reload runs inside `CATransaction.setDisableActions(true)` and
   `UIView.performWithoutAnimation`. When the offset must move (`ChatScroll.change`) and the anchor is not the bottom, it
   is written through `bounds.origin.y`, so a fling in progress keeps its momentum. `setContentOffset(_:animated: false)`
-  is for the bottom anchor, where it also cancels a scroll animation in flight. A change of the insets moves nothing
-  under a finger (`isTracking`), which pulls the keyboard down; `LabFling`'s finger is no touch, so no test holds this.
+  is for the bottom anchor, where it also cancels a scroll animation in flight. Read where the list is before its insets
+  change: UIKit takes one past its new end back at once. Under a finger (`isTracking`) they move nothing (no test holds this).
 - **I8 iOS thresholds.** `nearBottom` 24 in `ChatScroll.swift`; `buttonShowThreshold` 120 and
   `buttonHideThreshold` 48 in `ChatHistoryController.swift` (points). `ChatReader.intent` returns `.wait` in `reading` when the list is `moving` and
   the change is not `topOnly`: the commit waits for the scroll to end.

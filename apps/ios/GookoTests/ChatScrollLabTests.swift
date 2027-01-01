@@ -1230,6 +1230,22 @@ struct ChatScrollLabTests {
         lab.expectCleanFrames("keyboard while reading")
     }
 
+    @Test("The keyboard going down near the end takes the messages along just as far", arguments: [30, 150, 290])
+    func keyboardDownNearTheEnd(above: CGFloat) async throws {
+        let lab = try ChatLab("keyboard-down-\(Int(above))", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.setBottomInset(390)
+        await lab.pass(500)
+        await lab.scroll(by: -above)
+        let was = try lab.firstVisible()
+        lab.setBottomInset(90)
+        await lab.pass(500)
+        let end = try #require(lab.top(of: was.id))
+        #expect(abs(end - was.top - 300) <= ChatLab.pixel, "down with the keyboard (\(was.top) → \(end))")
+        #expect(abs(lab.dist - above) <= ChatLab.pixel, "as far above the end as before (\(lab.dist))")
+    }
+
     @Test(
         "A message's menu opened with the keyboard up: the page stays as the keyboard goes away for it and comes back")
     func menuWithKeyboardUp() async throws {

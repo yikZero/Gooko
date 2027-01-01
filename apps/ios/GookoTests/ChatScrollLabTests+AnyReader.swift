@@ -620,7 +620,6 @@ private final class LabReader {
     /// The bars, the composer or the keyboard change: what is read moves clear of them, as far as they moved.
     private func cover(before: UIEdgeInsets, _ change: () -> Void) {
         if held.isEmpty { held = rowsRead() }
-        let was = offset
         change()
         if case .going = place { place = .anywhere }
         if case .following = place { place = .following(loose: false) }
@@ -628,8 +627,6 @@ private final class LabReader {
         held = held.map {
             Held(id: $0.id, top: $0.top - by, end: $0.end.map { $0 - by }, hasRowBehindBars: $0.hasRowBehindBars)
         }
-        // Known: read less than the keyboard's height above the end, the list jumps as it goes down.
-        if by < 0, was > lab.maxY + ChatLab.pixel, !Self.checksKnown { held = rowsRead() }
     }
 
     private func resize(_ n: Int) {
