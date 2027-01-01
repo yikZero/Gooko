@@ -80,6 +80,9 @@ with a longer sleep or another try. To make it show itself, run the file several
   (`test/helpers.ts`).
 - **"It took less than a second."** Assert what would be different, such as the list being the very one read before. Where
   only time tells, keep the limit far from both: what is stopped would have gone on for a minute.
+- **Something the simulator of one Mac has and a new one has not.** SwiftUI tells of its buttons and words only while
+  accessibility is on, which a tool that drives apps leaves on for good: look for them through `ScreenReader`
+  (`GookoTests/ScreenReader.swift`), which turns it on, never through `accessibilityElements`.
 - **A port picked or closed before it is used.** Listen on port 0 and ask what it became (`RunningServer.port`).
 - **Something another test, or another conversation, can take or change**: a process found by its command line, "the next
   request". Give it an owner: `sleepFor` (`test/scenarios/work.ts`), `inflateNext(conversation, tokens)`.
