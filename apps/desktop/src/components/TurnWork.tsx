@@ -179,7 +179,9 @@ export function TurnWork({
   const lastAt = groups.length - 1;
   const quietSince = useQuietSince(active && !waits && !writes && !groups[lastAt]?.steps.some(isRunning), groups[lastAt]);
   const at = nowAt(groups[lastAt], active && !waits ? now : undefined, quietSince);
-  const thinks = active && !waits && note === undefined ? at.thinks : undefined;
+  const elapsed = active && startedAt !== undefined && !waits ? now - startedAt : 0;
+  // In its first second the head itself says that it thinks.
+  const thinks = active && !waits && note === undefined && elapsed >= 1000 ? at.thinks : undefined;
 
   // A line opened where it stands stays there, whatever comes after it, until it is closed.
   const ids = useMemo(() => [LIVE_THOUGHT, ...groups.flatMap((group) => group.steps.flatMap(lineIds))], [groups]);
@@ -226,7 +228,6 @@ export function TurnWork({
   const triggers = useMemo(() => all.flatMap((step) => (step.kind === "trigger" ? [step.trigger] : [])), [all]);
   const lines = turnLines(triggers);
   const reports = useMemo(() => triggers.flatMap((trigger) => trigger.cards ?? []), [triggers]);
-  const elapsed = active && startedAt !== undefined && !waits ? now - startedAt : 0;
   const label = active
     ? (activeLabel ?? (elapsed >= 1000 ? t("chat.workingFor", { duration: formatTurnDuration(elapsed, language()) }) : t("chat.working")))
     : settledLabel(all, durationMs, t);
