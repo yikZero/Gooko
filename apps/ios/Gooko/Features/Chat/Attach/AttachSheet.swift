@@ -150,9 +150,13 @@ struct AttachSheet: View {
     }
 }
 
-/// Behind the sheet's bar: the photos go out of focus and pale towards the top, as a chat does under its own bar. The
-/// system's effect for this is not there until something is scrolled, and the sheet is mostly used as it opens.
+/// Behind the sheet's bar: plain ground as the sheet opens, and what is scrolled there goes out of focus and pales towards
+/// the top, as a chat does under its own bar. The system's effect is not there until something is scrolled: the photos
+/// would start at a hard edge, and be in a haze a moment later.
 private struct AttachHead: View {
+    /// How far it reaches over the first row, which then starts in a soft edge of some 4 points, as in Photos.
+    private static let softEdge: CGFloat = 8
+
     @Environment(\.accessibilityReduceTransparency) private var isSolid
 
     var body: some View {
@@ -161,7 +165,7 @@ private struct AttachHead: View {
             Group {
                 if isSolid { Color(uiColor: PageMetrics.sheetGround) } else { EdgeBlur() }
             }
-            .frame(height: bar)
+            .frame(height: isSolid ? bar : bar + Self.softEdge)
             .offset(y: -bar)
         }
         .allowsHitTesting(false)

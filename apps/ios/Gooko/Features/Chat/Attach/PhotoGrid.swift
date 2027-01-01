@@ -175,10 +175,6 @@ final class PhotoCell: UICollectionViewCell {
 
     private(set) var asset: PHAsset?
     private let image = UIImageView()
-    /// The picture again, upside down above itself: in the first row the photos run on under the sheet's bar this way, and
-    /// are all to be seen below it.
-    private let mirror = UIImageView()
-    private var isFirstRow = false
     private let edge = UIView()
     private let veil = UIView()
     private let badge = UILabel()
@@ -187,20 +183,14 @@ final class PhotoCell: UICollectionViewCell {
 
     var picture: UIImage? {
         get { image.image }
-        set {
-            image.image = newValue
-            mirror.image = newValue
-        }
+        set { image.image = newValue }
     }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        contentView.clipsToBounds = true
         contentView.backgroundColor = .tertiarySystemFill
-        for view in [image, mirror] {
-            view.contentMode = .scaleAspectFill
-            view.clipsToBounds = true
-        }
-        mirror.transform = CGAffineTransform(scaleX: 1, y: -1)
+        image.contentMode = .scaleAspectFill
         veil.backgroundColor = UIColor.black.withAlphaComponent(0.28)
         badge.textAlignment = .center
         badge.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
@@ -220,7 +210,7 @@ final class PhotoCell: UICollectionViewCell {
         // A white screenshot would run into the next one and into the sheet.
         edge.layer.borderWidth = 0.5
         edge.isUserInteractionEnabled = false
-        for view in [image, mirror, edge, veil, length, badge] { contentView.addSubview(view) }
+        for view in [image, edge, veil, length, badge] { contentView.addSubview(view) }
         veil.alpha = 0
         badge.alpha = 0
         badge.adjustsFontForContentSizeCategory = true
@@ -237,13 +227,9 @@ final class PhotoCell: UICollectionViewCell {
     override func layoutSubviews() {
         super.layoutSubviews()
         image.frame = contentView.bounds
-        mirror.isHidden = !isFirstRow
-        mirror.bounds = contentView.bounds
-        mirror.center = CGPoint(x: bounds.midX, y: bounds.height * (isFirstRow ? -0.5 : 0.5))
-        let whole = contentView.bounds.union(mirror.frame)
-        edge.frame = whole
+        edge.frame = contentView.bounds
         edge.layer.borderColor = UIColor.label.withAlphaComponent(0.12).resolvedColor(with: traitCollection).cgColor
-        veil.frame = whole
+        veil.frame = contentView.bounds
         let size = max(24, ceil(badge.font.lineHeight) + 8)
         badge.bounds.size = CGSize(width: size, height: size)
         badge.center = CGPoint(x: bounds.width - 6 - size / 2, y: 6 + size / 2)
@@ -253,12 +239,6 @@ final class PhotoCell: UICollectionViewCell {
         length.frame = CGRect(
             x: bounds.width - 6 - text.width, y: bounds.height - 5 - text.height, width: text.width, height: text.height
         )
-    }
-
-    override func apply(_ attributes: UICollectionViewLayoutAttributes) {
-        super.apply(attributes)
-        isFirstRow = attributes.frame.minY <= 0
-        setNeedsLayout()
     }
 
     override func prepareForReuse() {
@@ -311,7 +291,7 @@ final class PhotoCell: UICollectionViewCell {
         let change = {
             self.veil.alpha = isChosen ? 1 : 0
             self.badge.alpha = isChosen ? 1 : 0
-            for view in [self.image, self.mirror] { view.alpha = isChosen || canChoose ? 1 : 0.4 }
+            self.image.alpha = isChosen || canChoose ? 1 : 0.4
         }
         guard wasChosen != isChosen, UIView.areAnimationsEnabled, window != nil else { return change() }
         if isChosen, !UIAccessibility.isReduceMotionEnabled {
