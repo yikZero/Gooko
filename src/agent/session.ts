@@ -29,7 +29,7 @@ import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
 import { LiveSource } from "./live-source.ts";
 import type { ToolChoice } from "./loadout.ts";
-import { compactionIn, MessageQueue, type Queued, triggerOf, WaitingDoc } from "./message-queue.ts";
+import { compactionIn, MessageQueue, triggerOf, WaitingDoc } from "./message-queue.ts";
 import { ModelChoice } from "./model-choice.ts";
 import { customEntry, customInput, inputDraft, noteOf, saidInput } from "./notes.ts";
 import { type OpenedStore, observe, openStore } from "./opened-store.ts";
@@ -329,8 +329,9 @@ export class Session {
       return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
     }
     const left = await this.#reading.peek(["steer", "followUp"]);
-    if (left && mayBegin()) await this.#startQueued(left, () => taken(true));
-    else taken(this.#run !== undefined);
+    if (!left || !mayBegin()) return taken(this.#run !== undefined);
+    this.#queue.take(left);
+    await this.#start(triggerOf(left), () => taken(true));
   }
 
   /** For the running turn. Said to wait once it is in the store. */
@@ -465,17 +466,40 @@ export class Session {
     try {
       await first();
       while (this.#run === run) {
-        const next = this.#stopped ? undefined : ((await this.#whatNext()) ?? (await this.#cameLate()));
-        if (!next || (next === "continue" && this.#stopped)) break;
-        await this.#go(next);
+        const next = this.#stopped ? undefined : await this.#whatNext();
+        const late = next && !(next === "continue" && this.#stopped) ? next : await this.#endOr(run);
+        if (late) await this.#go(late);
       }
     } finally {
-      if (this.#run === run) {
-        this.#instructions.end();
-        await this.#writeNotes();
-        await this.#settle(run);
-      }
+      if (await this.#isOver(run)) await this.#settle(run);
     }
+  }
+
+  /** Ends the run, or returns what it goes on with: a message that came since it was last asked what waits. */
+  async #endOr(run: Run): Promise<Start | undefined> {
+    while (await this.#isOver(run)) {
+      // Not after a Stop, nor in an agent that closes. From this look until no message can join the run nothing is awaited.
+      const waits = this.#queue.items.length > 0 && !this.#ends && (!this.#stopped || this.#goesOn);
+      if (!waits) return void (await this.#settle(run));
+      // An extension ended what the model did, not what waits.
+      if (this.#stopped) run.stop = new AbortController();
+      const late = await this.#reading.take(["steer", "followUp"], () => this.#beforeNextRequest());
+      if (!late) continue;
+      await this.#began();
+      return late;
+    }
+    return undefined;
+  }
+
+  /** What is noted and told as it ends. False when it failed beside a question, on which it rests now. */
+  async #isOver(run: Run): Promise<boolean> {
+    if (this.#run !== run) return false;
+    this.#at(run, "closing");
+    await this.#writeNotes();
+    this.#tools.calls.endRun();
+    if (this.#stopped) this.#ended(false);
+    await this.#core.told;
+    return this.#run === run;
   }
 
   /** The model is at work; said again when it goes on after an answer that had ended the work. */
@@ -485,15 +509,6 @@ export class Session {
     // What was noted while it was prepared is of no turn.
     await this.#core.written;
     this.#core.emit({ type: "agent_start", after: this.transcript.getLeafEntry()?.id });
-  }
-
-  /** A message that came while the extensions heard of the end. */
-  async #cameLate(): Promise<Start | undefined> {
-    await this.#writeNotes();
-    await this.#core.told;
-    const late = await this.#reading.take(["steer", "followUp"], () => this.#beforeNextRequest());
-    if (late) await this.#began();
-    return late;
   }
 
   #ended(willRetry: boolean): void {
@@ -707,16 +722,12 @@ export class Session {
     this.live.changed();
   }
 
+  /** As Pi has it, `agent_settled` says that nothing goes on by itself: whoever hears it may stop this process. */
   async #settle(run: Run): Promise<void> {
-    if (this.#run !== run) return;
-    this.#at(run, "closing");
-    const [aborted, stops] = [this.#stopped, this.#stops];
-    this.#answers.settled();
-    this.#tools.calls.endRun();
-    if (aborted) this.#ended(false);
-    await this.#core.told;
-    if (this.#run !== run) return; // It failed beside a question, on which it rests now.
+    const aborted = run.stop.signal.aborted;
     this.#turn.to({ is: "settling", after: [] });
+    this.#instructions.end();
+    this.#answers.settled();
     let after: ReturnType<Turn["ended"]>;
     try {
       await this.#core.tell((runner) => runner.emit({ type: "agent_settled", aborted }));
@@ -726,16 +737,7 @@ export class Session {
       after = this.#turn.ended();
     }
     for (const send of after) await send();
-    // Also what came since it was last asked what waits. Not after a Stop, and not when a run began meanwhile, which takes it.
-    const goesOn = () => ((!aborted && stops === this.#stops) || this.#goesOn) && !this.#ends && !this.#run && !this.#turn.isEnding;
-    const left = goesOn() ? await this.#reading.peek(["steer", "followUp"]) : undefined;
-    if (!left || !goesOn()) return this.#becameIdle();
-    await this.#startQueued(left);
-  }
-
-  #startQueued(left: Queued, onStarted?: () => void): Promise<void> {
-    this.#queue.take(left);
-    return this.#start(triggerOf(left), onStarted);
+    this.#becameIdle();
   }
 
   #becameIdle(): void {

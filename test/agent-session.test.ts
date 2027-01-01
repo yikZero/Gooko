@@ -204,6 +204,7 @@ test("a queued message is answered when an extension stops the run during the co
   await over;
   assert.deepEqual(lab.said().slice(-2), ["user: steer", "assistant: ok"]);
   assert.deepEqual(await lab.session.clearQueue(), []);
+  assert.equal(lab.events.filter(({ type }) => type === "agent_settled").length, 2, "once for each message that began a run");
 });
 
 test("a Stop after an extension ended the run keeps what waited from being answered", async () => {
@@ -293,8 +294,9 @@ test("a message that comes while the extensions hear of the end of a run is answ
   assert.equal(lab.session.pendingCount, 0);
 });
 
-test("a message sent at any moment while a run ends is answered", async () => {
-  // One that came after it was last asked what waits, and before the run was over, stayed in the queue for good.
+test("a run is not called over while a message waits for it, whenever that came", async () => {
+  // Called over first and begun again a moment later, the server took the conversation for idle: it could stop the
+  // process, and the message with it, for another conversation that waits for room.
   for (let steps = 0; steps < 120; steps += 3) {
     const ending = Promise.withResolvers<void>();
     const lab = await agentLab({ replies: [{ text: "one" }, { text: "two" }], extension: (pi) => pi.on("agent_before_settle", () => ending.resolve()) });
@@ -302,40 +304,34 @@ test("a message sent at any moment while a run ends is answered", async () => {
     await ending.promise;
     for (let step = 0; step < steps; step += 1) await undefined;
     const late = lab.send("second");
+    const became = await late.became;
     await Promise.all([over, late.over]);
     await until(() => lab.said().length === 4, `the answer to one sent ${steps} steps into the end`);
     assert.equal(lab.session.pendingCount, 0);
+    // One that waited is answered in the run it waited for; any other began one of its own.
+    assert.equal(lab.events.filter(({ type }) => type === "agent_settled").length, became === "queued" ? 1 : 2, `${steps} steps into the end, ${became}`);
   }
 });
 
 for (const how of ["stop", "close"] as const)
-  test(`a ${how} while the extensions hear that a run is over leaves what came just before where it waits`, async () => {
+  test(`a ${how} as a run ends leaves what came just before where it waits`, async () => {
     let wasWaiting = 0;
     for (let steps = 0; steps < 120; steps += 3) {
-      const [ending, settling, settled] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-      const lab = await agentLab({
-        replies: [{ text: "one" }, { text: "two" }],
-        extension: (pi) => {
-          pi.on("agent_before_settle", () => ending.resolve());
-          pi.on("agent_settled", () => {
-            settling.resolve();
-            return settled.promise;
-          });
-        },
-      });
+      const ending = Promise.withResolvers<void>();
+      const lab = await agentLab({ replies: [{ text: "one" }, { text: "two" }], extension: (pi) => pi.on("agent_before_settle", () => ending.resolve()) });
       const { over } = lab.send("first");
       await ending.promise;
       for (let step = 0; step < steps; step += 1) await undefined;
       const late = lab.send("second");
-      await settling.promise;
+      await late.became;
       const waits = lab.session.pendingCount === 1;
-      const stopped = waits ? lab.session[how]() : undefined;
-      settled.resolve();
-      await Promise.all([over, late.over, stopped]);
+      const ended = lab.session[how]();
+      await Promise.all([over, late.over, ended]);
       if (!waits) continue;
       wasWaiting += 1;
       await sleep(20);
       assert.equal(lab.requests.length, 1);
+      assert.equal(lab.session.pendingCount, 1);
     }
     assert.ok(wasWaiting > 0, "one of them came at that moment");
   });
