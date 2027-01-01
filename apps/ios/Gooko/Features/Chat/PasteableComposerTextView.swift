@@ -69,12 +69,14 @@ struct PasteableComposerTextView: UIViewRepresentable {
         // composer where it will be, without the way there. Only what the page asks for anew: what the person did to the
         // field may not be in `isFocused` yet.
         if uiView.window != nil, isFocused != context.coordinator.wasFocused {
-            context.coordinator.wasFocused = isFocused
-            guard isFocused != uiView.isFirstResponder else { return }
-            Task { @MainActor in
-                let isFocused = context.coordinator.parent.isFocused
-                guard uiView.window != nil, isFocused != uiView.isFirstResponder else { return }
-                if isFocused { uiView.becomeFirstResponder() } else { uiView.resignFirstResponder() }
+            if isFocused == uiView.isFirstResponder {
+                context.coordinator.wasFocused = isFocused
+            } else {
+                Task { @MainActor in
+                    let isFocused = context.coordinator.parent.isFocused
+                    guard uiView.window != nil, isFocused != uiView.isFirstResponder else { return }
+                    if isFocused { uiView.becomeFirstResponder() } else { uiView.resignFirstResponder() }
+                }
             }
         }
     }
@@ -110,7 +112,7 @@ struct PasteableComposerTextView: UIViewRepresentable {
         var shownRevision: Int
         /// What the view held as the text last changed, or was last the same.
         var shown = ""
-        /// `isFocused` in the last update.
+        /// `isFocused` as the field last was what it says.
         var wasFocused = false
 
         init(parent: PasteableComposerTextView) {
