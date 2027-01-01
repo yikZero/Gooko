@@ -58,16 +58,21 @@ function checkout(folder) {
   return { root, name: `${basename(dirname(root))}/${basename(root)}` };
 }
 
+/** The process that took the lock last and when, which is when the file was written. */
+function taker(lock) {
+  const taken = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+  return taken === undefined ? { pid: "", taken: 0 } : { pid: readFileSync(lock, "utf8").trim(), taken };
+}
+
 /** Who has the lock, what it runs and for how long. From its process, so also of a checkout from before this was said. */
 function holder(lock) {
-  const pid = readFileSync(lock, "utf8").trim();
+  const { pid, taken } = taker(lock);
   const command = ask("ps", "-o", "command=", "-p", pid).match(/turn\.mjs\s+(.*)/)?.[1];
   const folder = ask("lsof", "-a", "-d", "cwd", "-p", pid, "-Fn").match(/^n(.*)$/m)?.[1];
   if (!command || !folder) return "another task";
   const { root, name } = checkout(folder);
   const short = command.replaceAll(`${root}/`, "").replaceAll(/--import \S+ /g, "");
-  // The file is written when the lock is taken.
-  const seconds = Math.max(0, Math.round((Date.now() - statSync(lock).mtimeMs) / 1000));
+  const seconds = Math.max(0, Math.round((Date.now() - taken) / 1000));
   const time = seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
   return `${name}, which has run \`${short.length > 90 ? `${short.slice(0, 90)}…` : short}\` for ${time}`;
 }
@@ -101,7 +106,7 @@ async function takeTurn(lock) {
       rmSync(join(line, ticket), { force: true });
       return release;
     }
-    const whom = `${existsSync(lock) ? readFileSync(lock, "utf8") : ""} ${ahead}`;
+    const whom = `${taker(lock).pid} ${ahead}`;
     if (said?.whom !== whom || Date.now() - said.at > SAY_AGAIN_MS) {
       said = { whom, at: Date.now() };
       console.error(`Waiting for ${waitingFor(lock, ahead)}. Test runs and iOS builds go one at a time on this Mac.`);

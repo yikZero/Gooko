@@ -120,6 +120,15 @@ test("one that was killed, hangs or went with a restart while it waited holds up
   assert.deepEqual(readdirSync(line), []);
 });
 
+test("one that is not first waits also where nothing has had a turn yet", { skip: !onMac }, async () => {
+  const lock = join(scratch("turn"), "turn.lock");
+  mkdirSync(`${lock}-line`);
+  writeFileSync(join(`${lock}-line`, "1-1"), "");
+  const second = task(lock, "exit 7");
+  assert.equal(await second.ended, 7);
+  assert.match(second.said.text, /^Waiting for another task, with 1 more in line before this one\./);
+});
+
 test("a checkout from before there was a line never runs at the same time as one that has it", { skip: !onMac }, async () => {
   const dir = scratch("turn");
   const [lock, log] = [join(dir, "turn.lock"), join(dir, "log")];
