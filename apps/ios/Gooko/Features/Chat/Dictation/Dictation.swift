@@ -117,7 +117,8 @@ final class Dictation {
     /// `text` is being sent: a name in it that was heard wrong is offered as a correction.
     func sent(_ text: String) {
         guard !heard.isEmpty else { return }
-        notice = hints.lesson(heard: heard, sent: text, isWord: { EverydayWord.isSaid($0) }).map(Notice.offer)
+        // One it cannot tell is not offered: a common word, once corrected, could not be dictated any more.
+        notice = hints.lesson(heard: heard, sent: text, isWord: { EverydayWord.isSaid($0) ?? true }).map(Notice.offer)
         heard = ""
     }
 
