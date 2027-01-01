@@ -80,10 +80,11 @@ struct ComposerTypingTests {
             }
         }
         defer { NotificationCenter.default.removeObserver(keyboard) }
-        func send() -> NSObject? { page.found { $0.accessibilityLabel == L10n.t("composer.sendA11y") } }
+        let reader = try ScreenReader(page)
+        func send() -> NSObject? { reader.button(L10n.t("composer.sendA11y")) }
         await waitUntil { send() != nil }
         page.makeKey()
-        _ = send()?.accessibilityActivate()
+        _ = try #require(send()).accessibilityActivate()
         // It does not get through. Put back, it would stand beside what the draft had kept of it.
         await waitUntil { chat.sends.error != nil }
         #expect(["zhong", "中"].contains(app.draftStore.text(for: "s-1")))
@@ -116,22 +117,12 @@ struct ComposerTypingTests {
     }
 
     private func field(in window: UIWindow) async throws -> UITextView {
-        func find() -> UITextView? { window.found { ($0 as? UITextView)?.isEditable == true } as? UITextView }
+        let reader = try ScreenReader(window)
+        func find() -> UITextView? { reader.first { ($0 as? UITextView)?.isEditable == true } as? UITextView }
         await waitUntil { find() != nil }
         let field = try #require(find())
         await waitUntil { field.isFirstResponder || field.becomeFirstResponder() }
         return field
-    }
-}
-
-extension NSObject {
-    /// The first of what VoiceOver would find in it.
-    @MainActor fileprivate func found(_ matches: (NSObject) -> Bool) -> NSObject? {
-        if matches(self) { return self }
-        let children =
-            ((self as? UIView)?.subviews ?? []) + (accessibilityElements ?? []).compactMap { $0 as? NSObject }
-        for child in children { if let it = child.found(matches) { return it } }
-        return nil
     }
 }
 
