@@ -188,6 +188,7 @@ export class TurnTeller {
       this.say(runtime);
     }
     if (isUntold) runtime.turnFeed.turn = this.#now(runtime);
+    else if (to) this.say(runtime);
     if (hearing?.asks()) this.#sync(runtime.id);
     return isUntold;
   }

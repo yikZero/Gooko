@@ -8,6 +8,8 @@ export interface Run {
   readonly stop: AbortController;
   /** Where it is. `answering`: Durable is at work on it. */
   at: RunStep;
+  /** The newest entry before it. */
+  after?: string | undefined;
   /** All it has left is a question to its person (`Rests`): what goes on after that is another run. */
   readonly rested: PromiseWithResolvers<void>;
   /** Steers handed over between two requests. */

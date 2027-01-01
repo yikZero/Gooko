@@ -1245,7 +1245,7 @@ export class ConversationHost {
     }
     let synced = false;
     if (event.type === "agent_start") {
-      turnBegan(runtime, this.#store);
+      turnBegan(runtime, this.#store, event.after);
       runtime.organizeFailed = undefined;
       this.#hooks.runningChanged?.(id);
       const conv = this.#store.conversation(id);
