@@ -12,6 +12,7 @@ import { EntryBoundary } from "./EntryBoundary.tsx";
 import { NotesLine, useNotesHeadline } from "./NotesLine.tsx";
 import { RoutineResultItem } from "./RoutineResultItem.tsx";
 import { RunResultCards } from "./RunResultCards.tsx";
+import { hasOpenRunCard, withinNotice } from "./rhythm.ts";
 
 export type ProjectedNoticeEntry = Extract<ProjectedEntry, { readonly kind: "notice" }>;
 
@@ -104,7 +105,7 @@ export const NoticeEntryRow = memo(function NoticeEntryRow({
     );
   } else if (notice.cards && notice.cards.length > 0) {
     node = (
-      <div {...stylex.props(styles.withCards)}>
+      <div {...stylex.props(styles.withCards(withinNotice(hasOpenRunCard(entry))))}>
         <RunResultCards client={client} cards={notice.cards} line={notice.line} itemId={entry.id} highlighted={highlighted} />
         {notice.rest && (
           <NotesBlock
@@ -139,13 +140,13 @@ export const NoticeEntryRow = memo(function NoticeEntryRow({
 });
 
 const styles = stylex.create({
-  withCards: {
+  withCards: (gap: number) => ({
     display: "flex",
     flexDirection: "column",
-    gap: 12,
+    gap,
     width: "100%",
     minWidth: 0,
-  },
+  }),
   suggestions: {
     display: "flex",
     flexDirection: "column",

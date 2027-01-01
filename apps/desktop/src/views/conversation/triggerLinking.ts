@@ -1,5 +1,5 @@
 // Pure linking of system wake-up triggers, results handed back among them, into their immediately following assistant turn,
-// so they fold into the turn's collapsed `TurnProcess` header instead of taking a chat bubble.
+// so they fold into the turn's head (`TurnWork`) instead of taking a chat bubble.
 // Kept DOM-free for fast Node unit tests.
 
 import type { ProjectedEntry } from "../../../../../src/protocol.ts";

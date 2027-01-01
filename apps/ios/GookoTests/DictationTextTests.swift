@@ -83,12 +83,27 @@ struct DictationTextTests {
 
     @MainActor
     @Test("Tells a word people say from one that was only misheard")
-    func knowsEverydayWords() {
-        for word in ["Google", "google", "cloud", "谷歌", "工具", "发布"] { #expect(EverydayWord.isOne(word), "\(word)") }
-        for word in ["guco", "gükö", "购酷", "维赛尔", "cloud code"] { #expect(!EverydayWord.isOne(word), "\(word)") }
-        for words in ["谷歌", "这个项目", "他的项目", "昨天的会"] { #expect(EverydayWord.isSaid(words), "\(words)") }
-        for name in ["购酷", "狗库", "维赛尔", "韦尔塞", "李磊", "张晓明", "克劳德", "cloud code"] {
-            #expect(!EverydayWord.isSaid(name), "\(name)")
+    func knowsEverydayWords() async {
+        // Another test that types may have the system still loading its dictionary.
+        await waitUntil { EverydayWord.isOne("Google") != nil }
+        for word in ["Google", "google", "cloud", "谷歌", "工具", "发布"] {
+            #expect(EverydayWord.isOne(word) == true, "\(word)")
         }
+        for word in ["guco", "gükö", "购酷", "维赛尔", "cloud code"] {
+            #expect(EverydayWord.isOne(word) == false, "\(word)")
+        }
+        for words in ["谷歌", "这个项目", "他的项目", "昨天的会"] { #expect(EverydayWord.isSaid(words) == true, "\(words)") }
+        for name in ["购酷", "狗库", "维赛尔", "韦尔塞", "李磊", "张晓明", "克劳德", "cloud code"] {
+            #expect(EverydayWord.isSaid(name) == false, "\(name)")
+        }
+    }
+
+    @MainActor
+    @Test("A misheard name does not pass for a word people say when the system cannot check its spelling")
+    func cannotTellWithoutADictionary() {
+        // The system then finds no mistake in anything, just as while it still loads the one it has.
+        #expect(EverydayWord.isOne("guco", dictionary: "xx_YY") == nil)
+        #expect(EverydayWord.isSaid("guco", dictionary: "xx_YY") == nil)
+        #expect(EverydayWord.isOne("谷歌", dictionary: "xx_YY") == true)
     }
 }

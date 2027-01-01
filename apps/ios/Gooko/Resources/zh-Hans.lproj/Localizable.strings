@@ -704,6 +704,15 @@
 "tool.searchIn.done" = "在 %1$@ 中搜索 %2$@";
 "tool.runIn.running" = "正在 %1$@ 上运行 %2$@";
 "tool.runIn.done" = "在 %1$@ 上运行 %2$@";
+"tool.service.searching" = "正在用 %@ 搜索";
+"tool.service.searched" = "用 %@ 搜索";
+"tool.service.searchingFor" = "正在用 %1$@ 搜索%2$@";
+"tool.service.searchedFor" = "用 %1$@ 搜索%2$@";
+"tool.service.reading" = "正在读取 %@ 的内容";
+"tool.service.read" = "读取 %@ 的内容";
+"tool.service.readingTarget" = "正在用 %1$@ 读取%2$@";
+"tool.service.readTarget" = "用 %1$@ 读取%2$@";
+"tool.service.tool" = "%1$@：%2$@";
 
 /* Tool Step Verbs (done + running) */
 "tool.verb.read.done" = "读取 %@";

@@ -3,8 +3,8 @@ import { flushSync } from "react-dom";
 import type { Root } from "react-dom/client";
 import { toolStepOf } from "../../../../src/shared/tool-step.ts";
 import type { GookoClient } from "../client.ts";
-import { TurnProcess } from "../components/TurnProcess.tsx";
 import type { ProcessStep } from "../turnAssembly.ts";
+import { OverTurn } from "./overTurn.tsx";
 
 interface Lab {
   readonly root: Root;
@@ -39,22 +39,8 @@ const command = (key: string, words: string, thought?: string): ProcessStep => {
   };
 };
 
-/** Where the words of `el` begin. */
-function wordsLeft(el: HTMLElement): number {
-  const range = document.createRange();
-  range.selectNodeContents(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!);
-  return range.getBoundingClientRect().left;
-}
-
 export const thoughtScenarios = ({ root, client, sleep, truthy, atMost }: Lab): Record<string, () => Promise<unknown>> => {
-  const draw = (steps: readonly ProcessStep[], live = false) =>
-    flushSync(() =>
-      root.render(
-        <div style={{ width: 640 }}>
-          <TurnProcess client={client} steps={steps} {...(live ? { active: true, autoOpen: true, startedAt: Date.now() } : { durationMs: 52_000 })} />
-        </div>,
-      ),
-    );
+  const draw = (steps: ProcessStep[]) => flushSync(() => root.render(<OverTurn client={client} segments={[{ kind: "process", key: "p", steps }]} />));
   const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")];
   const turn = () => buttons()[0]!.parentElement!;
   const click = async (button: HTMLElement | undefined) => {
@@ -107,21 +93,6 @@ export const thoughtScenarios = ({ root, client, sleep, truthy, atMost }: Lab): 
       await click(buttons()[0]);
       truthy("the whole thought shows", shows("First see what") && shows(LAST_WORDS) && buttons().length === 1, turn().textContent);
       truthy("its Markdown is drawn", !/\*\*|`/.test(turn().textContent), turn().textContent);
-    },
-
-    /** What is being thought stands in the column of the steps, not where the reply will; and the turn is as high
-     *  while it thinks about the next step as while it writes it. */
-    async liveThoughtInTheColumn() {
-      const thought = { kind: "thinking" as const, key: "t", text: "Now see how long it takes. Then compare.", startedAt: Date.now() };
-      draw([command("a", "ls"), { ...thought, streaming: true }], true);
-      await sleep(400);
-      const line = turn().lastElementChild as HTMLElement;
-      truthy("it says what is thought", line.textContent === "Now see how long it takes.", line.textContent);
-      atMost("its words begin where the step's do", Math.abs(wordsLeft(line) - wordsLeft(buttons()[1]!)), 0.5);
-      const was = turn().getBoundingClientRect().height;
-      draw([command("a", "ls"), thought], true);
-      await sleep(400);
-      atMost("no other height once it is thought through", Math.abs(turn().getBoundingClientRect().height - was), 0);
     },
   };
 };

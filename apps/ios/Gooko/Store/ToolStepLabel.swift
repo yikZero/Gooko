@@ -167,6 +167,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
     /// The step's line: "正在运行 …" / "Running …" while running, "运行 …" / "Run …" once finished. What it risks is said
     /// beside it (`riskWords`).
     public func text(running: Bool, names: StepNames = StepNames(), upTo length: Int = 60) -> String {
+        if verb == .mcp { return integrationText(running: running, upTo: length) }
         let shown = shownTarget(names, upTo: length)
         if let place, !place.isEmpty, !shown.isEmpty {
             let places = place.replacingOccurrences(of: "、", with: L10n.t("tool.listSeparator"))
@@ -183,11 +184,42 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
         return Self.text(verb: verb, target: shown, running: running)
     }
 
+    /// A call to an integration, as what was done with it: "用 Exa 搜索「…」". The name of its tool says nothing to a person
+    /// who did not write it, so it stands only where no other word says what was done ("调用 Slack：send message").
+    private func integrationText(running: Bool, upTo length: Int) -> String {
+        // The server sends them as one (`mcpTitle`, src/shared/gooko-steps.ts).
+        let parts = (subject ?? "").components(separatedBy: " \u{00B7} ")
+        let server = parts[0]
+        let name = Self.cut(target ?? "", length)
+        let quoted = name.isEmpty ? "" : L10n.t("tool.quoteFormat", name)
+        switch activity {
+        case .search where quoted.isEmpty:
+            return L10n.t(running ? "tool.service.searching" : "tool.service.searched", server)
+        case .search:
+            return L10n.t(running ? "tool.service.searchingFor" : "tool.service.searchedFor", server, quoted)
+        case .read where quoted.isEmpty, .web where quoted.isEmpty:
+            return L10n.t(running ? "tool.service.reading" : "tool.service.read", server)
+        case .read, .web:
+            return L10n.t(running ? "tool.service.readingTarget" : "tool.service.readTarget", server, quoted)
+        default:
+            let called = ToolStepLabel(
+                verb: .mcp, target: target, quote: quote,
+                subject: parts.count > 1 ? L10n.t("tool.service.tool", server, parts[1]) : server)
+            return Self.text(verb: .mcp, target: called.shownTarget(upTo: length), running: running)
+        }
+    }
+
     /// What a described command also does (deleting, pushing…), which its description must not hide; "" for none.
     public var riskWords: String { Self.said(risks.map(\.words)) }
 
     /// What of it is said wherever the step is: what cannot be taken back, or reaches others.
     public var notedRisks: [Risk] { risks.filter { !$0.isRoutine } }
+
+    /// What of it stands on the step's own line. A command without a description is that line (`git push origin main`) and
+    /// says it already, unless it is too long to show whole.
+    public var lineRisks: [Risk] {
+        verb == .say || verb == .startJob || (target?.count ?? 0) > 60 ? notedRisks : []
+    }
 
     /// A statement about the command, whether it is over or not: as verbs alone they read as something to tap.
     static func said(_ risks: [String]) -> String {

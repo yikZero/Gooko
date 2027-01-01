@@ -704,6 +704,15 @@
 "tool.searchIn.done" = "Search %1$@ for %2$@";
 "tool.runIn.running" = "Running on %1$@: %2$@";
 "tool.runIn.done" = "Run on %1$@: %2$@";
+"tool.service.searching" = "Searching %@";
+"tool.service.searched" = "Search %@";
+"tool.service.searchingFor" = "Searching %1$@ for %2$@";
+"tool.service.searchedFor" = "Search %1$@ for %2$@";
+"tool.service.reading" = "Reading from %@";
+"tool.service.read" = "Read from %@";
+"tool.service.readingTarget" = "Reading %2$@ with %1$@";
+"tool.service.readTarget" = "Read %2$@ with %1$@";
+"tool.service.tool" = "%1$@: %2$@";
 
 /* Tool Step Verbs (done + running) */
 "tool.verb.read.done" = "Read %@";

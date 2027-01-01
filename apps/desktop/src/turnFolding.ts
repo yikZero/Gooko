@@ -1,35 +1,27 @@
 // Pure Codex-style turn-folding and the words of a duration, for finished multi-round assistant turns.
 // Kept DOM- and React-free so Node unit tests can exercise every folding and timing edge case directly.
 import type { EntryStop } from "../../../src/protocol.ts";
-import { cut, safeSlice } from "../../../src/shared/message-format.ts";
+import { safeSlice } from "../../../src/shared/message-format.ts";
 
 export type RawTurnSegment<TStep, TFiles> =
   | { readonly kind: "process"; readonly key: string; readonly steps: readonly TStep[] }
   | { readonly kind: "text"; readonly key: string; readonly text: string; readonly files?: TFiles };
 
-export type FoldedStep<TStep, TFiles> =
-  { readonly kind: "step"; readonly step: TStep } | { readonly kind: "narration"; readonly key: string; readonly text: string; readonly files?: TFiles };
-
 export interface FoldedTurnView<TStep, TFiles> {
-  /** True when the turn was collapsed into a single summary process bar + optional final text answer. */
+  /** What it did is in its head; `finalText` alone stands under it. */
   readonly folded: boolean;
-  /** Unified chronological timeline shown inside the single collapsed TurnProcess bar when `folded` is true. */
-  readonly processTimeline: readonly FoldedStep<TStep, TFiles>[];
-  /** What stays under the bar: the answer the turn closed with, else the last thing it said. */
+  /** What stays under the head: the answer the turn closed with, else the last thing it said. */
   readonly finalText?: Extract<RawTurnSegment<TStep, TFiles>, { kind: "text" }>;
   /** `finalText` is the answer: no steps came after it. */
   readonly answered?: boolean;
 }
 
 /**
- * Collapses finished assistant turns (Codex-style) so only one quiet summary process row and the final
- * concluding answer remain visible at rest, while preserving every intermediate thought, tool call,
- * narrator update, and screenshot inside the expandable timeline. The answer shows only the pictures it embeds itself:
- * the tools' pictures are the work's, and stay with the steps that made them.
+ * What of a turn that is over stands under its head: the answer. All else it said and did is in the head.
  *
  * A turn can be over without an answer: it gave way to its person's next message, or ended on a card for them. The last
  * thing it said then stays out, as nothing else tells what it was doing. Not one that was `stopped`: that is said on the
- * bar. iOS: `MessageParser.foldFinishedSegments`.
+ * head. iOS: `MessageParser.foldFinishedSegments`.
  *
  * `isAside`: a step that is no work of the turn's (its memory was organized): after the answer it does not make the
  * answer one of the things said on the way, and alone it is nothing to head.
@@ -44,30 +36,12 @@ export function foldTurnSegments<TStep, TFiles>(
 
   // Pure text answer (no thinking/tool process at all): render as-is.
   if (!normalized.some(works)) {
-    return { folded: false, processTimeline: [] };
+    return { folded: false };
   }
 
   const answered = normalized.findLast((seg) => seg.kind === "text" || works(seg))!.kind === "text";
   const finalText = answered || !stopped ? normalized.findLast((seg) => seg.kind === "text") : undefined;
-
-  const timeline: FoldedStep<TStep, TFiles>[] = [];
-  for (const seg of normalized) {
-    if (seg === finalText) continue;
-    if (seg.kind === "process") {
-      for (const step of seg.steps) {
-        timeline.push({ kind: "step", step });
-      }
-    } else if (seg.text.trim()) {
-      timeline.push({ kind: "narration", key: seg.key, text: seg.text, files: seg.files });
-    }
-  }
-
-  return {
-    folded: true,
-    processTimeline: timeline,
-    finalText,
-    answered,
-  };
+  return { folded: true, finalText, answered };
 }
 
 /**
@@ -83,19 +57,6 @@ export function foldedWhileLive(segments: readonly { readonly kind: "process" | 
   const isWriting = writes && last === segments.length - 1;
   const shown = isWriting ? (said.at(-2) ?? last) : last;
   return new Set(segments.filter((seg, at) => at < shown || (at < last && seg.kind === "process")).map((seg) => seg.key));
-}
-
-/** Converts a folded turn's timeline into flat `ProcessStep` entries for `<TurnProcess>`. */
-export function flattenFoldedTimeline<TStep, TFiles>(
-  folded: FoldedTurnView<TStep, TFiles>,
-): (TStep | { kind: "narration"; key: string; text: string; files?: TFiles })[] {
-  if (!folded.folded) return [];
-  const out: (TStep | { kind: "narration"; key: string; text: string; files?: TFiles })[] = [];
-  for (const item of folded.processTimeline) {
-    if (item.kind === "step") out.push(item.step);
-    else out.push({ kind: "narration", key: item.key, text: item.text, files: item.files });
-  }
-  return out;
 }
 
 // `Intl.DurationFormat` is in Chromium since 129 and Node since 23; TypeScript's es2024 lib does not declare it yet.
@@ -181,31 +142,6 @@ export function shouldCollapseUserMessageHeight(scrollHeight: number): boolean {
   return Number.isFinite(scrollHeight) && scrollHeight > USER_MESSAGE_COLLAPSE_THRESHOLD;
 }
 
-const MAX_THOUGHT_LINE = 400;
-/** A first sentence still being written that is this long shows as it grows: it says enough by then. */
-const LONG_ENOUGH = 80;
-
-/**
- * One line for a thought: its heading when it opens with one (`**Checking the layout**`), else its first sentence,
- * without Markdown. What a thought row and the live status line say instead of "thought for 2 s". Their styles cut it
- * where the line ends, and resting on it shows the rest: `MAX_THOUGHT_LINE` is only for a thought that never ends a sentence.
- * `streaming`: nothing until its heading or first sentence is complete or long, so it is not seen half-typed.
- */
-export function thoughtLine(text: string, streaming = false): string {
-  const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(text)?.[1];
-  const plain = (heading ?? text)
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "")
-    .replace(/`+|\*\*|~~/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  // CJK sentences end in full-width marks with no space after them.
-  const end = heading === undefined ? /[.?!]["'”’)]?(?=\s)|[。！？]["'”’）」』]?/.exec(plain) : null;
-  if (streaming && heading === undefined && !end && plain.length < LONG_ENOUGH) return "";
-  const line = end ? plain.slice(0, end.index + end[0].length) : plain;
-  return cut(line, MAX_THOUGHT_LINE);
-}
-
 interface FoldableThought {
   readonly kind: "thinking";
   readonly key: string;
@@ -216,8 +152,8 @@ interface FoldableThought {
 
 /**
  * Joins back-to-back thoughts, then hands a finished thought to the tool step it led to (`thought` on that step), so the
- * timeline reads as what was done instead of "thought, step, thought, step". One before narration or the end, and the
- * one streaming now, stay thoughts (the timeline decides how to show them).
+ * steps read as what was done instead of "thought, step, thought, step". One before words or the end, and the one
+ * streaming now, stay thoughts.
  */
 export function foldThoughts<T extends { readonly kind: string }>(
   steps: readonly (T | FoldableThought)[],
@@ -242,39 +178,6 @@ export function foldThoughts<T extends { readonly kind: string }>(
       const thought = step as FoldableThought;
       if (!thought.streaming) {
         out.push({ ...(next as T), thought: { text: thought.text.trim(), ...(thought.duration !== undefined ? { duration: thought.duration } : {}) } });
-        i += 1;
-        continue;
-      }
-    }
-    out.push(step);
-  }
-  return out;
-}
-
-/** A thought handed to the narration written right after it. */
-export interface NarrationThought {
-  readonly key: string;
-  readonly text: string;
-  readonly duration?: number;
-}
-
-/**
- * Hands a finished thought to the narration right after it (`thought` on that narration): the narration says much the
- * same in the open, so the thought is a quiet link on it instead of a row of its own. Only ever applied to a settled
- * timeline (narration is in one only once the turn folds), so no row comes or goes while it streams.
- */
-export function attachThoughtsToNarration<T extends { readonly kind: string }>(
-  steps: readonly (T | FoldableThought)[],
-): (T | FoldableThought | (T & { readonly thought: NarrationThought }))[] {
-  const out: (T | FoldableThought | (T & { readonly thought: NarrationThought }))[] = [];
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i]!;
-    const next = steps[i + 1];
-    if (step.kind === "thinking" && next?.kind === "narration") {
-      const thought = step as FoldableThought;
-      const text = thought.text.trim();
-      if (!thought.streaming && text) {
-        out.push({ ...(next as T), thought: { key: thought.key, text, ...(thought.duration !== undefined ? { duration: thought.duration } : {}) } });
         i += 1;
         continue;
       }

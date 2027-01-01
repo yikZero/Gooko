@@ -93,105 +93,41 @@ struct ChatStepsTallyTests {
         texts(drawn(calls, width: width, size: size)).dropFirst().map(\.text).joined(separator: " ")
     }
 
-    @Test("Each kind has its words, and a described command is a command")
-    func kinds() {
-        let search = Call(verb: .mcp, activity: .search)
-        let cases: [(calls: [Call], zh: String, en: String)] = [
-            ([.edit("/a/x.ts"), .call(.write), .edit("/a/y.ts")], "改了 2 个文件，其他 1 步", "Edited 2 files, 1 other step"),
-            ([.command("跑测试"), .command("看日志")], "运行 2 条命令", "Ran 2 commands"),
-            ([.read("/a/x.ts"), .read("/a/y.ts")], "读取 2 个文件", "Read 2 files"),
-            ([.call(.search, "x"), .call(.list, "src"), search], "查找 3 次", "3 searches"),
-            ([.call(.browser, "open"), .call(.browser, "click")], "操作浏览器 2 次", "2 browser actions"),
-            (
-                [.call(.computer, "click"), .call(.mcp)], "操作电脑 1 次，调用集成 1 次",
-                "1 computer action, 1 integration call"
-            ),
-            // Worded as the file it reads or changes, a command is still one: it may do more than that.
-            (
-                [
-                    Call(verb: .read, target: "a.ts", args: ["command": .string("cat a.ts")]),
-                    Call(verb: .edit, target: "a.ts", args: ["command": .string("sed -i s/a/b/ a.ts && pnpm test")]),
-                ], "运行 2 条命令", "Ran 2 commands"
-            ),
-        ]
-        for (calls, zh, en) in cases {
-            L10n.withLanguage(.zhHans) { #expect(line(calls) == zh) }
-            L10n.withLanguage(.en) { #expect(line(calls) == en) }
+    private struct Shared: Decodable {
+        struct Case: Decodable {
+            struct Call: Decodable { let step: ToolStepLabel; let args: JSONValue; let failed: Bool? }
+            struct Said: Decodable { let zh: String; let en: String }
+            let about: String
+            let calls: [Call]
+            let zh: String
+            let en: String?
+            let risks: Said?
         }
+        let cases: [Case]
     }
 
-    @Test("A command that was only written down or copied files are not commands that ran")
-    func notCommands() {
-        let saved = Call(verb: .saveMcp, target: "maps", args: ["command": .string("npx maps")])
-        let copied = Call(verb: .say, target: "a.ts → Studio: a.ts", args: ["source": .string("/a.ts")])
-        let job = Call(verb: .startJob, target: "跑全部测试", args: ["command": .string("pnpm test")])
-        let queried = Call(verb: .mcp, args: ["command": .string("SELECT 1")])
-        L10n.withLanguage(.zhHans) {
-            #expect(line([.command("看日志"), saved, copied]) == "运行 1 条命令，其他 2 步")
-            #expect(line([job, .call(.startJob, "查资料")]) == "运行 1 条命令，其他 1 步")
-            #expect(line([queried, queried]) == "调用集成 2 次")
-        }
-    }
-
-    @Test("Mixed kinds stand in one order whatever came first, and those past the third are other steps")
-    func mixed() {
-        L10n.withLanguage(.zhHans) {
-            #expect(
-                line([.read("/a/x.ts"), .command("跑测试"), .edit("/a/x.ts"), .command("再跑"), .edit("/a/y.ts")])
-                    == "改了 2 个文件，运行 2 条命令，读取 1 个文件")
-            #expect(
-                line([
-                    .call(.search, "x"), .call(.recall), .read("/a/x.ts"), .call(.browser, "open"), .command("跑测试"),
-                    .edit("/a/x.ts"),
-                ]) == "改了 1 个文件，运行 1 条命令，操作浏览器 1 次，其他 3 步")
-        }
-    }
-
-    @Test("A file changed again is one file, two of one name are two, and what may be one file is not counted as two")
-    func files() {
-        L10n.withLanguage(.zhHans) {
-            #expect(line([.edit("/a/x.ts"), .edit("/a/x.ts"), .edit("/a/./b/../x.ts")]) == "改了 1 个文件")
-            // The label has only the last two names of each.
-            #expect(line([.edit("/a/src/x.ts"), .edit("/b/src/x.ts")]) == "改了 2 个文件")
-            #expect(line([.edit("/a/src/x.ts"), .edit("src/x.ts")]) == "改了 2 次文件")
-            #expect(line([.read("~/x.ts"), .read("/Users/me/x.ts"), .read("/a/y.ts")]) == "读取文件 3 次")
-            #expect(line([.read("/a/x.ts"), .read("/a/x.ts", machine: "Studio")]) == "读取 2 个文件")
-        }
-    }
-
-    @Test("A file whose change failed is not said to be changed, unless it was in the end")
-    func failedEdit() {
-        L10n.withLanguage(.zhHans) {
-            #expect(line([.edit("/a/x.ts", failed: true), .edit("/a/x.ts")]) == "改了 1 个文件")
-            #expect(line([.edit("/a/x.ts", failed: true), .edit("/a/y.ts")]) == "改了 1 个文件，其他 1 步")
-            #expect(line([.edit("a/x.ts", failed: true), .edit("a/x.ts", failed: true)]) == "修改 a/x.ts 等 2 步")
-        }
-    }
-
-    @Test("What deletes, pushes or publishes is said once each wherever it was")
-    func risks() {
-        let calls: [Call] = [
-            .edit("/a/x.ts"), .command("跑测试"), .command("推分支", risks: [.push]),
-            .command("再推一次", risks: [.push, .publish]),
-        ]
-        L10n.withLanguage(.zhHans) {
-            #expect(line(calls) == "改了 1 个文件，运行 3 条命令 含推送代码、发布 npm 包")
-            #expect(line([.command("看日志"), .call(.deleteRoutine, "早报")]) == "运行 1 条命令，其他 1 步 含删除定时任务")
-            // That a process was ended is in the details of its step.
-            #expect(line([.command("看日志"), .command("重跑", risks: [.kill])]) == "运行 2 条命令")
-            #expect(line([.command("重跑", risks: [.kill, .push])]) == "重跑 含推送代码")
-        }
-        L10n.withLanguage(.en) {
-            #expect(line(calls) == "Edited 1 file, ran 3 commands Pushes code, publishes npm packages")
-        }
-    }
-
-    @Test("Steps without a kind are the first by its words, and a deletion among them is said once")
-    func noKind() {
-        L10n.withLanguage(.zhHans) {
-            #expect(line([.call(.listTasks), .call(.closeTask)]) == "查看任务 等 2 步")
-            #expect(line([.call(.listTasks), .call(.deleteSkill, "旧的")]) == "查看任务 等 2 步 含删除技能")
-            #expect(line([.call(.deleteSkill, "旧的"), .call(.deleteSkill, "更旧的")]) == "删除技能 旧的 等 2 步")
+    /// The desktop app counts the same steps (test/steps-tally.test.ts): one number there and another here would make
+    /// both doubtful.
+    @Test("Counts as the desktop app does, and says the same of what deletes, pushes or publishes")
+    func sharedCases() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../../test/fixtures/steps-tally.json")
+        let cases = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: file)).cases
+        #expect(cases.count > 20)
+        for shared in cases {
+            let calls = shared.calls.map { call in
+                Call(
+                    verb: call.step.verb, target: call.step.target, args: call.args.objectValue ?? [:],
+                    risks: call.step.risks, activity: call.step.activity, failed: call.failed ?? false)
+            }
+            for (language, words, risks) in [
+                (ResolvedLanguage.zhHans, shared.zh, shared.risks?.zh), (.en, shared.en, shared.risks?.en),
+            ] {
+                guard let words else { continue }
+                L10n.withLanguage(language) {
+                    #expect(line(calls) == [words, risks].compactMap(\.self).joined(separator: " "), "\(shared.about)")
+                }
+            }
         }
     }
 
@@ -229,6 +165,8 @@ struct ChatStepsTallyTests {
                     == "运行 2 条命令 含推送代码 已中断")
             #expect(line([.edit("/a/x.ts"), .edit("/a/y.ts", interrupted: true)]) == "改了 1 个文件，其他 1 步 已中断")
             #expect(line([.command("推分支", risks: [.push])]) == "推分支 含推送代码")
+            // That a process was ended is in the details of its step.
+            #expect(line([.command("重跑", risks: [.kill, .push])]) == "重跑 含推送代码")
         }
     }
 

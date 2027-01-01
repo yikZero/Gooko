@@ -1,6 +1,6 @@
 import UIKit
 
-/// Quiet 3x3 pixel breathing matrix matching Desktop `TurnProcess` (`PIXEL_DELAYS`), replacing the heavy UIKit spinner.
+/// Quiet 3x3 pixel breathing matrix matching Desktop `TurnWork` (`PIXEL_DELAYS`), replacing the heavy UIKit spinner.
 final class ChatThinkingMarkView: UIView {
     private static let delays: [CFTimeInterval] = [0, 0.12, 0.24, 0.12, 0.24, 0.36, 0.24, 0.36, 0.48]
     private static let pixelSize: CGFloat = 2.5

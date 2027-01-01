@@ -21,8 +21,8 @@ import { isLongTermId, isMainId } from "../../../../src/shared/conversation-ids.
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, type PrInfo, useClient } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
+import { StepNamesContext } from "../components/StepLine.tsx";
 import { stepNamesOf } from "../components/stepWords.ts";
-import { StepNamesContext } from "../components/TurnProcess.tsx";
 import { useT } from "../i18n.ts";
 import { isPrimaryModifier } from "../keys.ts";
 import { lazyView } from "../lazyView.ts";

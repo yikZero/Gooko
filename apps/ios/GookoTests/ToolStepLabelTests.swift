@@ -96,6 +96,8 @@ struct ToolStepLabelTests {
     private struct Rows: Decodable {
         struct Row: Decodable {
             let name: String; let args: JSONValue; let step: ToolStepLabel; let zh: [String]; let risks: Risks?
+            /// What of them stands on the step's own line.
+            let beside: Risks?
         }
         struct Risks: Decodable { let zh: String }
         let names: [String: [String: String]]
@@ -118,6 +120,8 @@ struct ToolStepLabelTests {
                     [label.text(running: true, names: names), label.text(running: false, names: names)] == row.zh,
                     "\(row.name) \(row.args)")
                 #expect(label.riskWords == row.risks?.zh ?? "", "\(row.name) \(row.args)")
+                #expect(
+                    ToolStepLabel.said(label.lineRisks.map(\.words)) == row.beside?.zh ?? "", "\(row.name) \(row.args)")
             }
         }
     }
