@@ -42,18 +42,27 @@ type RawNode = Omit<RawGhPr, "comments" | "author"> & {
   commits?: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: RawCheck[] } } | null } }[] };
 };
 type RawAnswer = {
-  data?: Record<string, { login?: string; pullRequests?: { nodes: RawNode[] }; pullRequest?: RawNode | null } | null> | null;
+  data?: Record<string, { login?: string; viewerPermission?: string | null; pullRequests?: { nodes: RawNode[] }; pullRequest?: RawNode | null } | null> | null;
   errors?: { type?: string; path?: (string | number)[] }[];
 };
 
-function prOf({ comments, author, commits, ...raw }: RawNode): PrInfo | undefined {
+/** What an account may be in a repository to merge there. */
+const MAY_MERGE: ReadonlySet<string> = new Set(["WRITE", "MAINTAIN", "ADMIN"]);
+
+function prOf({ comments, author, commits, ...raw }: RawNode, permission: string | null | undefined): PrInfo | undefined {
   const checks = commits?.nodes[0]?.commit.statusCheckRollup?.contexts.nodes;
   const info = normalizePrData({
     ...raw,
     ...(author ? { author: { login: author.__typename === "Bot" ? `${author.login}[bot]` : author.login } } : {}),
     ...(checks ? { statusCheckRollup: checks.map(({ checkSuite, ...check }) => ({ ...check, workflowName: checkSuite?.workflowRun?.workflow?.name })) } : {}),
   });
-  return info && { ...info, ...(typeof comments?.totalCount === "number" ? { commentCount: comments.totalCount } : {}) };
+  return (
+    info && {
+      ...info,
+      ...(typeof comments?.totalCount === "number" ? { commentCount: comments.totalCount } : {}),
+      ...(permission ? { viewerCanMerge: MAY_MERGE.has(permission) } : {}),
+    }
+  );
 }
 
 /** As many in one query as GitHub answers well within its time. */
@@ -65,7 +74,7 @@ async function ask(asked: readonly Asked[], env: NodeJS.ProcessEnv | undefined):
   const parts = asked.map((one, i) => {
     variables.push(`$owner${i}:String!`, `$name${i}:String!`);
     args.push("-f", `owner${i}=${one.owner}`, "-f", `name${i}=${one.name}`);
-    const repository = (inner: string) => `a${i}:repository(owner:$owner${i},name:$name${i}){${inner}}`;
+    const repository = (inner: string) => `a${i}:repository(owner:$owner${i},name:$name${i}){viewerPermission ${inner}}`;
     if ("number" in one) {
       variables.push(`$number${i}:Int!`);
       args.push("-F", `number${i}=${one.number}`);
@@ -103,7 +112,7 @@ async function ask(asked: readonly Asked[], env: NodeJS.ProcessEnv | undefined):
   for (const [i, one] of asked.entries()) {
     const part = answer.data?.[`a${i}`];
     if ("number" in one) {
-      const pr = part?.pullRequest ? prOf(part.pullRequest) : undefined;
+      const pr = part?.pullRequest ? prOf(part.pullRequest, part.viewerPermission) : undefined;
       if (pr) named.push(pr);
       else if (refused.has(`a${i}`)) unread.push(one.url);
       else if (!gone.has(`a${i}`)) return undefined;
@@ -113,7 +122,7 @@ async function ask(asked: readonly Asked[], env: NodeJS.ProcessEnv | undefined):
     for (const node of part.pullRequests.nodes) {
       // A fork's branch of the same name is someone else's.
       if (one.from && node.headRepositoryOwner?.login?.toLowerCase() !== one.from.toLowerCase()) continue;
-      const pr = prOf(node);
+      const pr = prOf(node, part.viewerPermission);
       if (pr) ofBranches.push(pr);
     }
   }

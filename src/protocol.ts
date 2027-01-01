@@ -379,6 +379,8 @@ export interface PrInfo {
   readonly mergeStateStatus?: string;
   readonly reviewDecision?: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | "";
   readonly commentCount?: number;
+  /** Whether the account `gh` is signed in with may merge in its repository; not said where GitHub was not asked. */
+  readonly viewerCanMerge?: boolean;
   readonly author?: string;
   /** The PR's head commit (when it was merged: the last commit GitHub took). */
   readonly headSha?: string;

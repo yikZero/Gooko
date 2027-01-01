@@ -254,6 +254,38 @@ export const SCENES: Readonly<Record<string, MakeScene>> = {
     ],
   }),
 
+  merge: (l) => ({
+    about: "a task with a pull request for each thing that can hold up a merge",
+    sessions: [
+      {
+        id: "scene-merge",
+        title: l("Share a trip by link", "用链接分享行程"),
+        project: "scenes",
+        branch: "alice/share-link",
+        createdMinutesAgo: 200,
+        lines: [
+          { minutesAgo: 200, user: l("Let people share a trip by link.", "让用户用链接分享行程。") },
+          { minutesAgo: 9, reply: l("It is done in seven pull requests, each waiting for something else.", "拆成了七个 PR，各自还差一步。") },
+        ],
+        changes: { "src/share.ts": 'export const shareLink = (trip: string) => ["https://example.com/t", trip].join("/");\n' },
+        commit: "feat: a link for each trip",
+        prs: [
+          { number: 151, checks: { "test / unit": "pass", lint: "pass" } },
+          ...(
+            [
+              [152, "share-button", "feat: a button that copies the link", { "test / unit": "fail", lint: "pass" }, { mergeStateStatus: "UNSTABLE" }],
+              [153, "share-expiry", "feat: links expire after a month", { "test / unit": "fail", lint: "pass" }, { mergeStateStatus: "BLOCKED" }],
+              [154, "share-preview", "feat: a preview picture for the link", { "test / unit": "pending", lint: "pass" }, { mergeStateStatus: "UNSTABLE" }],
+              [155, "share-pages", "feat: the page a link opens", { "test / unit": "pending", lint: "pass" }, { mergeStateStatus: "BLOCKED" }],
+              [156, "share-review", "feat: who opened a link", { "test / unit": "pass" }, { mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" }],
+              [157, "share-upstream", "fix: links in the map library", { "test / unit": "pass" }, { viewerPermission: "READ" }],
+            ] as const
+          ).map(([number, branch, title, checks, says]) => ({ number, branch: `alice/${branch}`, title, checks, says })),
+        ],
+      },
+    ],
+  }),
+
   ask: (l) => ({
     about: "a task that stopped on a card with one question. For a card of your own, copy this scene into a file",
     sessions: [

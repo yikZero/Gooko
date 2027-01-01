@@ -241,7 +241,7 @@ function PrBody({
             <Button
               key={step.kind}
               size="sm"
-              variant={step.prompt ? "secondary" : "primary"}
+              variant={step.kind === pr.next || step.kind === "finish" ? "primary" : "secondary"}
               disabled={controlsDisabled}
               onClick={() => runStep(step, does, pr)}
             >

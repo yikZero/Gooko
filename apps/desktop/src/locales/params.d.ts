@@ -248,8 +248,13 @@ export interface MessageParams {
   "session.runnerExited": { readonly code: string | number };
   "session.setupStepFolder": { readonly folder: string | number; readonly step: string | number };
   "session.mergePrTitle": { readonly number: string | number };
-  "session.mergeChecksFailedWarn": { readonly count: number };
-  "session.mergeChecksPendingWarn": { readonly count: number };
+  "session.mergeWayDelete": { readonly way: string | number };
+  "session.mergeWayKeep": { readonly way: string | number };
+  "session.mergeCheckFailed": { readonly name: string | number };
+  "session.mergeCheckFailedMore": { readonly count: string | number; readonly name: string | number };
+  "session.mergeChecksPending": { readonly count: number };
+  "session.mergeConflictWith": { readonly base: string | number };
+  "session.mergeBehind": { readonly base: string | number };
   "session.openPr": { readonly number: string | number; readonly state: string | number };
   "dataExport.filesSize": { readonly size: string | number };
   "dataExport.done": { readonly name: string | number };

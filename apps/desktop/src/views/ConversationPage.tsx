@@ -324,7 +324,8 @@ export function ConversationPage({
   const projectTitle = effectiveInfo?.kind === "run" ? t("routines.resultFrom") : (project?.title ?? effectiveInfo?.project ?? t("nav.noProject"));
   const running = !readOnly && turnGoing;
   // As last read: its checks may end while the dialog is open.
-  const merges = toMerge && (prsOf(sessionInfo).find((one) => one.url === toMerge.url) ?? toMerge);
+  const mergesLive = toMerge && prsOf(sessionInfo).find((one) => one.url === toMerge.url);
+  const merges = mergesLive ?? toMerge;
   const assistantName = specialist?.name ?? (isMainId(id) ? own.name : undefined);
   const chatColumn = (
     <StepNamesContext value={stepNames}>
@@ -503,8 +504,11 @@ export function ConversationPage({
           conversationId={id}
           workspace={sessionInfo?.activeWorkspace ?? selectedWorkspace}
           pr={merges}
+          steps={mergesLive?.steps ?? []}
           onClose={closeMergeDialog}
           onMerged={refreshSession}
+          onLook={refreshSessionQuiet}
+          onSendPrompt={sendPromptText}
           onMergingChange={setMerging}
         />
       )}

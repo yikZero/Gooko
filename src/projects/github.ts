@@ -342,6 +342,27 @@ async function toMerge(cwd: string, target: PrToMerge, env?: NodeJS.ProcessEnv) 
   return { repo: at && `${at.host.toLowerCase() === "github.com" ? "" : `${at.host}/`}${at.owner}/${at.name}`, read: () => fetchPrByUrl(target.url, env) };
 }
 
+/** What GitHub and `gh` refuse a merge with, in words of ours that say what to do; anything else stays as it came. */
+function refusalOf(reason: unknown, pr: PrInfo): Error | undefined {
+  const said = String((reason as { stderr?: unknown })?.stderr ?? "");
+  const base = pr.baseRef ?? "the base branch";
+  // The server's words are as written: the spaces around a name of Latin letters are its own.
+  const baseZh = pr.baseRef ? ` ${pr.baseRef} ` : "基础分支";
+  if (/does not have the correct permissions|must have (push|write|admin)|resource not accessible/i.test(said))
+    return clientError("You don’t have permission to merge in this repository", "你没有这个仓库的合并权限", "conflict");
+  if (/base branch policy prohibits|repository rule violations/i.test(said))
+    return clientError(
+      "Repository rules don’t allow merging this PR yet. Check what’s missing on GitHub.",
+      "仓库规则暂不允许合并，可以到 GitHub 查看还缺什么",
+      "conflict",
+    );
+  if (/not up to date with the base branch/i.test(said))
+    return clientError(`This branch is behind ${base}. Update it, then merge.`, `分支落后于${baseZh.trimEnd()}，请先更新分支再合并`, "conflict");
+  if (/merge commit cannot be cleanly created/i.test(said))
+    return clientError(`This PR has conflicts with ${base}. Resolve them, then merge.`, `PR 和${baseZh}有冲突，请先解决再合并`, "conflict");
+  return undefined;
+}
+
 /** Merges a GitHub PR of a session via `gh pr merge`. */
 export async function mergeSessionPr(
   cwd: string,
@@ -374,7 +395,9 @@ export async function mergeSessionPr(
     args.push("--repo", repo);
     if (deleteRemoteBranch) args.push("--delete-branch");
   }
-  await run("gh", args, { cwd, timeout: 60_000, env });
+  await run("gh", args, { cwd, timeout: 60_000, env }).catch((reason: unknown) => {
+    throw refusalOf(reason, pr) ?? reason;
+  });
   // When `--repo` was omitted, avoid `gh pr merge --delete-branch` mutating the local worktree; delete the remote branch directly.
   if (!repo && branch && deleteRemoteBranch) {
     await run("git", ["-C", cwd, "push", "origin", "--delete", "--", branch], { timeout: 30_000, env }).catch(() => undefined);
