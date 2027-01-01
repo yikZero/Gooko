@@ -126,6 +126,9 @@ function keychainStore(service: string): MasterKeyStore {
       return parseKey(res.stdout, `Keychain ${service}`);
     },
     create(version) {
+      // Nothing would ever remove the item of a test's throwaway home. `node --test` sets this for its files, and their children.
+      if (process.env.NODE_TEST_CONTEXT)
+        throw new Error("A test may not add a key to the login Keychain: import test/helpers.ts, which gives it one of its own, or set GOOKO_VAULT_KEY");
       const key = randomBytes(KEY_BYTES);
       const text = key.toString("hex");
       // Through stdin (`security -i`) so the key is never in a process's arguments; no `-U`: never over an existing item.
