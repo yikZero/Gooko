@@ -23,6 +23,10 @@ frames, which also bring the entries stored by then. Until protocol 22 both ways
 - **Every step of the turn has a state.** While no agent is up, its steps stand as they did.
 - **A failed result says how it ended** (`ended`). For results from before agents said so, `src/shared/turn-tally.ts`
   alone works it out.
+- **Until it is decided what follows** (`between`), a turn is at what it was: it was read as thinking, for some
+  milliseconds under a whole answer.
+- **How long a state shows says nothing.** On a busy machine two that follow each other arrive together, and one that is
+  over by then is not told at all. Tests hold the order: nothing the turn was not doing, and never back (`strayIn`).
 - **The name of a step being written** comes from arguments that are whole; what is risky in it, from the whole call.
 
 ## Tests

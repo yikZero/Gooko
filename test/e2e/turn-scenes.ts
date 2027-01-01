@@ -297,14 +297,28 @@ export const SCENES: readonly Scene[] = [
 
 export interface Played {
   readonly watch: TurnWatch;
-  /** Every frame the app got, each with when it came (ms from the first), and what it then had to show. */
-  readonly frames: readonly { readonly at: number; readonly frame: ServerMessage; readonly facts: Facts }[];
+  /** Every frame the app got, and what it then had to show. */
+  readonly frames: readonly { readonly frame: ServerMessage; readonly facts: Facts }[];
   /** What is kept of it. */
   readonly stored: readonly unknown[];
 }
 
-/** Plays a scene, with an app that has the conversation open all the time. `first`: what is done to its server before; `late`: by how much the test holds up what it is told (ms). */
-export async function playScene(scene: Scene, { first, late }: { readonly first?: (pi: RealPi) => void; readonly late?: number } = {}): Promise<Played> {
+/**
+ * What `nows` has that is not in `goes` at that place: something the turn was not doing, or that it went back to. What was
+ * over by the time it could be told is not told, as happens on a busy machine: how long a thing took says nothing.
+ */
+export function strayIn(nows: readonly string[], goes: readonly string[]): string | undefined {
+  let at = 0;
+  for (const [i, now] of nows.entries()) {
+    const found = goes.indexOf(now, at);
+    if (found < 0) return `${now} after ${nows.slice(0, i).join(", ") || "nothing"}`;
+    at = found + 1;
+  }
+  return at === goes.length ? undefined : `${nows.at(-1)} at the end`;
+}
+
+/** Plays a scene, with an app that has the conversation open all the time. `first`: what is done to its server before. */
+export async function playScene(scene: Scene, { first }: { readonly first?: (pi: RealPi) => void } = {}): Promise<Played> {
   const pi = await realPi(`turn-${scene.name}`, ["scripted-turn-ext.ts", ...(scene.extensions ?? [])], {
     ...(scene.askWaitMs ? { options: { askWaitMs: scene.askWaitMs } } : {}),
     hooks: (host, store) => ({
@@ -318,12 +332,11 @@ export async function playScene(scene: Scene, { first, late }: { readonly first?
   }
   first?.(pi);
   const fresh = () => pi.host.snapshot(pi.conv, undefined, true);
-  const watch = new TurnWatch(fresh, late);
-  const begun = Date.now();
-  const frames: { at: number; frame: ServerMessage; facts: Facts }[] = [];
+  const watch = new TurnWatch(fresh);
+  const frames: { frame: ServerMessage; facts: Facts }[] = [];
   const hear = (frame: ServerMessage) => {
     const facts = watch.take(frame);
-    frames.push({ at: Date.now() - begun, frame: structuredClone(frame), facts });
+    frames.push({ frame: structuredClone(frame), facts });
   };
   hear(fresh());
   const unwatch = pi.host.watchConversation(pi.conv, hear, true);
