@@ -141,6 +141,10 @@ const key = (now: NowIs) => {
   return JSON.stringify(rest, Object.keys(rest).sort());
 };
 
+/** What a turn is said to be at until it is decided what follows (`between`), though it is over: its model is not asked
+ *  again before that, so it does not think. */
+const LASTS: ReadonlySet<NowIs["is"]> = new Set(["thinking", "saying", "writing", "working", "retrying", "organizing"]);
+
 /** From the strongest: what a person has to know first. */
 function nowIs(agent: AgentLive | undefined, answer: AgentLive["answer"], calls: readonly AgentCall[], f: ServerFacts): NowIs {
   if (f.stopping) return { is: "stopping" };
@@ -159,6 +163,7 @@ function nowIs(agent: AgentLive | undefined, answer: AgentLive["answer"], calls:
   if (last?.type === "toolCall") {
     return f.unshown(last.name) ? { is: "thinking" } : { is: "writing", callId: last.id, name: last.name, ...(last.step ? { step: last.step } : {}) };
   }
+  if (!last && agent.at === "between" && f.before && LASTS.has(f.before.now.is)) return f.before.now;
   if (!answer || !last?.text.trim()) return { is: "thinking" };
   const part = partId(answer.at, answer.blocks.length - 1);
   return last.type === "thinking" ? { is: "thinking", part } : { is: "saying", part };

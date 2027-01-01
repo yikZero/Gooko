@@ -122,7 +122,7 @@ export function wordsOf(value: unknown): string {
   );
 }
 
-/** How far the clock of a turn may be off what it says later: what is stored has the time it was stored at. */
+/** How far the clock of a turn may be off what it says later, beside how late it was told of what happened (`#late`). */
 const CLOCK_MS = 400;
 
 const RANK: Readonly<Record<StepState, number>> = { waits: 0, asks: 1, runs: 1, over: 2, done: 3, failed: 3, stopped: 3, cut: 3 };
@@ -142,24 +142,30 @@ export class TurnWatch {
   /** What the clock of the turn that goes on showed last. */
   #clock: { readonly turn: string | null; readonly ms: number } | undefined;
 
-  readonly #clockMs: number;
+  /** The longest it took from when something was stored by the agent until it was told (ms): until then the clock could not know of it. */
+  #late = 0;
+  /** The part or the step being written that it is at, and all it has been at. */
+  #at: string | undefined;
+  readonly #been = new Set<string>();
 
-  /** `fresh`: what an app gets that opens the conversation at this moment. `late`: how long it is kept from hearing of a thing (ms). */
-  constructor(fresh: () => ServerMessage, late = 0) {
+  /** `fresh`: what an app gets that opens the conversation at this moment. */
+  constructor(fresh: () => ServerMessage) {
     this.#fresh = fresh;
-    this.#clockMs = CLOCK_MS + late;
   }
 
   take(frame: ServerMessage): Facts {
     this.#frames += 1;
     this.#count(frame);
+    const at = "now" in frame && typeof frame.now === "number" ? frame.now : Date.now();
+    if (frame.t === "turn") for (const { timestamp = at } of frame.entries ?? []) this.#late = Math.max(this.#late, at - timestamp);
     this.view = take(this.view, frame);
     const now = facts(this.view);
     if (this.nows.at(-1) !== (now.now?.is ?? "-")) this.nows.push(now.now?.is ?? "-");
     this.#same(now, facts(take(NOTHING, this.#fresh())), "an app that opens it now sees something else");
     const shown = now.turns.flatMap((turn) => turn.items.map((item): Shown => ({ ...item, turn: turn.id })));
     this.#stays(shown, now);
-    this.#times(now, "now" in frame && typeof frame.now === "number" ? frame.now : Date.now());
+    this.#times(now, at);
+    this.#goesOn();
     this.#before = shown;
     return now;
   }
@@ -180,18 +186,29 @@ export class TurnWatch {
     this.#seq = frame.seq;
   }
 
+  /** A part that is thought or said, or a step that is written, is not gone back to once something else was. */
+  #goesOn(): void {
+    const now = this.view.turn?.now;
+    const id = now && ("part" in now ? now.part : now.is === "writing" ? now.callId : undefined);
+    if (id === this.#at) return;
+    if (id !== undefined && this.#been.has(id)) this.#say(`it went back to ${id}`);
+    if (id !== undefined) this.#been.add(id);
+    this.#at = id;
+  }
+
   /** The clock of a turn never goes back, and stands at what the turn is said to have taken. */
   #times({ clock, turn, turns }: Facts, at: number): void {
     const before = this.#clock;
     this.#clock = clock ? { turn, ms: "ms" in clock ? clock.ms : at - clock.since } : undefined;
     if (!before) return;
     if (this.#clock) {
-      if ((before.turn === null || before.turn === turn) && this.#clock.ms < before.ms - this.#clockMs)
+      if ((before.turn === null || before.turn === turn) && this.#clock.ms < before.ms - (CLOCK_MS + this.#late))
         this.#say(`its clock went back from ${before.ms} to ${this.#clock.ms}`);
       return;
     }
     const took = turns.find(({ id }) => id === before.turn)?.ms;
-    if (took !== undefined && Math.abs(took - before.ms) > this.#clockMs) this.#say(`it took ${took} ms, and its clock stood at ${before.ms}`);
+    if (took !== undefined && Math.abs(took - before.ms) > CLOCK_MS + this.#late) this.#say(`it took ${took} ms, and its clock stood at ${before.ms}`);
+    this.#late = 0;
   }
 
   #hasResult(id: string): boolean {

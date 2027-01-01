@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { after, describe, test } from "node:test";
 import type { ServerMessage } from "../../src/protocol.ts";
 import { type Facts, facts, NOTHING, take, wordsOf } from "../turn-reader.ts";
-import { type Played, playScene, SCENES } from "./turn-scenes.ts";
+import { type Played, playScene, SCENES, strayIn } from "./turn-scenes.ts";
 
 /**
  * Each scene as it once went, for the apps' own tests: the frames, and what is to be shown after those at which something
@@ -37,32 +37,17 @@ function recorded(name: string, about: string, { frames }: Played): Recorded {
   };
 }
 
-/** A state for less than this is one that was not there, said in between. Only these may really take so little. */
-const FLICKER_MS = 10;
-const QUICK: readonly (string | undefined)[] = ["starting", "working", undefined];
-
-function flickers({ frames }: Played): string[] {
-  const found: string[] = [];
-  let since = 0;
-  for (let i = 1; i < frames.length; i += 1) {
-    const [before, now] = [frames[i - 1]!.facts.now?.is, frames[i]!.facts.now?.is];
-    if (before === now) continue;
-    const took = frames[i]!.at - frames[since]!.at;
-    if (!QUICK.includes(before) && now !== undefined && took < FLICKER_MS) found.push(`${before} for ${took} ms, then ${now}`);
-    since = i;
-  }
-  return found;
-}
-
 const now: Recorded[] = [];
+/** All that any of them was told to do. */
+const told = new Set<string>();
 
 describe("a turn as an app is told of it", { concurrency: 4 }, () => {
   for (const scene of SCENES) {
     test(`${scene.name}: ${scene.about}`, { timeout: 60_000 }, async () => {
       const played = await playScene(scene);
       assert.equal(played.watch.problems.join("\n"), "");
-      assert.deepEqual(played.watch.nows.slice(1), scene.goes);
-      assert.deepEqual(flickers(played), []);
+      assert.equal(strayIn(played.watch.nows.slice(1), scene.goes), undefined);
+      for (const is of played.watch.nows) told.add(is);
       assert.ok(!JSON.stringify(played.stored).includes('"tail":'), "what a step showed while it ran is stored with its result");
       now.push(recorded(scene.name, scene.about, played));
     });
@@ -74,6 +59,25 @@ describe("a turn as an app is told of it", { concurrency: 4 }, () => {
   });
 });
 
+test("everything a turn can do is told in one of them", (ctx) => {
+  if (now.length < SCENES.length) return ctx.skip("not all of them were played");
+  const all = new Set(SCENES.flatMap(({ goes }) => goes));
+  assert.deepEqual(
+    [...all].filter((is) => !told.has(is)),
+    [],
+  );
+});
+
+test("a state that flashes up, or one it goes back to, is found", () => {
+  const goes = ["starting", "thinking", "saying", "closing", "-"];
+  assert.equal(strayIn(goes, goes), undefined);
+  assert.equal(strayIn(["starting", "saying", "closing", "-"], goes), undefined, "what was over already");
+  assert.ok(strayIn(["starting", "thinking", "saying", "thinking", "closing", "-"], goes));
+  assert.ok(strayIn(["starting", "thinking", "saying", "thinking", "saying", "closing", "-"], goes));
+  assert.ok(strayIn(["starting", "thinking", "writing", "saying", "closing", "-"], goes));
+  assert.ok(strayIn(["starting", "thinking", "saying", "closing"], goes), "it never ends");
+});
+
 test("the recorded turns read as they were recorded: both apps are held to them", () => {
   const scenes: readonly Recorded[] = JSON.parse(readFileSync(RECORDED, "utf8"));
   assert.deepEqual(
@@ -82,6 +86,8 @@ test("the recorded turns read as they were recorded: both apps are held to them"
   );
   for (const { name, frames, shows } of scenes) {
     let view = NOTHING;
+    const nows = shows.map(({ facts }) => facts.now?.is ?? "-");
+    assert.deepEqual(nows.slice(1), SCENES.find((scene) => scene.name === name)?.goes, `${name} was recorded with something left out`);
     frames.forEach((frame, i) => {
       view = take(view, frame);
       const expected = shows.find((show) => show.after === i);
