@@ -293,7 +293,8 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
       .or(pill(story(language).projects[0]!.title))
       .click(WAIT);
     const search = menu.getByLabel(words["new.searchProjects"]!, { exact: true });
-    await search.waitFor(WAIT);
+    // It takes the focus a frame after it is there; until then the keys are the button's.
+    await search.and(page.locator(":focus")).waitFor(WAIT);
     const input = await page.context().newCDPSession(page);
     await input.send("Input.imeSetComposition", { text: wanted!.title, selectionStart: 1, selectionEnd: 1 });
     await input.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 229 });
