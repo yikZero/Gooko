@@ -14,7 +14,7 @@ import { wrapperArgs } from "../src/jobs/command.ts";
 import { handleJobDialog } from "../src/jobs/dialog.ts";
 import { Jobs, jobsDir, MAX_RUNNING_PER_CONVERSATION } from "../src/jobs/jobs.ts";
 import { isAlive } from "../src/signals.ts";
-import { letGo, noSubagents, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
+import { endJobs, letGo, noSubagents, scratch, TEST_USER, testHome, testStore, until, WAITS_FOR_GO } from "./helpers.ts";
 
 type Handler = (event: Record<string, unknown>) => unknown;
 interface Outcome {
@@ -102,15 +102,8 @@ function setup(
       return { text: (error as Error).message, isError: true };
     }
   };
-  t.after(() => {
-    for (const each of all) {
-      for (const pid of each.pgids()) {
-        try {
-          process.kill(-pid, "SIGKILL");
-        } catch {}
-      }
-      each.stop();
-    }
+  t.after(async () => {
+    await endJobs(all, [row()]);
     store.close();
     rmSync(root, { recursive: true, force: true });
   });

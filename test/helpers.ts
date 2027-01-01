@@ -8,7 +8,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ClientError } from "../src/client-errors.ts";
 import type { GookoHome } from "../src/home.ts";
-import { Store } from "../src/store.ts";
+import type { Jobs } from "../src/jobs/jobs.ts";
+import { isAlive, killCommand } from "../src/signals.ts";
+import { type ConversationRow, Store } from "../src/store.ts";
 
 export { scratch } from "./temp.ts";
 
@@ -100,6 +102,22 @@ export const zhError =
 /** A translator over one locale file's words (apps/desktop/src/locales), for code that takes the app's `t`. */
 export const translator = (words: Record<string, string>) => (key: string, vars?: Record<string, string | number>) =>
   (words[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(vars?.[name] ?? ""));
+
+/**
+ * Ends the commands these servers started for `rows`, and waits until they are gone: one asked to stop still writes its
+ * exit code beside its log on its way out, into the folder the test is about to remove.
+ */
+export async function endJobs(servers: readonly Jobs[], rows: readonly ConversationRow[]): Promise<void> {
+  // As the last server knows them: to one before it, what ended since still runs.
+  const jobs = new Map(servers.flatMap((server) => rows.flatMap((row) => server.list(row))).map((job) => [job.id, job]));
+  for (const server of servers) server.stop();
+  // Of one that exited or was lost nothing writes any more, and its pid may be another's.
+  const left = () =>
+    [...jobs.values()].flatMap((job) => (job.state !== "exited" && job.state !== "lost" && job.pid !== undefined && isAlive(-job.pid) ? job.pid : []));
+  // Not by one signal to the group: a shell that is just starting its command leaves that behind.
+  for (const pid of left()) killCommand(pid);
+  await until(() => left().length === 0, "its commands to be gone");
+}
 
 /** For a `Jobs` whose host runs no conversations, and so no subagents. */
 export const noSubagents = {
