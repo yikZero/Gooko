@@ -885,14 +885,14 @@ struct ChatScrollLabTests {
         defer { lab.close() }
         await lab.pass(800)
         await lab.scroll(by: -1800)
-        let rows = lab.controller.rows
-        let candidates = rows.compactMap { row -> (String, String)? in
-            guard let key = row.expansionKeys.first(where: { $0.hasPrefix("turn:") }), let top = lab.top(of: row.id),
-                top > 120, top < 700
+        let candidates = lab.controller.rows.compactMap { row -> (id: String, key: String, off: CGFloat)? in
+            guard let key = row.expansionKeys.first(where: { $0.hasPrefix("turn:") }), let top = lab.top(of: row.id)
             else { return nil }
-            return (row.id, key)
+            return (row.id, key, top - 400)
         }
-        let (rowId, key) = try #require(candidates.first, "a past turn with steps on screen")
+        let (rowId, key, off) = try #require(
+            candidates.min { abs($0.off) < abs($1.off) }, "a past turn with steps on screen")
+        await lab.scroll(by: off)
         let before = try #require(lab.top(of: rowId))
         lab.tracked = [rowId]
         lab.record()

@@ -29,6 +29,9 @@ a row of its own, laid out in `ChatRowLayout+Turn.swift` from what `Store/TurnWo
 distances grow with the text: between two rows as much as between two paragraphs (14 at 17 pt), everything behind the line
 set in 16, the answer 4 further from it than the rows are from each other. A line of steps is as high as a line of what was
 said, though its letters are smaller: between two of them it stands in the middle, to the eye, at every size.
+What is said is 17, all the turn says of itself 15 in one weight, and what a machine said 13 in monospace. A mark before a
+line (the dots of work, the dot of an end) has its ink where letters begin, in the middle of the capitals, and its words 6
+after it (`mark`). A time that counts has digits of one width: nothing after it moves.
 
 **The steps of a turn.** The calls between two things said are one line: one call its words, several how many of each
 kind (`ChatStepWords`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was
@@ -65,9 +68,9 @@ Every size is one of Apple's text styles and grows with Dynamic Type. Pages use 
 
 | Size | Style | For |
 |---|---|---|
-| 17 | `body` | messages, bubbles, prose, a row and the value at its end, a field, a button across a sheet or in its bar, what a task or a project is called |
-| 15 | `subheadline` | the line under a name, a small button and the words beside it, the steps of a turn and what is said between them, tables; code, in monospace |
-| 13 | `footnote` | a time, a hint under a group, the heading of a section; what a command printed, in monospace |
+| 17 | `body` | messages, bubbles, prose, what is said between the steps of a turn, a row and the value at its end, a field, a button across a sheet or in its bar, what a task or a project is called |
+| 15 | `subheadline` | the line under a name, a small button and the words beside it, the head of a turn, its steps and how it ended, what a head opens, tables; code, in monospace |
+| 13 | `footnote` | a time, a hint under a group, the heading of a section; what a command printed or a provider answered, in monospace |
 | 12 | `caption` | a count, a tag; never prose |
 | 22, 20, 17 | `title2`, `title3`, `headline` | the first three levels of heading in a message, semibold |
 

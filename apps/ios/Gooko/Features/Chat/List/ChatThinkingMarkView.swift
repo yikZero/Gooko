@@ -5,7 +5,9 @@ final class ChatThinkingMarkView: UIView {
     private static let delays: [CFTimeInterval] = [0, 0.12, 0.24, 0.12, 0.24, 0.36, 0.24, 0.36, 0.48]
     private static let pixelSize: CGFloat = 2.5
     private static let pixelGap: CGFloat = 1.5
-    private static let gridSide: CGFloat = pixelSize * 3 + pixelGap * 2  // 10.5pt
+    /// How wide its dots are, in the middle of their box.
+    static let gridSide: CGFloat = pixelSize * 3 + pixelGap * 2  // 10.5pt
+    static let boxSide: CGFloat = 16
 
     private var pixels: [CALayer] = []
     private(set) var isAnimating = false
@@ -37,8 +39,8 @@ final class ChatThinkingMarkView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        // Drawn for a box of 16; larger beside larger words.
-        let scale = bounds.width / 16
+        // Larger beside larger words.
+        let scale = bounds.width / Self.boxSide
         let originX = (bounds.width - Self.gridSide * scale) / 2
         let originY = (bounds.height - Self.gridSide * scale) / 2
         let stride = (Self.pixelSize + Self.pixelGap) * scale

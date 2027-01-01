@@ -36,7 +36,7 @@ extension ChatRowLayoutEngine.Builder {
     static let railInset: CGFloat = 16
     /// From the head to the first row under it: the head is a little higher than its words.
     private static func headGap(for palette: ChatPalette) -> CGFloat {
-        rowGap(for: palette) - (headerHeight(for: palette) - rowHeight(for: palette)) / 2
+        (rowGap(for: palette) - (headerHeight(for: palette) - rowHeight(for: palette)) / 2).onPixel
     }
     /// Further from how it got there than that is from itself.
     private static let answerMargin: CGFloat = 4
@@ -69,9 +69,9 @@ extension ChatRowLayoutEngine.Builder {
         let hasHead = (fold == nil || isFolded) && !facts.isEmpty
         if hasHead {
             disclosureHeader(
-                key: key, title: facts, open: isOpened, spin: row.work != nil, isStill: row.work?.isAsking == true,
-                opens: hides,
-                dotColor: unanswered && triggers.last?.turnFailed == true ? .tertiaryLabel : nil)
+                key: key, title: facts, open: isOpened, opens: hides,
+                mark: row.work.map { .work(isStill: $0.isAsking) }
+                    ?? (unanswered && triggers.last?.turnFailed == true ? .dot(.tertiaryLabel) : nil))
         }
         // Closed, their pictures stay: the agent is told that they are seen here.
         if !isOpened { reportPictures(reports) }
@@ -172,7 +172,7 @@ extension ChatRowLayoutEngine.Builder {
             let width = contentRight - contentLeft
             let top = y
             var markdown = style(text: palette.muted)
-            markdown.baseFont = palette.typography.footnote
+            markdown.baseFont = palette.typography.secondary
             y = appendMarkdownBlocks(
                 ChatMarkdown.blocks(detail, style: markdown), at: CGPoint(x: contentLeft, y: y), width: width,
                 spacing: 6, rulePad: 4, files: [:],
@@ -303,11 +303,9 @@ extension ChatRowLayoutEngine.Builder {
         let baseline = stepBaseline(in: height)
         var x: CGFloat = 0
         func say(_ text: String, width: CGFloat, _ style: ChatLabelStyle) {
-            let label = labelNode(CGRect(x: x, y: 0, width: max(1, width), height: height), text, style)
-            guard case .text(var frame, let line) = label else { return }
-            frame.origin.y = baseline - line.firstBaseline
-            out.append(.text(frame, line))
-            x = frame.maxX
+            let node = lineNode(x: x, width: width, baseline: baseline, text, style)
+            out.append(node)
+            if case .text(let frame, _) = node { x = frame.maxX }
         }
         let right = width - (opens ? chevronSpace(\.secondary) : 0)
         let legible = font.pointSize * 3
@@ -357,38 +355,25 @@ extension ChatRowLayoutEngine.Builder {
     /// is (`ChatRowCell`).
     private static let headerReach = UIEdgeInsets(top: -17, left: 0, bottom: -3, right: 0)
     static func headerHeight(for palette: ChatPalette) -> CGFloat {
-        max(24, ceil(palette.typography.secondaryMedium.lineHeight) + 4)
+        max(24, ceil(palette.typography.secondary.lineHeight) + 4)
     }
 
-    /// One line: a spinner or a dot, the words, a chevron. The whole row toggles `key`, if there is something it `opens`.
+    /// One line: a mark, the words, a chevron. The whole row toggles `key`, if there is something it `opens`.
     mutating func disclosureHeader(
-        key: String, title: String, open: Bool, spin: Bool = false, isStill: Bool = false, opens: Bool = true,
-        dotColor: UIColor? = nil
+        key: String, title: String, open: Bool, opens: Bool = true, mark: ChatLineMark? = nil
     ) {
         let height = Self.headerHeight(for: palette)
-        var x = contentLeft
-        if spin {
-            let side = 16 * palette.typography.scale(\.secondaryMedium)
-            nodes.append(
-                .spinner(CGRect(x: x, y: y + (height - side) / 2, width: side, height: side), isStill: isStill))
-            x += side + 6
-        } else if let dotColor {
-            nodes.append(.fill(CGRect(x: x, y: y + (height - 6) / 2, width: 6, height: 6), color: dotColor, radius: 3))
-            x += 12
-        }
-        let label = labelNode(
-            CGRect(
-                x: x, y: y, width: max(1, contentRight - x - (opens ? chevronSpace(\.secondaryMedium) : 0)),
-                height: height),
-            title, .secondaryMediumGray)
+        let middle = y + height / 2
+        let left = mark.map { self.mark($0, middle: middle) } ?? contentLeft
+        let label = lineNode(
+            x: left, width: contentRight - left - (opens ? chevronSpace(\.secondary) : 0),
+            baseline: middle + palette.typography.secondary.capHeight / 2, title, .head)
         nodes.append(label)
-        if case .text(let frame, _) = label { x = frame.maxX }
         defer { y += height }
-        guard opens else { return }
+        guard opens, case .text(let frame, _) = label else { return }
         nodes.append(
             chevron(
-                open ? .chevronDownMedium : .chevronRightMedium, after: x, midY: y + height / 2,
-                beside: \.secondaryMedium))
+                open ? .chevronDownMedium : .chevronRightMedium, after: frame.maxX, midY: middle, beside: \.secondary))
         let line = CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height)
         nodes.append(.tap(line.inset(by: Self.headerReach), .toggle(key), drawn: line))
     }

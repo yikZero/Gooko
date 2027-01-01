@@ -248,7 +248,8 @@ final class ChatTableNode: ChatDrawable, @unchecked Sendable {
 enum ChatLabelStyle: Sendable {
     case secondary
     case secondaryGray
-    case secondaryMediumGray
+    /// The head of what opens below it: a time in it may count.
+    case head
     case footnoteSecondary
     case footnotePrimary
     case captionSecondary
@@ -387,7 +388,7 @@ enum ChatRowLayoutEngine {
         case .trigger(let trigger):
             builder.quietLine(
                 key: "notice:\(row.id)", label: trigger.title, body: trigger.body, copyTitle: trigger.title,
-                dotColor: trigger.failed ? .tertiaryLabel : nil)
+                mark: trigger.failed ? .dot(.tertiaryLabel) : nil)
         case .runResultCards(let cards, let closed, let rest, _):
             builder.runResultCards(rowId: row.id, cards: cards, closed: closed, rest: rest)
         case .compaction(let summary, _):
@@ -395,7 +396,7 @@ enum ChatRowLayoutEngine {
         case .routineResult(let title, let body):
             builder.routineResult(title: title, body: body)
         case .organizing(let label):
-            builder.disclosureHeader(key: "", title: label, open: false, spin: true, opens: false)
+            builder.disclosureHeader(key: "", title: label, open: false, opens: false, mark: .work(isStill: false))
         }
         return ChatRowLayout(
             height: ceil(builder.y), nodes: builder.nodes, regions: builder.regions, taskIds: row.linkedTaskIds,
@@ -435,7 +436,7 @@ enum ChatRowLayoutEngine {
                 switch style {
                 case .secondary: (typo.secondary, palette.label)
                 case .secondaryGray: (typo.secondary, palette.muted)
-                case .secondaryMediumGray: (typo.secondaryMedium, palette.muted)
+                case .head: (typo.secondaryDigits, palette.muted)
                 case .footnoteSecondary: (typo.footnote, palette.muted)
                 case .footnotePrimary: (typo.footnote, palette.label)
                 case .captionSecondary: (typo.caption, palette.muted)
@@ -634,20 +635,17 @@ enum ChatRowLayoutEngine {
                     ? ChatButtonMetrics.size(
                         buttonTitle, font: palette.typography.secondaryMedium, maxWidth: contentRight - contentLeft)
                     : CGSize(width: -8, height: 0)
+                let lead = 12 * palette.typography.scale(\.secondary)
                 let chevronWidth: CGFloat = hasRawDetails ? chevronSpace(\.secondary) : 0
-                let labelWidth = max(40, contentRight - contentLeft - 4 - button.width - 8 - 15 - chevronWidth)
+                let labelWidth = max(40, contentRight - contentLeft - 4 - button.width - 8 - lead - chevronWidth)
                 let text = ChatTextLayout(
                     ChatMarkdown.label(plain, font: palette.typography.secondary, color: palette.label),
                     maxWidth: labelWidth)
                 let rowHeight = max(button.height, text.size.height)
                 y += endGap(lineHeight: rowHeight)
-                nodes.append(
-                    .fill(
-                        CGRect(x: contentLeft, y: y + (rowHeight - 7) / 2, width: 7, height: 7), color: Palette.dotWait,
-                        radius: 3.5))
-                let textFrame = CGRect(
-                    x: contentLeft + 15, y: y + (rowHeight - text.size.height) / 2, width: text.size.width,
-                    height: text.size.height)
+                let top = (y + (rowHeight - text.size.height) / 2).onPixel
+                let left = mark(.dot(Palette.dotWait), middle: top + text.firstMiddle(palette.typography.secondary))
+                let textFrame = CGRect(x: left, y: top, width: text.size.width, height: text.size.height)
                 nodes.append(.text(textFrame, text))
                 regions.append(.init(rect: textFrame, title: L10n.t("chat.row.errorDetail"), text: copyableError))
                 if hasRawDetails {
@@ -670,12 +668,12 @@ enum ChatRowLayoutEngine {
                 y += rowHeight
                 if errOpen {
                     y += 4
-                    let detailWidth = contentRight - (contentLeft + 15)
+                    let detailWidth = contentRight - left
                     let rawLayout = ChatTextLayout(
                         ChatMarkdown.label(
-                            rawTrimmed, font: palette.typography.captionMono, color: palette.muted),
+                            rawTrimmed, font: palette.typography.footnoteMono, color: palette.muted),
                         maxWidth: detailWidth, role: .asWritten)
-                    let rawFrame = CGRect(x: contentLeft + 15, y: y, width: detailWidth, height: rawLayout.size.height)
+                    let rawFrame = CGRect(x: left, y: y, width: detailWidth, height: rawLayout.size.height)
                     nodes.append(.text(rawFrame, rawLayout))
                     regions.append(.init(rect: rawFrame, title: L10n.t("chat.row.errorDetail"), text: copyableError))
                     y += rawLayout.size.height + 2
@@ -691,22 +689,18 @@ enum ChatRowLayoutEngine {
             y > 0 ? max(8, Self.rowGap(for: palette) + (Self.rowHeight(for: palette) - lineHeight) / 2) : 0
         }
 
-        /// Desktop `TurnEndLine` parity: a 7pt status dot and words that wrap cleanly on narrow screens. `quiet`: not for
-        /// its person to act on.
+        /// Desktop `TurnEndLine` parity: a dot and words that wrap cleanly on narrow screens. `quiet`: not for its person to
+        /// act on.
         private mutating func turnEndLine(_ message: String, dotColor: UIColor, quiet: Bool = false) {
-            let font = quiet ? palette.typography.footnote : palette.typography.secondary
+            let font = palette.typography.secondary
             let lineHeight = ceil(font.lineHeight)
-            y += quiet ? 8 : endGap(lineHeight: lineHeight)
-            let textX = contentLeft + 15
-            let textWidth = contentRight - textX
+            y = (y + (quiet ? 8 : endGap(lineHeight: lineHeight))).onPixel
+            let textWidth = contentRight - contentLeft - 12 * palette.typography.scale(\.secondary)
             let layout = ChatTextLayout(
                 ChatMarkdown.label(message, font: font, color: quiet ? palette.muted : palette.label),
                 maxWidth: textWidth)
-            nodes.append(
-                .fill(
-                    CGRect(x: contentLeft, y: y + (lineHeight - 7) / 2, width: 7, height: 7), color: dotColor,
-                    radius: 3.5))
-            nodes.append(.text(CGRect(x: textX, y: y, width: textWidth, height: layout.size.height), layout))
+            let left = mark(.dot(dotColor), middle: y + layout.firstMiddle(font))
+            nodes.append(.text(CGRect(x: left, y: y, width: textWidth, height: layout.size.height), layout))
             y += max(lineHeight, layout.size.height)
         }
 
@@ -826,33 +820,18 @@ enum ChatRowLayoutEngine {
         /// What happened around the conversation rather than in it: one quiet line on the left, the details under a thin
         /// rule when opened, out of the way of the replies around it (as on desktop).
         mutating func quietLine(
-            key: String, label: String, body: String, copyTitle: String, dotColor: UIColor? = nil
+            key: String, label: String, body: String, copyTitle: String, mark: ChatLineMark? = nil
         ) {
-            let expandable = !body.isEmpty
-            let open = expandable && isOpen(key)
-            // The same header as a turn's "已处理 8 秒 ›": the words on the left edge, the chevron after them.
-            if expandable {
-                disclosureHeader(key: key, title: label, open: open, dotColor: dotColor)
-            } else {
-                let height = Self.headerHeight(for: palette)
-                var x = contentLeft
-                if let dotColor {
-                    nodes.append(
-                        .fill(CGRect(x: x, y: y + (height - 6) / 2, width: 6, height: 6), color: dotColor, radius: 3))
-                    x += 12
-                }
-                nodes.append(
-                    labelNode(
-                        CGRect(x: x, y: y, width: contentRight - x, height: height), label, .secondaryMediumGray))
-                y += height
-            }
+            let open = !body.isEmpty && isOpen(key)
+            // The same header as a turn's "用时 8 秒 ›": the words on the left edge, the chevron after them.
+            disclosureHeader(key: key, title: label, open: open, opens: !body.isEmpty, mark: mark)
             guard open else { return }
             // Markdown as the desktop shows it (pictures and videos included), in the line's small gray type.
             let textX = contentLeft + 14
             let width = contentRight - textX
             let top = y + 6
             var markdown = style(text: palette.muted)
-            markdown.baseFont = palette.typography.footnote
+            markdown.baseFont = palette.typography.secondary
             let bottom = appendMarkdownBlocks(
                 ChatMarkdown.blocks(body, style: markdown), at: CGPoint(x: textX, y: top), width: width, spacing: 8,
                 rulePad: 4, files: [:],

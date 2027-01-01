@@ -61,4 +61,47 @@ struct ChatTurnInkTests {
         let (above, below) = (lines[1].lowerBound - lines[0].upperBound, lines[2].lowerBound - lines[1].upperBound)
         #expect(abs(above - below) <= above / 12, "\(above)pt above, \(below)pt below")
     }
+
+    @Test(
+        "A mark stands where letters begin and as far from its own words, whatever it is",
+        arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func marksOnTheEdge(size: UIContentSizeCategory) throws {
+        let steps: [TurnSegment] = [.process(id: "p", steps: [.command("c")])]
+        let rows: [ChatRow] = [
+            .turn(steps, live: .at(.thinking(part: nil))), .turn(steps, stop: .aborted()),
+            .turn(steps, stop: .error(errorKind: .overloaded, message: "Busy", raw: "529")),
+        ]
+        // From the edge to its ink, and from that to the words in the same line.
+        let marks = rows.compactMap { row -> (CGFloat, CGFloat)? in
+            let nodes = row.drawn(size: size).nodes
+            for (at, node) in nodes.enumerated() {
+                let ink: CGRect
+                switch node {
+                case .spinner(let box, _):
+                    let free = (1 - ChatThinkingMarkView.gridSide / ChatThinkingMarkView.boxSide) / 2
+                    ink = box.insetBy(dx: box.width * free, dy: box.height * free)
+                case .fill(let dot, _, let radius, _) where radius > 0: ink = dot
+                default: continue
+                }
+                guard case .text(let words, _)? = nodes.dropFirst(at + 1).first else { return nil }
+                return (ink.minX - ChatMetrics.sideInset, words.minX - ink.maxX)
+            }
+            return nil
+        }
+        try #require(marks.count == rows.count)
+        for (left, gap) in marks {
+            #expect(left > 0 && left < 1.5)
+            #expect(abs(left - marks[0].0) < 0.01 && abs(gap - marks[0].1) < 0.01)
+        }
+    }
+
+    @Test("A second that passes moves nothing after it")
+    func timeCountsInPlace() {
+        let row = ChatRow.turn([.process(id: "p", steps: [.command("c")])], live: .at(.thinking(part: nil)))
+        func width(_ seconds: Int) -> CGFloat? {
+            for case .text(_, let text) in row.drawn(seconds: seconds).nodes { return text.size.width }
+            return nil
+        }
+        #expect(Set((10...59).map(width)).count == 1)
+    }
 }
