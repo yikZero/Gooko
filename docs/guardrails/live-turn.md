@@ -34,6 +34,8 @@ what changed in it, and they also bring the entries stored by then. There is no 
   over by then is not told at all. Tests hold the order: nothing the turn was not doing, and never back (`strayIn`,
   `TurnWatch`).
 - **The name of a step being written** comes from arguments that are whole; what is risky in it, from the whole call.
+  The letters of one argument reach Durable together (`byArgument` in `src/agent/answers.ts`): each piece it is handed is
+  a commit, and no app shows them.
 
 ## Tests
 

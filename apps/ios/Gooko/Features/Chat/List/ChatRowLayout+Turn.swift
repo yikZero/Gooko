@@ -210,7 +210,7 @@ extension ChatRowLayoutEngine.Builder {
     // MARK: The line of steps
 
     /// A line of steps and what a tap on it opens.
-    struct StepsLine {
+    struct StepsLine: Sendable {
         var said: ChatStepLine
         var opens: ChatStepsRef?
         var isUnderHead = false
@@ -221,9 +221,14 @@ extension ChatRowLayoutEngine.Builder {
         _ steps: [ProcessStep], of group: WorkGroup, row: ChatRow, now: NowLine?, thought: ProcessStep?,
         isUnderHead: Bool, rails: Bool
     ) -> StepsLine? {
-        let words = ChatStepWords(names: context.names)
         let images =
             if case .assistant(_, let images, _, _, _, _, _, _) = row.kind { images } else { [AssistantToolImage]() }
+        guard let now else {
+            var line = doneLine(steps, of: group, row: row, images: images, rails: rails)
+            line?.isUnderHead = isUnderHead
+            return line
+        }
+        let words = ChatStepWords(names: context.names)
         let list = ChatStepsRef.steps(steps, of: group, row: row.id, images: images)
         func line(_ said: ChatStepLine?, _ opens: ChatStepsRef?) -> StepsLine? {
             said.map { StepsLine(said: $0, opens: opens, isUnderHead: isUnderHead) }
@@ -245,19 +250,30 @@ extension ChatRowLayoutEngine.Builder {
                 ChatStepLine(words: L10n.t(overflow ? "chat.row.compactingOverflow" : "chat.row.compacting")), list)
         case .retrying(let attempt, let of):
             return line(ChatStepLine(words: L10n.t("chat.row.retrying", attempt, of)), list)
-        case nil:
-            let width = contentRight - contentLeft - (rails ? Self.railInset : 0)
-            return line(
-                words.of(steps) { said in
-                    let (font, room) = (
-                        palette.typography.secondary, stepWordsWidth(width, rest: said, opens: list != nil)
-                    )
-                    // No letter is wider than the font is high: most lines need no measuring, which every line of a turn
-                    // at work would with each letter that is written.
-                    return CGFloat(said.words.utf16.count) * font.pointSize <= room
-                        || Self.measureWidth(said.words, font: font) <= room
-                }, list)
         }
+    }
+
+    /// The line of steps that are done. At work a turn is laid out anew with every piece of text, and wording the lines of
+    /// what was done before took most of that: each is kept for as long as it says the same.
+    private func doneLine(
+        _ steps: [ProcessStep], of group: WorkGroup, row: ChatRow, images: [AssistantToolImage], rails: Bool
+    ) -> StepsLine? {
+        let width = contentRight - contentLeft - (rails ? Self.railInset : 0)
+        let of = DoneLines.Of(
+            steps: steps, images: images, names: context.names, language: L10n.currentLanguage, width: width,
+            size: palette.typography.contentSizeCategory)
+        let key = "\(row.id)|\(group.key)"
+        if row.isLive, let kept = DoneLines.shared.get(key), kept.of == of { return kept.line }
+        let opens = ChatStepsRef.steps(steps, of: group, row: row.id, images: images)
+        let said = ChatStepWords(names: context.names).of(steps) { said in
+            let (font, room) = (palette.typography.secondary, stepWordsWidth(width, rest: said, opens: opens != nil))
+            // No letter is wider than the font is high: most lines need no measuring.
+            return CGFloat(said.words.utf16.count) * font.pointSize <= room
+                || Self.measureWidth(said.words, font: font) <= room
+        }
+        let line = said.map { StepsLine(said: $0, opens: opens) }
+        if row.isLive { DoneLines.shared.set(key, .init(of: of, line: line)) }
+        return line
     }
 
     /// The room a line has for its words beside what stands after them and the chevron.
@@ -385,6 +401,30 @@ extension ChatRowLayoutEngine.Builder {
         let line = CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: height)
         nodes.append(.tap(line.inset(by: Self.headerReach), .toggle(key), drawn: line))
     }
+}
+
+/// The lines of what turns at work did before, each with all that it depends on.
+private final class DoneLines: @unchecked Sendable {
+    struct Of: Equatable {
+        let steps: [ProcessStep]
+        let images: [AssistantToolImage]
+        let names: StepNames
+        let language: ResolvedLanguage
+        let width: CGFloat
+        let size: UIContentSizeCategory
+    }
+    final class Kept: Sendable {
+        let of: Of
+        let line: ChatRowLayoutEngine.Builder.StepsLine?
+        init(of: Of, line: ChatRowLayoutEngine.Builder.StepsLine?) { (self.of, self.line) = (of, line) }
+    }
+
+    static let shared = DoneLines()
+    private let lines = NSCache<NSString, Kept>()
+    private init() { lines.countLimit = 128 }
+
+    func get(_ key: String) -> Kept? { lines.object(forKey: key as NSString) }
+    func set(_ key: String, _ kept: Kept) { lines.setObject(kept, forKey: key as NSString) }
 }
 
 extension ChatRow {
