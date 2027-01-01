@@ -58,7 +58,7 @@ import {
   type SearchRequestParams,
   type UnpairResult,
 } from "./clientTypes.ts";
-import { whileRestarting } from "./commandRetry.ts";
+import { Commands } from "./commands.ts";
 import { fileBridge } from "./files/fileBridge.ts";
 import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
@@ -110,6 +110,8 @@ export class GookoClient {
   #disposed = false;
   #unsubs: (() => void)[] = [];
   readonly #answers = new Answers((message) => this.#send(message));
+  readonly received = (id: string, key: string) => this.request("conversations.commands.get", { id, key });
+  readonly #commands = new Commands((message) => this.#send(message), this.received);
   views = new Map<string, ConversationView>();
   conversations: readonly ConversationInfo[] = [];
   projects: readonly ProjectInfo[] = [];
@@ -520,16 +522,14 @@ export class GookoClient {
     for (const timer of this.#draftClearTimers.values()) clearTimeout(timer);
     this.#draftClearTimers.clear();
     this.#answers.disconnected();
+    this.#commands.disconnected(true);
     this.#listeners.clear();
     this.#viewListeners.clear();
   }
 
-  /**
-   * Sends a command and resolves with Gooko's answer, so a caller keeps its draft until it was accepted. Pass the key of
-   * an attempt whose answer was lost (`unknown`) to retry it: Gooko answers `duplicate` instead of running it twice.
-   */
-  async command(conversation: string, command: Command, key: string = crypto.randomUUID()): Promise<CommandResult & { key: string }> {
-    return { ...(await whileRestarting(() => this.#answers.command(conversation, command, key))), key };
+  /** Resolves with Gooko's answer, also over the next connection. To retry one whose answer never came, pass its key. */
+  command(conversation: string, command: Command, key: string = crypto.randomUUID(), sentAt?: number): Promise<CommandResult> {
+    return this.#commands.send(conversation, command, key, sentAt);
   }
 
   /** Stops what runs. The view says so (`stoppingTurn`) until the turn has ended, which for a slow one is well after the answer. */
@@ -837,12 +837,14 @@ export class GookoClient {
       this.#prefetching.clear();
       this.#earlier.disconnected();
       this.#answers.disconnected();
+      this.#commands.disconnected(isUnpaired(status));
     }
     this.#cursor.clear();
     if (status === "connected") {
       // What was tried without a connection said so; that is over.
       if (this.#failure?.unsent) this.#failure = undefined;
       for (const id of this.#subscribed) this.#sendSubscribe(id);
+      this.#commands.connected();
       // What waits for the snapshot moves on with it.
       this.#earlier.advanceAll();
       void this.#bridge?.state().then((state) => {
@@ -858,6 +860,7 @@ export class GookoClient {
     const prev = this.view(id);
     const next = change(prev);
     if (next === prev) return;
+    if (next.entries !== prev.entries) this.#commands.stored(id, next.entries);
     // Refresh insertion order for LRU eviction.
     this.views.delete(id);
     this.views.set(id, next);
@@ -954,7 +957,7 @@ export class GookoClient {
         this.#answers.response(message);
         return;
       case "ack":
-        this.#answers.ack(message);
+        this.#commands.ack(message);
         return;
       case "error":
         this.#fail({ error: message.message });

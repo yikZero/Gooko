@@ -105,16 +105,6 @@ function revokeBlobUrl(url?: string): void {
 /** One text under another in the same draft. */
 export const joinDraft = (first: string, second: string) => (!first.trim() ? second : !second.trim() ? first : `${first.trimEnd()}\n\n${second}`);
 
-/** What a draft has besides `sent`, a message on its way that it still holds at its start; undefined when it does not. */
-const besidesSent = (text: string, sent: string) => {
-  if (text === sent) return "";
-  const head = `${sent.trimEnd()}\n\n`;
-  return sent.trim() && text.startsWith(head) ? text.slice(head.length) : undefined;
-};
-
-/** The draft with a message that could not be sent back in front of what has come since, unless it still has it. */
-export const withUnsent = (sent: string, since: string) => (besidesSent(since, sent) === undefined ? joinDraft(sent, since) : since);
-
 /** An attachment leaves the composer: its picture is let go of, and an upload still going stops. */
 function release(item: DraftAttachment): void {
   item.cancel?.();
@@ -137,7 +127,12 @@ export interface DraftStore {
   appendAttachment(key: string, item: DraftAttachment, seedText?: string): void;
   updateAttachment(key: string, id: string, patch: Partial<DraftAttachment>): void;
   removeAttachment(key: string, id: string): void;
-  clearSubmitted(key: string, expectedText: string, submittedIds: ReadonlySet<string>, quote?: MessageQuote): void;
+  /** A message that left the composer and did not arrive is back before whatever was written or came back since. It always
+   * fits: what does not is files beyond `maxFiles`. */
+  returnUnsent(key: string, message: Pick<QueuedMessage, "text" | "files" | "quote">, maxFiles?: number): void;
+  /** A message leaves the draft, with the attachments of `submittedIds`, and the composer that shows it: it is kept
+   * elsewhere from here on, or has arrived. */
+  clearSubmitted(key: string, submittedIds: ReadonlySet<string>): void;
   clear(key: string, options?: { readonly syncCloud?: boolean }): void;
   clearAll(): void;
   hasDraft(key: string): boolean;
@@ -147,7 +142,7 @@ export interface DraftStore {
   applyRemoteSnapshot(remoteDrafts: Readonly<Record<string, DraftRecord>>): void;
   applyRemoteDraft(conversation: string, text: string, updatedAt: number, files?: readonly FileObject[], quote?: MessageQuote): void;
   subscribe(listener: () => void, ignoreKey?: string): () => void;
-  /** The draft's text changed from outside its composer: another device's (`putBack` false), or messages put back into it. */
+  /** The draft's text changed from outside its composer: another device's (`putBack` false), or messages put back into it or taken out. */
   subscribeRemote(key: string, listener: (text: string, putBack: boolean) => void): () => void;
   version(): number;
 }
@@ -397,6 +392,19 @@ export function createDraftStore(
     else attachmentMap.set(key, next);
   }
 
+  /** The draft with messages that came back to it. On disk when it returns: who had them lets go of them next. */
+  function takeIn(key: string, text: string, items: DraftAttachment[], quote: MessageQuote | undefined): void {
+    if (items.length > 0) attachmentMap.set(key, items);
+    const refs = items.flatMap((item) => (item.status === "ready" && item.uploaded ? [item.uploaded] : []));
+    const next = edit(key, { text, files: refs.length ? refs : undefined, quote });
+    enforceLimit();
+    dirty = true;
+    flush();
+    scheduleCloudPush(key, next.text, next.updatedAt, true);
+    emitRemote(key, next.text, true);
+    emit();
+  }
+
   return {
     getText(key: string): string {
       return currentDraft(key)?.text ?? "";
@@ -423,22 +431,16 @@ export function createDraftStore(
         items.push(...added.map(fromFile));
         taken.push(message);
       }
-      if (taken.length === 0) return taken;
-      if (items.length > 0) attachmentMap.set(key, items);
-      const refs = items.flatMap((item) => (item.status === "ready" && item.uploaded ? [item.uploaded] : []));
-      const next = edit(key, {
-        text,
-        files: refs.length ? refs : undefined,
-        quote,
-      });
-      enforceLimit();
-      // Kept here before the host is told to let go of them.
-      dirty = true;
-      flush();
-      scheduleCloudPush(key, next.text, next.updatedAt, true);
-      emitRemote(key, next.text, true);
-      emit();
+      if (taken.length > 0) takeIn(key, text, items, quote);
       return taken;
+    },
+
+    returnUnsent(key, message, maxFiles = Number.POSITIVE_INFINITY) {
+      const { text = "", quote } = currentDraft(key) ?? {};
+      const items = attachmentMap.get(key) ?? [];
+      const added = notYetIn(items, message.files).slice(0, Math.max(0, maxFiles - items.length));
+      const ofAnother = quote && message.quote && !sameQuote(quote, message.quote) ? quotedPassage(message.quote) : "";
+      takeIn(key, joinDraft(joinDraft(ofAnother, message.text), text), [...added.map(fromFile), ...items], quote ?? message.quote);
     },
 
     restoreUnsent(key, text, files) {
@@ -539,46 +541,22 @@ export function createDraftStore(
       emit();
     },
 
-    clearSubmitted(key: string, expectedText: string, submittedIds: ReadonlySet<string>, quote?: MessageQuote): void {
-      let changed = false;
-      // The draft goes to the cloud once, without the text and the attachments sent: two saves stamped the same
-      // millisecond would show the attachments alone on the other devices meanwhile.
-      let push = false;
-      if (submittedIds.size > 0) {
-        const prev = attachmentMap.get(key);
-        if (prev) {
-          const kept: DraftAttachment[] = [];
-          for (const item of prev) {
-            if (submittedIds.has(item.id)) {
-              revokeBlobUrl(item.previewUrl);
-              changed = true;
-            } else {
-              kept.push(item);
-            }
-          }
-          if (kept.length === 0) attachmentMap.delete(key);
-          else attachmentMap.set(key, kept);
-          push = syncRefs(key, undefined, false);
-        }
+    clearSubmitted(key: string, submittedIds: ReadonlySet<string>): void {
+      const items = attachmentMap.get(key) ?? [];
+      for (const item of items) if (submittedIds.has(item.id)) revokeBlobUrl(item.previewUrl);
+      const kept = items.filter((item) => !submittedIds.has(item.id));
+      if (kept.length === 0) attachmentMap.delete(key);
+      else attachmentMap.set(key, kept);
+      const refs = kept.flatMap((item) => (item.status === "ready" && item.uploaded ? [item.uploaded] : []));
+      if (textMap.has(key)) {
+        const { updatedAt } = edit(key, { text: "", files: refs.length ? refs : undefined, quote: undefined });
+        if (!isCloudKey(key) && refs.length === 0) textMap.delete(key);
+        dirty = true;
+        flush();
+        scheduleCloudPush(key, "", updatedAt, true);
       }
-      const stored = textMap.get(key);
-      // The quote goes with the message sent; one picked meanwhile is for the next.
-      const quoteSent = Boolean(quote && sameQuote(stored?.quote, quote));
-      // Messages put back while it was on its way went behind it: they stay.
-      const left = stored && besidesSent(stored.text, expectedText);
-      if (stored && (quoteSent || left !== undefined)) {
-        const text = left ?? stored.text;
-        if (text || isCloudKey(key)) edit(key, { text, ...(quoteSent ? { quote: undefined } : {}) });
-        else textMap.delete(key);
-        scheduleSave();
-        push = true;
-        // A composer opened while it was on its way shows the text again from here: it goes from there too.
-        if (left !== undefined) emitRemote(key, text, text !== "");
-        changed = true;
-      }
-      const entry = textMap.get(key);
-      if (push) scheduleCloudPush(key, entry?.text ?? "", entry?.updatedAt ?? now(), true);
-      if (changed) emit();
+      emitRemote(key, "", true);
+      emit();
     },
 
     clear(key: string, opts?: { readonly syncCloud?: boolean }): void {

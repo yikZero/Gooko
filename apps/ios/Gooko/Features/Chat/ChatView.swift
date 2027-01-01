@@ -18,7 +18,6 @@ public struct ChatView: View {
     @State var draftText: String
     @State var attachNotice: String?
     @State var stagedAttachments: [StagedAttachment]
-    @State private var isSending = false
     @State private var dictation = Dictation()
     /// Why the last Stop did not get through, or may not have: said while there is still something to stop.
     @State private var stopError: String?
@@ -497,12 +496,11 @@ public struct ChatView: View {
                             canStop: viewModel.canStop,
                             isStopping: viewModel.isStopping,
                             isConnected: appState.connectionStatus == .connected,
-                            isSending: isSending,
                             quote: draftQuote,
                             onRemoveQuote: { appState.draftStore.setQuote(nil, for: conversationId) },
-                            onSend: { Task { await performSend(mode: .prompt) } },
+                            onSend: { performSend(mode: .prompt) },
                             onSendOther: {
-                                Task { await performSend(mode: midTurn == "steer" ? .followUp : .steer) }
+                                performSend(mode: midTurn == "steer" ? .followUp : .steer)
                             },
                             onAbort: { Task { await performAbort() } },
                             attachNotice: $attachNotice,
@@ -699,6 +697,10 @@ public struct ChatView: View {
             .onChange(of: viewModel.canStop) { _, canStop in
                 if !canStop { stopError = nil }
             }
+            .onChange(of: appState.connectionStatus == .connected) { _, isConnected in
+                // That it was not connected is over, and what still runs shows Stop again.
+                if isConnected { stopError = nil }
+            }
             .onChange(of: viewModel.state) { was, now in
                 guard isOnScreen, was.isTurnGoing, !now.isTurnGoing, viewModel.loaded else { return }
                 switch viewModel.feedback(atEndOf: was) {
@@ -747,7 +749,7 @@ public struct ChatView: View {
     /// button there would be tapped by who reached for this one, and none would move the title.
     private var finishButton: some View {
         let isFinishing = desk.isWaiting(conversationId)
-        let isWorking = isGenerating || isSending || isSendingContinue || isSendingQuickPrompt
+        let isWorking = isGenerating || !viewModel.sending.isEmpty || viewModel.answeringCallId != nil
         return Button {
             // Not disabled meanwhile, which would fade what turns.
             guard !isFinishing else { return }
@@ -829,88 +831,47 @@ public struct ChatView: View {
     private var canRetrySend: Bool {
         stopError == nil
             && viewModel.sends.message.key(
-                for: Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote)) != nil
+                for: OutgoingMessage.signature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote))
+                != nil
     }
 
     private func retrySend() {
-        Task { await performSend(mode: viewModel.sends.messageMode) }
+        performSend(mode: viewModel.sends.messageMode)
     }
 
-    private func performSend(mode: ChatSendMode) async {
-        let rawDraft = draftText
-        let trimmed = rawDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func performSend(mode: ChatSendMode) {
         let readyItems = stagedAttachments.filter { $0.uploadedFile != nil }
         let files = readyItems.compactMap(\.uploadedFile)
-        let submittedIds = Set(readyItems.map(\.id))
-        let quote = draftQuote
-        guard !trimmed.isEmpty || !files.isEmpty else { return }
-
         // A retry reuses the key of the attempt that may have arrived, only for that same message (text, files, quote).
-        let signature = Self.sendSignature(rawDraft, files, quote)
-        let retryKey = viewModel.sends.message.key(for: signature)
-        let key = retryKey ?? UUID().uuidString
-        // Not a "/" command (it may never become a message), not a retry (the first attempt may already be there). While
-        // the conversation compacts it is drawn waiting. Sent from an older part of it, it comes on screen with the latest
-        // messages.
-        let showsAtOnce = retryKey == nil && !trimmed.hasPrefix("/")
+        let retryKey = viewModel.sends.message.key(for: OutgoingMessage.signature(draftText, files, draftQuote))
+        let message = OutgoingMessage(
+            key: retryKey ?? UUID().uuidString, conversation: conversationId, mode: mode, text: draftText,
+            files: files, quote: draftQuote)
+        guard !message.message.isEmpty || !files.isEmpty else { return }
+        // Sent from an older part of it, it comes on screen with the latest messages.
         if viewModel.anchorHasNewer {
             appState.exitAnchorMode(conversation: conversationId)
         }
         // Before anything else changes: the composer goes down with the keyboard, and the message with both.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         isInputFocused = false
-        isSending = true
-        viewModel.sends.messageMode = mode
         sendError = nil
-        defer { isSending = false }
-        // The message leaves the composer at once (a failed send puts it back): the composer, the keyboard and the list
-        // move together now instead of again after the round trip. A failure puts it back through the draft store,
-        // which the composer follows, so it is there even if the chat was left meanwhile.
-        if showsAtOnce {
-            viewModel.addSending(
-                key: key, text: trimmed, files: files, quote: quote, midTurn: mode == .prompt ? midTurn : mode.rawValue)
+        // The message leaves the composer at once: the composer, the keyboard and the list move together now instead of
+        // again after the round trip. One that does not go comes back through the draft store, which the composer
+        // follows, so it is there even if the chat was left meanwhile.
+        appState.startSending(message, attachments: readyItems) { draft in
+            errorHapticTick += 1
+            // The store keeps only so much of a very long one.
+            if isOnScreen { draftText = draft }
         }
         sendHapticTick += 1
-        let store = appState.draftStore
-        let conversationId = conversationId
-        // Not `rawDraft`: as the keyboard went, it may have changed the last word, in the draft too.
-        store.clearSubmitted(
-            for: conversationId, expectedText: draftText, submittedAttachmentIds: submittedIds, quote: quote)
+        // Not `message.text`: as the keyboard went, it may have changed the last word, in the draft too.
+        let submittedIds = Set(readyItems.map(\.id))
+        appState.draftStore.clearSubmitted(
+            for: conversationId, expectedText: draftText, submittedAttachmentIds: submittedIds, quote: message.quote)
         draftText = ""
         stagedAttachments.removeAll { submittedIds.contains($0.id) }
         scrollToBottomTick += 1
-        let putBack = {
-            // Before whatever was typed or came back meanwhile. (Left meanwhile, the draft is in the store alone.)
-            let since = store.text(for: conversationId)
-            let text = since == rawDraft ? rawDraft : ComposerDraftStore.joined(rawDraft, since)
-            store.replaceText(text, for: conversationId)
-            // The store keeps only so much of a very long one.
-            if isOnScreen { draftText = text }
-            if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
-            let current = store.attachments(for: conversationId)
-            let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
-            let room = appState.uploadLimits.room(beside: current)
-            if !missing.isEmpty, room > 0 {
-                store.setAttachments(Array(missing.prefix(room)) + current, for: conversationId)
-            }
-        }
-
-        let optFileIds: [FileInputSpec]? =
-            files.isEmpty ? nil : files.map { FileInputSpec(id: $0.id, name: $0.name) }
-        let cmd: Command =
-            switch mode {
-            case .prompt: .prompt(message: trimmed, fileIds: optFileIds, quote: quote)
-            case .steer: .steer(message: trimmed, fileIds: optFileIds, quote: quote)
-            case .followUp: .followUp(message: trimmed, fileIds: optFileIds, quote: quote)
-            }
-
-        let result = await appState.sendCommand(conversation: conversationId, command: cmd, key: key)
-        viewModel.sends.message.settle(signature, key: key, result)
-        viewModel.removeSending(key: key)
-        if let reason = result.failure {
-            putBack()
-            fail(reason)
-        }
     }
 
     /// A next step from the task's details.
@@ -930,21 +891,16 @@ public struct ChatView: View {
         let seq = viewModel.latestSeq
         let retryKey = viewModel.sends[keyPath: retry].key(for: message, after: seq)
         let key = retryKey ?? UUID().uuidString
-        // Not on a retry: the first attempt may already be there.
-        if retryKey == nil {
-            viewModel.addSending(key: key, text: message, files: [], midTurn: midTurn)
-        }
+        viewModel.addSending(key: key, text: message, files: [], midTurn: midTurn)
         sendHapticTick += 1
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: message), key: key)
         viewModel.sends[keyPath: retry].settle(message, after: seq, key: key, result)
         viewModel.removeSending(key: key)
-        if let reason = result.failure { fail(reason) }
-    }
-
-    private static func sendSignature(_ text: String, _ files: [FileObject], _ quote: MessageQuote?) -> String {
-        ([text] + files.map { "\($0.id):\($0.name)" } + (quote.map { [$0.text] } ?? [])).joined(separator: "\u{0}")
+        guard let reason = result.failure else { return }
+        fail(viewModel.sends.says(reason, of: retry, key: key))
+        appState.askWhatCame(in: viewModel)
     }
 
     /// "继续" after a failed turn.
@@ -979,9 +935,7 @@ public struct ChatView: View {
         }
         viewModel.answeringCallId = request
         sendHapticTick += 1
-        isSending = true
         Task {
-            defer { isSending = false }
             let failure =
                 switch reply {
                 case .startUpdate(let update): await appState.startServerUpdate(request: update).failure
@@ -1000,7 +954,7 @@ public struct ChatView: View {
         // An answer to a turn that runs is that turn's to take in: no message of its own.
         let startsTurn = viewModel.sendStartsTurn
         if viewModel.anchorHasNewer { appState.exitAnchorMode(conversation: conversationId) }
-        if startsTurn && retryKey == nil { viewModel.addSending(key: key, text: "", files: [], answers: answers) }
+        if startsTurn { viewModel.addSending(key: key, text: "", files: [], answers: answers) }
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
             conversation: conversationId, command: .answer(request: request, answers: answers), key: key)

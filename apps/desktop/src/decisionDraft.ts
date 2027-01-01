@@ -3,7 +3,7 @@
 // failed costs none of it. In memory, for the cards of this window.
 import { useCallback, useSyncExternalStore } from "react";
 import type { CommandResult } from "./clientTypes.ts";
-import { keyToRepeat } from "./commandRetry.ts";
+import { keyToRepeat } from "./commands.ts";
 import type { AskDecisionAnswer, AskQuestion, PendingDecisionBatch } from "./decisions.ts";
 
 /** What stands on a question: the text in its field and, where several can be chosen, those that are. */
@@ -32,7 +32,7 @@ export interface Sent {
   readonly result?: CommandResult;
 }
 
-export type SendAnswers = (answers: DecisionDraft["answers"], key: string, repeated: boolean) => Promise<Sent>;
+export type SendAnswers = (answers: DecisionDraft["answers"], key: string) => Promise<Sent>;
 
 const NEW: DecisionDraft = { index: 0, answers: {}, filled: {} };
 const NOTHING: Filled = { own: "", picked: [] };
@@ -121,9 +121,7 @@ export class DecisionDrafts {
     const lost = draft.lost?.answers === said ? draft.lost.key : undefined;
     const key = lost ?? this.#newKey();
     this.#change(callId, { answers, state: "sending", failure: undefined });
-    const { failure, result } = await send(answers, key, lost !== undefined).catch(
-      (error): Sent => ({ failure: error instanceof Error ? error.message : String(error) }),
-    );
+    const { failure, result } = await send(answers, key).catch((error): Sent => ({ failure: error instanceof Error ? error.message : String(error) }));
     // Forgotten meanwhile (`clear`).
     if (this.get(callId).state !== "sending") return;
     const again = result && keyToRepeat(result, key, lost !== undefined);

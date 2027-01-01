@@ -33,8 +33,8 @@ function setup(...outcomes: Sent[]) {
   let keys = 0;
   const drafts = new DecisionDrafts(() => `k${++keys}`);
   const sends: { answers: DecisionDraft["answers"]; key: string; repeated: boolean }[] = [];
-  const send: SendAnswers = async (answers, key, repeated) => {
-    sends.push({ answers, key, repeated });
+  const send: SendAnswers = async (answers, key) => {
+    sends.push({ answers, key, repeated: sends.some((sent) => sent.key === key) });
     return outcomes.shift() ?? {};
   };
   return { drafts, sends, send };
@@ -97,8 +97,8 @@ test("what goes again is what stands on the card, and a question emptied meanwhi
 test("while answers are on their way nothing else is taken, also from another view of the card; another card is its own", async () => {
   const { drafts, sends } = setup();
   let arrive: (sent: Sent) => void = () => undefined;
-  const send: SendAnswers = (answers, key, repeated) => {
-    sends.push({ answers, key, repeated });
+  const send: SendAnswers = (answers, key) => {
+    sends.push({ answers, key, repeated: sends.some((sent) => sent.key === key) });
     return new Promise((resolve) => {
       arrive = resolve;
     });

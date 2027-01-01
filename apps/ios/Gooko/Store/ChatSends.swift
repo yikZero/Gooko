@@ -1,5 +1,5 @@
 /// `prompt`: while AI works it does what this person chose (`SelfInfo.midTurn`).
-enum ChatSendMode: String {
+enum ChatSendMode: String, Codable {
     case prompt, steer
     case followUp = "follow_up"
 }
@@ -16,6 +16,17 @@ struct ChatSends {
     var messageMode = ChatSendMode.prompt
     /// Why the last one did not go.
     var error: String?
+
+    /// Those the conversation or the host tells about afterwards. Not `answer`: its card does, by going away or staying.
+    static let toldLater = [\ChatSends.message, \ChatSends.quickPrompt, \ChatSends.goOn]
+    /// `error` says that a message may have arrived.
+    var saysInDoubt: Bool { error == L10n.t("error.unconfirmed") }
+
+    /// What to say of one sent under `key` that did not go for `reason`: an earlier attempt may have arrived, also when
+    /// this one had no connection.
+    func says(_ reason: String, of send: KeyPath<ChatSends, RetryKey>, key: String) -> String {
+        self[keyPath: send].inDoubt == key ? L10n.t("error.unconfirmed") : reason
+    }
 
     var hasLost: Bool { [message, quickPrompt, goOn, answer].contains(where: \.hasLost) }
 }

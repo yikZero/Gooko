@@ -9,7 +9,10 @@ import Observation
 @MainActor
 @Observable
 final class ShownConnection {
-    private(set) var status: ConnectionStatus = .unpaired
+    private(set) var status: ConnectionStatus = .unpaired {
+        didSet { if status != oldValue { onChange?() } }
+    }
+    @ObservationIgnored var onChange: (() -> Void)?
 
     @ObservationIgnored private var actual: ConnectionStatus = .unpaired
     @ObservationIgnored private var isAway = false

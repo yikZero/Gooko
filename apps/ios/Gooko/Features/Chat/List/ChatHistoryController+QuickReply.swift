@@ -9,10 +9,13 @@ extension ChatHistoryController {
         quickReplySent = callId
         scheduleUpdate()
         UISelectionFeedbackGenerator().selectionChanged()
-        let conversation = viewModel.id
+        let viewModel = viewModel
+        let key = UUID().uuidString
+        viewModel.addSending(key: key, text: label, files: [])
         Task { @MainActor in
             let result = await appState.sendCommand(
-                conversation: conversation, command: .prompt(message: label, next: callId))
+                conversation: viewModel.id, command: .prompt(message: label, next: callId), key: key)
+            viewModel.removeSending(key: key)
             // Taken, they stay gone: the call is never offered again, and the buttons must not flash back before the
             // dock says so.
             guard let reason = result.failure else { return }

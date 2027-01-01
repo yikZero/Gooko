@@ -413,7 +413,7 @@ public final class ComposerDraftStore {
         uploadTasks.removeValue(forKey: id)
     }
 
-    /// Clears the submitted text and quote only if the user hasn't already started typing a new message while sending.
+    /// The message leaves the draft, on disk too: ended now, the app sends it again when it opens.
     public func clearSubmitted(
         for key: String, expectedText: String, submittedAttachmentIds: Set<UUID>, quote: MessageQuote? = nil
     ) {
@@ -451,6 +451,7 @@ public final class ComposerDraftStore {
             previewCache.removeValue(forKey: key)
             revision &+= 1
             listPreviewRevision &+= 1
+            flush()
         }
     }
 

@@ -1046,8 +1046,8 @@ export class Store {
     return queryOwnerWrote(this.#db, conversationId);
   }
 
-  commandState(key: string): { state: CommandState; error: string | null } | undefined {
-    return this.#stmt("SELECT state, error FROM commands WHERE key = ?").get(key) as { state: CommandState; error: string | null } | undefined;
+  commandState(key: string): { state: CommandState; error: string | null; conversation: string } | undefined {
+    return this.#stmt("SELECT state, error, conversation_id AS conversation FROM commands WHERE key = ?").get(key) as ReturnType<Store["commandState"]>;
   }
 
   setCommandState(key: string, state: CommandState, error?: string, disposition?: string): void {

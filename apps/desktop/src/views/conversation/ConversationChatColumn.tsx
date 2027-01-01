@@ -2,7 +2,7 @@
 // DecisionCard, and Composer — isolating 60fps streaming updates from ConversationHeader and SessionDetails.
 
 import * as stylex from "@stylexjs/stylex";
-import { type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toaster";
 import { useOrderInFlight } from "@/components/ui/useReorder";
 import { chatColors } from "@/theme/chatColors";
@@ -23,7 +23,6 @@ import {
   useConversationView,
 } from "../../client.ts";
 import { dockDecisionOf, dockMcpSignInsOf, dockRoutineSecretsOf, dockSecretOf, turnWaitsOn } from "../../clientLive.ts";
-import { keyToRepeat } from "../../commandRetry.ts";
 import { DecisionCard } from "../../components/DecisionCard.tsx";
 import { ConnectToStart, NoModelNotice, noModelAvailable } from "../../components/NoModelNotice.tsx";
 import { SetupProgressCard } from "../../components/SetupProgressCard.tsx";
@@ -32,9 +31,10 @@ import { draftStore } from "../../drafts.ts";
 import type { UploadOptions } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
 import { useLocalPaused } from "../../localService.ts";
+import { messageSends } from "../../messageSends.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
-import { errorText, type Failure, failureOf } from "../../requestError.ts";
+import { errorText, failureOf } from "../../requestError.ts";
 import { inOrder } from "../../rowOrder.ts";
 import { stopConversation, takeBack } from "../../takeBack.ts";
 import { useIsDark } from "../../theme.ts";
@@ -51,7 +51,7 @@ import { QueueDock } from "./QueueDock.tsx";
 import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
 import { ReplyAnnouncer } from "./ReplyAnnouncer.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
-import { notStored, outgoingMessages, queueingMessages, type SendingMessage } from "./sendingEcho.ts";
+import { arrivedKeys, notStored, outgoingMessages, queueingMessages } from "./sendingEcho.ts";
 import type { QueuedActions } from "./UserItem.tsx";
 import { useDecisionDock } from "./useDecisionDock.ts";
 import { FileDropOverlay, useFileDrop } from "./useFileDrop.tsx";
@@ -61,13 +61,9 @@ const EMPTY_HANDOFF: readonly HandoffMessage[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
 const NO_SIGN_INS: readonly McpSignInNotice[] = [];
 
-/** Sends whose answer was lost, per conversation: resending the same text reuses the key, so it never runs twice. */
-const lostSends = new Map<string, { text: string; key: string }>();
-const sendsInFlight = new Map<string, { text: string; result: Promise<boolean> }>();
-
-/** Clears what was kept to be sent again (called on unpair). */
+/** Lets go of what is on its way or kept to be sent again (called on unpair). */
 export function clearLostSends(): void {
-  lostSends.clear();
+  messageSends.clear();
   decisionDrafts.clear();
 }
 
@@ -75,6 +71,8 @@ export function clearLostSends(): void {
 interface SendExtra {
   readonly quote?: MessageQuote;
   readonly next?: string;
+  /** It comes from the composer, where it goes back when it does not arrive. */
+  readonly written?: true;
 }
 
 export interface ChatColumnHandle {
@@ -125,18 +123,15 @@ export function ConversationChatColumn({
   const isDark = useIsDark();
   // Subscribing here isolates 60fps streaming token deltas from ConversationHeader, ResizablePanelGroup, and SessionDetails.
   const view = useConversationView(client, id);
-  const connected = useClient(client, () => client.status === "connected");
   const midTurn = useClient(client, () => client.midTurn);
   /** Why the last message was not sent. */
-  const [notice, setNotice] = useState<Failure>();
-  useEffect(() => {
-    if (connected) setNotice((prev) => (prev?.unsent ? undefined : prev));
-  }, [connected]);
+  const notice = useSyncExternalStore(messageSends.subscribe, () => messageSends.notSent(id));
+  useEffect(() => messageSends.stored(id, (key) => arrivedKeys(view.entries, EMPTY_QUEUE).has(key)), [id, view.entries]);
   const [setupBusy, setSetupBusy] = useState<"retry" | "skip" | "cancel" | null>(null);
   const [busyQueueId, setBusyQueueId] = useState<string | null>(null);
   // Optimistic queue state: ids steered locally before the server confirms.
   const [steeringIds, setSteeringIds] = useState<readonly string[]>([]);
-  const [sendingAll, setSendingAll] = useState<readonly SendingMessage[]>([]);
+  const sendingAll = useSyncExternalStore(messageSends.subscribe, messageSends.sending);
   const composerRef = useRef<ComposerHandle>(null);
   const conversationRef = useRef<ConversationHandle>(null);
   const activeIdRef = useRef(id);
@@ -317,9 +312,9 @@ export function ConversationChatColumn({
   // An account came: why the last message was not sent is over.
   const hadModels = useRef(hasModels);
   useEffect(() => {
-    if (hasModels && !hadModels.current) setNotice(undefined);
+    if (hasModels && !hadModels.current) messageSends.forgetNotSent(id);
     hadModels.current = hasModels;
-  }, [hasModels]);
+  }, [hasModels, id]);
 
   const queueShelf = useMemo(
     () =>
@@ -353,7 +348,14 @@ export function ConversationChatColumn({
 
   const hasUnsent = Boolean(info?.unsentMessage || info?.unsentFiles?.length);
   const composerNote = useMemo(
-    () => (notice ? <span {...stylex.props(sharedStyles.noteError)}>{notice.error}</span> : hasUnsent ? t("composer.unsent") : undefined),
+    () =>
+      notice ? (
+        <span {...stylex.props(sharedStyles.noteError)}>
+          {notice.status === "unknown" ? t("composer.unknown") : notice.error ? t("composer.notSentWhy", { error: notice.error }) : t("composer.notSent")}
+        </span>
+      ) : hasUnsent ? (
+        t("composer.unsent")
+      ) : undefined,
     [notice, hasUnsent, t],
   );
 
@@ -371,78 +373,19 @@ export function ConversationChatColumn({
     sendStateRef.current = { waitsBehind, midTurn };
   }, [waitsBehind, midTurn]);
 
-  const sayNotSent = useCallback(
-    ({ error, unsent }: Partial<Failure>) => setNotice({ error: error ? t("composer.notSentWhy", { error }) : t("composer.notSent"), unsent }),
-    [t],
-  );
-  const sendOnce = useCallback(
-    async (message: string, sig: string, how: SendHow, files?: FileObject[], { quote, next }: SendExtra = {}) => {
-      const targetId = id;
-      const pending = lostSends.get(targetId);
-      const retry = pending?.text === sig ? pending.key : undefined;
-      const snap = sendStateRef.current;
+  const send = useCallback(
+    (text: string, how: SendHow, files?: FileObject[], extra?: SendExtra) => {
+      const { waitsBehind, midTurn } = sendStateRef.current;
       // Drawn at once, where the host will list it: at the tail when it starts a turn here, else with what waits behind
-      // the turn or the message that is there. Not a "/" command (it may never become a message), not a retry (the
-      // first attempt may already be there). While the conversation compacts it waits, drawn as waiting. Sent from an older
+      // the turn or the message that is there. While the conversation compacts it is drawn as waiting. Sent from an older
       // part of the conversation, it comes on screen with the latest messages.
-      const echo: SendingMessage | undefined =
-        !retry && !message.startsWith("/")
-          ? {
-              key: crypto.randomUUID(),
-              conversation: targetId,
-              mode: !snap.waitsBehind ? "prompt" : how === "prompt" ? snap.midTurn : how,
-              text: message,
-              files,
-              quote,
-              ownWords: true,
-            }
-          : undefined;
-      if (echo) setSendingAll((prev) => [...prev, echo]);
-      const dropEcho = () => echo && setSendingAll((prev) => prev.filter((item) => item.key !== echo.key));
+      const mode = !waitsBehind ? "prompt" : how === "prompt" ? midTurn : how;
+      const sent = messageSends.send(client, { conversation: id, how, mode, text, files, ...extra });
       // Head down at once, not after the round trip: the glide meets the message as it lands.
       conversationRef.current?.scrollToBottom();
-      const fileIds = files?.map((f) => ({ id: f.id, name: f.name }));
-      // The echo's key is the command's: the host lists it under that key, and this window draws it once.
-      const command = {
-        type: how,
-        message,
-        ...(fileIds?.length ? { fileIds } : {}),
-        ...(quote ? { quote } : {}),
-        ...(next && how === "prompt" ? { next } : {}),
-      };
-      const result = await client.command(targetId, command, retry ?? echo?.key);
-      // Answered: from here on it is the host's, in what it holds, its queue or the conversation, or it was not taken.
-      dropEcho();
-      if (result.status === "accepted" || result.status === "duplicate") {
-        lostSends.delete(targetId);
-        if (activeIdRef.current === targetId) {
-          setNotice(undefined);
-        }
-        return true;
-      }
-      const again = keyToRepeat(result, result.key, retry !== undefined);
-      if (again !== undefined) {
-        lostSends.set(targetId, { text: sig, key: again });
-        if (activeIdRef.current === targetId) setNotice({ error: t("composer.unknown") });
-      } else {
-        lostSends.delete(targetId);
-        if (activeIdRef.current === targetId) sayNotSent(result);
-      }
-      return false;
+      return sent;
     },
-    [client, id, sayNotSent, t],
-  );
-  const send = useCallback(
-    (message: string, how: SendHow, files?: FileObject[], extra?: SendExtra) => {
-      const sig = [message, ...(files ?? []).map((a) => `${a.id}:${a.name}`), ...(extra?.quote ? [extra.quote.text] : [])].join("\0");
-      // A send can wait out a restart; the same text sent again meanwhile (its draft is back after leaving) is that send.
-      const waiting = sendsInFlight.get(id);
-      if (waiting?.text === sig) return waiting.result;
-      const result = sendOnce(message, sig, how, files, extra).finally(() => sendsInFlight.get(id)?.result === result && sendsInFlight.delete(id));
-      sendsInFlight.set(id, { text: sig, result });
-      return result;
-    },
-    [id, sendOnce],
+    [client, id],
   );
   const onQuickReply = useCallback((label: string, callId: string) => send(label, "prompt", undefined, { next: callId }), [send]);
   const onRetry = useCallback(() => send(t("chat.retry"), "prompt"), [send, t]);
@@ -483,13 +426,11 @@ export function ConversationChatColumn({
   };
 
   const sendAnswer = useCallback(
-    async (request: string, answers: readonly AnswerItem[], key: string, repeated: boolean): Promise<Sent> => {
-      // Not a repeat: the first attempt may already be there.
-      const echo: SendingMessage | undefined = !repeated && !sendStateRef.current.waitsBehind ? { key, conversation: id, text: "", answers } : undefined;
-      if (echo) setSendingAll((prev) => [...prev, echo]);
+    async (request: string, answers: readonly AnswerItem[], key: string): Promise<Sent> => {
+      const hide = sendStateRef.current.waitsBehind ? undefined : messageSends.show({ key, conversation: id, text: "", answers });
       conversationRef.current?.scrollToBottom();
       const result = await client.command(id, { type: "answer", request, answers }, key);
-      if (echo) setSendingAll((prev) => prev.filter((item) => item !== echo));
+      hide?.();
       if (result.status === "unknown") return { failure: t("decision.unconfirmed"), result };
       return result.status === "failed" ? { failure: t("decision.notSent", { error: result.error }), result } : {};
     },

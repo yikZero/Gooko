@@ -179,6 +179,7 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
       ctx.host.dismissInterrupted(need("id"), keys);
       return {};
     },
+    "conversations.commands.get": ({ need }) => ctx.host.received(need("key"), need("id"), client.language),
     "conversations.markRead": ({ need }) => {
       // Only a device someone is at reads; from an away one the read waits for them (src/push/reads.ts).
       const outcome = ctx.reads.markRead(client.userId, client.deviceId, need("id"));

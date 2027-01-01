@@ -32,9 +32,9 @@ public final class ConversationViewModel {
     var sends = ChatSends()
     /// Changes to the queued messages, for each page of this conversation.
     let queueEditor = ChatQueueEditor()
-    /// Something of the person's that is nowhere else: the key a message whose answer was lost has to go again under, not
-    /// to be there twice.
-    var holdsUnsaved: Bool { sends.hasLost }
+    /// Something of the person's that is nowhere else: a message on its way, or the key one whose answer never came has to
+    /// go again under, not to be there twice.
+    var holdsUnsaved: Bool { sends.hasLost || !sending.isEmpty }
     public private(set) var queuedMessages: [QueuedMessage] = []
     /// Messages the host took that the agent does not have yet (`HandoffMessage`), from any device.
     public internal(set) var handoff: [HandoffMessage] = []

@@ -27,7 +27,7 @@ import { modalIsOpen } from "../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../components/LazyImageLightbox.tsx";
 import { ModelPicker } from "../components/ModelPicker.tsx";
 import { textToSend } from "../composerMarkdown.ts";
-import { type DraftAttachment, draftStore, isHeicFile, isImageFile, withUnsent } from "../drafts.ts";
+import { type DraftAttachment, draftStore, isHeicFile, isImageFile } from "../drafts.ts";
 import { fileResolver, isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "../files/resolver.ts";
 import { useT } from "../i18n.ts";
 import { Icon, type IconComponent, IconStopFill } from "../icon.tsx";
@@ -57,7 +57,6 @@ export interface ComposerHandle {
 const LONG_PASTE_CHARS = 8000;
 const LONG_PASTE_LINES = 200;
 const VIDEO_NAME = /\.(mp4|m4v|mov|webm)$/i;
-const EMPTY_IDS: ReadonlySet<string> = new Set();
 
 export interface ComposerProps {
   client?: GookoClient;
@@ -85,7 +84,7 @@ export interface ComposerProps {
   onUploadFile?: (file: File, options: UploadOptions) => Promise<FileObject>;
   /** Optional handler to open the out-of-band secret injection dialog from the + menu. */
   /** Resolves true when the text was accepted (the box clears), false to keep it. */
-  onSend: (text: string, how: SendHow, files?: FileObject[], extra?: { readonly quote?: MessageQuote }) => Promise<boolean>;
+  onSend: (text: string, how: SendHow, files?: FileObject[], extra?: { readonly quote?: MessageQuote; readonly written?: true }) => Promise<boolean>;
   onStop?: () => void;
   /** Stop was pressed and what it ends has not ended yet: the button says so, and can be pressed again. */
   stopping?: boolean;
@@ -166,11 +165,8 @@ export const Composer = memo(function Composer({
   const queues = waits && midTurn === "follow_up";
   const showStop = running || (Boolean(stoppable) && !busy);
   const [previewLightbox, setPreviewLightbox] = useState<{ items: readonly LightboxImage[]; activeId: string } | null>(null);
-  const storedItems = useSyncExternalStore(draftStore.subscribe, () => draftStore.getAttachments(draftKey));
-  const { draftQuote, setQuote, setSendingQuote } = useDraftQuote(draftKey);
-  // Attachments of a send in flight: off the composer at once, still kept until the host has them.
-  const [sendingIds, setSendingIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
-  const items = sendingIds.size === 0 ? storedItems : storedItems.filter((it) => !sendingIds.has(it.id));
+  const items = useSyncExternalStore(draftStore.subscribe, () => draftStore.getAttachments(draftKey));
+  const { draftQuote, setQuote } = useDraftQuote(draftKey);
   const input = useRef<ComposerEditorHandle>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const { notice, say } = useComposerNotice();
@@ -205,16 +201,25 @@ export const Composer = memo(function Composer({
 
   // Reflect cloud draft updates from other devices live when this box is not actively mid-keystroke. Messages put back
   // are always taken: they hold what was typed here too, and the next keystroke would write over them.
-  useEffect(
-    () =>
-      draftStore.subscribeRemote(draftKey, (remoteText, putBack) => {
-        if (!putBack && input.current?.focused() && Date.now() - lastLocalEditAtRef.current < 1500) return;
-        if (putBack) input.current?.takeOver(remoteText);
-        textRef.current = remoteText;
-        setTextState(remoteText);
-      }),
-    [draftKey],
-  );
+  const heardDraft = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const show = (next: string, now: boolean) => {
+      if (now) input.current?.takeOver(next);
+      textRef.current = next;
+      setTextState(next);
+    };
+    // Behind another page (<Activity>) this box keeps its text and hears of nothing: a message in it may have arrived.
+    const draft = draftStore.getText(draftKey);
+    if (heardDraft.current !== undefined && heardDraft.current !== draft) show(draft, true);
+    const stop = draftStore.subscribeRemote(draftKey, (remoteText, putBack) => {
+      if (!putBack && input.current?.focused() && Date.now() - lastLocalEditAtRef.current < 1500) return;
+      show(remoteText, putBack);
+    });
+    return () => {
+      stop();
+      heardDraft.current = draftStore.getText(draftKey);
+    };
+  }, [draftKey]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -412,37 +417,19 @@ export const Composer = memo(function Composer({
     busyRef.current = true;
     const submittedIds = new Set(readyItems.map((it) => it.id));
     setBusy(true);
-    // The message leaves the composer at once, as it shows in the conversation; the draft store keeps it until the host
-    // has it (so leaving meanwhile loses nothing), and a failure puts it back.
+    // It leaves the composer at once, as it shows in the conversation; whoever sends it keeps it from here on, and puts
+    // it back in the draft when it does not arrive.
+    const sent = onSend(message, how, readyFiles.length > 0 ? readyFiles : undefined, { written: true, ...(draftQuote ? { quote: draftQuote } : {}) });
     textRef.current = "";
     setTextState("");
     clearRefused();
-    setSendingIds(submittedIds);
-    setSendingQuote(draftQuote);
+    draftStore.clearSubmitted(draftKey, submittedIds);
+    input.current?.focus();
     try {
-      const sent = await onSend(message, how, readyFiles.length > 0 ? readyFiles : undefined, draftQuote && { quote: draftQuote });
-      if (sent) {
-        draftStore.clearSubmitted(draftKey, raw, submittedIds, draftQuote);
-      } else {
-        // Put back before anything typed or put back meanwhile, and into the draft store too, so it is there even if
-        // the conversation was left meanwhile.
-        const since = mountedRef.current ? textRef.current : draftStore.getText(draftKey);
-        const restored = withUnsent(raw, since);
-        draftStore.setText(draftKey, restored);
-        if (mountedRef.current) {
-          input.current?.takeOver(restored);
-          textRef.current = restored;
-          setTextState(restored);
-        }
-      }
+      await sent;
     } finally {
       busyRef.current = false;
-      if (mountedRef.current) {
-        setSendingIds(EMPTY_IDS);
-        setSendingQuote(undefined);
-        setBusy(false);
-        input.current?.focus();
-      }
+      if (mountedRef.current) setBusy(false);
     }
   };
 
