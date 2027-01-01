@@ -117,6 +117,8 @@ const row = (id: string) => box().querySelector(`[data-row-id="${id}"]`);
 const rows = () => [...box().querySelectorAll<HTMLElement>("[data-row-id]")];
 /** The rows' own box: where it is on screen counts what only the picture of it is moved by. */
 const content = () => rows()[0]!.parentElement!.parentElement!;
+/** How far the end of the messages is below the view, on screen: `dist` is where the list is, also while its picture glides. */
+const left = () => content().getBoundingClientRect().bottom - box().getBoundingClientRect().bottom;
 const lastRow = () => rows().at(-1)!;
 /** The first row whose content shows below the top of the view, and where its top is. */
 function firstVisible(): { id: string; off: number } {
@@ -742,6 +744,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     rows,
     topOf,
     dist,
+    left,
     firstVisible,
     driftOf,
     note,
