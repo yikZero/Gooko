@@ -183,7 +183,8 @@
       "command": "cd ~/x && pnpm verify 2>&1 | grep -E \"^ℹ (pass|fail)|✗\" | head -5; git add -A apps && git commit -q -m \"feat: step details\"; git push -q"
     },
     "verb": "run",
-    "target": "pnpm verify; git push -q +1"
+    "target": "pnpm verify; git push -q +1",
+    "risks": ["push"]
   },
   {
     "name": "bash",
@@ -191,7 +192,28 @@
       "command": "git push -q 2>&1 | tail -1"
     },
     "verb": "run",
-    "target": "git push -q"
+    "target": "git push -q",
+    "risks": ["push"]
+  },
+  {
+    "name": "machine_bash",
+    "args": {
+      "machine": "Studio",
+      "command": "git push origin main"
+    },
+    "verb": "run",
+    "risks": ["push"],
+    "target": "Studio: git push origin main"
+  },
+  {
+    "name": "run_with_secrets",
+    "args": {
+      "secrets": ["NPM_TOKEN"],
+      "command": "npm publish"
+    },
+    "verb": "run",
+    "target": "npm publish",
+    "risks": ["publish"]
   },
   {
     "name": "bash",
@@ -199,7 +221,8 @@
       "command": "agent-browser --session gk close >/dev/null 2>&1; kill $(lsof -t -nP -iTCP:4911 -sTCP:LISTEN) 2>/dev/null; pkill -f \"user-data-dir=/tmp/gooko-ui/profile\"; rm -rf /tmp/gooko-ui"
     },
     "verb": "run",
-    "target": "agent-browser --session gk close; kill $(…); pkill -f \"…\"; rm -rf /tmp/gooko-ui"
+    "target": "agent-browser --session gk close; kill $(…); pkill -f \"…\"; rm -rf /tmp/gooko-ui",
+    "risks": ["kill"]
   },
   {
     "name": "bash",
@@ -623,8 +646,8 @@
       "command": "cd ~/app && git push"
     },
     "verb": "say",
-    "target": "Laptop: 推送分支",
-    "risks": ["push"]
+    "risks": ["push"],
+    "target": "Laptop: 推送分支"
   },
   {
     "name": "machine_read",

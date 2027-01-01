@@ -441,6 +441,46 @@
       "en": ["Running scheduled task “weekly”", "Ran scheduled task “weekly”"]
     },
     {
+      "name": "bash",
+      "args": {
+        "command": "git push origin main"
+      },
+      "step": {
+        "verb": "run",
+        "target": "git push origin main",
+        "risks": ["push"],
+        "activity": "git"
+      },
+      "zh": ["正在运行 git push origin main", "运行 git push origin main"],
+      "en": ["Running git push origin main", "Ran git push origin main"],
+      "risks": {
+        "zh": "含推送代码",
+        "en": "Pushes code"
+      }
+    },
+    {
+      "name": "bash",
+      "args": {
+        "command": "node scripts/release.mjs --channel beta --notes docs/releases/next.md && git push origin main"
+      },
+      "step": {
+        "verb": "run",
+        "target": "node scripts/release.mjs --channel beta --notes docs/releases/next.md; git push origin main",
+        "risks": ["push"],
+        "activity": "script"
+      },
+      "zh": ["正在运行 node scripts/release.mjs --channel beta --notes docs/releas…", "运行 node scripts/release.mjs --channel beta --notes docs/releas…"],
+      "en": ["Running node scripts/release.mjs --channel beta --notes docs/releas…", "Ran node scripts/release.mjs --channel beta --notes docs/releas…"],
+      "risks": {
+        "zh": "含推送代码",
+        "en": "Pushes code"
+      },
+      "beside": {
+        "zh": "含推送代码",
+        "en": "Pushes code"
+      }
+    },
+    {
       "name": "start_job",
       "args": {
         "command": "pnpm test",
@@ -485,6 +525,10 @@
       "risks": {
         "zh": "含删除文件或分支、结束进程",
         "en": "Deletes files or branches, kills processes"
+      },
+      "beside": {
+        "zh": "含删除文件或分支",
+        "en": "Deletes files or branches"
       }
     },
     {
@@ -502,6 +546,10 @@
       "zh": ["正在后台运行：Build and ship", "后台运行：Build and ship"],
       "en": ["Starting background job: Build and ship", "Started background job: Build and ship"],
       "risks": {
+        "zh": "含推送代码",
+        "en": "Pushes code"
+      },
+      "beside": {
         "zh": "含推送代码",
         "en": "Pushes code"
       }

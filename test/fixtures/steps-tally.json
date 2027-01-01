@@ -852,6 +852,49 @@
         }
       ],
       "zh": "删除技能 旧的 等 2 步"
+    },
+    {
+      "about": "a command without a description says what it does here too, where it does not show itself",
+      "calls": [
+        {
+          "step": {
+            "verb": "run",
+            "target": "pnpm build",
+            "activity": "build"
+          },
+          "args": {
+            "command": "pnpm build"
+          }
+        },
+        {
+          "step": {
+            "verb": "run",
+            "target": "git push origin main",
+            "risks": ["push"],
+            "activity": "git"
+          },
+          "args": {
+            "command": "git push origin main"
+          }
+        },
+        {
+          "step": {
+            "verb": "run",
+            "target": "gh pr merge 12",
+            "risks": ["github"],
+            "activity": "github"
+          },
+          "args": {
+            "command": "gh pr merge 12"
+          }
+        }
+      ],
+      "zh": "运行 3 条命令",
+      "en": "Ran 3 commands",
+      "risks": {
+        "zh": "含推送代码、更改 GitHub 内容",
+        "en": "Pushes code, makes changes on GitHub"
+      }
     }
   ]
 }

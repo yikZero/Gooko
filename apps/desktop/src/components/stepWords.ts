@@ -103,10 +103,13 @@ export function stepNamesOf(
   };
 }
 
-/** What the step acted on: an id as the name the client knows, names quoted, at most 60 characters. */
+/** The most of a target that a line says. */
+const MAX_TARGET = 60;
+
+/** What the step acted on: an id as the name the client knows, names quoted, cut to `MAX_TARGET`. */
 export function stepTarget(t: T, label: ToolStepLabel, names: StepNames = {}): string {
   const raw = listedTarget(t, label);
-  const name = cut((label.ref && names[label.ref]?.[raw]) || raw, 60);
+  const name = cut((label.ref && names[label.ref]?.[raw]) || raw, MAX_TARGET);
   if (!name) return label.subject ?? "";
   if (label.quote) return label.subject ? t("chat.step.named", { subject: label.subject, name }) : t("chat.step.quote", { name });
   return label.subject ? `${label.subject} ${name}` : name;
@@ -135,7 +138,7 @@ const TOOL_OF = / \u00b7 /;
  */
 function integrationText(t: T, label: Worded, running: boolean): string {
   const [server = "", tool] = (label.subject ?? "").split(TOOL_OF);
-  const name = cut(label.target ?? "", 60);
+  const name = cut(label.target ?? "", MAX_TARGET);
   const target = name && t("chat.step.quote", { name });
   if (label.activity === "search") {
     if (target) return t(running ? "chat.step.service.searchingFor" : "chat.step.service.searchedFor", { server, target });
@@ -181,9 +184,15 @@ const DELETES: Partial<Record<StepVerb, PlainMessageKey>> = {
   deleteEvent: "chat.step.risk.deleteEvent",
 };
 
-/** What of it stands on the step's own line: what cannot be taken back, or reaches others. That a command ends a process
- * is only in its details: nearly always it is one that the same work started. */
-export const notedRiskText = (t: T, label: ToolStepLabel): string => said(t, notedRisks(t, label));
+/**
+ * What of it stands on the step's own line: what cannot be taken back, or reaches others. That a command ends a process
+ * is only in its details: nearly always it is one that the same work started. A command without a description is its own
+ * line (`git push origin main`) and says it already, unless it is too long to show whole.
+ */
+export function notedRiskText(t: T, label: ToolStepLabel): string {
+  const isDescribed = label.verb === "say" || label.verb === "startJob";
+  return isDescribed || (label.target?.length ?? 0) > MAX_TARGET ? said(t, notedRisks(t, label)) : "";
+}
 
 /** What several steps do that how many they are must not hide, each once. `named`: the step whose own words stand there. */
 export function runRiskText(t: T, labels: readonly ToolStepLabel[], named?: ToolStepLabel): string {

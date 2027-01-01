@@ -215,6 +215,12 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
     /// What of it is said wherever the step is: what cannot be taken back, or reaches others.
     public var notedRisks: [Risk] { risks.filter { !$0.isRoutine } }
 
+    /// What of it stands on the step's own line. A command without a description is that line (`git push origin main`) and
+    /// says it already, unless it is too long to show whole.
+    public var lineRisks: [Risk] {
+        verb == .say || verb == .startJob || (target?.count ?? 0) > 60 ? notedRisks : []
+    }
+
     /// A statement about the command, whether it is over or not: as verbs alone they read as something to tap.
     static func said(_ risks: [String]) -> String {
         guard !risks.isEmpty else { return "" }
