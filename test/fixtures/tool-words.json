@@ -451,8 +451,8 @@
         "target": "Run the test suite",
         "activity": "generic"
       },
-      "zh": ["正在后台运行 Run the test suite", "后台运行 Run the test suite"],
-      "en": ["Starting background job Run the test suite", "Started background job Run the test suite"]
+      "zh": ["正在后台运行：Run the test suite", "后台运行：Run the test suite"],
+      "en": ["Starting background job: Run the test suite", "Started background job: Run the test suite"]
     },
     {
       "name": "start_subagent",
@@ -465,8 +465,8 @@
         "target": "Find the login code",
         "activity": "research"
       },
-      "zh": ["正在后台运行 Find the login code", "后台运行 Find the login code"],
-      "en": ["Starting background job Find the login code", "Started background job Find the login code"]
+      "zh": ["正在后台运行：Find the login code", "后台运行：Find the login code"],
+      "en": ["Starting background job: Find the login code", "Started background job: Find the login code"]
     },
     {
       "name": "bash",
@@ -483,8 +483,8 @@
       "zh": ["Clean up", "Clean up"],
       "en": ["Clean up", "Clean up"],
       "risks": {
-        "zh": "删除文件、结束进程",
-        "en": "Deletes files, Kills processes"
+        "zh": "含删除文件或分支、结束进程",
+        "en": "Deletes files or branches, kills processes"
       }
     },
     {
@@ -499,10 +499,10 @@
         "risks": ["push"],
         "activity": "generic"
       },
-      "zh": ["正在后台运行 Build and ship", "后台运行 Build and ship"],
-      "en": ["Starting background job Build and ship", "Started background job Build and ship"],
+      "zh": ["正在后台运行：Build and ship", "后台运行：Build and ship"],
+      "en": ["Starting background job: Build and ship", "Started background job: Build and ship"],
       "risks": {
-        "zh": "推送代码",
+        "zh": "含推送代码",
         "en": "Pushes code"
       }
     },
@@ -516,8 +516,8 @@
         "target": "pnpm build",
         "activity": "generic"
       },
-      "zh": ["正在后台运行 pnpm build", "后台运行 pnpm build"],
-      "en": ["Starting background job pnpm build", "Started background job pnpm build"]
+      "zh": ["正在后台运行：pnpm build", "后台运行：pnpm build"],
+      "en": ["Starting background job: pnpm build", "Started background job: pnpm build"]
     },
     {
       "name": "list_jobs",

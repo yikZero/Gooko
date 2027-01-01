@@ -18,7 +18,7 @@ struct ChatStepRest: Equatable {
 }
 
 /// Several finished calls as one line: how many of each kind there were, then what among them deletes, pushes or
-/// publishes, then that one was broken off ("改了 2 个文件，运行 3 条命令   推送代码"). It says only what is certain: a file
+/// publishes, then that one was broken off ("改了 2 个文件，运行 3 条命令   含推送代码"). It says only what is certain: a file
 /// changed three times is one file, and a call that fits no kind is one of the others.
 struct ChatStepsTally {
     /// In the order they are said, whatever came first: what was changed, what was run, what was looked at. The front of
@@ -50,7 +50,8 @@ struct ChatStepsTally {
             // Its own words say what it deletes.
             let rest = rest(L10n.plural("process.ofSteps", count: tools.count), risks: risks(but: first.deletes))
             // Cut to less than this they say nothing.
-            if fits("\(first.deletes.first ?? String(words.prefix(4)))…", rest) { return (words, rest) }
+            let least = first.deletes.isEmpty ? String(words.prefix(4)) : first.verbWords
+            if fits("\(least)…", rest) { return (words, rest) }
         }
         let risks = risks()
         let rest = rest(risks: risks)
@@ -67,7 +68,7 @@ struct ChatStepsTally {
         for risk in tools.flatMap(\.allRisks) where !risks.contains(risk) && !named.contains(risk) {
             risks.append(risk)
         }
-        return ToolStepLabel.listed(risks)
+        return ToolStepLabel.said(risks)
     }
 
     private func rest(_ count: String = "", risks: String = "") -> ChatStepRest {
@@ -169,15 +170,22 @@ extension ChatToolRow {
 
     /// What it does that a count must not hide: the risks of its command, or that it deletes something of the person's.
     fileprivate var allRisks: [String] {
-        deletes + (detail?.label.risks.map(\.words) ?? [])
+        deletes + (detail?.label.notedRisks.map(\.words) ?? [])
     }
 
     /// What of the person's it deletes, which its own words say too.
     fileprivate var deletes: [String] {
         switch detail?.label.verb {
-        case .deleteRoutine?, .deleteSkill?, .deleteReminder?, .deleteEvent?:
-            [ToolStepLabel.text(verb: detail!.label.verb, target: "")]
+        case .deleteRoutine?: [L10n.t("tool.risk.deleteRoutine")]
+        case .deleteSkill?: [L10n.t("tool.risk.deleteSkill")]
+        case .deleteReminder?: [L10n.t("tool.risk.deleteReminder")]
+        case .deleteEvent?: [L10n.t("tool.risk.deleteEvent")]
         default: []
         }
+    }
+
+    /// Its words without what they are about.
+    fileprivate var verbWords: String {
+        detail.map { ToolStepLabel.text(verb: $0.label.verb, target: "") } ?? words
     }
 }

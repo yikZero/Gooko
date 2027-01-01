@@ -70,6 +70,9 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
             case .system: L10n.t("tool.risk.system")
             }
         }
+
+        /// Said only in a step's details: nearly always it ends what the same work started.
+        var isRoutine: Bool { self == .kill }
     }
 
     /// What a call is busy with, said over a closed process block while it runs alone ("Running tests…").
@@ -163,8 +166,8 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
 
     /// The step's line: "正在运行 …" / "Running …" while running, "运行 …" / "Run …" once finished. What it risks is said
     /// beside it (`riskWords`).
-    public func text(running: Bool, names: StepNames = StepNames()) -> String {
-        let shown = shownTarget(names)
+    public func text(running: Bool, names: StepNames = StepNames(), upTo length: Int = 60) -> String {
+        let shown = shownTarget(names, upTo: length)
         if let place, !place.isEmpty, !shown.isEmpty {
             let places = place.replacingOccurrences(of: "、", with: L10n.t("tool.listSeparator"))
             // The target is put in last: the space before it stays also where it is Chinese, as in `text(verb:target:)`.
@@ -181,7 +184,17 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
     }
 
     /// What a described command also does (deleting, pushing…), which its description must not hide; "" for none.
-    public var riskWords: String { Self.listed(risks.map(\.words)) }
+    public var riskWords: String { Self.said(risks.map(\.words)) }
+
+    /// What of it is said wherever the step is: what cannot be taken back, or reaches others.
+    public var notedRisks: [Risk] { risks.filter { !$0.isRoutine } }
+
+    /// A statement about the command, whether it is over or not: as verbs alone they read as something to tap.
+    static func said(_ risks: [String]) -> String {
+        guard !risks.isEmpty else { return "" }
+        let said = L10n.t("tool.risk.said", listed(risks))
+        return said.prefix(1).uppercased() + said.dropFirst()
+    }
 
     static func listed(_ words: [String]) -> String { words.joined(separator: L10n.t("tool.listSeparator")) }
 
@@ -193,10 +206,10 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
         return raw.replacingOccurrences(of: "、", with: L10n.t("tool.listSeparator"))
     }
 
-    /// What the step acted on: an id as the name the app knows, names quoted, at most 60 characters.
-    public func shownTarget(_ names: StepNames = StepNames()) -> String {
+    /// What the step acted on: an id as the name the app knows, names quoted, at most 60 characters if not said otherwise.
+    public func shownTarget(_ names: StepNames = StepNames(), upTo length: Int = 60) -> String {
         let raw = listedTarget
-        let name = Self.cut(ref.flatMap { names.name($0, raw) } ?? raw, 60)
+        let name = Self.cut(ref.flatMap { names.name($0, raw) } ?? raw, length)
         if name.isEmpty { return subject ?? "" }
         if quote {
             let quoted = L10n.t("tool.quoteFormat", name)

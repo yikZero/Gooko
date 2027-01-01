@@ -224,8 +224,8 @@
     "done": "使用工具 {target}"
   },
   "startJob": {
-    "running": "正在后台运行 {target}",
-    "done": "后台运行 {target}"
+    "running": "正在后台运行：{target}",
+    "done": "后台运行：{target}"
   },
   "checkJobs": {
     "running": "正在查看后台工作 {target}",

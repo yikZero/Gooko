@@ -225,7 +225,14 @@ export function commandOf(first: string, rest: readonly string[]): { readonly he
   return at < 0 ? { head, rest } : commandOf(rest[at]!, rest.slice(at + 1));
 }
 
+/** `launchctl print`, `kill -0`: they only look. */
+const ONLY_LOOKS = new Map([
+  ["launchctl", /^(list|print.*|blame|dumpstate|getenv|help|version)$/],
+  ["kill", /^-(0|l)$/],
+]);
+
 function riskOf(head: string, rest: readonly string[]): ShellRisk | undefined {
+  if (ONLY_LOOKS.get(head)?.test(rest[0] ?? "")) return undefined;
   if (RISKY_HEADS.has(head)) return HEAD_RISKS[head] ?? "system";
   const sub = rest.find((word, i) => !word.startsWith("-") && !(head === "git" && GIT_VALUE_OPTIONS.has(rest[i - 1] ?? "")));
   if (head === "git") {

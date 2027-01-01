@@ -7,7 +7,7 @@ struct ChatToolRow: Equatable {
     let id: String
     let name: String
     let words: String
-    /// What it deletes, pushes or publishes that its words do not say.
+    /// What it deletes, pushes or publishes that its words do not say. What it ends is only in its details.
     var risks = ""
     let isError: Bool
     let output: String?
@@ -73,10 +73,12 @@ enum ChatProcessRow {
                     detail = own.withThought(joined(thought, own.thought ?? ""))
                     early = nil
                 }
-                // Worded here, not when the step was parsed: the names of the ids it was given may arrive later.
-                let words = detail?.label.text(running: isRunning, names: names) ?? summary
+                // Worded here, not when the step was parsed: the names of the ids it was given may arrive later. Whole:
+                // what shows it cuts it to the room it has, and the step's details have room for all of it.
+                let words = detail?.label.text(running: isRunning, names: names, upTo: .max) ?? summary
                 let tool = ChatToolRow(
-                    id: id, name: name, words: words, risks: detail?.label.riskWords ?? "", isError: isError,
+                    id: id, name: name, words: words,
+                    risks: ToolStepLabel.said(detail?.label.notedRisks.map(\.words) ?? []), isError: isError,
                     output: output, isRunning: isRunning,
                     detail: detail, images: imagesByCall[id] ?? [])
                 if case .tools(let previous) = rows.last {
