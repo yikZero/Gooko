@@ -272,8 +272,8 @@ struct ProcessLiveTests {
             attr.attribute(.font, at: (attr.string as NSString).range(of: word).location, effectiveRange: nil)
                 as? UIFont
         }
-        #expect(fontAt("Inspect")?.fontDescriptor.symbolicTraits.contains(.traitBold) == true)
-        #expect(fontAt("Check")?.fontDescriptor.symbolicTraits.contains(.traitBold) == false)
+        #expect(fontAt("Inspect") == .systemFont(ofSize: font.pointSize, weight: .medium))
+        #expect(fontAt("Check") == font)
         #expect(fontAt("each")?.fontDescriptor.symbolicTraits.contains(.traitItalic) == true)
         #expect(fontAt("open")?.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) == true)
         // Half-written while it streams: the marker waiting for its other half is not shown.
