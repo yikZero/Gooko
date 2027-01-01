@@ -35,7 +35,7 @@ import { TriggerDetailContent } from "../views/conversation/systemTriggers.tsx";
 import { anyFailed, triggerWords, turnLines } from "../views/conversation/triggerWords.ts";
 import { Markdown } from "./Markdown.tsx";
 import { ThoughtText } from "./StepDetail.tsx";
-import { LINE_PX, Line, type LineOf, OwnStepLine, RunLine, StepLine } from "./StepLine.tsx";
+import { type LineOf, OwnStepLine, RunLine, StepLine } from "./StepLine.tsx";
 import { useOpenLines } from "./useOpenLines.ts";
 
 /** What the head of a finished turn says of its steps: how long they took, else what they were. */
@@ -117,6 +117,7 @@ export function TurnWork({
   answer,
   active,
   streaming = false,
+  writes = false,
   activeLabel,
   note,
   startedAt,
@@ -141,6 +142,8 @@ export function TurnWork({
   active: boolean;
   /** Its last words may be still being written. */
   streaming?: boolean;
+  /** They are, right now. */
+  writes?: boolean;
   /** What the head says in place of how long it has been at work: that it waits on its person. */
   activeLabel?: string;
   /** What is said in place of the step: which retry it is. */
@@ -173,7 +176,8 @@ export function TurnWork({
 
   const waits = activeLabel !== undefined;
   const lastAt = groups.length - 1;
-  const at = nowAt(groups[lastAt], active && !waits ? now : undefined);
+  const quietSince = useQuietSince(active && !waits && !writes, groups[lastAt]);
+  const at = nowAt(groups[lastAt], active && !waits ? now : undefined, quietSince);
   const thinks = active && !waits && note === undefined ? at.thinks : undefined;
 
   // A line opened where it stands stays there, whatever comes after it, until it is closed.
@@ -200,7 +204,13 @@ export function TurnWork({
     const steps = isLast && active && group.steps.at(-1)?.kind === "thinking" ? group.steps.slice(0, -1) : group.steps;
     const stands = (step: ProcessStep) => step === current || isOpenLine(step);
     const items = workItems(steps, stands);
-    return { group, items, current, stands, isShown: standing[i]!.words || current !== undefined || steps.some(isOpenLine) || (isLast && active && hasHead) };
+    return {
+      group,
+      items,
+      current,
+      stands,
+      isShown: standing[i]!.words || current !== undefined || steps.some(isOpenLine) || (isLast && (thinks !== undefined || (active && note !== undefined))),
+    };
   });
   const hides = placed.some(({ items, stands, isShown }) => !isShown || items.some((item) => item.kind === "run" || !stands(item.step)));
   const isOpen = open && hides && hasHead;
@@ -249,7 +259,23 @@ export function TurnWork({
     }
     fold(!underHead);
     const isLast = i === lastAt;
-    const working = isLast && active && !waits && hasHead;
+    // What it says in place of a step.
+    const says =
+      isLast && note !== undefined
+        ? { text: note, isNow: true }
+        : isLast && thinks
+          ? {
+              // With nothing said or done yet the head counts the same seconds.
+              text:
+                now - thinks.since >= 1000 && (group.words || group.steps.some(isTool))
+                  ? t("chat.step.thinkingFor", { duration: formatTurnDuration(now - thinks.since, language()) })
+                  : t("chat.step.thinking"),
+              isNow: true,
+              open: openLines.has(LIVE_THOUGHT),
+              onToggle: thinks.text ? () => (openLines.has(LIVE_THOUGHT) ? openLines.close([LIVE_THOUGHT]) : openLines.open(LIVE_THOUGHT)) : undefined,
+              children: <ThoughtText text={thinks.text} client={client} xstyle={styles.thought} />,
+            }
+          : undefined;
     let lineAt = 0;
     parts.push(
       <div key={group.key} {...stylex.props(styles.shown, hasAbove && styles.shownNext)}>
@@ -261,9 +287,11 @@ export function TurnWork({
             isAnswer={group.words.key === lastWords && (!atWork || lastKey === lastWords)}
           />
         )}
-        {(items.length > 0 || working) && (
-          <div {...stylex.props(group.words && styles.steps, hasHead && styles.stepsIn)}>
-            {items.map((item) => {
+        {(items.length > 0 || says) && (
+          <div {...stylex.props(group.words && styles.steps, styles.stepsIn)}>
+            {[...items, ...(says ? [says] : [])].map((item) => {
+              // In one list with the steps: it is the same line.
+              if ("text" in item) return <StepLine key={`line-${lineAt}`} {...of} says={item} />;
               if (item.kind === "run" || !stands(item.step)) {
                 return (
                   <Fold key={`in-${item.kind === "run" ? item.key : item.step.key}`} open={isOpen}>
@@ -287,25 +315,6 @@ export function TurnWork({
                 />
               );
             })}
-            {working && note !== undefined && <Line key={`line-${lineAt}`} text={note} isNow />}
-            {working && thinks && (
-              <Line
-                key={`line-${lineAt}`}
-                // With nothing done yet the head counts the same seconds.
-                text={
-                  group.steps.some(isTool)
-                    ? t("chat.step.thinkingFor", { duration: formatTurnDuration(now - thinks.since, language()) })
-                    : t("chat.step.thinking")
-                }
-                isNow
-                open={openLines.has(LIVE_THOUGHT)}
-                onToggle={thinks.text ? () => (openLines.has(LIVE_THOUGHT) ? openLines.close([LIVE_THOUGHT]) : openLines.open(LIVE_THOUGHT)) : undefined}
-              >
-                <ThoughtText text={thinks.text} client={client} xstyle={styles.thought} />
-              </Line>
-            )}
-            {/* Its room is there from the start: no step that comes moves anything. */}
-            {working && note === undefined && !thinks && !current && <div {...stylex.props(styles.room)} />}
           </div>
         )}
       </div>,
@@ -354,6 +363,15 @@ function useNow(counts: boolean): number {
     return () => clearInterval(timer);
   }, [counts]);
   return now;
+}
+
+/** Since when the turn `mayBeQuiet` has: while it does, it began with what it has done by now. */
+function useQuietSince(mayBeQuiet: boolean, group: WorkGroup | undefined): number | undefined {
+  // Of a group without words or steps the head tells all there is.
+  const doing = mayBeQuiet && group ? `${group.key}:${group.steps.length}` : undefined;
+  const [quiet, setQuiet] = useState<{ readonly doing: string; readonly since: number }>();
+  useEffect(() => setQuiet(doing === undefined ? undefined : { doing, since: Date.now() }), [doing]);
+  return quiet?.doing === doing ? quiet?.since : undefined;
 }
 
 /** What the agent said, the same wherever it stands: over its steps, and as the answer. */
@@ -443,8 +461,13 @@ function Earlier({ open, follows, endsWork, children }: { open: boolean; follows
   };
   return (
     <Fold open={open}>
-      <div ref={box} data-turn-steps="" onScroll={onScroll} {...stylex.props(styles.earlier, styles.fades(fade.top, fade.bottom))}>
-        <div ref={content} {...stylex.props(styles.groups, endsWork && styles.groupsEnd)}>
+      <div
+        ref={box}
+        data-turn-steps=""
+        onScroll={onScroll}
+        {...stylex.props(styles.earlier, endsWork && styles.earlierEnd, styles.fades(fade.top, fade.bottom))}
+      >
+        <div ref={content} {...stylex.props(styles.groups)}>
           {children}
         </div>
       </div>
@@ -517,11 +540,16 @@ const styles = stylex.create({
     animationDelay: `${delay}ms`,
   }),
   earlier: {
+    // Outside of what scrolls, so that it is the same wherever that is.
+    marginTop: 6,
+    marginBottom: 6,
     maxHeight: "min(400px, 50vh)",
     overflowY: "auto",
     scrollbarWidth: "none",
     overflowAnchor: "none",
   },
+  // About twice that before the answer: the work ends there.
+  earlierEnd: { marginBottom: 20 },
   // The fades grow and shrink (registered lengths in base.css) instead of switching on and off.
   fades: (top: boolean, bottom: boolean) => ({
     "--gooko-fade-top": top ? "20px" : "0px",
@@ -532,14 +560,11 @@ const styles = stylex.create({
     transitionTimingFunction: layout.ease,
   }),
   // Two things said are 12 apart, here and where they show.
-  groups: { display: "flex", flexDirection: "column", gap: 12, paddingTop: 6, paddingBottom: 6 },
-  // About twice that before the answer: the work ends there.
-  groupsEnd: { paddingBottom: 20 },
+  groups: { display: "flex", flexDirection: "column", gap: 12 },
   shown: { paddingTop: 6 },
   shownNext: { paddingTop: 12 },
   steps: { paddingTop: 2 },
   // By its place alone: no line down the side, no mark.
   stepsIn: { paddingLeft: 16 },
-  room: { height: LINE_PX },
   thought: { paddingInline: 0, lineHeight: lineHeight.body },
 });

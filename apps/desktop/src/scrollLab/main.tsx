@@ -26,6 +26,7 @@ import { SAYS_THINKING, steeringScenarios } from "./steering.ts";
 import { stepOutputScenarios } from "./stepOutput.ts";
 import { thoughtScenarios } from "./thoughts.tsx";
 import { turnSteps, WORKING } from "./turnSteps.ts";
+import { workingScenarios } from "./working.ts";
 
 type Entry = ProjectedEntry;
 type V = ConversationView;
@@ -252,36 +253,6 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     truthy("scrolled up", Boolean(was));
     atMost("the row read never moves", maxOf(drifts), HOLD);
     atLeast("still away from the bottom", dist(), 500);
-  },
-
-  /** Scrolled up a little, watching the open steps, when the answer starts: the steps close below the reader's place. */
-  async watchingStepsClose() {
-    await mount(LAB.history);
-    await sendEcho(LAB.turn);
-    await sleep(1000);
-    let prev: { id: string; off: number } | undefined;
-    let headOpen: string | null = null;
-    const drifts: Record<string, number> = {};
-    await replay(LAB.turn, {
-      "last-result": async () => {
-        await readerScroll(-120);
-        headOpen = lastRow().querySelector("button[aria-expanded='true']")?.getAttribute("aria-expanded") ?? null;
-        const all = rows();
-        const p = all.at(-2)!;
-        prev = { id: p.getAttribute("data-row-id")!, off: topOf(p)! };
-      },
-      "answer:15": async () => {
-        await sleep(300);
-        if (prev) drifts.answerStarts = driftOf(prev);
-        await snap("steps-closed");
-      },
-      settle: async () => {
-        if (prev) drifts.settled = driftOf(prev);
-      },
-    });
-    truthy("steps were open on screen", headOpen === "true", `${headOpen}`);
-    atMost("nothing above moves as they close", drifts.answerStarts ?? Number.POSITIVE_INFINITY, HOLD);
-    atMost("nothing above moves as the turn folds", drifts.settled ?? Number.POSITIVE_INFINITY, HOLD);
   },
 
   /** Reading the start of the answer, the steps above it, when the turn folds: the answer stays where it is. */
@@ -670,7 +641,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
 
   ...controlScenarios({ root, client, sleep, truthy, atMost }),
   ...thoughtScenarios({ root, client, sleep, truthy, atMost }),
-  ...rhythmScenarios({ mount, atMost }),
+  ...rhythmScenarios({ mount, snap, truthy, atMost }),
   ...steeringScenarios({
     history: LAB.history,
     turn: LAB.turn,
@@ -693,6 +664,20 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     hold: HOLD,
   }),
   ...stepOutputScenarios({ history: LAB.history, turn: LAB.turn, working: WORKING, mount, apply, snap, sleep, box, truthy, atMost }),
+  ...workingScenarios({
+    history: LAB.history,
+    watch: async (at) => {
+      await mount(LAB.history);
+      await sendEcho(LAB.turn);
+      await sleep(1000);
+      await replay(LAB.turn, at);
+    },
+    mount,
+    unmount,
+    apply,
+    entries: () => current.entries,
+    ...{ readerScroll, rows, topOf, driftOf, snap, sleep, frame: raf, box, truthy, atMost, hold: HOLD },
+  }),
   ...leavingScenarios({
     open: () => mount(LAB.history),
     lastReply: () => replyIn(lastRow(), boxTop),

@@ -222,6 +222,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const folded = useMemo(() => foldTurnSegments(filteredSegments, stopNote !== undefined, isAside), [filteredSegments, stopNote]);
   // At work, what was said before the latest folds into the head, and stays there. It waits for a reader who scrolled up.
   const writes = Boolean(streaming && draftParts?.some((part) => part.type === "text" && part.text.trim()));
+  const lastPart = draftParts?.at(-1);
+  const isWriting = streaming && lastPart?.type === "text" && !lastPart.done;
   const due = useMemo(() => foldedWhileLive(filteredSegments, writes), [filteredSegments, writes]);
   const [underHead, setUnderHead] = useState(due);
   useLayoutEffect(() => {
@@ -323,6 +325,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
         answer={folded.finalText?.key}
         active={working}
         streaming={streaming}
+        writes={isWriting}
         activeLabel={waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
         note={note}
         startedAt={working && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}

@@ -120,7 +120,7 @@ export function workItems(steps: readonly ProcessStep[], own: (step: ProcessStep
 export const runRows = (steps: readonly ToolStep[]): readonly (readonly ToolStep[])[] =>
   groupStepRuns(steps, (step) => (step.status === "success" ? step.label.group : undefined)).map(({ items }) => items);
 
-/** Nothing running for longer than this, and the line says that it thinks; for less the step before stays. */
+/** Nothing running for longer than this, and the line says that it thinks; for less the step before stays, if any. */
 const THINKS_AFTER_MS = 2000;
 
 export interface NowAt {
@@ -132,8 +132,12 @@ export interface NowAt {
   readonly thinks?: { readonly since: number; readonly text: string };
 }
 
-/** What a group is on: the step that runs, else the last one, or that it thinks about the next. `now`: of a turn at work. */
-export function nowAt(group: WorkGroup | undefined, now?: number): NowAt {
+/**
+ * What a group is on: the step that runs, else the last one, or that it thinks about the next. `now`: of a turn at work.
+ * `quietSince`: since when nothing has come of it that says by itself when it began, neither words nor a step (it writes
+ * a long command).
+ */
+export function nowAt(group: WorkGroup | undefined, now?: number, quietSince?: number): NowAt {
   // What woke the turn is in its head.
   const steps = (group?.steps ?? []).filter((step) => step.kind !== "trigger");
   const last = steps.at(-1);
@@ -143,8 +147,10 @@ export function nowAt(group: WorkGroup | undefined, now?: number): NowAt {
   const step = running.at(-1) ?? done.at(-1);
   const others = running.filter((other): other is ToolStep => other !== step && isTool(other));
   if (now === undefined || running.length > 0) return { step, others };
-  const since = thought ? thought.startedAt : isTool(last) && last.startedAt !== undefined ? last.startedAt + (last.duration ?? 0) : undefined;
-  if (since === undefined || (step && now - since < THINKS_AFTER_MS)) return { step, others };
+  const began = thought ? thought.startedAt : isTool(last) && last.startedAt !== undefined ? last.startedAt + (last.duration ?? 0) : undefined;
+  const since = began ?? quietSince;
+  // What it thinks is told at once where no step stands.
+  if (since === undefined || ((step || began === undefined) && now - since < THINKS_AFTER_MS)) return { step, others };
   return { others, thinks: { since, text: thought?.text.trim() ?? "" } };
 }
 

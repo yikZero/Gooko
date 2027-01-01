@@ -24,8 +24,6 @@ import { labelText, listedTarget, notedRiskText, runRiskText, type StepNames, st
 /** The names the app knows for the ids tools are given (sessions, assistants, projects), for the lines' words. */
 export const StepNamesContext = createContext<StepNames>({});
 
-/** A line and the room under it. */
-export const LINE_PX = 26;
 /** From here on a running step says for how long: whether it is stuck is the second thing one looks for. */
 const LONG_STEP_MS = 10_000;
 
@@ -36,16 +34,7 @@ export interface LineOf {
   readonly scopeKey?: string;
 }
 
-export function Line({
-  text,
-  isNow = false,
-  risks,
-  facts = [],
-  time,
-  open = false,
-  onToggle,
-  children,
-}: {
+interface LineProps {
   text: string;
   /** What the turn is on. */
   isNow?: boolean;
@@ -58,16 +47,19 @@ export function Line({
   /** None: there is nothing to open. */
   onToggle?: () => void;
   children?: ReactNode;
-}) {
+}
+
+function Line({ text, isNow = false, risks, facts = [], time, open = false, onToggle, children }: LineProps) {
   return (
     <div {...stylex.props(styles.box)}>
       <button
         type="button"
         data-selectable=""
         data-step-line=""
-        {...stylex.props(styles.line, isNow && styles.lineNow, turnHeadMarker)}
+        {...stylex.props(styles.line, !onToggle && styles.lineStill, isNow && styles.lineNow, turnHeadMarker)}
         aria-expanded={onToggle ? open : undefined}
-        disabled={!onToggle}
+        // Not `disabled`: what the turn is on may have nothing to open for a while, and keeps the focus meanwhile.
+        aria-disabled={onToggle ? undefined : true}
         onClick={onToggle}
       >
         <span {...stylex.props(styles.words)}>{text}</span>
@@ -98,9 +90,11 @@ export function Line({
   );
 }
 
-/** One step. `now`: of one the turn is on, which says how long it has run. */
+/** One step, or `says` in its place: both are one line to whoever has the focus on it. `now`: of a step the turn is on,
+ * which says how long it has run. */
 export const StepLine = memo(function StepLine({
   step,
+  says,
   isNow,
   now,
   others = 0,
@@ -110,18 +104,20 @@ export const StepLine = memo(function StepLine({
   client,
   scopeKey,
 }: LineOf & {
-  step: ProcessStep;
+  step?: ProcessStep;
+  says?: LineProps;
   isNow?: boolean;
   now?: number;
   /** How many more run at the same time and have no line here. */
   others?: number;
   showsImages?: boolean;
-  open: boolean;
-  onToggle: () => void;
+  open?: boolean;
+  onToggle?: () => void;
 }) {
   const t = useT();
   const clock = useClock();
   const names = useContext(StepNamesContext);
+  if (!step) return says && <Line {...says} />;
   if (step.kind === "trigger") {
     const { line, cards, body, details } = step.trigger;
     return (
@@ -254,6 +250,7 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
     color: { default: colors.muted, ":hover": colors.ink },
   },
+  lineStill: { cursor: "default", color: colors.muted },
   lineNow: { color: colors.ink },
   words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   // Of a line that is too long the words before it are cut first.
