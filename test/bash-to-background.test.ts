@@ -85,11 +85,18 @@ function setup(
     cwd,
     sessionManager: { getSessionId: () => "pi-1", getSessionFile: () => undefined },
   } as unknown as ExtensionContext;
-  const run = async (command: string, extra: { timeout?: number; id?: string; signal?: AbortSignal; tool?: ToolDefinition } = {}): Promise<Outcome> => {
+  const run = async (
+    command: string,
+    extra: { timeout?: number; independent?: boolean; id?: string; signal?: AbortSignal; tool?: ToolDefinition } = {},
+  ): Promise<Outcome> => {
     try {
       const result = await (extra.tool ?? tool).execute(
         extra.id ?? "call-1",
-        { command, ...(extra.timeout ? { timeout: extra.timeout } : {}) },
+        {
+          command,
+          ...(extra.timeout ? { timeout: extra.timeout } : {}),
+          ...(extra.independent === undefined ? {} : { later_calls_independent: extra.independent }),
+        },
         extra.signal,
         undefined,
         ctx as Parameters<ToolDefinition["execute"]>[4],
@@ -267,11 +274,31 @@ test("a message to be read now frees the conversation sooner", async (t) => {
 
 test("what follows it in the same message waits for the next turn", async (t) => {
   const { run, emit } = setup(t, "bash-batch");
-  assert.equal(emit("tool_call", { toolName: "bash" }), undefined);
+  assert.equal(emit("tool_call", { toolCallId: "call-2", toolName: "bash" }), undefined);
   await run("sleep 60");
-  assert.equal((emit("tool_call", { toolName: "read" }) as { block?: boolean }).block, true);
+  assert.equal((emit("tool_call", { toolCallId: "call-2", toolName: "read" }) as { block?: boolean }).block, true);
   emit("turn_start");
-  assert.equal(emit("tool_call", { toolName: "read" }), undefined);
+  assert.equal(emit("tool_call", { toolCallId: "call-2", toolName: "read" }), undefined);
+});
+
+test("what follows a command that nothing later needs runs on, until one that is needed moves too", async (t) => {
+  const { run, emit } = setup(t, "bash-batch-free");
+  const isHeld = () => (emit("tool_call", { toolCallId: "call-2", toolName: "read" }) as { block?: boolean } | undefined)?.block === true;
+  assert.match((await run("sleep 60", { independent: true })).text, /goes on in the background/);
+  assert.equal(isHeld(), false);
+  await run("sleep 61", { independent: false });
+  assert.equal(isHeld(), true);
+  await run("sleep 62", { independent: true });
+  assert.equal(isHeld(), true, "the one before is still needed");
+});
+
+test("a message to be read now comes before what was written without knowing it", async (t) => {
+  const { run, emit, steer } = setup(t, "bash-batch-steer");
+  assert.match((await run("sleep 60", { independent: true })).text, /goes on in the background/);
+  assert.equal(emit("tool_call", { toolCallId: "call-2", toolName: "bash" }), undefined);
+  steer();
+  assert.equal((emit("tool_call", { toolCallId: "call-2", toolName: "bash" }) as { block?: boolean } | undefined)?.block, true);
+  assert.equal(emit("tool_call", { toolCallId: "call-1/3", toolName: "bash" }), undefined, "a script that runs already goes on");
 });
 
 test("the same command is not started twice in a folder while it runs", async (t) => {

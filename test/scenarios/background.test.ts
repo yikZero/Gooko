@@ -76,6 +76,31 @@ scenario("background/bash-that-takes-long", SHORT, async (lab) => {
   assert.equal(told(lab, id).length, 1, "told once");
 });
 
+scenario("background/bash-that-nothing-later-needs", SHORT, async (lab) => {
+  const id = await lab.session();
+  lab.plan(id, [
+    {
+      calls: [
+        call("bash", { command: `echo begun; ${until("go")}`, description: "Review", later_calls_independent: true }),
+        call("bash", { command: "echo ran > beside.txt", later_calls_independent: true }),
+        call("read", { path: "beside.txt" }),
+        call("bash", { command: `echo half > made.txt; ${until("go")}; echo whole > made.txt`, description: "Make it", later_calls_independent: null }),
+        call("read", { path: "made.txt" }),
+      ],
+    },
+    says("Two go on."),
+    says("Both ended."),
+  ]);
+  await ask(lab, id, "review, look around, make it and read it");
+  const [review, beside, read, make, made] = newResults(lab.requests(id)[1]!);
+  assert.match(review!, /goes on in the background/);
+  assert.deepEqual([beside, read], ["(no output)", "ran\n"]);
+  assert.match(make!, /goes on in the background/);
+  assert.match(made!, /^Not run/, "it read what was only half made");
+  assert.equal(badge(lab, id).running, 2);
+  await lab.settles(id, async () => release(lab, id, "go"));
+});
+
 scenario("background/bash-within-its-time", { ...SHORT }, async (lab) => {
   const id = await lab.session();
   lab.plan(id, [

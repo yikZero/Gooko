@@ -45,13 +45,16 @@ export function inspectBridge(env: Record<string, string>): { tools: Map<string,
 /** Reminders and Calendar turned on (they are off by default, and never a member's: test/mac-apps.test.ts). */
 const MAC_APPS = { GOOKO_MAC_APPS: "reminders,calendar,shortcuts" };
 
+/** Where a conversation keeps the logs of its background work; a run has none. */
+const JOBS = { GOOKO_JOBS_DIR: "/nowhere/jobs" };
+
 /** Another computer the person's agents may use (none by default: test/machines.test.ts). */
 const MACHINES = { GOOKO_MACHINES: JSON.stringify([{ id: "there", name: "Laptop" }]) };
 
 /** The environment each kind of conversation is launched with, everything it can have turned on. */
 export const LAUNCH: Record<BridgeAudience, Record<string, string>> = {
-  main: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "main", GOOKO_MEMBERS: JSON.stringify([{ name: "Bob", assistant: "Gooko" }]) },
-  assistant: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "assistant" },
-  session: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "session", GOOKO_PROJECT: "app" },
+  main: { ...JOBS, ...MAC_APPS, ...MACHINES, GOOKO_KIND: "main", GOOKO_MEMBERS: JSON.stringify([{ name: "Bob", assistant: "Gooko" }]) },
+  assistant: { ...JOBS, ...MAC_APPS, ...MACHINES, GOOKO_KIND: "assistant" },
+  session: { ...JOBS, ...MAC_APPS, ...MACHINES, GOOKO_KIND: "session", GOOKO_PROJECT: "app" },
   run: { ...MAC_APPS, GOOKO_KIND: "run", GOOKO_ROUTINE_SECRETS: "1" },
 };

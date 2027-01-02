@@ -87,12 +87,12 @@ and teardown code in `src/gooko.ts`.
   result it was given when it was parked. A turn rests on one question; a second one of the same answer just ends. A Stop on a turn that rests cancels the card and starts nothing. The run that
   goes on dates from when the card opened, since the apps take off the time waited (`goesOnFrom`: they are not told of a wait
   over a day, so then it dates from the answer). The answer has no disposition `started`, since no message of its own is stored.
-- **I12 A command handed over has one teller.** A `bash` command that runs for a minute, or for a second while a
-  steered message waits (`STEERED_MS`), becomes a job of the same process (`Jobs.adopt`, asked by
+- **I12 A command handed over has one teller, and nothing reads it half done.** A `bash` command that runs for a minute,
+  or for a second while a steered message waits (`STEERED_MS`), becomes a job of the same process (`Jobs.adopt`, asked by
   `extensions/bash-to-background.ts`). Until `adopt` returns a job the call tells its end; from then on only the job
-  does, also when the command ended or was stopped while it was being handed over (Stop then goes through `stop_job`,
-  which tells nothing). The command runs from its start under the job's wrapper with its output in the job's log, so
-  nothing about the process changes when it is handed over.
+  does, also when it ended or was stopped while it was being handed over (Stop then goes through `stop_job`, which tells
+  nothing). The calls after it in its message are not run, unless the model sent it with `later_calls_independent: true`
+  and no steered message waits: the model says so, nothing guesses it from the calls (`extensions/described-bash.ts`).
 - **I13 Delegated work that waits for a command is not done.** A delegated turn that ends well while a job of its
   conversation is sure to wake it (`Jobs.awaited`: running with `on_complete`, or ended untold) keeps `followUp`, so the
   turn that job starts reports the result; until then its owner gets an `info` note and its batch waits. A job that ends
