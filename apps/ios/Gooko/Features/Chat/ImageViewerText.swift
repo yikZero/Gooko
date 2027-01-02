@@ -215,10 +215,11 @@ final class ImageViewerWords: ImageAnalysisInteractionDelegate {
     /// While the words stand out the button stays, as it is the way back. It has a white sign then, on the app's accent
     /// color and no other, which is white too in the dark.
     private func updateButtons() {
-        interaction.view?.overrideUserInterfaceStyle = isHighlighted ? .light : .unspecified
+        guard let view = interaction.view else { return }
+        view.overrideUserInterfaceStyle = isHighlighted ? .light : .unspecified
         let hidden = hidesButtons && !isHighlighted
         guard hidden != interaction.isSupplementaryInterfaceHidden else { return }
-        interaction.setSupplementaryInterfaceHidden(hidden, animated: interaction.view?.alpha != 0)
+        interaction.setSupplementaryInterfaceHidden(hidden, animated: view.alpha != 0)
     }
 
     func interaction(_: ImageAnalysisInteraction, highlightSelectedItemsDidChange _: Bool) {
