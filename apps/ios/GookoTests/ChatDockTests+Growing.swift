@@ -67,16 +67,19 @@ extension ChatDockTests {
 
     enum Growing: CaseIterable { case picture, quote, lines }
 
+    // `joins`: what is in the composer goes into the queue, or is taken back out of it. The card set its height an update
+    // after its rows had changed, without the animation: it leapt over the last line.
     @Test(
-        "The composer grows and closes under a card that stays: it is on its edge in every frame",
-        arguments: Growing.allCases)
-    func cardStays(_ what: Growing) async throws {
+        "The composer grows and closes under a card that stays: it is on its edge in every frame, and over no message",
+        arguments: Growing.allCases, [false, true])
+    func cardStays(_ what: Growing, joins: Bool) async throws {
         let lab = try await DockLab(jobs: 0, queue: 2, isInRealTime: true)
         defer { lab.close() }
         let store = lab.app.draftStore
         let item = StagedAttachment(name: "a.jpg", previewImage: nil, byteSize: 10)
         for grows in [true, false] {
             await lab.watch {
+                if joins { lab.wait(grows ? 1 : 2) }
                 switch what {
                 case .picture: store.setAttachments(grows ? [item] : [], for: "s-1")
                 case .quote: store.setQuote(grows ? MessageQuote(text: "A passage") : nil, for: "s-1")
@@ -84,16 +87,21 @@ extension ChatDockTests {
                 }
             }
             let (first, last) = (try #require(lab.frames.first), try #require(lab.frames.last))
-            let gap = first.card.minY - (try #require(first.queue)).maxY
+            let (from, to) = (try #require(first.queue), try #require(last.queue))
+            let gap = first.card.minY - from.maxY
             #expect(abs(last.card.height - first.card.height) > 15, "the composer changes")
+            #expect((abs(to.height - from.height) > 15) == joins, "the card changes")
             #expect(lab.frames.count > 20, "it is looked at on its way")
             for (index, frame) in lab.frames.enumerated() {
-                let queue = try #require(frame.queue, "frame \(index)")
-                let off = frame.card.minY - queue.maxY - gap
+                let now = try #require(frame.queue, "\(grows), frame \(index)")
+                let off = frame.card.minY - now.maxY - gap
                 #expect(abs(off) <= 1.5, "\(grows), frame \(index): the card is \(off)pt off the composer")
                 #expect(
-                    frame.end <= queue.minY,
-                    "\(grows), frame \(index): the card is over \(frame.end - queue.minY)pt of the messages")
+                    now.minY >= min(from.minY, to.minY) - 1.5 && now.minY <= max(from.minY, to.minY) + 1.5,
+                    "\(grows), frame \(index): the card leaps, \(from.minY) to \(to.minY) by \(now.minY)")
+                #expect(
+                    frame.end <= now.minY,
+                    "\(grows), frame \(index): the card is over \(frame.end - now.minY)pt of text")
             }
         }
     }

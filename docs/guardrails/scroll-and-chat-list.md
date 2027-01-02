@@ -125,8 +125,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
   Which of these it is, is asked once (`motion(from:to:)`): the ground under the composer goes by the same answer as the
   list (`beside` of `ChatScroll.resize`). By a rule of its own it was there first, and messages showed below it.
 - **I20 On iOS only the keyboard moves the composer, and only the composer the bars over it** (`chatDock`). It hangs by its
-  lower edge, in a `geometryGroup` that keeps the keyboard's way apart. They hang on its upper edge inside it, under all that
-  animates its height: from outside, that edge is at its end at once. Without a group of their own, one that goes stays put.
+  lower edge in a `geometryGroup`; they on its upper edge inside it, under all that animates its height, in no group of
+  their own, so that one that goes stays put. A bar's height comes out of one layout: set after measuring, the bar leaps.
 - **I21 On iOS one change to the list is one frame.** UIKit sends a frame when the outermost transaction ends, and an
   update may have none around it. So `commit` is one `CATransaction` until all of the change is set, also where a message
   sent begins to fade in (`animateSent`): set after it, the message was at times there in full for a frame first.

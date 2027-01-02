@@ -47,7 +47,6 @@ public struct ChatQueueDockView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Four rows and a half: the cut one says that there are more.
     @ScaledMetric(relativeTo: .footnote) private var maxRowsHeight = 4.5 * ComposerMetrics.target
-    @State private var rowsHeight = ComposerMetrics.target
     @State private var imageSources = ImageViewerSources()
 
     private var ownQueueCount: Int {
@@ -62,19 +61,13 @@ public struct ChatQueueDockView: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 if isSeveral { queueHeader }
-                // The dock is as tall as its rows; only past the cap do they scroll. (A ScrollView on its own takes
-                // all the height it is offered, so it is given the rows' measured height.)
-                ScrollView(.vertical, showsIndicators: false) {
-                    queueRows
-                        .padding(.bottom, isSeveral ? ComposerMetrics.rowPadding : 0)
-                        .onGeometryChange(for: CGFloat.self) {
-                            $0.size.height
-                        } action: {
-                            rowsHeight = $0
-                        }
+                // The dock is as tall as its rows; only past the cap do they scroll.
+                AsTallAsItsRows(atMost: maxRowsHeight) {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        queueRows.padding(.bottom, isSeveral ? ComposerMetrics.rowPadding : 0)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(rowsHeight, maxRowsHeight))
             }
             .padding(.top, isSeveral ? ComposerMetrics.rowPadding : 0)
             .clipShape(RoundedRectangle(cornerRadius: ComposerMetrics.radius, style: .continuous))
@@ -345,6 +338,23 @@ public struct ChatQueueDockView: View {
         } label: {
             Label(L10n.t("common.delete"), icon: .trashCan)
         }
+    }
+}
+
+/// A `ScrollView` on its own takes all the height it is offered. Its rows are not measured first and the height set after:
+/// that came an update later, without the animation of the composer that closes as a message goes into the queue, and the
+/// card leapt over the messages.
+private struct AsTallAsItsRows: Layout {
+    let atMost: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let scroll = subviews.first else { return .zero }
+        let rows = scroll.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? rows.width, height: min(rows.height, atMost))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
