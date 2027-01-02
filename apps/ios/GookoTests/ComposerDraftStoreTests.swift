@@ -50,25 +50,21 @@ struct ComposerDraftStoreTests {
         #expect(!store.hasDraft(for: "main"))
     }
 
-    @Observable
-    final class Composer {
-        var text = ""
-        var staged: [StagedAttachment] = []
-    }
-
-    struct TwoPages: View {
+    /// Composers of one chat, as its pages in both tabs have them.
+    struct Pages: View {
         let store: ComposerDraftStore
-        @Bindable var home: Composer
-        @Bindable var inbox: Composer
+        var count = 1
+        @State private var isFocused = false
 
         var body: some View {
             VStack {
-                Text(home.text).syncComposerDraft(
-                    store: store, conversationId: "s-1", text: $home.text, stagedAttachments: $home.staged,
-                    isInputFocused: false)
-                Text(inbox.text).syncComposerDraft(
-                    store: store, conversationId: "s-1", text: $inbox.text, stagedAttachments: $inbox.staged,
-                    isInputFocused: false)
+                ForEach(0..<count, id: \.self) { _ in
+                    ChatComposerBar(
+                        placeholder: "", tone: .session, store: store, draft: "s-1", isInputFocused: $isFocused,
+                        maxAttachments: 9, isRunning: false, isConnected: true, onSend: {}, onAbort: {},
+                        attachNotice: .constant(nil), onAttach: { _ in }, onRemoveAttachment: { _ in },
+                        dictation: Dictation(), dictationHints: { DictationHints() }, onSaveCorrection: { _ in })
+                }
             }
         }
     }
@@ -79,22 +75,21 @@ struct ComposerDraftStoreTests {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
-        let file = StagedAttachment(name: "photo.jpg", byteSize: 3)
-        store.setText("Ship it", for: "s-1")
+        let file = StagedAttachment(name: "notes.txt", byteSize: 3)
         store.setAttachments([file], for: "s-1")
-        let (home, inbox) = (Composer(), Composer())
-        for page in [home, inbox] { (page.text, page.staged) = ("Ship it", [file]) }
-
-        let window = try show(TwoPages(store: store, home: home, inbox: inbox))
+        let window = try show(Pages(store: store, count: 2))
         defer { window.isHidden = true }
+        let page = try ScreenReader(window)
+        await waitUntil { fields(in: window).count == 2 }
+        fields(in: window)[0].insertText("Ship it")
+        await waitUntil { fields(in: window).map(\.text) == ["Ship it", "Ship it"] && page.says("notes.txt") }
 
-        inbox.text = ""
         store.clearSubmitted(for: "s-1", expectedText: "Ship it", submittedAttachmentIds: [file.id])
-        await waitUntil { home.text.isEmpty && home.staged.isEmpty }
+        await waitUntil { fields(in: window).map(\.text) == ["", ""] && !page.says("notes.txt") }
         #expect(store.attachments(for: "s-1").isEmpty)
 
         store.replaceText("Ship it", for: "s-1")
-        await waitUntil { home.text == "Ship it" && inbox.text == "Ship it" }
+        await waitUntil { fields(in: window).map(\.text) == ["Ship it", "Ship it"] }
     }
 
     @Test("A queued message taken back is in the composer of both pages of its chat, under what was typed there")
@@ -103,31 +98,14 @@ struct ComposerDraftStoreTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
         store.setText("my draft", for: "s-1")
-        let (home, inbox) = (Composer(), Composer())
-        for page in [home, inbox] { page.text = "my draft" }
-        let window = try show(TwoPages(store: store, home: home, inbox: inbox))
+        let window = try show(Pages(store: store, count: 2))
         defer { window.isHidden = true }
+        await waitUntil { fields(in: window).map(\.text) == ["my draft", "my draft"] }
 
         _ = store.putBack([QueuedMessage(id: "q1", mode: "follow_up", text: "and this")], for: "s-1")
         let both = "my draft\n\nand this"
-        await waitUntil { home.text == both && inbox.text == both }
+        await waitUntil { fields(in: window).map(\.text) == [both, both] }
         #expect(store.text(for: "s-1") == both)
-    }
-
-    struct Page: View {
-        let store: ComposerDraftStore
-        @Bindable var composer: Composer
-        @State private var isFocused = true
-
-        var body: some View {
-            PasteableComposerTextView(
-                text: $composer.text.typed(into: store, for: "s-1"), revision: store.textRevision(for: "s-1"),
-                isFocused: $isFocused, placeholder: "", canPasteImages: false, onPasteImages: { _ in }
-            )
-            .syncComposerDraft(
-                store: store, conversationId: "s-1", text: $composer.text, stagedAttachments: $composer.staged,
-                isInputFocused: true)
-        }
     }
 
     enum Typing: CaseIterable { case composing, sameMoment }
@@ -140,8 +118,7 @@ struct ComposerDraftStoreTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
         let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil), draftStore: store)
-        let composer = Composer()
-        let window = try show(Page(store: store, composer: composer))
+        let window = try show(Pages(store: store))
         defer { window.isHidden = true }
         let input = try await field(in: window)
         input.insertText("draft")
@@ -155,9 +132,7 @@ struct ComposerDraftStoreTests {
         case .sameMoment:
             input.insertText("zhong")
         }
-        app.takeBack(
-            [QueuedMessage(id: "q1", mode: "follow_up", text: "queued")], conversation: "s-1",
-            shown: Bindable(composer).text)
+        app.takeBack([QueuedMessage(id: "q1", mode: "follow_up", text: "queued")], conversation: "s-1")
         await waitUntil { input.text == "draftzhong\n\nqueued" }
         input.insertText("!")
         await waitUntil { store.text(for: "s-1").contains("!") }
@@ -173,21 +148,21 @@ struct ComposerDraftStoreTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let clockMs: Double = 1_700_000_000_000
         let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0, nowMs: { clockMs })
-        let composer = Composer()
-        let window = try show(Page(store: store, composer: composer))
+        let window = try show(Pages(store: store))
         defer { window.isHidden = true }
         let input = try await field(in: window)
+        let page = try ScreenReader(window)
         input.insertText("typed here")
 
         let photo = FileObject(
             id: String(repeating: "c", count: 64), name: "photo.png", mediaType: "image/png", size: 10)
         store.applyRemoteDraft(conversation: "s-1", text: "typed", updatedAt: clockMs, files: [photo])
-        await waitUntil { composer.staged.count == 1 && store.text(for: "s-1") == "typed here" }
+        await waitUntil { page.says("photo.png") && store.text(for: "s-1") == "typed here" }
         #expect(input.text == "typed here")
 
         // Sent there before these words arrived, and then with them.
         store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs + 10)
-        await waitUntil { composer.staged.isEmpty && store.text(for: "s-1") == "typed here" }
+        await waitUntil { !page.says("photo.png") && store.text(for: "s-1") == "typed here" }
         #expect(input.text == "typed here")
         store.cloudPusher = { _, _ in true }
         await store.flushCloud()
@@ -196,12 +171,13 @@ struct ComposerDraftStoreTests {
         #expect(!store.hasDraft(for: "s-1"))
     }
 
+    private func fields(in view: UIView) -> [UITextView] {
+        (view as? UITextView).map { [$0] } ?? view.subviews.flatMap { fields(in: $0) }
+    }
+
     private func field(in window: UIWindow) async throws -> UITextView {
-        func find(_ view: UIView) -> UITextView? {
-            view as? UITextView ?? view.subviews.lazy.compactMap { find($0) }.first
-        }
-        await waitUntil { find(window) != nil }
-        let field = try #require(find(window))
+        await waitUntil { !fields(in: window).isEmpty }
+        let field = try #require(fields(in: window).first)
         field.becomeFirstResponder()
         return field
     }
@@ -215,21 +191,64 @@ struct ComposerDraftStoreTests {
         return window
     }
 
-    @Test("A composer that comes back on screen shows the draft as it is now, and keeps what the draft does not hold")
-    func composerComesBack() {
+    @Test("A composer shows all that is written in it, also what the draft does not keep, until that is sent")
+    func showsWhatIsNotKept() {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
-        store.setText("written in the inbox", for: "main")
-        #expect(store.current("as it was on Home", for: "main") == "written in the inbox")
-        store.clear(for: "main")
-        #expect(store.current("as it was on Home", for: "main").isEmpty)
-        // A blank line, or the end of a very long text, is only on screen.
-        #expect(store.current("\n", for: "main") == "\n")
+        store.write("\n", for: "main")
+        #expect(store.written(for: "main") == "\n")
+        #expect(!store.hasDraft(for: "main"))
         let long = String(repeating: "a", count: 70_000)
-        store.setText(long, for: "main")
-        #expect(store.current(long, for: "main") == long)
+        store.write(long, for: "main")
+        #expect(store.written(for: "main") == long)
+        #expect(store.text(for: "main").count < long.count)
         store.clearSubmitted(for: "main", expectedText: long, submittedAttachmentIds: [])
+        #expect(store.written(for: "main").isEmpty)
+        #expect(!store.hasDraft(for: "main"))
+
+        // It did not go: all of it is back.
+        store.putBack(
+            OutgoingMessage(conversation: "main", text: long), attachments: [], limits: .unlimited)
+        #expect(store.written(for: "main") == long)
+    }
+
+    @Test("What the draft does not keep goes when another device writes or empties it, and stays when it has the same")
+    func unkeptAndAnotherDevice() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var clockMs: Double = 1_700_000_000_000
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0, nowMs: { clockMs })
+        func written(by write: () -> Void) -> String {
+            clockMs += 10_000
+            write()
+            return store.written(for: "s-1")
+        }
+        store.write("\n", for: "s-1")
+        #expect(
+            written { store.applyRemoteDraft(conversation: "s-1", text: "hello", updatedAt: clockMs) } == "hello")
+        #expect(written { store.applyRemoteDraft(conversation: "s-1", text: "", updatedAt: clockMs) }.isEmpty)
+
+        let long = String(repeating: "a", count: 70_000)
+        store.write(long, for: "s-1")
+        let kept = store.text(for: "s-1")
+        #expect(written { store.applyRemoteDraft(conversation: "s-1", text: kept, updatedAt: clockMs) } == long)
+        #expect(written { store.applyRemoteSnapshot([:]) }.isEmpty)
+    }
+
+    @Test("A photo sent with nothing but a blank line beside it leaves an empty composer")
+    func blankBesideAPhoto() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+        var photo = StagedAttachment(name: "photo.jpg")
+        photo.uploadedFile = FileObject(
+            id: String(repeating: "a", count: 64), name: "photo.jpg", mediaType: "image/jpeg", size: 10)
+        store.setAttachments([photo], for: "main")
+        store.write("\n", for: "main")
+        store.clearSubmitted(
+            for: "main", expectedText: store.text(for: "main"), submittedAttachmentIds: [photo.id])
+        #expect(store.written(for: "main").isEmpty)
         #expect(!store.hasDraft(for: "main"))
     }
 

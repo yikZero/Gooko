@@ -126,10 +126,7 @@ struct ComposerUploadsTests {
         let app: AppState
 
         var body: some View {
-            let _ = app.draftStore.revision
-            Color.clear.modifier(
-                ComposerUploadUpkeep(
-                    appState: app, conversationId: "s-1", staged: app.draftStore.attachments(for: "s-1")))
+            Color.clear.modifier(ComposerUploadUpkeep(appState: app, conversationId: "s-1"))
         }
     }
 

@@ -31,10 +31,10 @@ public struct ChatComposerBar: View {
     let placeholder: String
     /// The conversation's colors: its send button is an assistant's own.
     let tone: ChatBubbleTone
-    @Binding var text: String
-    /// `PasteableComposerTextView.revision`.
-    let textRevision: Int
-    @Binding var stagedAttachments: [StagedAttachment]
+    /// The words and files of `draft` are read there as they are drawn, by this view and not by the page around it: a key
+    /// typed, or a step of an upload, draws the composer again and nothing else.
+    let store: ComposerDraftStore
+    let draft: String
     @Binding var isInputFocused: Bool
     /// The text being written takes so much of the height.
     let onTextHeight: (CGFloat) -> Void
@@ -72,9 +72,8 @@ public struct ChatComposerBar: View {
     init(
         placeholder: String,
         tone: ChatBubbleTone,
-        text: Binding<String>,
-        textRevision: Int = 0,
-        stagedAttachments: Binding<[StagedAttachment]>,
+        store: ComposerDraftStore,
+        draft: String,
         isInputFocused: Binding<Bool>,
         onTextHeight: @escaping (CGFloat) -> Void = { _ in },
         maxAttachments: Int,
@@ -100,9 +99,8 @@ public struct ChatComposerBar: View {
     ) {
         self.placeholder = placeholder
         self.tone = tone
-        self._text = text
-        self.textRevision = textRevision
-        self._stagedAttachments = stagedAttachments
+        self.store = store
+        self.draft = draft
         self._isInputFocused = isInputFocused
         self.onTextHeight = onTextHeight
         self.maxAttachments = maxAttachments
@@ -126,6 +124,9 @@ public struct ChatComposerBar: View {
         self.dictationHints = dictationHints
         self.onSaveCorrection = onSaveCorrection
     }
+
+    private var text: String { store.written(for: draft) }
+    private var stagedAttachments: [StagedAttachment] { store.attachments(for: draft) }
 
     private var hasSubmittableContent: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -191,8 +192,8 @@ public struct ChatComposerBar: View {
             HStack(alignment: .bottom, spacing: 0) {
                 attachMenu
                 PasteableComposerTextView(
-                    text: $text,
-                    revision: textRevision,
+                    text: store.writing(draft),
+                    revision: store.textRevision(for: draft),
                     isFocused: $isInputFocused,
                     placeholder: currentPlaceholder,
                     followsEnd: dictation.isOn,
@@ -321,7 +322,11 @@ public struct ChatComposerBar: View {
     /// Works without the computer too: what is said waits in the composer.
     private func dictationButton(quiet: Bool) -> some View {
         Button {
-            if dictation.isOn { dictation.stop() } else { dictation.start(writing: $text, hints: dictationHints) }
+            if dictation.isOn {
+                dictation.stop()
+            } else {
+                dictation.start(writing: store.writing(draft), hints: dictationHints)
+            }
         } label: {
             switch dictation.phase {
             case .idle:
