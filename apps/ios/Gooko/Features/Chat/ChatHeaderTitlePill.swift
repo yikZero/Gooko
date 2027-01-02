@@ -101,9 +101,11 @@ struct ChatHeaderTitlePill: View {
                 .frame(height: 44)
             }
             .contentShape(Capsule())
-            .titleGlass(isInteractive: true)
         }
         .buttonStyle(.plain)
+        // Around the button, not in its label: a press dims the words and leaves the glass, as in the buttons beside it.
+        // The glass grows under a finger, and nothing drawn over it grows with it: its own edge is enough.
+        .glassEffect(.regular.interactive(), in: .capsule)
         .allowsHitTesting(onTap != nil)
         .accessibilityRemoveTraits(onTap == nil ? .isButton : [])
         .accessibilityHint(onTap == nil ? "" : L10n.t("session.detail.title"))
@@ -185,13 +187,7 @@ struct ChatAssistantTitlePlaceholder: View {
             .lineLimit(1)
             .padding(.horizontal, 20)
             .frame(height: 44)
-            .titleGlass(isInteractive: false)
-    }
-}
-
-extension View {
-    fileprivate func titleGlass(isInteractive: Bool) -> some View {
-        glassEffect(isInteractive ? .regular.interactive() : .regular, in: .capsule)
+            .glassEffect(.regular, in: .capsule)
             .overlay { Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }
     }
 }
