@@ -5,10 +5,9 @@ import UIKit
 
 @testable import Gooko
 
-/// The composer as it closes: a message goes, and what was open to write it with.
-@MainActor
-@Suite("The composer's button and its files as it closes", .serialized)
-struct ComposerButtonTests {
+/// The composer as it closes: a message goes, and what was open to write it with. Here as it is looked at frame by frame,
+/// in real time: beside other tests it gets too few of them.
+extension ChatDockTests {
     @Observable @MainActor
     final class Chat {
         var isRunning = false
