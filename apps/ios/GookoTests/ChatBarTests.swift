@@ -59,6 +59,10 @@ struct ChatBarTests {
         var title = CGRect.zero
         /// The buttons of the page's own. The system's Back is none of them.
         var buttons: [CGRect] = []
+        /// How wide the title says it would like to be. Once someone began to go back and did not, the bar takes it at its
+        /// word.
+        var wished: CGFloat = 0
+        var wishesNoMore: Bool { wished < title.width + 1 }
 
         func isAt(_ other: Bar) -> Bool {
             func near(_ a: CGRect, _ b: CGRect) -> Bool {
@@ -78,10 +82,13 @@ struct ChatBarTests {
         guard let item = navigationBar(in: window)?.topItem, let title = item.titleView, title.window != nil else {
             return nil
         }
+        // What the bar itself asks: another size could have another answer.
+        let most = UIView.layoutFittingExpandedSize
         return Bar(
             title: title.convert(title.bounds, to: window),
             buttons: (item.leadingItemGroups + item.trailingItemGroups).flatMap(\.barButtonItems)
-                .compactMap { $0.frame(in: window) })
+                .compactMap { $0.frame(in: window) },
+            wished: max(title.intrinsicContentSize.width, title.sizeThatFits(most).width))
     }
 
     /// Once nothing moves any more.
@@ -141,6 +148,7 @@ struct ChatBarTests {
         let (before, after) = (first.title.minX - back.maxX, check.minX - first.title.maxX)
         #expect((8...16).contains(before) && abs(before - after) < 1, what)
         #expect(abs(first.title.height - 44) < 0.5, what)
+        #expect(first.wishesNoMore, "\(first)")
         #expect(abs(first.title.midY - check.midY) < 1 && abs(first.title.midY - back.midY) < 1, what)
 
         // Back and forth: the bar keeps what it measured before.
@@ -148,6 +156,7 @@ struct ChatBarTests {
             app.conversations = Self.others + (words.info.map { [$0] } ?? [])
             for bar in try await Self.frames(of: window) {
                 #expect(bar.isAt(first), "\(words): \(bar), was \(first)")
+                #expect(bar.wishesNoMore, "\(words): \(bar)")
             }
         }
     }
@@ -170,10 +179,11 @@ struct ChatBarTests {
         let (before, after) = (lying.title.minX - back.maxX, check.minX - lying.title.maxX)
         #expect((8...16).contains(before) && abs(before - after) < 1, "\(back) \(lying.title) \(check)")
         #expect(lying.title.width > upright.title.width + 300, "\(lying)")
+        #expect(lying.wishesNoMore, "\(lying)")
 
         window.frame.size = CGSize(width: 402, height: 874)
         let again = try await Self.settled(window)
-        #expect(again.isAt(upright), "\(again), was \(upright)")
+        #expect(again.isAt(upright) && again.wishesNoMore, "\(again), was \(upright)")
     }
 
     /// The first and the last button of the bar: of the system's Back only what VoiceOver finds tells.

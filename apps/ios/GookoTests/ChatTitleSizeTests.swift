@@ -12,6 +12,7 @@ struct ChatTitleSizeTests {
     private func lines(of title: String, pr: Bool = false) async throws -> [CGRect] {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         window.overrideUserInterfaceStyle = .light
         window.traitOverrides.preferredContentSizeCategory = .large
         window.rootViewController = UIHostingController(

@@ -67,8 +67,8 @@ struct ChatAssistantTitle: View {
 /// A task's chat in the bar: its title, and under it that it is done or its PR. Without either the title has both lines.
 /// All of it opens the task's details, where its branch is, and nothing else in the bar does.
 ///
-/// It asks for all the room there is, so the bar itself lays it out from Back to the button at the end: whatever it says,
-/// and whatever becomes known later, its edges stay.
+/// It takes all the room there is, so the bar itself lays it out from Back to the button at the end (`BarWidth`): whatever
+/// it says, and whatever becomes known later, its edges stay.
 struct ChatHeaderTitlePill: View {
     let info: ConversationInfo?
     /// What it is called until its own title is known.
@@ -84,23 +84,22 @@ struct ChatHeaderTitlePill: View {
         Button {
             onTap?()
         } label: {
-            Group {
-                if info?.doneAt != nil || info?.pr != nil {
-                    twoLines
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        Text(name).font(GookoFont.bodySemibold).lineLimit(1)
+            BarWidth {
+                Group {
+                    if info?.doneAt != nil || info?.pr != nil {
                         twoLines
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            Text(name).font(GookoFont.bodySemibold).lineLimit(1)
+                            twoLines
+                        }
                     }
                 }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 44)
             }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 16)
-            // The bar goes by how wide a title would like to be: as wide as can be, in UIKit's own word for it.
-            .frame(
-                idealWidth: UIView.layoutFittingExpandedSize.width, maxWidth: .infinity, alignment: .leading
-            )
-            .frame(height: 44)
             .contentShape(Capsule())
             .titleGlass(isInteractive: true)
         }
@@ -134,6 +133,43 @@ struct ChatHeaderTitlePill: View {
                     PrNumberLabel(pr: pr, font: .caption.monospacedDigit().weight(.medium))
                 }
             }
+        }
+    }
+}
+
+/// As wide as the navigation bar lets a title be.
+///
+/// The bar asks a title how wide it would like to be, and then gives it the room there is. Mostly: after someone began to go
+/// back and did not, it takes the title at its word, and one that would like to be as wide as can be runs under the button
+/// at the end. So once it has a width, that is what it would like.
+private struct BarWidth<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var given: CGFloat?
+
+    var body: some View {
+        let most = UIView.layoutFittingExpandedSize.width
+        Fit(wish: given ?? most, most: most) { content }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                if $0 > 0, $0 < most { given = $0 }
+            }
+    }
+
+    /// Any width it is offered, and `wish` when it is asked.
+    private struct Fit: Layout {
+        let wish: CGFloat
+        let most: CGFloat
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let offered = proposal.width ?? most
+            let width = offered < most ? offered : wish
+            let height = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height
+            return CGSize(width: width, height: height ?? 0)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
         }
     }
 }

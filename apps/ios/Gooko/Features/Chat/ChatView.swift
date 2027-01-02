@@ -206,7 +206,7 @@ public struct ChatView: View {
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
             } action: { old, new in
-                if old != new { turnedTo = new }
+                if old > 0, old != new { turnedTo = new }
             }
             .overlay {
                 ChatHistoryList(
@@ -579,7 +579,7 @@ public struct ChatView: View {
                                     showSessionDetail = true
                                 } : nil
                         )
-                        // In a bar that became wider, a title keeps the width it had. Only a new one is asked again.
+                        // In a bar of another width a title keeps the one it had. A new one is asked again.
                         .id(turnedTo)
                     }
                 }
