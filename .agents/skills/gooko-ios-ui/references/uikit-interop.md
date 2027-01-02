@@ -45,6 +45,8 @@ Read this only when touching `UIViewRepresentable`, `ChatHistoryController`, `Ch
     out the changes after ("tried to update multiple times per frame" in the log). Words were missing in the draft that
     way, and a picture that was up stayed "uploading". State that a store has is read there by the view that shows it, with
     no `@State` beside it (`ComposerDraftStore.written`, `attachments`), and written where it is changed.
+  - Never read `ConversationViewModel.turn` in a page: it changes with every few letters of an answer, and the whole page
+    with it. Its states (`isAtWork`, `canStop`…) do not (`ChatPageWatchTests`).
   - Bind filtered/sorted collections once at the top of `body` (`let assistants = ...`, `let currentSessions = ...`) and
     use `.contains(where: \.unread)` instead of allocating ID arrays just to check `.isEmpty`.
 
