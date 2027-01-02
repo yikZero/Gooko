@@ -136,6 +136,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private var lastKeyboardAnim: (duration: TimeInterval, options: UIView.AnimationOptions, at: CFTimeInterval)?
 
     private typealias LayoutKey = ChatLayoutKey
+    func preparedLayout(_ row: String) -> ChatRowLayout? { prepared[row]?.layout }
     private var folds = TurnFolds()
     /// A turn is over and has not folded: its reader looks at it, or holds it.
     private var foldsWait = false
@@ -273,16 +274,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     private static let edgeFadeLength: CGFloat = 14
     private static let edgeRestInset: CGFloat = 16
-    /// The ground under the composer goes on below the screen: none is missing there while it slides up.
-    private static let groundOverhang: CGFloat = 400
-
     private func layoutBlurs() {
         let fade = Self.edgeFadeLength
         let topFrame = CGRect(x: 0, y: 0, width: view.bounds.width, height: insets.top + fade)
-        // Down to the view's bottom edge, however tall the composer area grows (queue, notes, a decision bar).
+        // As high as the screen wherever it begins: it only ever moves, and none is missing below on its way up.
         let bottomFrame = CGRect(
-            x: 0, y: view.bounds.height - insets.bottom - fade, width: view.bounds.width,
-            height: insets.bottom + fade + Self.groundOverhang)
+            x: 0, y: view.bounds.height - insets.bottom - fade, width: view.bounds.width, height: view.bounds.height)
         if topBlur.frame != topFrame { topBlur.frame = topFrame }
         if bottomBlur.frame != bottomFrame { bottomBlur.frame = bottomFrame }
         if topBlur.fadeLength != fade { topBlur.fadeLength = fade }
@@ -295,18 +292,31 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     /// What covers the list now (`ChatListCover`).
     func setInsets(top: CGFloat, bottom: CGFloat, bars: CGFloat = 0, written: CGFloat = 0) {
+        let before = insets
         insets = ChatListCover(top: top, bottom: bottom, bars: bars, written: written)
-        if insetsMeasured, insets.move(from: applied) == .glide, !UIAccessibility.isReduceMotionEnabled {
-            // With the messages: there at once, it would cut off the last line until they have moved up.
-            UIView.animate(springDuration: ChatGlideSpring.duration, options: .allowUserInteraction) { layoutBlurs() }
-        } else {
-            layoutBlurs()
-        }
         // The keyboard steps aside for a message's menu and comes back after it: the list waits for that.
-        if menuOpen { return }
+        if menuOpen { return motion(from: before, to: insets).animate { self.layoutBlurs() } }
         let animated = insetsMeasured
         if top > 0 || bottom > 0 { insetsMeasured = true }
         applyGeometry(cover: insets, animated: animated)
+    }
+
+    /// How everything goes along with a change of the cover. Asked once for each: the list and the ground under the composer
+    /// take the same answer.
+    private func motion(from before: ChatListCover, to cover: ChatListCover) -> ChatCoverMotion {
+        guard view.window != nil else { return .atOnce }
+        switch cover.move(from: before) {
+        case .atOnce: return .atOnce
+        case .glide: return UIAccessibility.isReduceMotionEnabled ? .atOnce : .glide
+        case .slide:
+            // The finger that drags the keyboard away has the composer with it in every frame.
+            guard !collectionView.isTracking else { return .atOnce }
+            // In step with the actual keyboard curve.
+            let kb = lastKeyboardAnim.flatMap { CACurrentMediaTime() - $0.at < 0.25 ? $0 : nil }
+            return .slide(
+                duration: kb?.duration ?? 0.25,
+                options: kb?.options ?? [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction])
+        }
     }
 
     /// Insets (bars, composer, keyboard, the queue dock) and the list's frame (rotation, split view) change here, and
@@ -323,22 +333,16 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         guard inset != collectionView.contentInset || newFrame != collectionView.frame else { return }
         applied = cover ?? before
         let stick = (reader.sticksToBottom || rows.isEmpty) && !collectionView.isTracking
-        // Never against an active finger drag.
-        let moves = animated && view.window != nil && !collectionView.isTracking
-        let move = moves ? applied.move(from: before) : .atOnce
-        // In step with the actual keyboard curve.
-        let kb = lastKeyboardAnim.flatMap { CACurrentMediaTime() - $0.at < 0.25 ? $0 : nil }
-        let slide = (
-            duration: kb?.duration ?? 0.25,
-            options: kb?.options ?? [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]
-        )
         scroll.resize(
-            sticks: stick, bars: applied.bars - before.bars, glides: move == .glide, slide: move == .slide ? slide : nil
+            sticks: stick, bars: applied.bars - before.bars,
+            motion: animated ? motion(from: before, to: applied) : .atOnce
         ) { [self] in
             if collectionView.frame != newFrame { collectionView.frame = newFrame }
             collectionView.contentInset = inset
             collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(
                 top: insets.top + 8, left: 0, bottom: insets.bottom + 8, right: 0)
+        } beside: { [self] in
+            layoutBlurs()
         }
     }
 
@@ -659,21 +663,23 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let firstHeight = listLayout.heights.first ?? 0
         let reload = change.unrelated || collectionView.numberOfItems(inSection: 0) != oldIds.count
         let asks = !rows.isEmpty && newRows.asking > rows.asking
-        // New rows at the end of a followed list (a message sent or stored, the turn's working block), and what a reply
-        // then asks of the person, glide in from below; everything else lands in this same layout pass, before any cell is
-        // laid out where it will not stay.
+        let animates = view.window != nil && !UIAccessibility.isReduceMotionEnabled
+        let end = intent == .followBottom && !latestArrives && !reload && animates ? turnEnd(in: newRows) : nil
+        // New rows at the end of a followed list (a message sent or stored, the turn's working block), what a reply
+        // then asks of the person, and the line that comes or goes under a turn as it ends, glide in from below; everything
+        // else lands in this same layout pass, before any cell is laid out where it will not stay.
         let glides =
             intent == .followBottom && !latestArrives
             && (scroll.takesAlong
-                || !reload && (change.same ? asks : change.prefix > 0) && view.window != nil
-                    && !UIAccessibility.isReduceMotionEnabled)
+                || !reload && (change.same ? asks || end?.movesBelow == true : change.prefix > 0) && animates)
         // All of it is one frame. UIKit sends one as soon as the outermost transaction is over, and here none may be open
         // around this: what comes after that, as where a message sent begins to fade in, would be a frame late.
         CATransaction.begin()
         // Where the rows show that it goes on from.
         if glides { scroll.endAnimations() }
-        let shown = glides && !rows.isEmpty ? snapshot(.hold(nil), asShown: true) : nil
-        let isPastEnd = collectionView.contentOffset.y > scroll.maxY + 0.5
+        let shown = glides && !rows.isEmpty ? end.map(snapshot(of:)) ?? snapshot(.hold(nil), asShown: true) : nil
+        let endTops = end == nil ? [:] : shownTops()
+        let isPastEnd = collectionView.contentOffset.y > scroll.maxY + 0.5 || end?.movesBelow == true
         isCommitting = true
 
         // Before any layout or offset change: a scroll callback during this commit must already see it.
@@ -702,8 +708,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
         let tops = ChatListLayout.tops(heights: listLayout.heights, gaps: listLayout.gaps)
         let target = self.target(for: anchor, in: rows, tops: tops)
-        // An end that comes closer (steps folding) is where the list is then. Only the keyboard going down leaves it past
-        // the end for a moment.
+        // An end that comes closer (steps folding) is where the list is then. Only the keyboard going down, or a line gone
+        // from under the last words, leaves it past the end for a moment.
         let from = shown.flatMap { self.target(for: $0, in: rows, tops: tops, pastEnd: isPastEnd) }
         if reload {
             fullReloadCount += 1
@@ -731,6 +737,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             }
             CATransaction.commit()
             if reader.sticksToBottom, !change.topOnly { animateSent(change.inserted) }
+            if let end { closeUp(end, from: endTops) }
         }
         if case .rows = anchor { reader.held(nearBottom: scroll.isNearBottom) }
 
@@ -784,6 +791,14 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let readTop = collectionView.adjustedContentInset.top
         let ordered = candidates.filter { $0.distance >= readTop } + candidates.filter { $0.distance < readTop }
         return .rows(ordered)
+    }
+
+    /// The last words of a turn that is over, where they end on screen now.
+    private func snapshot(of end: TurnEnd) -> Anchor {
+        guard let index = rows.firstIndex(where: { $0.id == end.row }), let frame = listLayout.frame(at: index) else {
+            return snapshot(.hold(nil), asShown: true)
+        }
+        return .rows([(end.row, frame.minY + end.bottoms.was - end.bottoms.now - collectionView.contentOffset.y)])
     }
 
     /// Where the offset goes for an anchor, from the new heights (before the collection view lays anything out).

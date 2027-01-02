@@ -41,6 +41,7 @@ final class ChatRowCell: UICollectionViewCell {
         highlightOverlay.layer.removeAllAnimations()
         highlightOverlay.alpha = 0
         highlightOverlay.isHidden = true
+        layer.stopsSliding()
         rowView.stopTransientAnimations()
     }
 
@@ -187,6 +188,10 @@ final class ChatRowView: UIView {
         // Same row with a new layout (a streaming answer): keep its old bitmaps until the new ones are drawn.
         let sameRow = rowId == self.rowId
         let isStreaming = layout.isLive
+        // Opened or closed meanwhile, its views are given to other parts of it.
+        if !sameRow || layout.lastWords?.top != self.layout?.lastWords?.top {
+            for part in parts { part.layer.stopsSliding() }
+        }
         self.layout = layout
         self.rowId = rowId
         self.host = host
@@ -363,6 +368,7 @@ final class ChatRowView: UIView {
     private func hideUnused(_ views: [UIView], _ used: Int) {
         for view in views.dropFirst(used) where !view.isHidden {
             view.isHidden = true
+            view.layer.stopsSliding()
             (view as? ChatReleasable)?.releaseContent()
         }
     }
@@ -396,6 +402,23 @@ final class ChatRowView: UIView {
 
     func stopTransientAnimations() {
         for spinner in spinners { spinner.stopAnimating() }
+        for part in parts { part.layer.stopsSliding() }
+    }
+
+    /// Everything drawn of the row.
+    private var parts: [UIView] {
+        [backgroundLayer, reachLayer, mediaLayer, textLayer, controlLayer].flatMap(\.subviews)
+    }
+
+    /// What is drawn over `y` slides to where it is, and the rest of it (`closeUp`).
+    func slides(from over: CGFloat, rest: CGFloat, at y: CGFloat) {
+        for part in parts where !part.isHidden {
+            if part.frame.minY >= y {
+                part.layer.slides(from: rest)
+            } else if part.frame.maxY <= y {
+                part.layer.slides(from: over)
+            }
+        }
     }
 
     /// After reconnecting: images that failed while offline try again.

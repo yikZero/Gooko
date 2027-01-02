@@ -11,6 +11,11 @@ protocol ChatFrameClock: AnyObject {
     func remaining(duration: TimeInterval, options: UIView.AnimationOptions, in view: UIView) -> () -> CGFloat
 }
 
+extension CAFrameRateRange {
+    /// For what moves the messages. Left unsaid, an iPhone that shows 120 frames a second may give it 60.
+    static let messages = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+}
+
 /// The display's frames (`CADisplayLink`).
 @MainActor
 final class DisplayFrameClock: ChatFrameClock {
@@ -19,13 +24,19 @@ final class DisplayFrameClock: ChatFrameClock {
     var now: CFTimeInterval { CACurrentMediaTime() }
 
     func frames(_ tick: @escaping (CFTimeInterval) -> Void) -> () -> Void {
+        let link = link(tick)
+        link.add(to: .main, forMode: .common)
+        return { link.invalidate() }
+    }
+
+    func link(_ tick: @escaping (CFTimeInterval) -> Void) -> CADisplayLink {
         let proxy = DisplayLinkProxy { [weak self] link in
             self?.frame = link.targetTimestamp - link.timestamp
             tick(link.targetTimestamp)
         }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.step(_:)))
-        link.add(to: .main, forMode: .common)
-        return { link.invalidate() }
+        link.preferredFrameRateRange = .messages
+        return link
     }
 
     func remaining(duration: TimeInterval, options: UIView.AnimationOptions, in view: UIView) -> () -> CGFloat {

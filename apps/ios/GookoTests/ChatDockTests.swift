@@ -23,6 +23,8 @@ private final class DockLab {
         let queue: CGRect?
         /// The messages.
         let messages: CGFloat
+        /// The upper edge of the ground under the composer, which covers them.
+        let ground: CGFloat
         /// The line of the answer that is `watched`.
         let answer: CGFloat?
     }
@@ -230,6 +232,15 @@ private final class DockLab {
         } ?? false
     }
 
+    /// Words in the composer, and the finger on its arrow.
+    func send(_ words: String) async throws {
+        field.insertText(words)
+        await settle()
+        pass(1)
+        record()
+        try await ScreenReader(window).press(L10n.t("composer.sendA11y"))
+    }
+
     func record() { frames = [frame()] }
 
     /// `count` frames go by, each looked at. SwiftUI gets a turn in each, as on a phone, and no other test does.
@@ -256,7 +267,9 @@ private final class DockLab {
         return Frame(
             keyboard: window.bounds.height - shown(keyboard).minY, composer: shown(field).maxY,
             bar: bar.map { CGPoint(x: shown($0).minX, y: shown($0).maxY) }, queue: card.map(shown),
-            messages: -(list.layer.presentation() ?? list.layer).bounds.minY, answer: answer(shown))
+            messages: -(list.layer.presentation() ?? list.layer).bounds.minY,
+            ground: history.view.subviews.last { $0 is ChatEdgeBlurView }.map { shown($0).minY } ?? 0,
+            answer: answer(shown))
     }
 
     private func answer(_ shown: (UIView) -> CGRect) -> CGFloat? {
@@ -293,6 +306,12 @@ struct ChatDockTests {
             #expect(
                 abs(frame.composer - place) <= 1,
                 "\(what), frame \(index): the composer is \(frame.composer - place)pt off")
+            // A bar that comes or goes takes it along in its own time.
+            let ground = frame.composer - frame.ground
+            let grounds = [first, last].map { $0.composer - $0.ground }
+            #expect(
+                ground >= (grounds.min() ?? 0) - (barPasses ? 46 : 0) - 1.5 && ground <= (grounds.max() ?? 0) + 1.5,
+                "\(what), frame \(index): the ground is \(ground - grounds[0])pt off")
             let now = frame.composer - frame.messages
             #expect(
                 now >= min(gap, end) - (barPasses ? 36 : 0) - 1.5 && now <= max(gap, end) + 1.5,
@@ -424,6 +443,26 @@ struct ChatDockTests {
             lab.pass(30)
             try expectTogether(lab, "asked for, \(up ? "up" : "down")", barChanges: true)
             try expectBarStays(lab, "asked for, \(up ? "up" : "down")")
+        }
+    }
+
+    // What moved the ground was whoever happened to call: laid out by the keyboard itself it went along, and by SwiftUI,
+    // as when a message is sent, it was there in one frame. The messages still on their way showed under the composer.
+    @Test(
+        "A message is sent with the keyboard up: nothing shows under the composer on its way down",
+        arguments: [0, -1500])
+    func sends(readingAt dy: CGFloat) async throws {
+        let lab = try await DockLab(jobs: 0)
+        defer { lab.close() }
+        await lab.rest(typing: true)
+        if dy != 0 { lab.scroll(by: dy) }
+        try await lab.send("And the other page?")
+        lab.pass(40)
+        let (first, last) = (try #require(lab.frames.first), try #require(lab.frames.last))
+        #expect(last.composer - first.composer > 100, "the composer goes down")
+        for (index, frame) in lab.frames.enumerated() {
+            let below = (frame.ground - first.ground) - (frame.composer - first.composer)
+            #expect(below <= 1.5, "frame \(index): the ground is \(below)pt further down than the composer")
         }
     }
 
