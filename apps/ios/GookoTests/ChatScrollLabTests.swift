@@ -185,6 +185,17 @@ struct LabFrame {
     let ground: CGFloat
 }
 
+/// Laid out with the frame that leaves for the screen next. One leaves as soon as the outermost transaction is over, which
+/// is not always at the end of the run loop's turn.
+private final class LabFrameProbe: CALayer {
+    nonisolated(unsafe) var onFrame: (() -> Void)?
+
+    override func layoutSublayers() {
+        super.layoutSublayers()
+        onFrame?()
+    }
+}
+
 @MainActor
 final class ChatLab {
     let appState = AppState()
@@ -197,6 +208,11 @@ final class ChatLab {
     private(set) var frames: [LabFrame] = []
     /// Sees each of them as it is recorded.
     var onSample: ((LabFrame) -> Void)?
+    /// The newest row in each frame that left in the middle of a change to the list: some of what belongs to the change
+    /// was missing in it.
+    private(set) var halfway: [String] = []
+    private let probe = LabFrameProbe()
+    private var isCommitting = false
     private var recording = false
     /// Rows whose on-screen top every frame records.
     var tracked: [String] = []
@@ -230,6 +246,22 @@ final class ChatLab {
         cv = try #require(controller.view.subviews.compactMap { $0 as? UICollectionView }.first)
         layout = try #require(cv.collectionViewLayout as? ChatListLayout)
         controller.onCommit = { [weak self] in self?.sampleIfRecording() }
+        window.layer.addSublayer(probe)
+        probe.onFrame = { [weak self] in MainActor.assumeIsolated { self?.frameLeaves() } }
+        controller.onCommitting = { [weak self] isCommitting in
+            guard let self else { return }
+            self.isCommitting = isCommitting
+            guard isCommitting else { return }
+            // In a transaction of its own: with none around the commit, that is a frame already.
+            CATransaction.begin()
+            probe.setNeedsLayout()
+            CATransaction.commit()
+        }
+    }
+
+    private func frameLeaves() {
+        guard recording, isCommitting else { return }
+        halfway.append(controller.rows.last?.id ?? "no row")
     }
 
     static func snapshot(_ name: String, _ entries: [ProjectedEntry], total: Int? = nil, epoch: Int = 1)
@@ -250,6 +282,8 @@ final class ChatLab {
 
     func close() {
         controller.onCommit = nil
+        controller.onCommitting = nil
+        probe.onFrame = nil
         window.isHidden = true
         window.rootViewController = nil
     }
@@ -366,6 +400,7 @@ final class ChatLab {
     /// Records the screen after every commit and frame from now on (`frames` is reset).
     func record() {
         frames = []
+        halfway = []
         recording = true
     }
 
@@ -397,6 +432,9 @@ final class ChatLab {
     /// asked for only once on screen still shows blank until the next settle: the lab's frames do not wait for it.
     func settle() async {
         vm.flushWords()
+        // The app's updates come in a turn of their own, mostly with nothing waiting to go to the screen: a transaction left
+        // open by what the scenario just did would hold back what the update sends too early.
+        CATransaction.flush()
         let renderer = ChatTextRenderer.shared
         let deadline = ContinuousClock.now + .seconds(10)
         while true {
@@ -644,6 +682,10 @@ extension ChatLab {
         #expect(
             missing.isEmpty,
             "\(what): nothing where a row is on \(missing.count)/\(frames.count) frames, first at frame \(missing.first?.offset ?? -1): \(missing.first?.element.missing ?? [])",
+            sourceLocation: sourceLocation)
+        #expect(
+            halfway.isEmpty,
+            "\(what): \(halfway.count) frames left in the middle of a change to the list, the first with \(halfway.first ?? "")",
             sourceLocation: sourceLocation)
         let changes = zip(frames, frames.dropFirst()).enumerated()
         let emptied = changes.compactMap { index, pair -> String? in
