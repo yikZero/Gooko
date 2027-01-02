@@ -49,6 +49,7 @@ const IOS = [
   "apps/ios/",
   "scripts/ios-format.sh",
   "scripts/ios-test.sh",
+  "scripts/ios-tests.mjs",
   "scripts/turn.mjs",
   "src/protocol.ts",
   "src/shared/file-icons.json",
@@ -358,7 +359,7 @@ function main() {
 
   const passed = runSteps(
     run.flatMap((item) => item.commands.map((command) => ({ name: command, command }))),
-    { verbose: values.verbose },
+    { verbose: values.verbose, where: true },
   );
   notVerified();
   if (!passed) process.exit(1);

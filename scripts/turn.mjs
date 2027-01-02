@@ -10,7 +10,7 @@
 // can get wrong is the order. A checkout from before the tickets takes the same lock without one: it may go first, but
 // never runs beside another.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -20,6 +20,8 @@ import { tryLock } from "../src/lock.ts";
 const LOCK = join(userInfo().homedir, "Library", "Caches", "gooko", "heavy-checks.lock");
 /** Set for the command: what it runs in turn itself has the turn already. */
 const HAS_TURN = "GOOKO_HAS_TURN";
+/** Names a file to which a command's wait for its turn is added, in milliseconds, a line for each: for who times it from outside. */
+export const WAITS_FILE = "GOOKO_TURN_WAITS";
 const LOOK_AGAIN_MS = 1_000;
 /** A ticket not written for this long is nobody's. */
 const TICKET_LASTS_MS = 5_000;
@@ -116,13 +118,17 @@ async function takeTurn(lock) {
 
 /** Runs the command once it is its turn; what it exits with. */
 export async function inTurn([command, ...args], lock = LOCK) {
+  const asked = Date.now();
   const release = process.platform === "darwin" && !process.env[HAS_TURN] ? await takeTurn(lock) : undefined;
+  const waited = Date.now() - asked;
   try {
+    if (release && process.env[WAITS_FILE]) appendFileSync(process.env[WAITS_FILE], `${waited}\n`);
+    if (waited >= LOOK_AGAIN_MS) console.error(`Its turn, after ${Math.round(waited / 1000)} s in line.`);
     return await new Promise((resolve, reject) => {
       // The turn is held until the command has ended, also when only this process is told to stop. From before the
       // command starts: one told in between would end at once, and leave the command running without a turn.
       for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
-      const child = spawn(command, args, { stdio: "inherit", env: { ...process.env, [HAS_TURN]: "1" } });
+      const child = spawn(command, args, { stdio: "inherit", env: { ...process.env, [HAS_TURN]: "1", [WAITS_FILE]: undefined } });
       child.on("error", reject);
       child.on("exit", (code, signal) => resolve(code ?? 128 + constants.signals[signal]));
     });
