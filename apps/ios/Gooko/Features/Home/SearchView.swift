@@ -70,6 +70,8 @@ struct SearchView: View {
             answered = nil
             return
         }
+        // The connection is back: what this phone alone did not have is no answer any more.
+        if offline, answered == query { answered = nil }
         try? await Task.sleep(for: .milliseconds(160))
         guard !Task.isCancelled else { return }
         let result = await appState.search(
