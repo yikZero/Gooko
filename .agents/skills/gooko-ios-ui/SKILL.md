@@ -133,6 +133,10 @@ the rest on an iPhone.
   Running state uses `RunningSpinner`. A pull request shows as its number in its state's color (`PrNumberLabel`).
 - A `.transition` does nothing without an animation on the value that brings it. A new bar over the composer goes into
   `barsOverComposer` (`ChatView`), or it is gone in one frame.
+- A control that changes what it does stays one view, and only what is drawn in it is exchanged (`mainButton` in
+  `ChatComposerBar`). With an `if` around whole buttons, both are there for a while, and apart when their place moves
+  meanwhile. What takes the finger has the action's `.id`, or a finger down on Stop does what comes after it. `.geometryGroup()` on what moves as one; `.clipped()` on a part that closes, as what leaves it keeps its full
+  height while it fades.
 - An `.animation(_:value:)` also takes what something else moves in that moment, the keyboard for one. What is moved from
   outside gets a `.geometryGroup()` around the animation, on an edge that stays (`chatDock`, I20 of the guardrail).
 - What a chat row shows is ready before the row is on screen: its text drawn (I17 of the guardrail), its pictures loaded

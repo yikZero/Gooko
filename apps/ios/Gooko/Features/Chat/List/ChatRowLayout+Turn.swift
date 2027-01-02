@@ -111,6 +111,7 @@ extension ChatRowLayoutEngine.Builder {
                     { builder in
                         let top = builder.y
                         builder.proseBlock(words, files: files, streaming: isWriting && isLast)
+                        builder.lastWords = .init(key: group.key, top: top, bottom: builder.y)
                         // The row's own menu is about what it says in the end.
                         if let fold = row.fold, fold.hasWork, fold.kept != group.key {
                             builder.regions.append(

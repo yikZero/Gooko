@@ -42,6 +42,57 @@ extension ChatScrollLabTests {
         }
     }
 
+    // It was where it would end in the first frame, and what was still to go showed under the composer on its way.
+    @Test(
+        "The keyboard goes and comes, and what was written is cleared: the ground under the composer goes along, also over a page read further up",
+        arguments: [false, true])
+    func groundGoesAlong(reading: Bool) async throws {
+        let lab = try ChatLab("ground-\(reading)", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.holdUIKitTime()
+        lab.setBottomInset(390)
+        await lab.pass(400)
+        if reading { await lab.scroll(by: -1500) }
+        let changes: [(String, CGFloat, @MainActor () -> Void)] = [
+            ("the keyboard goes", 300, { lab.setBottomInset(90) }), ("it comes", 300, { lab.setBottomInset(390) }),
+            ("many lines", 88, { lab.setWritten(88) }), ("they are cleared", 88, { lab.setWritten(0) }),
+        ]
+        for (what, height, change) in changes {
+            lab.record()
+            lab.nextFrame()
+            change()
+            await lab.pass(400)
+            lab.stopRecording()
+            let ground = lab.frames.map(\.ground)
+            let most = zip(ground, ground.dropFirst()).map { abs($1 - $0) }.max() ?? 0
+            #expect(most <= height / 4, "\(what): the ground moves by \(most) of \(height)pt in a frame")
+            #expect(abs(abs(ground[0] - (ground.last ?? 0)) - height) <= ChatLab.pixel, "\(what): it gets there")
+            // As the messages do: the same distance between them in every frame.
+            let apart = lab.frames.map { $0.ground + $0.offset }
+            let off = apart.map { abs($0 - apart[0]) }.max() ?? 0
+            #expect(off <= 1, "\(what): \(off)pt between the ground and the messages")
+        }
+    }
+
+    @Test("Sent with the keyboard up: the ground goes down with the composer, not before it")
+    func groundGoesAlongWithAMessage() async throws {
+        let lab = try ChatLab("ground-sent", history: fixture.history)
+        defer { lab.close() }
+        lab.holdUIKitTime()
+        lab.setBottomInset(390)
+        await lab.pass(800)
+        lab.record()
+        lab.nextFrame()
+        lab.send(fixture.next, keyboardWasUp: true)
+        await lab.pass(600)
+        lab.stopRecording()
+        let ground = lab.frames.map(\.ground)
+        let most = zip(ground, ground.dropFirst()).map { abs($1 - $0) }.max() ?? 0
+        #expect(most <= 75, "the ground moves by \(most) of 300pt in a frame")
+        #expect(abs((ground.last ?? 0) - ground[0] - 300) <= ChatLab.pixel, "it gets there")
+    }
+
     @Test("A command ends while a message has its menu open: the messages move along once the menu is closed")
     func barGoesUnderMenu() async throws {
         let lab = try ChatLab("bar-menu", history: fixture.history)

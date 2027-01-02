@@ -293,15 +293,26 @@ final class ChatRowLayout: @unchecked Sendable {
     let taskIds: [String]
     /// Its words are being written: the next layout is mostly this one with more at its end.
     let isLive: Bool
+    /// Of a turn: the last thing it says, and where that stands.
+    let lastWords: Words?
+
+    struct Words {
+        /// Its group (`WorkGroup.key`): the same from its first letter to the answer stored.
+        let key: String
+        let top: CGFloat
+        let bottom: CGFloat
+    }
 
     init(
-        height: CGFloat, nodes: [ChatNode], regions: [Region] = [], taskIds: [String] = [], isLive: Bool = false
+        height: CGFloat, nodes: [ChatNode], regions: [Region] = [], taskIds: [String] = [], isLive: Bool = false,
+        lastWords: Words? = nil
     ) {
         self.height = height
         self.nodes = nodes
         self.regions = regions
         self.taskIds = taskIds
         self.isLive = isLive
+        self.lastWords = lastWords
     }
 }
 
@@ -389,13 +400,14 @@ enum ChatRowLayoutEngine {
         }
         return ChatRowLayout(
             height: ceil(builder.y), nodes: builder.nodes, regions: builder.regions, taskIds: row.linkedTaskIds,
-            isLive: row.isLive)
+            isLive: row.isLive, lastWords: builder.lastWords)
     }
 
     struct Builder {
         let context: ChatLayoutContext
         var nodes: [ChatNode] = []
         var regions: [ChatRowLayout.Region] = []
+        var lastWords: ChatRowLayout.Words?
         var y: CGFloat = 0
         /// How far what is laid out now is set in, behind the line down the side of an opened turn.
         var inset: CGFloat = 0

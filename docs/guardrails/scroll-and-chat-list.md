@@ -53,7 +53,7 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I4 Desktop render window alignment.** `startAt` steps back at most `WINDOW_STEP` entries to where a turn begins
   (`opensTurn` in `src/shared/turn-start.ts`: a `user` entry without `answers`, or a `trigger`), the same rule the host
   cuts its snapshots and history pages by. The window never opens in the middle of a turn, and never at a reply to
-  questions, which would fold into the turn above and take the window's first row away.
+  questions, which would fold into the turn above. Cut it with `initialRenderFrom` and `revealOlder` only.
 - **I5 Desktop pixel limits.** `pnpm test:scroll` runs the real renderer and allows at most `BOTTOM` (2 px) from the
   bottom while following and at most `HOLD` (1 px) of drift for the row being read
   (`apps/desktop/src/scrollLab/main.tsx`). That includes a delayed `entry_updated` that changes a row's height.
@@ -89,14 +89,13 @@ Read this before changing how a conversation scrolls or lays out its rows:
   below it (`anchored`).
 - **I14 The list is where it belongs; only its picture glides.** One object moves the list (`ChatScroll` on both; guard
   refuses any other write). Going somewhere puts the list there at once; the messages are drawn as far off as they were,
-  and that distance goes to nothing. So nothing has to ask whether the list is on its way. Desktop plays it in the
-  compositor (`glide.ts`): it moves on while the page is busy. iOS counts from `ChatScroll.place` and moves the offset
-  frame by frame: UIKit unmounts rows that only an animation still shows, and a list taller than the screen to keep them
-  took twice the memory for commits that are far shorter than a frame. A change on the way goes on from what is on
-  screen: measured by a row that shows, so what grows above it is no part of the way. It goes one way, never past the
-  end. From further than what shows of the list (on iOS without what the bars, the composer and the keyboard cover) it
-  is there at once, without racing past and without a fade: nothing on screen would still be there after it. The
-  reader's wheel or finger puts the list where they see it.
+  and that distance goes to nothing. Desktop plays it in the compositor (`glide.ts`): it moves on while the page is
+  busy. iOS counts from `ChatScroll.place` and moves the offset frame by frame: UIKit unmounts rows that only an
+  animation still shows, and a list taller than the screen to keep them took twice the memory, for very short commits. A
+  change on the way goes on from what is on screen: measured by a row that shows, so what grows above it is no part of
+  the way. It goes one way, never past the end. From further than what shows of the list (on iOS without what the bars,
+  the composer and the keyboard cover) it is there at once, without a fade: nothing on screen would still be there after
+  it. The reader's wheel or finger puts the list where they see it.
 - **I15 An older part stays until the latest messages are here.** Sending or going to the bottom from an older part of the
   conversation (`anchorHasNewer`) moves nothing and adds nothing to it. The latest messages, with the one sent, take its
   place in one frame at their end (`leavingFor` in `Conversation.tsx`, `leavesOlderPart` on iOS).
@@ -123,12 +122,16 @@ Read this before changing how a conversation scrolls or lays out its rows:
   is being written is there with the key. The keyboard, the composer and many lines at once take the messages along on
   the system's curve. A bar over the composer moves only who follows, by the list's own glide, together with what
   arrives with it; while the keyboard is on its way, that glide would fall behind, and its height adds to the slide.
+  Which of these it is, is asked once (`motion(from:to:)`): the ground under the composer goes by the same answer as the
+  list (`beside` of `ChatScroll.resize`). By a rule of its own it was there first, and messages showed below it.
 - **I20 On iOS only the keyboard moves the composer, and only the composer the bars over it** (`chatDock`). Each hangs by
   its lower edge on a line that no change of theirs moves, in a `geometryGroup`. In one stack under one
   `.animation(value:)` the composer went up on the curve of a bar that left just then, and the bar stayed behind.
 - **I21 On iOS one change to the list is one frame.** UIKit sends a frame when the outermost transaction ends, and an
   update may have none around it. So `commit` is one `CATransaction` until all of the change is set, also where a message
   sent begins to fade in (`animateSent`): set after it, the message was at times there in full for a frame first.
+- **I22 On iOS the last words of a turn stay where they are as it ends** (`closeUp`). For who follows, what is over them
+  slides down to them, and what is under them goes by the list's glide. The offset alone cannot do it: it moves both.
 
 ## Before you change it
 
@@ -146,8 +149,6 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **A key that counts from the start of a turn.** An older page can begin the turn earlier: its segments would all get
   new keys, and what is on screen would be built again and lose what was opened. They go by the server's ids of what was
   said and of the calls.
-- **Unpinning on any `scroll` event.** Without `isReaderScroll()`, `dist >= 80` takes the reader off the bottom whenever
-  a picture decodes or a code block grows during streaming.
 - **Taking a call to UIKit for silent.** `setContentOffset(_:animated: false)`, also to where the list is, ends a fling
   or a scroll animation, and `scrollViewDidEndDecelerating` or `scrollViewDidEndScrollingAnimation` runs before it
   returns. Where neither is meant, move `bounds.origin.y`. A lab that calls the delegate by hand never meets that: `LabFling` does.
@@ -159,7 +160,6 @@ Read this before changing how a conversation scrolls or lays out its rows:
   left the picture stuck. `sendEcho` does it in the app's order.
 - **Asking whether a text has anything drawn.** Of a long one, a strip far off the screen is something. The lab asks
   `ChatBitmapView.isFilled(in:)` for the part on screen.
-- **Cutting the render window at any entry (I4).** Go through `initialRenderFrom` and `revealOlder`.
 - **Leaning on a scroll to load older history.** A conversation whose steps fold into a short turn does not fill the
   window and never scrolls. Older history is asked for as it mounts and when its history or `loadingHistory` changes
   (iOS: near the top, after each commit and after a page that ended without one); the apps keep every request until it
@@ -171,8 +171,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - `pnpm verify`: in `test/`, `conversation-render-window`, `conversation-scroll-memory`, `conversation-settle-anchor`,
   `conversation-rhythm`, `turn-folding` and `turnMemo` (`.test.ts`).
 - `pnpm verify:ios`: in `apps/ios/GookoTests/`, `ChatScrollLabTests.swift` and its `+` files (`+Opening`: what opens in
-  place; `+AnyReader`: the rules, random acts), `ChatDockTests` (I20), `ChatReaderTests`, `ChatListTests`,
-  `ChatRowChangeTests` and `ChatTextSelectionTests`.
+  place; `+Ending`: I22; `+AnyReader`: the rules, random acts), `ChatDockTests` (I19, I20), `ChatReaderTests`,
+  `ChatListTests`, `ChatFrameClockTests`, `ChatRowChangeTests` and `ChatTextSelectionTests`.
 
   The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far, its
   frames for none: "never blank" says whether a text was asked for ahead of the screen, whatever the machine's speed.

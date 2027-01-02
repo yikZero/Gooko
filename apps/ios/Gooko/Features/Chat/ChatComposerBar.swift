@@ -64,7 +64,8 @@ public struct ChatComposerBar: View {
     let dictationHints: Dictation.FetchHints
     let onSaveCorrection: @MainActor (DictationCorrection) async throws -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The button at the end of the row, as the finger on it came down.
+    @State private var pressed: MainAction?
     @State private var imageSources = ImageViewerSources()
     @State private var showAttachSheet = false
     @Binding var attachNotice: String?
@@ -160,6 +161,52 @@ public struct ChatComposerBar: View {
 
     private var bar: some View {
         VStack(alignment: .leading, spacing: 0) {
+            overRow
+
+            // The buttons stay at the bottom while the text grows upward.
+            HStack(alignment: .bottom, spacing: 0) {
+                attachMenu
+                PasteableComposerTextView(
+                    text: store.writing(draft),
+                    revision: store.textRevision(for: draft),
+                    isFocused: $isInputFocused,
+                    placeholder: currentPlaceholder,
+                    followsEnd: dictation.isOn,
+                    canPasteImages: canAddAttachments,
+                    onPasteImages: onPasteImages
+                )
+                .onHeight(onTextHeight)
+                actions
+            }
+            .padding(ComposerMetrics.rowPadding)
+        }
+        // Staged files scroll under the card's edge: without this they stand out of its corners.
+        .clipShape(RoundedRectangle(cornerRadius: ComposerMetrics.radius, style: .continuous))
+        .glassEffect(.regular, in: .rect(cornerRadius: ComposerMetrics.radius))
+        .padding(.horizontal, PageMetrics.margin)
+        .padding(.bottom, 8)
+        .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
+        .animation(.snappy(duration: 0.22), value: quote)
+        .animation(.snappy(duration: 0.2), value: mainAction)
+        .animation(.snappy(duration: 0.2), value: isRunning)
+        .animation(.snappy(duration: 0.2), value: dictation.phase)
+        .sheet(isPresented: $showAttachSheet) {
+            AttachSheet(staged: stagedAttachments, limit: maxAttachments) { attached in
+                onAttach(attached)
+                showAttachSheet = false
+            }
+        }
+        .task(id: attachNotice) {
+            guard attachNotice != nil else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { attachNotice = nil }
+        }
+    }
+
+    /// The quote, the files and why one did not come, over the row that is always there. Cut at where the row begins: what
+    /// goes from here fades out at its full height while the card closes, and stood over the row's buttons and words.
+    private var overRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if let quote {
                 ChatQuoteBar(quote: quote, onRemove: onRemoveQuote)
                     .motionTransition(.opacity.combined(with: .move(edge: .bottom)))
@@ -187,48 +234,9 @@ public struct ChatComposerBar: View {
                     .padding(.top, 6)
                     .padding(.bottom, 2)
             }
-
-            // The buttons stay at the bottom while the text grows upward.
-            HStack(alignment: .bottom, spacing: 0) {
-                attachMenu
-                PasteableComposerTextView(
-                    text: store.writing(draft),
-                    revision: store.textRevision(for: draft),
-                    isFocused: $isInputFocused,
-                    placeholder: currentPlaceholder,
-                    followsEnd: dictation.isOn,
-                    canPasteImages: canAddAttachments,
-                    onPasteImages: onPasteImages
-                )
-                .onHeight(onTextHeight)
-                actions
-            }
-            .padding(ComposerMetrics.rowPadding)
         }
-        // Staged files scroll under the card's edge: without this they stand out of its corners.
-        .clipShape(RoundedRectangle(cornerRadius: ComposerMetrics.radius, style: .continuous))
-        .glassEffect(.regular, in: .rect(cornerRadius: ComposerMetrics.radius))
-        .padding(.horizontal, PageMetrics.margin)
-        .padding(.bottom, 8)
-        .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
-        .animation(.snappy(duration: 0.22), value: quote)
-        .animation(.snappy(duration: 0.2), value: canSend)
-        .animation(.snappy(duration: 0.2), value: isRunning)
-        .animation(.snappy(duration: 0.2), value: canStop)
-        .animation(.snappy(duration: 0.2), value: isStopping)
-        .animation(.snappy(duration: 0.2), value: isUploadingAny)
-        .animation(.snappy(duration: 0.2), value: dictation.phase)
-        .sheet(isPresented: $showAttachSheet) {
-            AttachSheet(staged: stagedAttachments, limit: maxAttachments) { attached in
-                onAttach(attached)
-                showAttachSheet = false
-            }
-        }
-        .task(id: attachNotice) {
-            guard attachNotice != nil else { return }
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { attachNotice = nil }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
     }
 
     private var currentPlaceholder: String {
@@ -257,19 +265,6 @@ public struct ChatComposerBar: View {
         .accessibilityLabel(L10n.t("composer.addAttachmentA11y"))
     }
 
-    /// A round control of the bottom row: filled when it acts, quiet when it cannot (glass would sit on the card's glass).
-    private func roundAction(_ icon: AppIcon, size: CGFloat = 15, enabled: Bool = true) -> some View {
-        Image(icon: icon)
-            .font(.system(size: size, weight: .bold))
-            .foregroundStyle(enabled ? Color(uiColor: tone.onSend) : Color(.tertiaryLabel))
-            .frame(width: ComposerMetrics.buttonSize, height: ComposerMetrics.buttonSize)
-            .background(
-                Circle().fill(enabled ? Color(uiColor: tone.send) : Color(.tertiarySystemFill))
-            )
-            .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
-            .contentShape(Rectangle())
-    }
-
     /// One that is always there or beside another: no shape around it.
     private func quietAction(_ icon: AppIcon, enabled: Bool = true) -> some View {
         Image(icon: icon)
@@ -279,84 +274,79 @@ public struct ChatComposerBar: View {
             .contentShape(Rectangle())
     }
 
-    private var queueCapsule: some View {
-        HStack(spacing: 3) {
-            Image(icon: .arrowUp)
-                .font(GookoFont.badgeSemibold)
-            Text(L10n.t("composer.queueButton"))
-                .font(GookoFont.secondaryMedium)
-        }
-        .foregroundStyle(Color(uiColor: tone.onSend))
-        .padding(.horizontal, 12)
-        .frame(minHeight: ComposerMetrics.buttonSize)
-        .background(Capsule().fill(Color(uiColor: tone.send)))
-        .padding(ComposerMetrics.inset - ComposerMetrics.rowPadding)
-        .contentShape(Rectangle())
+    /// What the button at the end of the row does now. The microphone stands there until there is something to send.
+    private enum MainAction: Hashable {
+        case dictate
+        case send(ready: Bool)
+        /// While a turn runs. Held, both offer the other way.
+        case steer, queue
+        case stop, stopping
+        case uploading
     }
 
-    private var busyAction: some View {
-        ProgressView()
-            .controlSize(.small)
-            .tint(Color(uiColor: tone.onSend))
-            .frame(width: ComposerMetrics.buttonSize, height: ComposerMetrics.buttonSize)
-            .background(Circle().fill(Color(uiColor: tone.send)))
-            .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
+    private var mainAction: MainAction {
+        let stop: MainAction = isStopping ? .stopping : .stop
+        if dictation.isOn { return showsStop ? stop : .dictate }
+        if text.isEmpty, !showsStop, !isUploadingAny, !hasSubmittableContent { return .dictate }
+        if showsStop, !hasSubmittableContent { return stop }
+        if isUploadingAny { return .uploading }
+        if canSend, isRunning { return queuesMidTurn ? .queue : .steer }
+        return .send(ready: canSend)
     }
 
-    /// The microphone stands where Send does until there is something to send. When Stop, or files that can go, need that
-    /// place, it stands beside them, quiet: Stop is always there while AI works.
-    @ViewBuilder
+    /// When Stop, or files that can go, need the microphone's place, it stands beside them, quiet: Stop is always there while
+    /// AI works.
+    private var hasQuietMicrophone: Bool {
+        mainAction != .dictate && (dictation.isOn || text.isEmpty)
+    }
+
+    /// A group of its own, which goes down with the edge of a card that closes. What comes or goes in it has its place in
+    /// there: without that it was put where it ends, or stayed where it began, while the card was still on its way.
     private var actions: some View {
-        if !(dictation.isOn || text.isEmpty) {
-            actionButton
-        } else if dictation.isOn {
-            dictationButton(quiet: showsStop)
-            if showsStop { stopButton }
-        } else {
-            let isTaken = showsStop || isUploadingAny || hasSubmittableContent
-            dictationButton(quiet: isTaken)
-            if isTaken { actionButton }
+        HStack(spacing: 0) {
+            if hasQuietMicrophone { Color.clear.frame(width: ComposerMetrics.target, height: ComposerMetrics.target) }
+            mainButton
+                // By the button, which stays: by the row, which gets wider with it, it came and went under the button. Behind
+                // it, for one that says a word is still wide as it comes.
+                .background(alignment: .leading) {
+                    if hasQuietMicrophone {
+                        dictationButton
+                            .motionTransition(.opacity)
+                            .offset(x: -ComposerMetrics.target)
+                            .accessibilitySortPriority(1)
+                    }
+                }
+                .geometryGroup()
         }
+        // The microphone is before the button, and after the text.
+        .accessibilityElement(children: .contain)
+        .geometryGroup()
     }
 
     /// Works without the computer too: what is said waits in the composer.
-    private func dictationButton(quiet: Bool) -> some View {
-        Button {
-            if dictation.isOn {
-                dictation.stop()
-            } else {
-                dictation.start(writing: store.writing(draft), hints: dictationHints)
-            }
-        } label: {
-            switch dictation.phase {
-            case .idle:
-                if quiet { quietAction(.microphone) } else { roundAction(.microphoneFill) }
-            case .listening:
-                Group {
-                    if quiet { quietAction(.voiceHigh) } else { roundAction(.voiceHigh) }
-                }
-                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
-            case .starting, .downloading, .finishing:
-                if quiet {
-                    ProgressView().controlSize(.small)
-                        .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
-                } else {
-                    busyAction
-                }
-            }
+    private func toggleDictation() {
+        if dictation.isOn {
+            dictation.stop()
+        } else {
+            dictation.start(writing: store.writing(draft), hints: dictationHints)
         }
-        .buttonStyle(.pressable)
-        .accessibilityLabel(L10n.t(dictation.isOn ? "dictation.stopA11y" : "dictation.title"))
     }
 
-    private var stopButton: some View {
-        // Still a button while it stops, as on desktop: a second Stop takes back what was sent since, or tries again.
-        Button(action: onAbort) {
-            if isStopping { busyAction } else { roundAction(.stopFill, size: 12, enabled: isConnected) }
+    private var dictationA11y: String { L10n.t(dictation.isOn ? "dictation.stopA11y" : "dictation.title") }
+
+    /// The microphone beside another button.
+    private var dictationButton: some View {
+        Button(action: toggleDictation) {
+            switch dictation.phase {
+            case .idle: quietAction(.microphone)
+            case .listening: quietAction(.voiceHigh).modifier(Listening())
+            case .starting, .downloading, .finishing:
+                ProgressView().controlSize(.small)
+                    .frame(width: ComposerMetrics.target, height: ComposerMetrics.target)
+            }
         }
         .buttonStyle(.pressable)
-        .disabled(!isConnected)
-        .accessibilityLabel(L10n.t(isStopping ? "composer.stoppingA11y" : "composer.stopA11y"))
+        .accessibilityLabel(dictationA11y)
     }
 
     private func send(_ action: () -> Void) {
@@ -364,14 +354,89 @@ public struct ChatComposerBar: View {
         action()
     }
 
+    /// One round button whatever it does: only what is drawn in it changes, and its width where it says a word. Two that took
+    /// each other's place were both there for a while, and apart while the card closed.
+    private var mainButton: some View {
+        mainFace
+            .opacity(pressed == mainAction ? 0.6 : 1)
+            .animation(.easeOut(duration: 0.12), value: pressed)
+            .accessibilityHidden(true)
+            .overlay { mainControl }
+            // The one that was pressed may be gone before the finger is.
+            .onChange(of: mainAction) { pressed = nil }
+    }
+
+    /// Filled when it acts, quiet when it cannot (glass would sit on the card's glass).
+    private var mainFace: some View {
+        let action = mainAction
+        let acts = action != .send(ready: false) && (action != .stop || isConnected)
+        return ZStack {
+            mainMark
+                .id(mainMarkId)
+                .motionTransition(.opacity.combined(with: .scale(scale: 0.7)))
+        }
+        .foregroundStyle(acts ? Color(uiColor: tone.onSend) : Color(.tertiaryLabel))
+        .frame(minWidth: ComposerMetrics.buttonSize, minHeight: ComposerMetrics.buttonSize)
+        .background(acts ? Color(uiColor: tone.send) : Color(.tertiarySystemFill))
+        .clipShape(Capsule())
+        // What it shows is in the middle of it, also while the microphone beside it comes and pushes it.
+        .geometryGroup()
+        .padding(ComposerMetrics.inset - ComposerMetrics.rowPadding)
+    }
+
+    private enum MainMark: Hashable { case microphone, listening, arrow, queue, stop, busy }
+
+    private var mainMarkId: MainMark {
+        switch mainAction {
+        case .dictate:
+            switch dictation.phase {
+            case .idle: .microphone
+            case .listening: .listening
+            case .starting, .downloading, .finishing: .busy
+            }
+        case .send, .steer: .arrow
+        case .queue: .queue
+        case .stop: .stop
+        case .stopping, .uploading: .busy
+        }
+    }
+
     @ViewBuilder
-    private var actionButton: some View {
-        if showsStop && !hasSubmittableContent {
-            stopButton
-        } else if isUploadingAny {
-            busyAction
+    private var mainMark: some View {
+        switch mainMarkId {
+        case .microphone: mainIcon(.microphoneFill)
+        case .listening: mainIcon(.voiceHigh).modifier(Listening())
+        case .arrow: mainIcon(.arrowUp, size: 16)
+        case .stop: mainIcon(.stopFill, size: 12)
+        case .busy: ProgressView().controlSize(.small).tint(Color(uiColor: tone.onSend))
+        case .queue:
+            HStack(spacing: 3) {
+                Image(icon: .arrowUp)
+                    .font(GookoFont.badgeSemibold)
+                Text(L10n.t("composer.queueButton"))
+                    .font(GookoFont.secondaryMedium)
+            }
+            .fixedSize()
+            .padding(.horizontal, 12)
+        }
+    }
+
+    private func mainIcon(_ icon: AppIcon, size: CGFloat = 15) -> some View {
+        Image(icon: icon).font(.system(size: size, weight: .bold))
+    }
+
+    /// What a finger and VoiceOver meet, over what is drawn: a menu cannot be a button, and may not take its place on screen.
+    @ViewBuilder
+    private var mainControl: some View {
+        let action = mainAction
+        let touch = Color.clear.contentShape(Rectangle())
+        let style = PressToldStyle { pressed = $0 ? action : nil }
+        switch action {
+        case .uploading:
+            touch
+                .accessibilityElement()
                 .accessibilityLabel(L10n.t("composer.uploadingA11y"))
-        } else if canSend && isRunning {
+        case .steer, .queue:
             // A tap does what the person chose for messages sent meanwhile; held, it offers the other.
             Menu {
                 Button {
@@ -384,21 +449,38 @@ public struct ChatComposerBar: View {
                     }
                 }
             } label: {
-                if queuesMidTurn { queueCapsule } else { roundAction(.arrowUp, size: 16) }
+                touch
             } primaryAction: {
                 send(onSend)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(queuesMidTurn ? L10n.t("composer.enqueueA11y") : L10n.t("composer.sendA11y"))
-        } else {
+            .menuStyle(.button)
+            .buttonStyle(style)
+            .accessibilityLabel(L10n.t(action == .queue ? "composer.enqueueA11y" : "composer.sendA11y"))
+        case .dictate, .send, .stop, .stopping:
             Button {
-                send(onSend)
+                switch action {
+                case .dictate: toggleDictation()
+                // Still a button while it stops, as on desktop: a second Stop takes back what was sent since, or tries again.
+                case .stop, .stopping: onAbort()
+                default: send(onSend)
+                }
             } label: {
-                roundAction(.arrowUp, size: 16, enabled: canSend)
+                touch
             }
-            .buttonStyle(.pressable)
-            .disabled(!canSend)
-            .accessibilityLabel(L10n.t("composer.sendA11y"))
+            .buttonStyle(style)
+            // A finger that came down on Stop does not start dictation because the turn ended before it went up.
+            .id(action == .stopping ? .stop : action)
+            .disabled(action == .send(ready: false) || (action == .stop || action == .stopping) && !isConnected)
+            .accessibilityLabel(mainA11y)
+        }
+    }
+
+    private var mainA11y: String {
+        switch mainAction {
+        case .dictate: dictationA11y
+        case .stop: L10n.t("composer.stopA11y")
+        case .stopping: L10n.t("composer.stoppingA11y")
+        default: L10n.t("composer.sendA11y")
         }
     }
 
@@ -598,5 +680,23 @@ public struct ChatComposerBar: View {
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
         .frame(height: Self.thumbSize)
+    }
+}
+
+/// The microphone hears.
+private struct Listening: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
+    }
+}
+
+/// For a control without a look of its own: it says that a finger is on it.
+private struct PressToldStyle: ButtonStyle {
+    let tell: (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { tell($1) }
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// What covers the list, which runs full screen under it. The list moves with each part in its own way, so it is told
 /// what changed: by how much says nothing about that (the bar of a command is lower than two lines of text).
@@ -28,6 +29,26 @@ struct ChatListCover: Equatable {
         let lines = abs(written - before.written) / PasteableUITextView.composerFont().lineHeight
         if abs(composer) > 0.5 || lines > 1.5 { return .slide }
         return abs(bars - before.bars) > 0.5 ? .glide : .atOnce
+    }
+}
+
+/// How all that goes with the cover takes one change of it: the list, and the ground under the composer, which hides what of
+/// the list is still to come or has yet to go. Worked out once for both (`ChatHistoryController.motion`): the ground had
+/// a rule of its own, and was there before the messages and the composer were.
+enum ChatCoverMotion {
+    case atOnce
+    /// In step with the list's own glide.
+    case glide
+    case slide(duration: TimeInterval, options: UIView.AnimationOptions)
+
+    @MainActor func animate(_ change: @escaping () -> Void) {
+        switch self {
+        case .atOnce: change()
+        case .glide:
+            UIView.animate(springDuration: ChatGlideSpring.duration, options: .allowUserInteraction, animations: change)
+        case .slide(let duration, let options):
+            UIView.animate(withDuration: duration, delay: 0, options: options, animations: change)
+        }
     }
 }
 
