@@ -25,7 +25,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     private var waitingImage: UIImage?
     /// Whether this is the page on screen, and nothing on its way.
     private var isStill: () -> Bool = { false }
-    private lazy var text = ImageViewerText(imageView: imageView)
+    private lazy var text = ImageViewerText(imageView: imageView) { [weak self] in self?.readText() }
     /// How far over the bottom of the page the counter of the pictures reaches; the system's buttons stay clear of it.
     private var counterTop: () -> CGFloat = { 0 }
     private let doubleTap = UITapGestureRecognizer()
@@ -69,8 +69,6 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         zoomScrollView.backgroundColor = .clear
         contentView.addSubview(zoomScrollView)
 
-        // The system's button for words has a white sign on this color, and the app's own is white here.
-        imageView.tintColor = .systemBlue
         zoomScrollView.addSubview(imageView)
 
         doubleTap.addTarget(self, action: #selector(handleDoubleTap(_:)))
@@ -230,6 +228,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
             height: seen.height / size.height)
         let visible = shares.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
         guard !visible.isEmpty else { return }
+        updateTextButtons()
         text.rest(showing: visible) { [weak self] in self.map { $0.isStill() && !$0.isMoving } ?? false }
     }
 
@@ -393,6 +392,11 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     }
 
     func scrollViewDidEndDecelerating(_: UIScrollView) { readText() }
+
+    /// VoiceOver scrolls this way.
+    func scrollViewDidEndScrollingAnimation(_: UIScrollView) { readText() }
+
+    func scrollViewDidScrollToTop(_: UIScrollView) { readText() }
 
     /// Let go of while small, the picture leaves from there. Asked of the gesture: the scroll view says that the zoom is
     /// over only once it has sprung back to a whole page.

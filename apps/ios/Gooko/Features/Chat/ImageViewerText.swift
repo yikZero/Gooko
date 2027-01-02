@@ -18,7 +18,8 @@ final class ImageViewerText {
     /// What is read or was: the part of the picture, as shares of its width and height.
     private(set) var section: CGRect?
     private var task: Task<Void, Never>?
-    private var found: ImageAnalysis?
+    /// What came of reading, until the picture rests; nil inside: no words.
+    private var found: ImageAnalysis??
     private(set) var words: ImageViewerWords?
 
     /// What the system leaves free around its button by itself.
@@ -33,29 +34,34 @@ final class ImageViewerText {
         didSet { if hidesButtons != oldValue { words?.hidesButtons = hidesButtons } }
     }
 
-    init(imageView: ImageViewerPagePicture) { self.imageView = imageView }
+    /// A selection is over: what had to wait for that goes on.
+    private let selectionEnded: () -> Void
+
+    init(imageView: ImageViewerPagePicture, selectionEnded: @escaping () -> Void) {
+        self.imageView = imageView
+        self.selectionEnded = selectionEnded
+    }
 
     /// The picture rests, with `visible` of it on screen (as shares of its width and height).
     func rest(showing visible: CGRect, isStill: @escaping @MainActor () -> Bool) {
-        guard let image = imageView.image else { return }
-        if let section, section.insetBy(dx: -0.001, dy: -0.001).contains(visible) {
-            return show()
-        }
         // What is selected stays until it is let go of.
-        guard words?.hasSelection != true else { return }
+        guard let image = imageView.image, words?.hasSelection != true else { return }
+        if let section, section.insetBy(dx: -0.001, dy: -0.001).contains(visible) { return show() }
         task?.cancel()
         found = nil
         let section = Self.section(of: image.size, around: visible)
         self.section = section
         task = Task { [weak self, reader] in
             try? await Task.sleep(for: Self.delay)
+            // Another one may be under way by now, which is not to be stopped.
             guard !Task.isCancelled else { return }
+            // It moves again: it is asked for anew when that is over.
+            guard isStill() else { return self?.stop() ?? () }
             let analysis = await reader(image, section)
             guard !Task.isCancelled, let self else { return }
             self.task = nil
-            guard let analysis else { return self.removeWords() }
-            self.found = analysis
-            if isStill() { self.show() }
+            self.found = .some(analysis)
+            if isStill(), self.words?.hasSelection != true { self.show() }
         }
     }
 
@@ -80,7 +86,8 @@ final class ImageViewerText {
         self.found = nil
         let isHighlighted = words?.isHighlighted == true
         removeWords()
-        let words = ImageViewerWords(found, section: section)
+        guard let found else { return }
+        let words = ImageViewerWords(found, section: section, selectionEnded: selectionEnded)
         self.words = words
         words.bottomInset = bottomInset
         words.hidesButtons = hidesButtons
@@ -136,9 +143,11 @@ final class ImageViewerText {
 final class ImageViewerWords: ImageAnalysisInteractionDelegate {
     fileprivate let section: CGRect
     private let interaction = ImageAnalysisInteraction()
+    private let selectionEnded: () -> Void
 
-    fileprivate init(_ analysis: ImageAnalysis, section: CGRect) {
+    fileprivate init(_ analysis: ImageAnalysis, section: CGRect, selectionEnded: @escaping () -> Void) {
         self.section = section
+        self.selectionEnded = selectionEnded
         interaction.delegate = self
         interaction.preferredInteractionTypes = .automaticTextOnly
         interaction.analysis = analysis
@@ -146,17 +155,22 @@ final class ImageViewerWords: ImageAnalysisInteractionDelegate {
 
     fileprivate func show(on view: UIView) {
         // Shown from the start, in a long picture the button is in the middle of the screen until that is scrolled.
-        interaction.isSupplementaryInterfaceHidden = true
+        // (Hidden at once: the property hides with an animation, whose end would hide what is shown by then.)
+        interaction.setSupplementaryInterfaceHidden(true, animated: false)
         view.addInteraction(interaction)
         updateButtons()
     }
 
-    fileprivate func remove() { interaction.view?.removeInteraction(interaction) }
+    fileprivate func remove() {
+        interaction.view?.overrideUserInterfaceStyle = .unspecified
+        interaction.view?.removeInteraction(interaction)
+    }
 
     fileprivate var bottomInset = ImageViewerText.buttonMargin {
         didSet { interaction.supplementaryInterfaceContentInsets.bottom = bottomInset }
     }
 
+    /// By an animation only while the picture itself stays on its page.
     fileprivate var hidesButtons = false {
         didSet { updateButtons() }
     }
@@ -164,7 +178,11 @@ final class ImageViewerWords: ImageAnalysisInteractionDelegate {
     /// The system's button is on: the words stand out, and a tap on a number or an address is for that.
     fileprivate(set) var isHighlighted: Bool {
         get { interaction.selectableItemsHighlighted }
-        set { if newValue != isHighlighted { interaction.selectableItemsHighlighted = newValue } }
+        set {
+            guard newValue != isHighlighted else { return }
+            interaction.selectableItemsHighlighted = newValue
+            updateButtons()
+        }
     }
 
     var hasSelection: Bool { interaction.hasActiveTextSelection }
@@ -194,15 +212,22 @@ final class ImageViewerWords: ImageAnalysisInteractionDelegate {
         return true
     }
 
-    /// While the words stand out the button stays, as it is the way back.
+    /// While the words stand out the button stays, as it is the way back. It has a white sign then, on the app's accent
+    /// color and no other, which is white too in the dark.
     private func updateButtons() {
+        interaction.view?.overrideUserInterfaceStyle = isHighlighted ? .light : .unspecified
         let hidden = hidesButtons && !isHighlighted
         guard hidden != interaction.isSupplementaryInterfaceHidden else { return }
-        interaction.setSupplementaryInterfaceHidden(hidden, animated: true)
+        interaction.setSupplementaryInterfaceHidden(hidden, animated: interaction.view?.alpha != 0)
     }
 
     func interaction(_: ImageAnalysisInteraction, highlightSelectedItemsDidChange _: Bool) {
         updateButtons()
+    }
+
+    func textSelectionDidChange(_: ImageAnalysisInteraction) {
+        // Later: what goes on then may take the interaction away, which is still at work here.
+        if !hasSelection { Task { [selectionEnded] in selectionEnded() } }
     }
 
     func contentsRect(for _: ImageAnalysisInteraction) -> CGRect { section }

@@ -516,6 +516,23 @@ struct ImageViewerTests {
         await other.finish()
     }
 
+    @Test("A picture that is dragged before it is read is read once it is back")
+    func waitsForTheFinger() async throws {
+        let stage = try Stage()
+        let items = pictures(1, in: stage.add(CGRect(x: 200, y: 500, width: 150, height: 100)))
+        await stage.open(items, appState: AppState())
+        await stage.land()
+        stage.viewer.drag(.began, by: .zero, velocity: .zero)
+        stage.viewer.drag(.changed, by: CGPoint(x: 0, y: 40), velocity: .zero)
+        try await waitPastTheDelay()
+        #expect(stage.reading.begun.isEmpty, "it is read under a finger")
+        stage.viewer.drag(.ended, by: CGPoint(x: 0, y: 40), velocity: .zero)
+        await stage.land()
+        await waitUntil { stage.reading.begun.count == 1 }
+        stage.close()
+        await stage.finish()
+    }
+
     @Test("A picture without words takes fingers as it did before it was read")
     func wordlessPictureIsUntouched() async throws {
         let stage = try Stage()
@@ -530,6 +547,22 @@ struct ImageViewerTests {
         #expect(picture.interactions.isEmpty)
         stage.close()
         await stage.finish()
+    }
+
+    @Test("Of a long picture scrolled on before its part is read, the part it stops at is")
+    func readsWhereItStops() async throws {
+        let size = CGSize(width: 100, height: 2_000)
+        let picture = ImageViewerPagePicture(frame: CGRect(origin: .zero, size: size))
+        picture.image = UIGraphicsImageRenderer(size: size).image { $0.fill(CGRect(origin: .zero, size: size)) }
+        let text = ImageViewerText(imageView: picture) {}
+        let reading = Reading()
+        text.reader = reading.reader
+        text.rest(showing: CGRect(x: 0, y: 0, width: 1, height: 0.1)) { true }
+        try await Task.sleep(for: .milliseconds(50))
+        text.rest(showing: CGRect(x: 0, y: 0.8, width: 1, height: 0.1)) { true }
+        await waitUntil { !reading.begun.isEmpty }
+        #expect(reading.begun.count == 1)
+        #expect(text.section?.contains(CGRect(x: 0, y: 0.8, width: 1, height: 0.1)) == true)
     }
 
     @Test("Of a long picture a part is read in which the system finds words, with all of it that is on screen")

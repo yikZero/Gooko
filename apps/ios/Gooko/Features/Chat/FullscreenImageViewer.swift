@@ -215,6 +215,9 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
                 pagerView.contentOffset = CGPoint(x: CGFloat(targetIndex) * stride, y: 0)
             }
             if travel != nil, case .arriving = phase { show(pagePose) }
+            // The phone was turned: the pages were taken anew, and a long picture shows another part.
+            pagerView.layoutIfNeeded()
+            activePageCell()?.readText()
         }
     }
 
