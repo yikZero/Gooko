@@ -23,6 +23,8 @@ private final class DockLab {
         let queue: CGRect?
         /// The messages.
         let messages: CGFloat
+        /// The upper edge of the ground under the composer, which covers them.
+        let ground: CGFloat
         /// The line of the answer that is `watched`.
         let answer: CGFloat?
     }
@@ -256,7 +258,9 @@ private final class DockLab {
         return Frame(
             keyboard: window.bounds.height - shown(keyboard).minY, composer: shown(field).maxY,
             bar: bar.map { CGPoint(x: shown($0).minX, y: shown($0).maxY) }, queue: card.map(shown),
-            messages: -(list.layer.presentation() ?? list.layer).bounds.minY, answer: answer(shown))
+            messages: -(list.layer.presentation() ?? list.layer).bounds.minY,
+            ground: history.view.subviews.last { $0 is ChatEdgeBlurView }.map { shown($0).minY } ?? 0,
+            answer: answer(shown))
     }
 
     private func answer(_ shown: (UIView) -> CGRect) -> CGFloat? {
@@ -293,6 +297,12 @@ struct ChatDockTests {
             #expect(
                 abs(frame.composer - place) <= 1,
                 "\(what), frame \(index): the composer is \(frame.composer - place)pt off")
+            // A bar that comes or goes takes it along in its own time.
+            let ground = frame.composer - frame.ground
+            let grounds = [first, last].map { $0.composer - $0.ground }
+            #expect(
+                ground >= (grounds.min() ?? 0) - (barPasses ? 46 : 0) - 1.5 && ground <= (grounds.max() ?? 0) + 1.5,
+                "\(what), frame \(index): the ground is \(ground - grounds[0])pt off")
             let now = frame.composer - frame.messages
             #expect(
                 now >= min(gap, end) - (barPasses ? 36 : 0) - 1.5 && now <= max(gap, end) + 1.5,

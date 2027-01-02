@@ -345,7 +345,7 @@ final class ChatLab {
     }
 
     /// A message on its way and the one stored in its place are the same to who sees it.
-    private static func message(_ rowId: String) -> String {
+    static func message(_ rowId: String) -> String {
         rowId.hasPrefix("sending-k-") ? String(rowId.dropFirst("sending-k-".count)) : rowId
     }
 

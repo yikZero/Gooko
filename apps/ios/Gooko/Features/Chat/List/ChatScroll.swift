@@ -221,14 +221,16 @@ final class ChatScroll {
 
     /// The list's insets or its frame change (`resize`): a list that `sticks` keeps its bottom, else what is read stays
     /// clear of the bars and the keyboard. `bars`: so much of it is what came or went over the composer, which moves only
-    /// who follows, and `glides` there. `slide`: along with the keyboard or the composer.
+    /// who follows. `beside`: what else moves with it, in the same motion whatever the list does.
     func resize(
-        sticks: Bool, bars: CGFloat, glides: Bool,
-        slide: (duration: TimeInterval, options: UIView.AnimationOptions)?, _ resize: @escaping () -> Void
+        sticks: Bool, bars: CGFloat, motion: ChatCoverMotion, _ resize: @escaping () -> Void,
+        beside: @escaping () -> Void
     ) {
-        if let slide, let view = list.superview {
+        var slides = false
+        if case .slide(let duration, let options) = motion, let view = list.superview {
+            slides = true
             // Also when nothing glides yet: a message sent just after goes on with it.
-            let remaining = clock.remaining(duration: slide.duration, options: slide.options, in: view)
+            let remaining = clock.remaining(duration: duration, options: options, in: view)
             pace = (remaining, remaining())
         }
         let list = list
@@ -245,10 +247,11 @@ final class ChatScroll {
         }
         // The composer goes with the keyboard, and the messages with the composer. A bar that comes or goes meanwhile moves
         // them by its height on top of that: UIKit adds its animations up. By a glide of their own they would fall behind.
-        let bar = glides && sticks && flight == nil && !UIAccessibility.isReduceMotionEnabled
+        var bar = false
+        if case .glide = motion { bar = sticks && flight == nil }
         let joins = bar && (pace?.remaining() ?? 0) > 0.002
         let begins = bar && !joins
-        if slide != nil, flight?.isBar == true { stop() }
+        if slides, flight?.isBar == true { stop() }
         if begins { endAnimations() }
         // Before the insets change: with them UIKit takes a list that is past its new end back to it at once, part of the
         // way it is to move here.
@@ -265,6 +268,7 @@ final class ChatScroll {
             fly(to: next, from: shown.y, row: rowAhead)
             flight?.isBar = isBar
             if flight == nil { list.contentOffset.y = next }
+            motion.animate(beside)
             return
         }
         let change = {
@@ -273,12 +277,14 @@ final class ChatScroll {
             let y = placed(from)
             if y != list.contentOffset.y { list.contentOffset.y = y }
         }
-        if let slide {
-            UIView.animate(withDuration: slide.duration, delay: 0, options: slide.options, animations: change)
-        } else if joins {
-            UIView.animate(springDuration: ChatGlideSpring.duration, options: .allowUserInteraction, animations: change)
+        if slides || joins {
+            motion.animate {
+                change()
+                beside()
+            }
         } else {
             change()
+            motion.animate(beside)
         }
     }
 

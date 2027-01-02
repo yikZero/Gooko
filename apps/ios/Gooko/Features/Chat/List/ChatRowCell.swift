@@ -41,6 +41,7 @@ final class ChatRowCell: UICollectionViewCell {
         highlightOverlay.layer.removeAllAnimations()
         highlightOverlay.alpha = 0
         highlightOverlay.isHidden = true
+        layer.stopsComingDown()
         rowView.stopTransientAnimations()
     }
 
@@ -396,6 +397,17 @@ final class ChatRowView: UIView {
 
     func stopTransientAnimations() {
         for spinner in spinners { spinner.stopAnimating() }
+        for part in parts { part.layer.stopsComingDown() }
+    }
+
+    /// Everything drawn of the row.
+    private var parts: [UIView] {
+        [backgroundLayer, reachLayer, mediaLayer, textLayer, controlLayer].flatMap(\.subviews)
+    }
+
+    /// What is drawn over `y` comes down to where it is (`closeUp`).
+    func comesDown(by distance: CGFloat, over y: CGFloat) {
+        for part in parts where !part.isHidden && part.frame.maxY <= y { part.layer.comesDown(by: distance) }
     }
 
     /// After reconnecting: images that failed while offline try again.
