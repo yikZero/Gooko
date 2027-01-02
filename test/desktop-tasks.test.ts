@@ -302,7 +302,7 @@ test("every word the server sends for a task has its text in both languages", ()
     const has = ((key: string) => (Object.hasOwn(messages, key) ? key : assert.fail(`${language}: ${key}`))) as Translate;
     for (const word of Object.keys(words) as TaskWord[]) wordText(task("running"), word, has, say);
   }
-  assert.equal(wordText(task("running", { list: "assistant_u1_a1" }), "handing_back", t, say), "Handing back to Pip");
+  assert.equal(wordText(task("running", { list: "assistant_u1_a1" }), "handing_back", t, say), "With Pip");
 });
 
 test("a row puts together what the server says of it: the word before the line, then until when", () => {

@@ -95,6 +95,8 @@ export interface PrFollowDeps {
   readonly checkouts?: (repo: string) => Promise<readonly { readonly path: string; readonly branch: string }[]>;
   /** Notifies `BackgroundPump` when a PR feedback round is ready to be claimed for `conversationId`. */
   readonly onPoke?: (conversationId: string) => void;
+  /** A round is taken into a turn of its session, or comes back as that did not begin. */
+  readonly onTaken?: (conversationId: string, taken: boolean) => void;
   readonly now?: () => number;
 }
 
@@ -380,6 +382,7 @@ export class PrFollower implements BackgroundSource {
     if (this.#throttleDelayMs(conversationId, state) !== 0 || !state.pendingRound || !this.enabled(conversationId)) return undefined;
     const round = state.pendingRound;
     this.#save(conversationId, { ...state, pendingRound: undefined, claimedRound: round });
+    this.#deps.onTaken?.(conversationId, true);
     return {
       intent: "pr_follow",
       customType: "gooko-pr-follow",
@@ -420,6 +423,7 @@ export class PrFollower implements BackgroundSource {
     const round = state.claimedRound;
     if (!round || !ids.includes(round.id)) return;
     this.#save(conversationId, { ...state, pendingRound: state.pendingRound ?? round, claimedRound: undefined });
+    this.#deps.onTaken?.(conversationId, false);
   }
 
   /** `BackgroundSource.pendingConversations`: active sessions holding an unclaimed pending PR round. */

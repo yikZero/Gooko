@@ -102,8 +102,8 @@ export const isAutomated = (body: string) => /<!--\s*[\w.-]+:[^>]*-->/.test(body
 export const isBotCommand = (body: string) => /^@\S+(\s+[\w-]+){0,3}\s*$/.test(body.replace(/<!--[\s\S]*?-->/g, "").trim());
 
 /** Each check's last run on the head, without the project's process gates. */
-export function latestChecks(pr: PrSnapshot, ignoredChecks: readonly string[] = []): PrCheckRun[] {
-  const latest = new Map<string, PrCheckRun>();
+export function latestChecks<T extends PrCheckRun>(pr: { readonly checks: readonly T[] }, ignoredChecks: readonly string[] = []): T[] {
+  const latest = new Map<string, T>();
   for (const check of pr.checks) {
     if (ignoredChecks.some((ignored) => check.name === ignored || check.name.endsWith(` / ${ignored}`))) continue;
     const before = latest.get(check.name);

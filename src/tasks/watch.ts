@@ -19,14 +19,16 @@ import { pushEvent } from "../push/notice.ts";
 import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
 import type { PutAwayOptions } from "../sessions/archive.ts";
+import { type ChecksStand, checksFor, checksOf } from "../sessions/checks-watch.ts";
 import type { PrLook } from "../sessions/pr-look.ts";
 import { loadPersonSettings } from "../settings.ts";
 import { badgeTone } from "../shared/pr-tone.ts";
 import type { ConversationRow, Kind, Store } from "../store.ts";
 import { extractPreview } from "../store-format.ts";
 import { cleanupCandidates, hasDraft, weekOldTasks } from "./cleanup.ts";
+import { HandBacks } from "./hand-backs.ts";
 import type { PrsMerged } from "./prs.ts";
-import { DONE_BY_SERVER, parkCovers, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
+import { DONE_BY_SERVER, type HandedBack, parkCovers, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
 
@@ -39,8 +41,18 @@ type Host = Pick<ConversationHost, "conversationInfo" | "isRunning" | "watchList
 /** Whether a session is in a turn that goes on by itself: not one held by an `ask_user` card, which waits on its person. */
 export const atWork = (host: Pick<Host, "isRunning" | "askWaiting">, id: string): boolean => host.isRunning(id) && host.askWaiting?.(id) === undefined;
 
-/** Whether a session's result is on its way to the assistant that opened it: a note of it waits there, not handed over yet. */
-const reportsBack = (store: Store, owner: string, sessionId: string) => store.pendingNoteSubjects(owner, { actionOnly: true }).includes(sessionId);
+/** What stands in the way of a merge, as a row says it: the checks that failed, by name, else a conflict. */
+const CHECKS_NAMED = 3;
+function badLine(language: ClientLanguage | undefined, { failed: names, conflicts }: NonNullable<ChecksStand["bad"]>): string {
+  const shown = names.slice(0, CHECKS_NAMED);
+  const more = names.length - shown.length;
+  if (!shown.length) return say(language, `PR #${conflicts[0]} has conflicts`, `PR #${conflicts[0]} 有冲突`);
+  return say(
+    language,
+    `Checks failed: ${shown.join(", ")}${more ? ` and ${more} more` : ""}`,
+    `检查未通过：${shown.join("、")}${more ? ` 等 ${names.length} 项` : ""}`,
+  );
+}
 
 /**
  * A session's last reply, while it is the last word: a message of its person's after it (a turn that
@@ -58,12 +70,16 @@ function lastWordWithTodo(store: Store, id: string, afterSeq: number, runsAgain:
   return seq === undefined ? undefined : lastAssistantFromEntries([...store.roundBefore(id, seq), ...store.entries(id, 1, seq + 1)], afterSeq);
 }
 
-/** What the server knows about a session now, as a task's state needs it. `command`: the background command it waits for. */
+/**
+ * What the server knows about a session now, as a task's state needs it. `command`: the background command it waits for.
+ * `handedBack`: where its result stands with its assistant.
+ */
 export function sessionFactsOf(
   store: Store,
   host: Pick<Host, "conversationInfo" | "isRunning" | "isSettling" | "askWaiting" | "awaitsRoom">,
   id: string,
   command?: JobWait,
+  handedBack?: HandedBack,
 ): SessionFacts {
   const row = store.conversation(id);
   if (!row || row.status === "archived") return { phase: "none" };
@@ -80,15 +96,16 @@ export function sessionFactsOf(
   // It waits for room for its process: it starts by itself. One that also waits for its folder says that.
   const queued = !preparing && host.awaitsRoom?.(id) === true;
   if (running || queued || preparing || waitsFor) return sessionFacts({ exists: true, running, queued, preparing, waitsFor });
+  const handed = handedBack ? { handedBack } : {};
   // Its own words for what went wrong when it left some; else that much, in the person's language (a card shows it).
   if (row.status === "failed") {
     const lastError = row.error || say(clientUiLanguage(store, row.userId), "Setup failed", "初始化失败");
-    return sessionFacts({ exists: true, running: false, setupFailed: true, lastError });
+    return sessionFacts({ exists: true, running: false, setupFailed: true, lastError, ...handed });
   }
   // It has not begun: what it was to do never reached it, and waits for its person to send it again.
   if (row.firstMessage !== null) {
     const lastError = say(clientUiLanguage(store, row.userId), "The first message wasn’t sent", "第一条消息未能发出");
-    return sessionFacts({ exists: true, running: false, lastError });
+    return sessionFacts({ exists: true, running: false, lastError, ...handed });
   }
   const askQuestions = store.attention.questionSummaries(id);
   const secret = store.attention.firstOpenSecret(id);
@@ -101,16 +118,19 @@ export function sessionFactsOf(
         : [];
   // A question comes before an error (`sessionFacts`): then the entries need not be read.
   const last = pendingQuestions.length > 0 ? undefined : lastWord(store, id);
+  // Which checks count is known where they were read (src/sessions/checks-watch.ts); else the badge's all.
+  const checks = tone === "draft" ? undefined : checksOf(store, id, Date.now());
   return sessionFacts({
     exists: true,
     running: false,
     ...(last?.error ? { lastError: last.error } : {}),
     pendingQuestions,
     unread: row.unread,
-    checksPending: tone === "pending",
-    prOpen: tone === "open",
+    checksPending: checks ? checks.pending : tone === "pending",
+    prOpen: checks ? !checks.pending && !checks.bad : tone === "open",
+    ...(checks?.bad ? { [checks.bad.forSession ? "checksToFix" : "checksFailed"]: badLine(clientUiLanguage(store, row.userId), checks.bad) } : {}),
     followUp: store.tasks.followUpOf(id),
-    handingBack: reportsBack(store, row.ownerConversation, id),
+    ...handed,
   });
 }
 
@@ -118,15 +138,16 @@ export function sessionFactsOf(
  * The notification of a task that newly needs its person, or undefined when this change tells them nothing new: once
  * on entering `blocked` and once on entering `yours`, never for news, parked, quiet, a result ready to finish (it
  * waits on the list). A park whose time came is told by the watch when
- * it ends it (`woke`), not here; a follow-up's result was told by its own note. `reported`: its session's result went
- * to the assistant that opened it, whose reply is the one notification. The body starts with why, as the task list
+ * it ends it (`woke`), not here; a follow-up's result was told by its own note. `reported`: the assistant that opened it
+ * has looked at its result, and its reply is the one notification. The body starts with why, as the task list
  * words it, so it reads on its own under the task's title.
  */
 export function taskNotification(home: GookoHome, store: Store, transition: TaskTransition, reported = false): PushNotifyEvent | undefined {
   const { task, from } = transition;
   // A task just made says nothing yet; what was already so at the last start is not news; nor is what its person did.
-  if (from === undefined || reported || transition.byPerson || transition.told) return undefined;
-  const { attention, reason, line } = task.status;
+  if (from === undefined || reported || transition.byPerson || transition.told || task.status.silent) return undefined;
+  const { attention, reason } = task.status;
+  const line = reason === "todo" ? (task.needsText ?? undefined) : task.status.line;
   if (attention !== "blocked" && attention !== "yours") return undefined;
   const words = (en: string, zh: string) => say(clientUiLanguage(store, task.userId), en, zh);
   const status =
@@ -186,6 +207,10 @@ export class TaskWatch {
   prs?: Pick<PrLook, "sure" | "want" | "look" | "turnStarted">;
   /** Stops what a finished session left running: its commands, its start script. */
   stopWork?: (sessionId: string) => void;
+  /** Whose each task is that stopped. */
+  readonly handBacks: HandBacks;
+  /** Hands an assistant a task's result that waited for the checks, and tells it of a result of theirs alone. */
+  wakes?: { readonly wake: (assistant: string, task: string) => void; readonly tell: (assistant: string, task: string) => void };
   /** The background commands, for the one a session waits for (`waitedFor`). */
   commands?: Pick<Jobs, "waits" | "list" | "awaited">;
   /** The sessions seen running at the last list change, to tell a turn's start and end. */
@@ -196,8 +221,6 @@ export class TaskWatch {
   /** Each person's tasks stopped on them at the last look (what the app icon's count adds to the unread chats). */
   readonly #blocked = new Map<string, number>();
   readonly #badge: AppBadge | undefined;
-  /** Sessions whose last turn's result went to the assistant that opened them (until they run again). */
-  readonly #reported = new Set<string>();
   /** Sessions that ran since their tasks were last looked at: a turn that ended where the last one did is news all the same. */
   readonly #ranSince = new Set<string>();
   readonly #listeners = new Set<(userId: string, tasks: readonly TaskView[], suggestions: readonly SuggestionRow[]) => void>();
@@ -231,6 +254,27 @@ export class TaskWatch {
     this.#store = store;
     this.#host = host;
     this.#notify = notify;
+    this.handBacks = new HandBacks({
+      rows: store.handBacks,
+      now: Date.now,
+      unread: (assistant, task) => store.pendingNoteSubjects(assistant, { actionOnly: true }).includes(task),
+      working: (assistant) => atWork(host, assistant),
+      awaitsJob: (assistant) => {
+        const row = store.conversation(assistant);
+        return row !== undefined && this.commands?.awaited(row) === true;
+      },
+      checks: (task) => checksFor(store, task, Date.now()),
+      wake: (assistant, task) => this.wakes?.wake(assistant, task),
+      tell: (assistant, task) => this.wakes?.tell(assistant, task),
+      checksCame: ({ task, todo }) => this.tasks.checksCame(task, todo),
+      returned: ({ task, assistant }, quietly) => {
+        const row = store.conversation(assistant);
+        const name = row?.title ?? "Gooko";
+        const text = say(row && clientUiLanguage(store, row.userId), `${name} didn’t get to this result`, `${name} 没看完这份结果`);
+        this.tasks.handedOver(task, text, quietly);
+      },
+      changed: () => this.later(),
+    });
     this.tasks = new Tasks({
       store: store.tasks,
       facts: (id) => this.#factsOf(id),
@@ -240,11 +284,13 @@ export class TaskWatch {
       // Finished: the follow-ups about it have nothing left to look for, and nobody looks after what it left running.
       ended: (id) => {
         store.disableTaskSchedules(id);
+        this.handBacks.clear(id);
         this.stopWork?.(id);
         host.listChanged?.();
       },
       reopened: () => host.listChanged?.(),
       mergedPr: (id) => store.prs.merged(id)?.number,
+      wrote: (id, waits) => this.handBacks.wrote(id, waits),
     });
     badge?.countBlockedTasks((userId) => this.blockedCount(userId));
     host.watchList((conversations) => this.listChanged(conversations));
@@ -276,14 +322,10 @@ export class TaskWatch {
       const was = this.#running.has(conversation.id);
       if (conversation.running && !was) {
         this.#running.add(conversation.id);
-        this.#reported.delete(conversation.id);
         this.#ranSince.add(conversation.id);
         this.turnStarted(conversation.id);
       } else if (!conversation.running && was) {
         this.#running.delete(conversation.id);
-        // Its settling has just left a note for the assistant that opened it, when it reports back.
-        const row = this.#store.conversation(conversation.id);
-        if (row && reportsBack(this.#store, row.ownerConversation, row.id)) this.#reported.add(row.id);
       }
     }
     this.later();
@@ -293,6 +335,7 @@ export class TaskWatch {
   turnStarted(conversationId: string): void {
     this.#says.delete(conversationId);
     this.prs?.turnStarted(conversationId);
+    this.handBacks.clear(conversationId);
     this.tasks.turnStarted(conversationId);
   }
 
@@ -354,7 +397,7 @@ export class TaskWatch {
   #factsOf(sessionId: string): SessionFacts {
     const row = this.#store.conversation(sessionId);
     const command = row && this.commands && waitedFor(this.commands, row, this.#host.isRunning(sessionId));
-    const facts = sessionFactsOf(this.#store, this.#host, sessionId, command);
+    const facts = sessionFactsOf(this.#store, this.#host, sessionId, command, this.handBacks.standing(sessionId));
     const says = facts.activity === "running" ? this.#says.get(sessionId) : undefined;
     return says ? { ...facts, says } : facts;
   }
@@ -434,7 +477,7 @@ export class TaskWatch {
   /**
    * Sends a person's apps their tasks and suggestions if a card changed: in every look, and at once after what they did
    * themselves, which must not wait for one. It tells the apps only. What to notify of is for the look to say (`sync`):
-   * a session that stopped just now may not have left its note yet (`reported`).
+   * a session that stopped just now may not have handed its result to its assistant yet.
    */
   show(userId: string): readonly TaskView[] {
     const { changed, tasks } = this.tasks.shown(userId);
@@ -498,8 +541,8 @@ export class TaskWatch {
             ? say(language, `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`)
             : say(language, "A week without news. Is it done?", "一周没有动静，可以完成了吗？");
           this.tasks.weekWithoutNews(task.id, ask);
-          // What its session last reported to its assistant was told a week ago; this is new.
-          this.#reported.delete(task.id);
+          // What its assistant made of its last result was told a week ago; this is new.
+          this.handBacks.clear(task.id);
         }
       }
       const woke = this.#settleParks(userId);
@@ -516,12 +559,7 @@ export class TaskWatch {
         // Set aside until a time that came while its session runs: told once it stops, when its park is ended; and
         // one whose park just ended is told that way (below), once.
         if (transition.task.parkedAt || woke.some((task) => task.id === transition.task.id)) continue;
-        const sessionId = transition.task.id;
-        // Its result is on its way to the assistant that opened it: known when the turn ended, or by now (the note of
-        // it is written a moment after the session stops, and a session that failed while setting up never ran).
-        const owner = this.#store.conversation(sessionId)?.ownerConversation;
-        const reported = this.#reported.has(sessionId) || Boolean(owner && reportsBack(this.#store, owner, sessionId));
-        const event = taskNotification(this.#home, this.#store, transition, reported);
+        const event = taskNotification(this.#home, this.#store, transition, this.handBacks.over(transition.task.id));
         // A session's task follows the person's switch for hearing from sessions (the one its questions obey).
         if (event?.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
         if (event) this.#notify(event);

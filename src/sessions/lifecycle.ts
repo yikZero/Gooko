@@ -45,6 +45,7 @@ import { cut } from "../shared/message-format.ts";
 import { briefWithPersonWords } from "../shared/person-words.ts";
 import type { AddedSessionWorktree } from "../shared/rpc-results.ts";
 import type { ConversationRow, Store } from "../store.ts";
+import { handTo } from "../tasks/hand-backs.ts";
 import { withSessionFolders } from "./folders.ts";
 import { defaultRetryPlannedWorktrees, firstRequest, type PlannedSessionWorktree, plannedSteps, setupItems } from "./layout.ts";
 import type { SessionRunner } from "./runner.ts";
@@ -492,6 +493,7 @@ export async function runSessionSetup(
     if (followUp) ctx.store.setFollowUp(id, false);
     const wake = !shuttingDown && shouldWakeMainForSession({ followUp, urgent: true, hasOtherActiveFollowUp: false });
     if (conv && !reportsToOwner({ origin: conv.origin, followUp })) return;
+    if (followUp) handTo(ctx.store.handBacks, id, ownerId, Date.now());
     ctx.noteTo(ownerId, id, `Session "${request.title}" (${id}) failed to set up: ${englishMessage}`, {
       wake,
       urgent: true,
@@ -531,6 +533,7 @@ export async function deliverFirstMessage(ctx: SessionLifecycleContext, id: stri
   if (followUp) ctx.store.setFollowUp(id, false);
   const wake = shouldWakeMainForSession({ followUp, urgent: true, hasOtherActiveFollowUp: false });
   if (conv && !reportsToOwner({ origin: conv.origin, followUp })) return;
+  if (followUp) handTo(ctx.store.handBacks, id, ownerId, Date.now());
   ctx.noteTo(
     ownerId,
     id,

@@ -14,6 +14,8 @@ import { ATTACHMENT_ONLY_LINES, cut } from "../shared/message-format.ts";
 import { MESSAGE_BREAK } from "../shared/person-words.ts";
 import type { ConversationRow, EntryRow, NoteDetails, NotePriority, NoteRow, Store } from "../store.ts";
 import { textOf } from "../store-format.ts";
+import { readBy } from "../tasks/hand-backs.ts";
+import { tellChecks } from "./checks-watch.ts";
 import { runResultCard } from "./result-cards.ts";
 
 export interface OwnerMessage {
@@ -297,13 +299,14 @@ export function notesHeadline(notes: readonly Pick<NoteRow, "text" | "details">[
 /**
  * The notes to hand `row` (an assistant conversation, or a coding session its project notes), brought up to date. For a wake-up (`wake`) nothing is handed
  * over when no note is left to act on: the person took the session over meanwhile, and the notes wait for their next
- * message.
+ * message. `except`: tasks whose notes wait (their pull request's checks run), and are left where they are.
  */
 export function takeNotes(
   store: Store,
   isRunning: (id: string) => boolean,
   row: ConversationRow,
   wake: boolean,
+  except: readonly string[] = [],
 ): { text: string; ids: number[]; cards?: RunResultCard[]; rest?: HandedNotesPart; suggestionIds?: string[] } & ProjectedNotesHeadline {
   const now = (subject: string, since: number): SessionNow | undefined => {
     const about = store.conversation(subject);
@@ -312,15 +315,26 @@ export function takeNotes(
     return { title: about.title, running: isRunning(subject), ownerSince: ownerMessages(latest, 400, commandMessagesFor(store, latest)) };
   };
   store.reconcileNotes(row.id);
-  const rawNotes = store.claimNotes(row.id, undefined, false); // what a claim takes, not claimed yet
-  const notes = refreshNotes(rawNotes, now);
-  if (wake && !notes.some((note) => note.priority === "action")) {
+  const rawNotes = store.claimNotes(row.id, undefined, false, except); // what a claim takes, not claimed yet
+  const refreshed = refreshNotes(rawNotes, now);
+  if (wake && !refreshed.some((note) => note.priority === "action")) {
     // Persist owner-overtaken action->info demotions so BackgroundPump does not re-poke until new action notes arrive.
-    const demoted = rawNotes.filter((n, i) => n.priority === "action" && notes[i]?.priority !== "action").map((n) => n.id);
+    const demoted = rawNotes.filter((n, i) => n.priority === "action" && refreshed[i]?.priority !== "action").map((n) => n.id);
     if (demoted.length > 0) store.demoteNotesToInfo(demoted);
     return { text: "", ids: [] };
   }
-  const claimed = store.claimNotes(row.id);
+  const claimed = store.claimNotes(row.id, undefined, true, except);
+  // The checks of a task's pull request come with its result, as they stand now: told of once, not a wake of their own.
+  const checks = new Map(
+    [...new Set(refreshed.flatMap(({ subject, priority }) => (subject && priority === "action" ? [subject] : [])))].map((task) => {
+      const at = Date.now();
+      return [task, readBy(store.handBacks, task, row.id, at) ? tellChecks(store, task, at) : undefined] as const;
+    }),
+  );
+  const notes = refreshed.map((note) => {
+    const line = note.priority === "action" && note.subject ? checks.get(note.subject) : undefined;
+    return line ? { ...note, text: `${note.text}\n${line}` } : note;
+  });
   const text = formatNotes(notes);
   const ids = claimed.map((note) => note.id);
   // The runs the person reads as cards, one per conversation (its newest run); the other notes stay one line for them.

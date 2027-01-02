@@ -176,7 +176,7 @@ export const CHECKS = [
   },
   // What a person and the model see of a whole Gooko. Up to ten minutes, so CI leaves it to Nightly.
   { id: "scenarios", paths: SCENARIO_PATHS, command: ({ files }) => [scenarioCommand(files)] },
-  { id: "tear", paths: [...STATEFUL, "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
+  { id: "tear", paths: [...STATEFUL, "src/tasks/hand-backs.ts", "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
   {
     id: "scroll",
     paths: [

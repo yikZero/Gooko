@@ -78,6 +78,8 @@ export interface TasksDeps {
   readonly ended?: (id: string) => void;
   /** A finished task was opened again. */
   readonly reopened?: () => void;
+  /** An assistant wrote on the task where it stands (`waits`: only what it waits on), or the server did for its person. */
+  readonly wrote?: (id: string, waits: boolean) => void;
   /** The merged pull request that would finish the task now, if one would (src/tasks/prs.ts). */
   readonly mergedPr?: (id: string) => number | undefined;
 }
@@ -122,6 +124,7 @@ export class Tasks {
   readonly #ended: (id: string) => void;
   readonly #reopened: () => void;
   readonly #mergedPr: (id: string) => number | undefined;
+  readonly #wrote: (id: string, waits: boolean) => void;
   /** After what a person did to a task or a suggestion themselves: their apps have it before the answer, not at the next look. */
   readonly show: (userId: string) => void;
   /** What a card shows of each of a person's tasks, as last looked at (`shown`). */
@@ -153,6 +156,7 @@ export class Tasks {
     this.#ended = deps.ended ?? (() => undefined);
     this.#reopened = deps.reopened ?? (() => undefined);
     this.#mergedPr = deps.mergedPr ?? (() => undefined);
+    this.#wrote = deps.wrote ?? (() => undefined);
   }
 
   view(row: TaskRow): TaskView {
@@ -188,8 +192,37 @@ export class Tasks {
     if (input.sourceLink !== undefined) patch.sourceLink = input.sourceLink;
     if (!task.doneAt) Object.assign(patch, this.#marks(task, input, by));
     const next = this.#store.update(id, patch, this.#now())!;
+    if (by === "assistant" && !task.doneAt && (input.needsKind || input.proposedDone || input.waitingOn)) {
+      this.#wrote(id, !input.needsKind && !input.proposedDone);
+    }
     this.#changed();
     return this.view(next);
+  }
+
+  /**
+   * The checks an assistant may have said the task waits on have a result: that it waits is out of date, and what its
+   * session left to do (`todo`) stands again until the assistant says more.
+   */
+  checksCame(id: string, todo: string | null): void {
+    const task = this.#store.get(id);
+    if (!task || task.doneAt || !task.waitingOn || task.markedBy !== "assistant") return;
+    const marks = todo ? this.#marks(task, { needsKind: "review", needsText: todo }, "session") : { waitingOn: null, markedBy: null };
+    this.#store.update(id, marks, this.#now());
+    this.#changed();
+  }
+
+  /**
+   * The assistant that had the task's result did not get to look at it: it is its person's, as its session left it. One
+   * that left nothing says that (`text`), or nobody would know to look. `quietly`: its person knows.
+   */
+  handedOver(id: string, text: string, quietly: boolean): void {
+    const task = this.get(id);
+    if (!task || task.doneAt) return;
+    const { attention, activity } = task.status;
+    if ((attention === "news" || attention === "quiet") && !task.waitingOn && activity !== "watching")
+      this.#store.update(id, this.#marks(task, { needsKind: "review", needsText: text }, "server"), this.#now());
+    if (quietly) this.#told.add(id);
+    this.#changed();
   }
 
   /**
@@ -339,6 +372,7 @@ export class Tasks {
     if (!task || task.doneAt) return;
     this.#changed();
     this.#store.update(id, { ...this.#marks(task, { needsKind: "review", needsText: text }, "server"), waitingOn: task.waitingOn }, this.#now());
+    this.#wrote(id, false);
   }
 
   /**
@@ -409,7 +443,9 @@ export class Tasks {
     this.#changed();
     const patch = this.#marks(task, { needsKind: "review", needsText: text }, "server");
     this.#told.add(id);
-    return this.view(this.#store.update(id, patch, this.#now())!);
+    const row = this.#store.update(id, patch, this.#now())!;
+    this.#wrote(id, false);
+    return this.view(row);
   }
 
   /** Taken back by its person (「现在看」): its park ends, and so does one whose time came. */

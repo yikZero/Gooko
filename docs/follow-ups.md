@@ -56,7 +56,8 @@ worktrees), or for every PR, which the person chooses once.
   Gooko looks for open PRs on the session's branches and takes them up by itself (`#takeUp`), and one its badge shows as
   open is taken up when the badge is read: so also the PRs open when it was switched on. A draft is taken up too: its
   failing checks and conflicts are handed over, what people wrote on it once it is ready for review. A task can so end
-  its turn after a push and need not wait for CI, which the tools' descriptions tell it. Never one another account opened (a colleague's branch checked out to review), nor one the person stopped
+  its turn after a push and need not wait for CI, which the tools' descriptions tell it (nor need one that is not
+  followed: [the checks of a pull request](#the-checks-of-a-pull-request)). Never one another account opened (a colleague's branch checked out to review), nor one the person stopped
   following (`declined`: by the switch or `unfollow_pr`) until they turn it on again; `unfollow_pr` without an address
   is a no to all of the session's (`declinedAll`), as the PR may have been opened a moment ago. What is on a PR a day old at most
   is news, as reviews may have come while the turn that opened it ran. The agent is told not to ask
@@ -109,6 +110,37 @@ worktrees), or for every PR, which the person chooses once.
 - **State**: `pr-follow:<session>` in the kv table, with `on: true` or `on: false` written out. A state from before
   following was opt-in (no `on`) is upgraded once at start: followed if it had looked at a PR and was not switched off,
   otherwise not. A followed state from before PRs were chosen one by one (no `approved`) follows the PRs it had looked at.
+
+## Whose a stopped task is
+
+A stopped task nobody works on is on its person's list. A run an assistant handed out is that assistant's first: one row
+of `hand_backs` (`src/tasks/hand-backs.ts`), written from the answer that decides the wake (`evaluateSessionSettlement`).
+
+- **While it stands**, the task is neither its person's turn nor notified; its row says it is with the assistant, and
+  spins only while that is in a turn about it.
+- **It ends** when the session runs again or the task is finished, when the assistant writes on the task whose move it
+  is, and when the turn that read the result ends, unless a command of that assistant will start the next one. What the
+  session left to do then stands.
+- **The assistant never got to it**: its turn broke off, or nobody read the result for 30 minutes (the wait for checks
+  does not count, and a turn that reads it is not cut short). Its person is notified, once.
+- **Never handed back**: a question, a sign-in that expired, and a run whose failures no longer wake its assistant.
+
+## The checks of a pull request
+
+Every open pull request of an open task has its checks read, followed or not (`src/sessions/checks-watch.ts`): every
+minute while some run, else every 3 minutes, and when a task is handed back or a turn of its assistant ends, so a merge
+finishes its task within that time. One small query covers all of them (`src/projects/pr-checks.ts`).
+
+- **Which checks count** is GitHub's to say: those of the branch's protection, of the rules as they hold for this
+  account, and those a check itself is marked as. Without any, all but the project's `prFollow.ignoredChecks`.
+- **A result** is all of those passed, or one failed, on one commit; also a conflict, as GitHub starts no checks on one;
+  and after an hour without either, that. Each is told once per commit and result (table `pr_checks`).
+- **Who is told** is one party. A failure or a conflict of a followed pull request: its session. Else the assistant
+  that has the task (above), passed or failed. Else nobody: a check that failed,
+  or a conflict, puts the task on its person's list, naming it, without a notification. So does one its session was not
+  told of within the hour (it is woken only so often a day); until then the row says it.
+- **With the result**: a task that is handed back while its checks run wakes its assistant once they have a result, or
+  after 10 minutes without. A failed run and a question do not wait.
 
 ## Daily notification limit
 

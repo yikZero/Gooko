@@ -10,6 +10,8 @@ export interface NotesBackgroundSourceDeps {
   readonly isRunning: (conversationId: string) => boolean;
   /** True while sibling follow-up delegations are still active so non-urgent results wait for the batch. */
   readonly waitingForBatch: (conversationId: string) => boolean;
+  /** The tasks whose results are not to wake it yet: their pull request's checks run (src/tasks/hand-backs.ts). */
+  readonly held?: (conversationId: string) => readonly string[];
   /** Called right when notes are claimed for a wake turn (clears batch tracking). */
   readonly onBeforeClaim: (conversationId: string) => void;
   /** Called once delivered notes are marked delivered in SQLite so dock pending notes refresh. */
@@ -64,7 +66,7 @@ export class NotesBackgroundSource implements BackgroundSource {
   #hasActionableNotes(conversationId: string): boolean {
     const row = this.#deps.store.conversation(conversationId);
     if (!row || row.status === "archived" || (row.kind !== "main" && row.kind !== "assistant")) return false;
-    return this.#deps.store.hasUnclaimedActionNotes(conversationId);
+    return this.#deps.store.hasUnclaimedActionNotes(conversationId, this.#deps.held?.(conversationId));
   }
 
   pending(conversationId: string): boolean {
@@ -94,7 +96,7 @@ export class NotesBackgroundSource implements BackgroundSource {
     if (!row || row.status === "archived" || (row.kind !== "main" && row.kind !== "assistant")) return undefined;
     if (!this.pending(conversationId)) return undefined;
     this.#schedule.delete(conversationId);
-    const handed = takeNotes(this.#deps.store, this.#deps.isRunning, row, true);
+    const handed = takeNotes(this.#deps.store, this.#deps.isRunning, row, true, this.#deps.held?.(conversationId));
     if (!handed.text || handed.ids.length === 0) return undefined;
     this.#deps.onBeforeClaim(conversationId);
     const hasCards = Boolean(handed.cards?.length);

@@ -85,6 +85,8 @@ import {
 import { applyMigrations, openableVersion } from "./store-migrations.ts";
 import * as noteStore from "./store-notes.ts";
 import * as windows from "./store-windows.ts";
+import { TaskChecks } from "./tasks/checks.ts";
+import { SqliteHandBackRows } from "./tasks/hand-back-rows.ts";
 import { TaskPrs } from "./tasks/prs.ts";
 import { TASK_COLUMNS, TaskStore } from "./tasks/store.ts";
 import { Suggestions } from "./tasks/suggestions.ts";
@@ -194,6 +196,8 @@ export class Store {
   readonly methodUse: MethodUse;
   readonly tasks: TaskStore; // the sessions as tasks (src/tasks/tasks.ts works on it)
   readonly prs: TaskPrs; // which pull requests each of them has
+  readonly checks: TaskChecks; // and how the checks of those stand
+  readonly handBacks: SqliteHandBackRows; // whose a task is that stopped (src/tasks/hand-backs.ts)
   readonly suggestions: Suggestions;
   readonly openTurns: OpenTurns;
   readonly attention: AttentionStore;
@@ -386,6 +390,8 @@ export class Store {
     this.methodUse = new MethodUse(this.#db);
     this.tasks = new TaskStore(this.#db);
     this.prs = new TaskPrs(this.#db);
+    this.checks = new TaskChecks(this.#db);
+    this.handBacks = new SqliteHandBackRows(this.#db);
     this.prs.onRecorded = (id, pr) => this.searchIndex.upsertConversationPr(id, pr);
     this.openTurns = new OpenTurns(this.#db);
     this.suggestions = new Suggestions({ db: this.#db, taskOfSource: (userId, key, since) => this.tasks.ofSource(userId, key, since) });
@@ -722,8 +728,8 @@ export class Store {
    * message carrying them is stored (`markNotesDelivered`); a claim that was never stored (aborted, cleared, crashed)
    * expires after `expireMs` and the notes are handed over again.
    */
-  claimNotes(conversationId: string, expireMs = 10 * 60_000, claim = true): noteStore.NoteRow[] {
-    return noteStore.claimNoteRows(this.#db, conversationId, expireMs, claim);
+  claimNotes(conversationId: string, expireMs = 10 * 60_000, claim = true, except: readonly string[] = []): noteStore.NoteRow[] {
+    return noteStore.claimNoteRows(this.#db, conversationId, expireMs, claim, except);
   }
 
   setSessionFile(id: string, sessionFile: string): void {
@@ -736,8 +742,8 @@ export class Store {
   handedSessionRuns(conversationId: string, afterSeq: number): noteStore.RunNoteDetails[] {
     return noteStore.handedSessionRunRows(this.#db, conversationId, afterSeq);
   }
-  hasUnclaimedActionNotes(conversationId: string, expireMs = 10 * 60_000): boolean {
-    return noteStore.hasUnclaimedActionNoteRows(this.#db, conversationId, expireMs);
+  hasUnclaimedActionNotes(conversationId: string, exceptSubjects: readonly string[] = []): boolean {
+    return noteStore.hasUnclaimedActionNoteRows(this.#db, conversationId, 10 * 60_000, exceptSubjects);
   }
   demoteNotesToInfo(ids: readonly number[]): void {
     noteStore.demoteNotesToInfoRows(this.#db, ids);

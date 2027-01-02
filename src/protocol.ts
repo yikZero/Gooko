@@ -1014,7 +1014,7 @@ export interface TaskInfo {
   readonly summary?: string;
   readonly attention: TaskAttention;
   readonly reason: TaskReason;
-  /** Where it stands in a few words (`handing_back`: to the assistant whose list it is on). */
+  /** Where it stands in a few words (`handing_back`: with the assistant whose list it is on). */
   readonly word: TaskWord;
   /** What its row says under the title. */
   readonly row: TaskRowText;
@@ -1027,7 +1027,7 @@ export interface TaskInfo {
    */
   readonly line?: string;
   /**
-   * `running`: what keeps it busy (`jobs`: it waits for a background command; `handing_back`: its result is on its way to the assistant). `idle`: what it waits for
+   * `running`: what keeps it busy (`jobs`: it waits for a background command; `handing_back`: its result is with the assistant, to look at first). `idle`: what it waits for
    * as the server sees it: `watching` while a follow-up about it looks for something, `checks` while its pull request's
    * checks run, `pr` while that is open.
    */
