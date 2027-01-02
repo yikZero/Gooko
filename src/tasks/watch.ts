@@ -46,11 +46,15 @@ const CHECKS_NAMED = 3;
 function badLine(language: ClientLanguage | undefined, { failed: names, conflicts }: NonNullable<ChecksStand["bad"]>): string {
   const shown = names.slice(0, CHECKS_NAMED);
   const more = names.length - shown.length;
-  if (!shown.length) return say(language, `PR #${conflicts[0]} has conflicts`, `PR #${conflicts[0]} 有冲突`);
+  if (!shown.length) {
+    const several = conflicts.length > 1;
+    const numbers = (between: string) => conflicts.map((n) => `#${n}`).join(between);
+    return say(language, `${several ? "PRs" : "PR"} ${numbers(", ")} ${several ? "have" : "has"} conflicts`, `PR ${numbers("、")} 有冲突`);
+  }
   return say(
     language,
-    `Checks failed: ${shown.join(", ")}${more ? ` and ${more} more` : ""}`,
-    `检查未通过：${shown.join("、")}${more ? ` 等 ${names.length} 项` : ""}`,
+    `${names.length > 1 ? "Checks" : "Check"} failed: ${shown.join(", ")}${more ? ` and ${more} more` : ""}`,
+    `检查失败：${shown.join("、")}${more ? ` 等 ${names.length} 项` : ""}`,
   );
 }
 
@@ -127,7 +131,7 @@ export function sessionFactsOf(
     pendingQuestions,
     unread: row.unread,
     checksPending: checks ? checks.pending : tone === "pending",
-    prOpen: checks ? !checks.pending && !checks.bad : tone === "open",
+    prOpen: checks ? checks.ready : tone === "open",
     ...(checks?.bad ? { [checks.bad.forSession ? "checksToFix" : "checksFailed"]: badLine(clientUiLanguage(store, row.userId), checks.bad) } : {}),
     followUp: store.tasks.followUpOf(id),
     ...handed,
@@ -137,12 +141,12 @@ export function sessionFactsOf(
 /**
  * The notification of a task that newly needs its person, or undefined when this change tells them nothing new: once
  * on entering `blocked` and once on entering `yours`, never for news, parked, quiet, a result ready to finish (it
- * waits on the list). A park whose time came is told by the watch when
+ * waits on the list; `returned`: unless the assistant that had it never looked). A park whose time came is told by the watch when
  * it ends it (`woke`), not here; a follow-up's result was told by its own note. `reported`: the assistant that opened it
  * has looked at its result, and its reply is the one notification. The body starts with why, as the task list
  * words it, so it reads on its own under the task's title.
  */
-export function taskNotification(home: GookoHome, store: Store, transition: TaskTransition, reported = false): PushNotifyEvent | undefined {
+export function taskNotification(home: GookoHome, store: Store, transition: TaskTransition, reported = false, returned = false): PushNotifyEvent | undefined {
   const { task, from } = transition;
   // A task just made says nothing yet; what was already so at the last start is not news; nor is what its person did.
   if (from === undefined || reported || transition.byPerson || transition.told || task.status.silent) return undefined;
@@ -159,7 +163,9 @@ export function taskNotification(home: GookoHome, store: Store, transition: Task
           // assistant wrote on the task (no card in the session) is not.
           reason === "question" && task.needsKind === "input"
           ? words("Needs your answer", "等你回答")
-          : undefined;
+          : reason === "ready" && returned
+            ? words("Can be marked as done", "可完成")
+            : undefined;
   return status ? taskEvent(home, store, task, status, line) : undefined;
 }
 
@@ -221,6 +227,8 @@ export class TaskWatch {
   /** Each person's tasks stopped on them at the last look (what the app icon's count adds to the unread chats). */
   readonly #blocked = new Map<string, number>();
   readonly #badge: AppBadge | undefined;
+  /** Tasks back with their person whose assistant did not get to tell them. */
+  readonly #returned = new Set<string>();
   /** Sessions that ran since their tasks were last looked at: a turn that ended where the last one did is news all the same. */
   readonly #ranSince = new Set<string>();
   readonly #listeners = new Set<(userId: string, tasks: readonly TaskView[], suggestions: readonly SuggestionRow[]) => void>();
@@ -259,6 +267,7 @@ export class TaskWatch {
       now: Date.now,
       unread: (assistant, task) => store.pendingNoteSubjects(assistant, { actionOnly: true }).includes(task),
       working: (assistant) => atWork(host, assistant),
+      there: (assistant) => store.conversation(assistant)?.status === "ready",
       awaitsJob: (assistant) => {
         const row = store.conversation(assistant);
         return row !== undefined && this.commands?.awaited(row) === true;
@@ -270,7 +279,8 @@ export class TaskWatch {
       returned: ({ task, assistant }, quietly) => {
         const row = store.conversation(assistant);
         const name = row?.title ?? "Gooko";
-        const text = say(row && clientUiLanguage(store, row.userId), `${name} didn’t get to this result`, `${name} 没看完这份结果`);
+        const text = say(row && clientUiLanguage(store, row.userId), `${name} didn’t finish reviewing this`, `「${name}」没有看完结果`);
+        if (!quietly) this.#returned.add(task);
         this.tasks.handedOver(task, text, quietly);
       },
       changed: () => this.later(),
@@ -559,11 +569,12 @@ export class TaskWatch {
         // Set aside until a time that came while its session runs: told once it stops, when its park is ended; and
         // one whose park just ended is told that way (below), once.
         if (transition.task.parkedAt || woke.some((task) => task.id === transition.task.id)) continue;
-        const event = taskNotification(this.#home, this.#store, transition, this.handBacks.over(transition.task.id));
+        const event = taskNotification(this.#home, this.#store, transition, this.handBacks.over(transition.task.id), this.#returned.has(transition.task.id));
         // A session's task follows the person's switch for hearing from sessions (the one its questions obey).
         if (event?.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
         if (event) this.#notify(event);
       }
+      for (const task of tasks) this.#returned.delete(task.id);
       // Set aside until the same moment (most often a morning's nine o'clock), they come back as one notification. One
       // that is stopped on its person is told by itself: what it asks would be lost in a list of titles.
       const together: PushNotifyEvent[] = [];
@@ -593,6 +604,8 @@ export class TaskWatch {
     for (const row of this.#store.tasks.list(userId)) {
       if (!row.parkedAt) continue;
       const task = this.tasks.view(row);
+      // Their own time for it came: it is theirs again, whoever has it.
+      if (parkDue(task, now)) this.handBacks.clear(task.id);
       if (task.status.attention === "blocked") {
         const back = this.tasks.needsPerson(task.id);
         // Its time came, and it stands as it was set aside: that is told, not that it stopped.

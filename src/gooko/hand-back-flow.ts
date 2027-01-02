@@ -3,9 +3,11 @@
 import { contain } from "../contain.ts";
 import type { SettledRun } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
+import { log } from "../log.ts";
 import type { fetchPrChecks } from "../projects/pr-checks.ts";
 import { ChecksWatch } from "../sessions/checks-watch.ts";
 import { sessionWorktreeList } from "../sessions/lifecycle.ts";
+import type { PrFollower } from "../sessions/pr-follow.ts";
 import type { PrLook } from "../sessions/pr-look.ts";
 import type { ConversationRow, NotePriority, Store } from "../store.ts";
 import type { TaskWatch } from "../tasks/watch.ts";
@@ -15,7 +17,8 @@ interface HandBackFlowDeps {
   readonly home: GookoHome;
   readonly store: Store;
   readonly tasks: TaskWatch;
-  readonly look: Pick<PrLook, "look" | "sure">;
+  readonly look: Pick<PrLook, "look" | "surely">;
+  readonly follower: Pick<PrFollower, "takeUp">;
   readonly fetch?: typeof fetchPrChecks;
   readonly draining: () => boolean;
   /** Hands an assistant the result of `task` that waits for it, with the others handed out in the same turn. */
@@ -26,8 +29,8 @@ interface HandBackFlowDeps {
 export class HandBackFlow {
   readonly #deps: HandBackFlowDeps;
   readonly #checks: ChecksWatch;
-  /** Sessions at what is on their pull request while their assistant waits for it: it hears of them when they are done. */
-  readonly #fixing = new Set<string>();
+  /** Sessions that take up what is on their pull request while their assistant waits, with the notes of what they had done: out of date now. */
+  readonly #fixing = new Map<string, readonly number[]>();
 
   constructor(deps: HandBackFlowDeps) {
     this.#deps = deps;
@@ -36,6 +39,7 @@ export class HandBackFlow {
       home,
       store,
       look,
+      takeUp: (task) => deps.follower.takeUp(task),
       ...(deps.fetch ? { fetch: deps.fetch } : {}),
       handBacks: tasks.handBacks,
       sync: () => contain("task", "keeping tasks in step", () => tasks.sync()),
@@ -65,7 +69,7 @@ export class HandBackFlow {
 
   /** The tasks an assistant is not to be woken for yet. */
   held(assistant: string): string[] {
-    return [...this.#deps.tasks.handBacks.waiting(assistant), ...this.#fixing];
+    return this.#deps.tasks.handBacks.waiting(assistant);
   }
 
   /** The result of a session's run is its assistant's to look at. `holds`: with that of its pull request's checks, if some run. */
@@ -91,21 +95,41 @@ export class HandBackFlow {
 
   /**
    * A session takes up what is on its pull request (or that did not begin: `taken` false). While its assistant waits
-   * for that, the run is part of the work it handed out, and reports back.
+   * for that, the run is part of the work it handed out, and reports back; what it reported before wakes nobody.
    */
   fixes(id: string, taken: boolean): void {
-    if (taken ? !this.#deps.tasks.handBacks.held(id) : !this.#fixing.has(id)) return;
-    if (taken) this.#fixing.add(id);
-    else this.#fixing.delete(id);
-    this.#deps.store.setFollowUp(id, taken);
+    const { store, tasks } = this.#deps;
+    const row = store.conversation(id);
+    const before = this.#fixing.get(id);
+    if (!row || (taken ? !tasks.handBacks.held(id) : !before)) return;
+    if (taken) {
+      const notes = store.claimNotes(row.ownerConversation, undefined, false).filter((note) => note.subject === id && note.priority === "action");
+      const ids = notes.map((note) => note.id);
+      this.#fixing.set(id, ids);
+      store.setNotePriority(ids, "info");
+      store.setFollowUp(id, true);
+      return;
+    }
+    this.#fixing.delete(id);
+    store.setNotePriority(before ?? [], "action");
+    store.setFollowUp(id, false);
+    // Its turn had begun, which took the task off its assistant.
+    if (!tasks.handBacks.held(id)) this.handBack(row, false);
+    if (!this.held(row.ownerConversation).includes(id)) this.#deps.wake(row.ownerConversation, id);
   }
 
   /** An assistant's turn ended: the tasks it looked at go on to their person, unless it said otherwise. */
   async assistantEnded(row: ConversationRow, run: SettledRun, byPerson: boolean): Promise<void> {
-    const failed = run.aborted || run.exited || Boolean(lastAssistantFromEntries(this.#deps.store.entries(row.id, 30), run.fromSeq)?.error);
-    const how = byPerson ? "stopped" : failed ? "failed" : "done";
-    // No more requests while the server stops.
-    if (this.#deps.draining()) this.#deps.tasks.handBacks.turnEnded(row.id, how);
-    else await this.#checks.assistantEnded(row.id, how);
+    const { store, tasks, draining } = this.#deps;
+    try {
+      const failed = run.aborted || run.exited || Boolean(lastAssistantFromEntries(store.entries(row.id, 30), run.fromSeq)?.error);
+      const how = byPerson ? "stopped" : failed ? "failed" : "done";
+      const looked = tasks.handBacks.looked(row.id);
+      // No more requests while the server stops.
+      if (draining()) tasks.handBacks.turnEnded(looked, how);
+      else await this.#checks.assistantEnded(row.id, looked, how);
+    } catch (error) {
+      log.error("task", "handing tasks on failed", { conversation: row.id, error });
+    }
   }
 }

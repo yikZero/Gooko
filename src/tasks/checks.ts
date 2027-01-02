@@ -8,6 +8,8 @@ export interface ChecksRow extends ChecksVerdict {
   readonly head: string;
   /** When this commit was first seen. */
   readonly since: number;
+  /** When this verdict was first read of it. */
+  readonly at: number;
   /** The result its assistant heard of (`resultKey`). */
   readonly told?: string;
 }
@@ -31,7 +33,9 @@ export class TaskChecks {
   record(url: string, head: string, verdict: ChecksVerdict, now: number): boolean {
     const before = this.of(url);
     const { told: _told, ...was } = before ?? {};
-    const state = JSON.stringify({ ...verdict, head, since: before?.head === head ? before.since : now } satisfies ChecksRow);
+    const same = before?.head === head ? before : undefined;
+    const at = same?.verdict === verdict.verdict ? same.at : now;
+    const state = JSON.stringify({ ...verdict, head, since: same?.since ?? now, at } satisfies ChecksRow);
     if (before && JSON.stringify({ ...was }) === state) return false;
     this.#db.prepare("INSERT INTO pr_checks (key, state) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET state = excluded.state").run(prKey(url), state);
     return true;

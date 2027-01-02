@@ -745,8 +745,8 @@ export class Store {
   hasUnclaimedActionNotes(conversationId: string, exceptSubjects: readonly string[] = []): boolean {
     return noteStore.hasUnclaimedActionNoteRows(this.#db, conversationId, 10 * 60_000, exceptSubjects);
   }
-  demoteNotesToInfo(ids: readonly number[]): void {
-    noteStore.demoteNotesToInfoRows(this.#db, ids);
+  setNotePriority(ids: readonly number[], priority: noteStore.NotePriority): void {
+    noteStore.setNotePriorityRows(this.#db, ids, priority);
   }
 
   /** Undelivered notes waiting to be handed to this conversation (read-only view for client queue dock). */

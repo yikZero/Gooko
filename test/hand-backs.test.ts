@@ -75,15 +75,38 @@ function setup(t: TestContext, name: string) {
     };
     const flow = new HandBackFlow({
       ...{ home, store, tasks: watch, draining: () => false, noteTo },
-      look: { look: async () => true, sure: () => true },
-      fetch: async (urls) => new Map(urls.flatMap((url) => (github.get(url) ? [[url, github.get(url)!] as const] : []))),
+      look: {
+        look: async () => true,
+        // The list of a task's pull requests is whole only some time after its turn.
+        surely: async () => {
+          whole = true;
+        },
+      },
+      follower: {
+        takeUp: async (id) => {
+          if (!follows) return;
+          for (const { url } of store.prs.of(id)) {
+            const state = loadFollowState(store, id);
+            if (!state.on) writeFollowState(store, id, { ...state, on: true, approved: [url], prs: { [url]: { ids: [], head: "aaa" } } });
+          }
+        },
+      },
+      fetch: async (urls) => {
+        await slow;
+        const found = (url: string) => (answers ? github.get(url) : undefined);
+        return new Map(urls.flatMap((url) => (found(url) ? [[url, found(url)!] as const] : [])));
+      },
       wake: (assistant) => source.noteArrived(assistant),
     });
-    const answered = { sure: () => true, want: () => undefined, turnStarted: () => undefined, look: async () => true };
+    const answered = { sure: () => whole, want: () => undefined, turnStarted: () => undefined, look: async () => true };
     watch.prs = answered;
     return { watch, source, flow, noteTo };
   };
   const github = new Map<string, PrChecksRead>();
+  let answers = true;
+  let slow: Promise<void> | undefined;
+  let whole = true;
+  let follows = false;
   let live = open();
   t.after(() => {
     live.watch.stop();
@@ -110,7 +133,7 @@ function setup(t: TestContext, name: string) {
     live.watch.listChanged([{ id, kind: id.startsWith("s") ? "session" : "main", running: now }]);
   };
   return {
-    ...{ store, sent, github },
+    ...{ store, sent, github, look },
     /** A session of Moko's, or its person's own, on a branch. */
     session: (id: string, origin: "gooko" | "owner" = "gooko") => {
       const workspaces = [{ name: "app", path: join(root, id), repo: root, branch: id, worktree: true, git: true }];
@@ -124,7 +147,9 @@ function setup(t: TestContext, name: string) {
       store.prs.record(id, { number, url: urlOf(number), state: "OPEN", draft: false, headSha: over.head ?? "aaa" }, "worked");
     },
     /** A whole turn of a session, ending on a to-do, or in an error. */
-    works: async (id: string, end: { todo?: string; error?: string; by?: CommandActor } = {}) => {
+    works: async (id: string, end: { todo?: string; error?: string; ready?: string; by?: CommandActor } = {}) => {
+      // Handed out again each time, unless its person wrote.
+      if (!end.by) store.setFollowUp(id, true);
       list(id, true);
       look();
       const fromSeq = store.lastSeq(id);
@@ -134,6 +159,7 @@ function setup(t: TestContext, name: string) {
         entry({ role: "user", content: [{ type: "text", text: "go" }] }),
         entry({ role: "assistant", content: [{ type: "text", text: "Done." }, ...wrapped], ...failed }),
       ]);
+      if (end.ready) live.watch.tasks.update(id, { proposedDone: true, doneNote: end.ready }, "session");
       running.delete(id);
       const ended = run(fromSeq, end.by ?? { kind: "assistant", conversationId: TEST_MAIN });
       live.watch.settled(id, ended);
@@ -178,7 +204,32 @@ function setup(t: TestContext, name: string) {
       live.source.noteArrived(TEST_MAIN);
     },
     personWrites: (id: string) => list(id, true),
-    fixes: (id: string) => live.flow.fixes(id, true),
+    fixes: (id: string, taken = true) => live.flow.fixes(id, taken),
+    offline: (is: boolean) => {
+      answers = !is;
+    },
+    notWhole: () => {
+      whole = false;
+    },
+    followsAll: () => {
+      follows = true;
+    },
+    /** Its turn is over, and the next one runs before GitHub answered for it: that comes with the call of what this returns. */
+    endsSlowly: (over: Partial<SettledRun> = {}) => {
+      const github = Promise.withResolvers<void>();
+      slow = github.promise;
+      running.delete(TEST_MAIN);
+      look();
+      const ended = live.flow.assistantEnded(store.conversation(TEST_MAIN)!, run(store.lastSeq(TEST_MAIN), { kind: "system" } as CommandActor, over), false);
+      slow = undefined;
+      return async () => {
+        github.resolve();
+        await ended;
+        look();
+      };
+    },
+    park: (id: string, ms: number) => live.watch.tasks.park(id, Date.now() + ms),
+    gone: () => store.setStatus(TEST_MAIN, "archived"),
     at: (id: string) => placeOf(id),
   };
   function placeOf(id: string): string {
@@ -262,14 +313,15 @@ test("a run that failed is its assistant's too, but for a login that is over and
   await h.ends();
   assert.deepEqual([h.at(id), h.sent.length], ["blocked: overloaded", 0]);
   for (let again = 0; again < 2; again += 1) {
-    h.store.setFollowUp(id, true);
     await h.works(id, { error: "overloaded" });
+    if (!again) h.woken();
+    if (!again) await h.ends();
   }
   assert.deepEqual([h.at(id), h.sent.length], ["blocked: overloaded", 1], "its assistant is not woken any more");
 
   const login = h.session("s2");
   await h.works(login, { error: "OAuth refresh failed for anthropic: invalid_grant" });
-  assert.deepEqual([h.at(login).startsWith("blocked"), h.sent.length], [true, 2]);
+  assert.deepEqual([h.at(login).startsWith("blocked"), h.sent.length, h.woken()], [true, 2, undefined]);
 });
 
 test("an assistant that never looks, or whose turn breaks off, leaves no task behind", async (t) => {
@@ -298,7 +350,7 @@ test("an assistant that never looks, or whose turn breaks off, leaves no task be
   // Its session left nothing to do: that nobody looked has to say so itself.
   await h.works(bare);
   await h.later(LIMIT_MS);
-  assert.deepEqual([h.at(bare), h.sent.at(-1)?.body], ["yours: Moko 没看完这份结果", "等你查看：Moko 没看完这份结果"]);
+  assert.deepEqual([h.at(bare), h.sent.at(-1)?.body], ["yours: 「Moko」没有看完结果", "等你查看：「Moko」没有看完结果"]);
 });
 
 test("a result waits for its pull request's checks, and both wake the assistant once", async (t) => {
@@ -323,7 +375,7 @@ test("a result waits for its pull request's checks, and both wake the assistant 
   await h.ends();
   // Nobody is told again of the same result; its person sees what failed, without a sound.
   await h.later(5 * MIN);
-  assert.deepEqual([h.woken(), h.at(id), h.sent.length], [undefined, "yours: 检查未通过：test", 0]);
+  assert.deepEqual([h.woken(), h.at(id), h.sent.length], [undefined, "yours: 检查失败：test", 0]);
 });
 
 test("checks that take longer than the wait: the assistant gets the result without them, and is woken for them after", async (t) => {
@@ -375,6 +427,7 @@ test("the assistant merges in the same turn: the task is done, never first its p
   h.pr(id, 7, { checks: [check("test", "SUCCESS")] });
   await h.works(id, { todo: "决定是否合并" });
   assert.match(h.woken() ?? "", /checks passed/);
+  h.notWhole();
   h.github.set(urlOf(7), ghPr(7, { state: "MERGED", endedAt: Date.now() + 1 }));
   const meanwhile = await h.ends();
   assert.deepEqual([meanwhile[id], h.at(id), h.sent.length], [WITH_MOKO, "done: PR #7 已合并", 0]);
@@ -390,7 +443,7 @@ test("a pull request of its person's own: what failed is on their list without a
   assert.equal(h.at(id), CHECKS);
   h.pr(id, 7, { checks: [check("test", "FAILURE")] });
   await h.later(MIN);
-  assert.deepEqual([h.at(id), h.woken(), h.sent], ["yours: 检查未通过：test", undefined, []]);
+  assert.deepEqual([h.at(id), h.woken(), h.sent], ["yours: 检查失败：test", undefined, []]);
   h.pr(id, 7, { head: "bbb", checks: [check("test", "SUCCESS"), check("docs", "PENDING")] });
   await h.later(MIN);
   assert.deepEqual([h.at(id), h.woken(), h.sent], ["quiet: pr", undefined, []]);
@@ -404,9 +457,9 @@ test("a failure its session is about to fix is on the row meanwhile, and on its 
   await h.works(id, { by: { kind: "owner" } });
   await h.later(MIN);
   h.store.setUnread(id, false);
-  assert.equal(h.at(id), "quiet: 检查未通过：test");
+  assert.equal(h.at(id), "quiet: 检查失败：test");
   await h.later(LATE_MS);
-  assert.deepEqual([h.at(id), h.sent], ["yours: 检查未通过：test", []]);
+  assert.deepEqual([h.at(id), h.sent], ["yours: 检查失败：test", []]);
   // A conflict keeps it from merging too, and no check says so.
   const other = h.session("s2", "owner");
   h.pr(other, 8, { mergeable: "CONFLICTING" });
@@ -435,4 +488,107 @@ test("a failure on a followed pull request is its session's: the assistant hears
   assert.match(h.woken() ?? "", /required checks passed/);
   await h.ends();
   assert.equal(h.at(id), "yours: 修好了，决定是否合并");
+});
+
+test("two pull requests, one failed and one running: the failure is told once, and the other when it is over", async (t) => {
+  const h = setup(t, "hand-back-two-prs");
+  const id = h.session("s1");
+  h.pr(id, 7, { checks: [check("test", "FAILURE")] });
+  h.pr(id, 8, { checks: [check("test", "PENDING")] });
+  await h.works(id, { todo: "看两个 PR" });
+  assert.match(h.woken() ?? "", /#8[^\n]*still running[\s\S]*#7[^\n]*checks failed/);
+  await h.ends();
+  await h.later(3 * MIN);
+  assert.deepEqual([h.woken(), h.at(id)], [undefined, CHECKS]);
+  h.pr(id, 8, { checks: [check("test", "SUCCESS")] });
+  await h.later(MIN);
+  assert.match(h.woken() ?? "", /#8[^\n]*passed/);
+  await h.ends();
+  assert.deepEqual([h.woken(), h.at(id)], [undefined, "yours: 检查失败：test"]);
+});
+
+test("GitHub does not answer for a new commit: the task is with its assistant only so long, and that is woken only so often", async (t) => {
+  const h = setup(t, "hand-back-offline");
+  const id = h.session("s1");
+  h.pr(id, 7, { checks: [check("test", "SUCCESS")] });
+  await h.later(3 * MIN);
+  h.offline(true);
+  h.pr(id, 7, { head: "bbb" });
+  await h.works(id, { todo: "看一下" });
+  let wakes = 0;
+  for (let i = 0; i < 6; i += 1) {
+    await h.later(31 * MIN);
+    if (!h.woken()) continue;
+    wakes += 1;
+    await h.ends();
+  }
+  assert.deepEqual([wakes, h.at(id)], [2, "yours: 看一下"]);
+});
+
+test("the next turn begins before GitHub answered: each turn's end decides of what that turn read", async (t) => {
+  const h = setup(t, "hand-back-overlap");
+  const [first, second] = [h.session("s1"), h.session("s2")];
+  h.pr(h.session("s3"), 7, { checks: [check("test", "SUCCESS")] });
+  await h.works(first, { todo: "看 1" });
+  h.woken();
+  const broke = h.endsSlowly({ exited: true });
+  await h.works(second, { todo: "看 2" });
+  assert.match(h.woken() ?? "", /s2/);
+  await broke();
+  assert.deepEqual([h.at(first), h.at(second)], ["yours: 看 1", `${WITH_MOKO} (turns)`]);
+  const done = h.endsSlowly();
+  await h.later(MIN);
+  await h.works(second, { todo: "再看 2" });
+  assert.match(h.woken() ?? "", /s2/);
+  await done();
+  assert.equal(h.at(second), `${WITH_MOKO} (turns)`, "the turn before had read what stood then");
+  await h.ends();
+  assert.deepEqual([h.at(second), h.sent.length], ["yours: 再看 2", 1]);
+});
+
+test("a pull request followed by itself, just opened and failing: only its session is told", async (t) => {
+  const h = setup(t, "hand-back-taken-up");
+  h.followsAll();
+  const id = h.session("s1");
+  h.pr(id, 7, { mergeable: "CONFLICTING" });
+  await h.works(id, { todo: "看一下" });
+  assert.deepEqual([h.woken(), h.at(id)], [undefined, CHECKS]);
+  // Its session does not get to begin with it after all: what it had reported is handed over as it was.
+  h.fixes(id);
+  assert.equal(h.woken(), undefined);
+  h.personWrites(id);
+  h.look();
+  h.fixes(id, false);
+  assert.match(h.woken() ?? "", /s1/);
+});
+
+test("checks that fail after more than an hour are still the session's to fix first", async (t) => {
+  const h = setup(t, "hand-back-long-checks");
+  const id = h.session("s1", "owner");
+  h.pr(id, 7, { checks: [check("test", "PENDING"), check("docs", "FAILURE")] });
+  const seen = { ids: ["faaa:ci / docs@1"], head: "aaa" };
+  writeFollowState(h.store, id, { ...loadFollowState(h.store, id), on: true, approved: [urlOf(7)], prs: { [urlOf(7)]: seen } });
+  await h.works(id, { by: { kind: "owner" } });
+  h.store.setUnread(id, false);
+  await h.later(LATE_MS + 5 * MIN);
+  h.pr(id, 7, { checks: [check("test", "FAILURE"), check("docs", "FAILURE")] });
+  await h.later(MIN);
+  assert.equal(h.at(id), "quiet: 检查失败：test", "that it heard of another check does not count");
+});
+
+test("its time for a task came, or the assistant is gone: it is theirs again", async (t) => {
+  const h = setup(t, "hand-back-park");
+  const id = h.session("s1");
+  await h.works(id, { todo: "看一下" });
+  h.park(id, 10 * MIN);
+  assert.match(h.at(id), /^parked/);
+  await h.later(11 * MIN);
+  assert.deepEqual([h.at(id), h.sent.length], ["yours: 看一下", 1]);
+
+  const ready = h.session("s2");
+  await h.works(ready, { ready: "B 更快" });
+  assert.equal(h.at(ready), WITH_MOKO);
+  h.gone();
+  await h.later(MIN);
+  assert.deepEqual([h.at(ready), h.sent.at(-1)?.body], ["yours: B 更快", "可完成：B 更快"]);
 });

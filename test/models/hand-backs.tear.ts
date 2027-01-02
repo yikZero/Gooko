@@ -7,7 +7,7 @@
 // 2. Once everything is quiet no task is still with the assistant, and its person has a line on each to go by.
 // 3. One result of the checks wakes the assistant once, and a result held back for them wakes it not before.
 import { assert, type Choice, choice, host, test } from "@anomaly/tear/mbt";
-import { type HandBack, HandBacks, HOLD_MS, LATE_MS, LIMIT_MS } from "../../src/tasks/hand-backs.ts";
+import { type HandBack, HandBacks, HOLD_MS, LATE_MS, LIMIT_MS, type Looked } from "../../src/tasks/hand-backs.ts";
 
 const BUG = "a-broken-turn-keeps-the-task";
 const ASSISTANT = "main";
@@ -22,7 +22,9 @@ type Act =
   | { op: "checks"; task: Task; to: "run" | "over" }
   | { op: "assistant_wakes" }
   | { op: "assistant_writes"; task: Task; what: "needs" | "waits" }
-  | { op: "assistant_ends"; how: "done" | "failed" | "stopped" }
+  | { op: "assistant_ends"; how: "done" | "failed" | "stopped"; job: boolean }
+  | { op: "github_answers" }
+  | { op: "assistant_goes_on" }
   | { op: "minutes"; n: number }
   | { op: "restart" }
   | { op: "all_quiet" };
@@ -42,6 +44,8 @@ interface Snap {
   readonly held: readonly Task[];
   readonly assistantWorks: boolean;
   readonly canWake: boolean;
+  readonly goesOn: boolean;
+  readonly ends: number;
   readonly broken: string | undefined;
 }
 
@@ -54,8 +58,11 @@ class World {
   now = 1_000_000;
   works = false;
   results = 0;
-  /** The process as it runs: what a restart forgets. */
-  ended: (() => void) | undefined;
+  /** Ends of its turns that wait for GitHub: what a restart forgets. */
+  ends: { readonly looked: Looked; readonly how: "done" | "failed" | "stopped" }[] = [];
+  /** A command of its own starts its next turn. */
+  job = false;
+  readonly handed = new Map<string, number>();
   broken: string | undefined;
   handBacks: HandBacks;
   readonly #bug: string | undefined;
@@ -77,12 +84,17 @@ class World {
       now: () => this.now,
       unread: (_assistant, task) => of(task).note,
       working: () => this.works,
-      awaitsJob: () => false,
+      there: () => true,
+      awaitsJob: () => this.job,
       checks: (task) => this.checksOf(task as Task),
       wake: (_assistant, task) => {
         if (!of(task).note) this.broken ??= `woken for ${task} without a result to read`;
+        if (this.checksOf(task as Task) === "waits" && this.now - (this.handed.get(task) ?? 0) < HOLD_MS)
+          this.broken ??= `woken for ${task} while its checks run`;
       },
       tell: (_assistant, task) => {
+        const { checks, told } = of(task);
+        if (checks.kind === "over" && told === checks.result) this.broken ??= `told of one result of ${task} twice`;
         of(task).note = true;
       },
       checksCame: ({ task, todo }) => {
@@ -127,6 +139,7 @@ class World {
       case "session_stops": {
         const todo = act.todo ? "todo" : null;
         Object.assign(this.tasks[act.task], { running: false, note: true, line: todo ?? undefined });
+        this.handed.set(act.task, this.now);
         this.handBacks.hand(act.task, ASSISTANT, todo, act.holds);
         if (act.holds) this.handBacks.checksRead(act.task);
         return;
@@ -150,7 +163,17 @@ class World {
       case "assistant_ends":
         this.works = false;
         if (act.how === "failed" && this.#bug === BUG) return;
-        this.handBacks.turnEnded(ASSISTANT, act.how);
+        this.job = act.job;
+        this.ends.push({ looked: this.handBacks.looked(ASSISTANT), how: act.how });
+        return;
+      case "github_answers": {
+        const end = this.ends.shift();
+        if (end) this.handBacks.turnEnded(end.looked, end.how);
+        return;
+      }
+      case "assistant_goes_on":
+        this.job = false;
+        this.works = true;
         return;
       case "minutes":
         for (let i = 0; i < act.n; i += 1) {
@@ -163,6 +186,8 @@ class World {
       case "restart":
         // The turn it was in is lost without an end, as on a crash.
         this.works = false;
+        this.job = false;
+        this.ends = [];
         this.handBacks = this.#open();
         // The first look of the server that starts.
         if (this.#bug !== BUG) this.handBacks.tick();
@@ -170,6 +195,8 @@ class World {
       case "all_quiet":
         // The assistant never comes back: no more wakes, no more ends.
         this.works = false;
+        this.job = false;
+        while (this.ends.length) this.step({ op: "github_answers" });
         for (const task of TASKS) this.tasks[task].running = false;
         this.step({ op: "minutes", n: (HOLD_MS + LATE_MS * 2 + LIMIT_MS * 2) / MIN });
         for (const id of TASKS) {
@@ -193,7 +220,7 @@ class World {
       if (row) this.stoppedOnce.add(id);
       if (!row) continue;
       if (row.until !== null && this.now >= row.until) this.broken ??= `${id} waits for its checks beyond its time`;
-      if (row.until === null && this.now - row.at > LIMIT_MS && !(this.works && !this.tasks[id].note))
+      if (row.until === null && this.now - row.at > LIMIT_MS && !((this.works || this.job) && !this.tasks[id].note))
         this.broken ??= `${id} lies with the assistant beyond the limit`;
     }
     const waiting = this.handBacks.waiting(ASSISTANT);
@@ -201,6 +228,8 @@ class World {
       running: TASKS.filter((task) => this.tasks[task].running),
       held: TASKS.filter((task) => this.handBacks.held(task)),
       assistantWorks: this.works,
+      goesOn: this.job && !this.works,
+      ends: this.ends.length,
       canWake: !this.works && TASKS.some((task) => this.tasks[task].note && !waiting.includes(task)),
       broken: this.broken,
     };
@@ -231,11 +260,13 @@ export default test<Act, { step: number }, { world: typeof world }>({
       choice<Act>({ op: "minutes", n: 31 }, 1),
       choice<Act>({ op: "restart" }, 1),
     ];
+    if (snap.ends) out.push(choice<Act>({ op: "github_answers" }, 5));
+    if (snap.goesOn) out.push(choice<Act>({ op: "assistant_goes_on" }, 3));
     if (snap.canWake) out.push(choice<Act>({ op: "assistant_wakes" }, 6));
     if (snap.assistantWorks) {
-      out.push(choice<Act>({ op: "assistant_ends", how: "done" }, 4));
-      out.push(choice<Act>({ op: "assistant_ends", how: "failed" }, 2));
-      out.push(choice<Act>({ op: "assistant_ends", how: "stopped" }, 1));
+      out.push(choice<Act>({ op: "assistant_ends", how: "done", job: false }, 4), choice<Act>({ op: "assistant_ends", how: "done", job: true }, 1));
+      out.push(choice<Act>({ op: "assistant_ends", how: "failed", job: false }, 2));
+      out.push(choice<Act>({ op: "assistant_ends", how: "stopped", job: false }, 1));
     }
     for (const task of TASKS) {
       if (snap.running.includes(task)) {

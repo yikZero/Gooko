@@ -218,8 +218,8 @@ export class Tasks {
   handedOver(id: string, text: string, quietly: boolean): void {
     const task = this.get(id);
     if (!task || task.doneAt) return;
-    const { attention, activity } = task.status;
-    if ((attention === "news" || attention === "quiet") && !task.waitingOn && activity !== "watching")
+    const { attention, activity, silent } = task.status;
+    if (silent || ((attention === "news" || attention === "quiet") && !task.waitingOn && activity !== "watching"))
       this.#store.update(id, this.#marks(task, { needsKind: "review", needsText: text }, "server"), this.#now());
     if (quietly) this.#told.add(id);
     this.#changed();

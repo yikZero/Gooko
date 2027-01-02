@@ -56,6 +56,8 @@ export interface HandBacksDeps {
   readonly unread: (assistant: string, task: string) => boolean;
   /** Whether the assistant is in a turn that goes on by itself. */
   readonly working: (assistant: string) => boolean;
+  /** Whether the assistant is still there: one can be deleted. */
+  readonly there: (assistant: string) => boolean;
   /** Whether a background command of the assistant's starts its next turn. */
   readonly awaitsJob: (assistant: string) => boolean;
   /** Where the checks of its open pull requests stand: to wait for, with a result nobody told the assistant, or neither. */
@@ -69,6 +71,12 @@ export interface HandBacksDeps {
   /** The task is its person's again without having been looked at. `quietly`: they know. */
   readonly returned: (row: HandBack, quietly: boolean) => void;
   readonly changed: () => void;
+}
+
+/** What a turn of an assistant's has read, and whether a command of its own starts the next one. */
+export interface Looked {
+  readonly rows: readonly HandBack[];
+  readonly goesOn: boolean;
 }
 
 export class HandBacks {
@@ -129,14 +137,24 @@ export class HandBacks {
     if (row && row.until !== null && this.#deps.checks(task) !== "waits") this.#goOn(row);
   }
 
-  /** A turn of the assistant's ended, and how its pull requests stand was read since. `failed`: it broke off; `stopped`: by its person. */
-  turnEnded(assistant: string, how: "done" | "failed" | "stopped"): void {
-    for (const row of this.#deps.rows.all()) {
-      if (row.assistant !== assistant || row.over || row.until !== null || this.#deps.unread(assistant, row.task)) continue;
-      // Already in its next turn: that one's end decides.
-      if (this.#deps.working(assistant)) return;
+  /** What the assistant's turn that ends now has read: asked before anything is waited for, as its next turn may read more. */
+  looked(assistant: string): Looked {
+    const { rows, now, unread, awaitsJob } = this.#deps;
+    const read = rows.all().filter((row) => row.assistant === assistant && !row.over && row.until === null && !unread(assistant, row.task));
+    // However long it looked, what its end comes to is not late.
+    const its = read.map((row) => ({ ...row, at: now() }));
+    for (const row of its) rows.set(row);
+    return { rows: its, goesOn: awaitsJob(assistant) };
+  }
+
+  /** That turn is over, and how its tasks' pull requests stand was read since. `failed`: it broke off; `stopped`: by its person. */
+  turnEnded({ rows, goesOn }: Looked, how: "done" | "failed" | "stopped"): void {
+    for (const before of rows) {
+      const row = this.held(before.task);
+      // Meanwhile taken up, written on, or handed over anew: a later turn's to end.
+      if (row?.assistant !== before.assistant || row.at !== before.at || row.until !== null) continue;
       if (how !== "done") this.#back(row, how === "stopped");
-      else if (this.#deps.awaitsJob(assistant)) this.#deps.rows.set({ ...row, at: this.#deps.now() });
+      else if (goesOn) this.#deps.rows.set({ ...row, at: this.#deps.now() });
       else if (this.#deps.checks(row.task) === "waits") this.#deps.rows.set({ ...row, until: this.#deps.now() + LATE_MS });
       else if (this.#deps.checks(row.task) === "untold") this.#goOn(row);
       else this.#over(row);
@@ -149,6 +167,10 @@ export class HandBacks {
     const now = this.#deps.now();
     for (const row of this.#deps.rows.all()) {
       if (row.over) continue;
+      if (!this.#deps.there(row.assistant)) {
+        this.#back(row, false);
+        continue;
+      }
       if (row.until !== null) {
         if (now >= row.until) this.#goOn(row, true);
         continue;

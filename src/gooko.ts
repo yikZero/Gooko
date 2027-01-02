@@ -233,7 +233,7 @@ export class Gooko {
       store,
       isRunning: (id) => host.isRunning(id),
       waitingForBatch: (id) => {
-        const subjects = store.pendingNoteSubjects(id, { actionOnly: true });
+        const subjects = store.pendingNoteSubjects(id, { actionOnly: true }).filter((s) => !this.#handBacks.held(id).includes(s));
         return subjects.length > 0 && subjects.every((s) => this.#hasOtherActiveFollowUp(s, id));
       },
       held: (id) => this.#handBacks.held(id),
@@ -470,7 +470,7 @@ export class Gooko {
     this.#prLook = new PrLook({ home, store, host, onLooked: () => this.tasks.later() });
     this.tasks.prs = this.#prLook;
     this.#handBacks = new HandBackFlow({
-      ...{ home, store, tasks: this.tasks, look: this.#prLook, draining: () => this.#draining, noteTo: this.#noteTo.bind(this) },
+      ...{ home, store, tasks: this.tasks, look: this.#prLook, follower: this.#prFollow, draining: () => this.#draining, noteTo: this.#noteTo.bind(this) },
       wake: (assistant, task) => {
         if (this.#hasOtherActiveFollowUp(task, assistant)) this.#waitForBatch(assistant);
         this.#scheduleWake(assistant, false);
@@ -1118,7 +1118,7 @@ export class Gooko {
       {
         ...{ home: this.#home, store: this.#store, host: this.#host, computer: this.#computer, scheduler: this.#scheduler, activeRuns: this.#activeRuns },
         ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps, machines: this.machines, secrets: this.#secrets.for(row.userId) },
-        dreams: this.#upkeep.dreams,
+        ...{ dreams: this.#upkeep.dreams, held: (id: string) => this.#handBacks.held(id) },
         wakeClaim: (id, piIdle) => this.#pump.handleWakeClaim(id, piIdle),
         onlineDevices: () => this.#onlineDevicesProvider(),
         assistants: () => this.assistants(),

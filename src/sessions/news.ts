@@ -320,7 +320,7 @@ export function takeNotes(
   if (wake && !refreshed.some((note) => note.priority === "action")) {
     // Persist owner-overtaken action->info demotions so BackgroundPump does not re-poke until new action notes arrive.
     const demoted = rawNotes.filter((n, i) => n.priority === "action" && refreshed[i]?.priority !== "action").map((n) => n.id);
-    if (demoted.length > 0) store.demoteNotesToInfo(demoted);
+    if (demoted.length > 0) store.setNotePriority(demoted, "info");
     return { text: "", ids: [] };
   }
   const claimed = store.claimNotes(row.id, undefined, true, except);

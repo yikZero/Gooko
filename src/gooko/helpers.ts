@@ -259,6 +259,8 @@ export function evaluateSessionSettlement(input: {
   readonly hasOtherActiveFollowUp: boolean;
   readonly consecutiveErrorWakes: number;
   /** A background command runs, or ended untold, whose end starts its next turn. */
+  /** It failed as its model's sign-in is over. */
+  readonly signInExpired?: boolean;
   readonly awaitsJob?: boolean;
 }): SessionSettlementDecision {
   const {
@@ -341,14 +343,15 @@ export function evaluateSessionSettlement(input: {
   // 4. Active delegation run (delegator prompted/steered, owner answered a delegated ask_user, or post-restart crash).
   const isFailure = Boolean(exited || hasError || aborted);
   if (isFailure) {
-    if (consecutiveErrorWakes >= MAX_CONSECUTIVE_ERROR_WAKES) {
+    // Not one it can do nothing about either: only its person can sign in again.
+    if (input.signInExpired || consecutiveErrorWakes >= MAX_CONSECUTIVE_ERROR_WAKES) {
       return {
         wake: false,
         urgent: false,
         notePriority: "info",
         nextFollowUp: false,
         unblockSiblings: true,
-        reason: "error_circuit_breaker",
+        reason: input.signInExpired ? "sign_in_expired" : "error_circuit_breaker",
         resetErrorBreaker: false,
         incrementErrorBreaker: false,
       };

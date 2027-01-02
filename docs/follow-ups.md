@@ -122,7 +122,8 @@ of `hand_backs` (`src/tasks/hand-backs.ts`), written from the answer that decide
   is, and when the turn that read the result ends, unless a command of that assistant will start the next one. What the
   session left to do then stands.
 - **The assistant never got to it**: its turn broke off, or nobody read the result for 30 minutes (the wait for checks
-  does not count, and a turn that reads it is not cut short). Its person is notified, once.
+  does not count, and a turn that reads it is not cut short), or that assistant was deleted. Its person is notified, once.
+  The end of a turn decides only of what that turn read: the next one may begin before GitHub answered for it.
 - **Never handed back**: a question, a sign-in that expired, and a run whose failures no longer wake its assistant.
 
 ## The checks of a pull request

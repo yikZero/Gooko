@@ -185,9 +185,9 @@ export function hasUnclaimedActionNoteRows(db: DatabaseSync, conversationId: str
   return Boolean(row);
 }
 
-export function demoteNotesToInfoRows(db: DatabaseSync, ids: readonly number[]): void {
+export function setNotePriorityRows(db: DatabaseSync, ids: readonly number[], priority: NotePriority): void {
   if (ids.length) {
-    db.prepare(`UPDATE notes SET priority = 'info' WHERE id IN (${ids.map(() => "?").join(",")}) AND delivered_at IS NULL`).run(...ids);
+    db.prepare(`UPDATE notes SET priority = ? WHERE id IN (${ids.map(() => "?").join(",")}) AND delivered_at IS NULL`).run(priority, ...ids);
   }
 }
 

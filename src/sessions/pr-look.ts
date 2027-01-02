@@ -3,8 +3,10 @@
 // follow. One query for all of it, after each of its turns, when its details are opened, and when its task is about to
 // be finished or cleaned up. A look counts only when GitHub answered all of it: otherwise the list stays as it is,
 // nothing is finished by it, and it is tried again.
+
 import { existsSync, realpathSync } from "node:fs";
 import { sep } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { ConversationHost } from "../conversations.ts";
 import { botLogin, readApp } from "../github-app/saved.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
@@ -134,6 +136,14 @@ export class PrLook {
   sure(id: string): boolean {
     const { turnAt, answeredAt } = this.#of(id);
     return answeredAt !== undefined && answeredAt >= turnAt + AFTER_TURN_MS && !this.#deps.host.isRunning(id);
+  }
+
+  /** Resolves once it is `sure`, or GitHub did not answer a look that could have made it so. */
+  async surely(id: string): Promise<void> {
+    if (this.sure(id)) return;
+    const wait = this.#of(id).turnAt + AFTER_TURN_MS - this.#now();
+    if (wait > 0) await sleep(wait, undefined, { ref: false });
+    if (!this.#stopped && !this.sure(id)) await this.look(id);
   }
 
   /** Someone waits for it to be `sure`: looked at as soon as that can be so, and again later for as long as GitHub does not answer. */

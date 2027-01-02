@@ -43,10 +43,15 @@ export interface ChecksVerdict {
   readonly optionalPending: readonly string[];
 }
 
+/** Whether a check written with its workflow, or without, is the one of this name. */
+export const isCheck = (written: string, job: string): boolean => written === job || written.endsWith(` / ${job}`);
+
 /** One check that failed is a result at once; otherwise all that count have to be over. */
 export function judgeChecks(pr: Pick<PrChecksRead, "mergeable" | "needs" | "checks">, ignored: readonly string[]): ChecksVerdict {
   const checks = latestChecks(pr, ignored);
-  const needs = new Set([...pr.needs, ...checks.flatMap((check) => (check.required ? [check.job] : []))].filter((name) => !ignored.includes(name)));
+  const needs = new Set(
+    [...pr.needs, ...checks.flatMap((check) => (check.required ? [check.job] : []))].filter((name) => !ignored.some((one) => isCheck(one, name))),
+  );
   const required = needs.size > 0;
   const counted = required ? checks.filter((check) => needs.has(check.job)) : checks;
   const others = required ? checks.filter((check) => !needs.has(check.job)) : [];

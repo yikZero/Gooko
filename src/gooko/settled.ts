@@ -120,6 +120,7 @@ export function reportSessionSettlement(
     hasOtherActiveFollowUp: deps.hasOtherActiveFollowUp(row.id, ownerId),
     consecutiveErrorWakes: deps.consecutiveErrorWakes.get(row.id) ?? 0,
     awaitsJob: deps.awaitsJob(row),
+    signInExpired: isExpiredSignIn(last?.error),
   });
   if (decision.nextFollowUp !== row.followUp) {
     deps.store.setFollowUp(row.id, decision.nextFollowUp);
@@ -140,9 +141,8 @@ export function reportSessionSettlement(
     reason: decision.reason,
     actors: actorList,
   });
-  // The same answer that wakes the assistant says whose the task is now. Not a question, which is their person's at once,
-  // nor a login that expired, which only they can renew.
-  if (HANDED.has(decision.reason) && !isExpiredSignIn(last?.error)) deps.handBacks.handBack(row, FINISHED.has(decision.reason));
+  // The same answer that wakes the assistant says whose the task is now. Not a question, which is their person's at once.
+  if (HANDED.has(decision.reason)) deps.handBacks.handBack(row, FINISHED.has(decision.reason));
   else deps.handBacks.keep(row.id);
   // Only to an assistant waiting on the run; one that is not looks the session up when it needs to.
   if (row.followUp || decision.wake) {

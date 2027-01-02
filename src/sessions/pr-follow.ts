@@ -483,6 +483,14 @@ export class PrFollower implements BackgroundSource {
     }
   }
 
+  /** Takes them up now, when that is how its person wants it. */
+  async takeUp(id: string): Promise<void> {
+    const row = this.#stopped ? undefined : this.#deps.store.conversation(id);
+    if (row?.status !== "ready" || row.doneAt) return;
+    const project = this.#projectOf(row);
+    if (autoFollows(this.#deps.home, row, project)) await this.#followNew(row, project);
+  }
+
   /** A session's turn ended: its PR may be new, and a ready round goes in while the cache is warm. */
   settled(id: string): void {
     const ended = this.#stopped ? undefined : this.#deps.store.conversation(id);
