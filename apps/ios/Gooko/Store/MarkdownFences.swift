@@ -34,7 +34,7 @@ struct MarkdownFences {
     }
 
     /// `- 1. text` → `text`: a list item can begin with a fence on its own line.
-    private static func afterListMarks<Line: StringProtocol>(_ line: Line) -> Line.SubSequence {
+    static func afterListMarks<Line: StringProtocol>(_ line: Line) -> Line.SubSequence {
         var body = line[...]
         while let first = body.first {
             var rest = body.dropFirst()
