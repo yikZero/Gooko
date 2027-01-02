@@ -487,12 +487,12 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
     try {
       await confirm.click(WAIT);
       await pastSettings(dialog, async () => {
-        await demo("offline");
+        await demo("down");
         await page.locator("[role=alertdialog] [role=alert]").waitFor({ state: "attached", ...WAIT });
       });
     } finally {
       // Ends it also where this stopped before: nothing after it needs the server.
-      await demo("offline").catch(() => undefined);
+      await demo("down").catch(() => undefined);
     }
     await dialog.getByRole("alert").waitFor(WAIT);
     await dialog.getByRole("button", { name: words["common.cancel"]!, exact: true }).click(WAIT);

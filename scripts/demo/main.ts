@@ -19,24 +19,27 @@
 // Of a demo that runs, from another terminal (--name <its name> when this checkout has several):
 //   pnpm demo pair               # another pairing link: one works for ten minutes
 //   pnpm demo next               # the model gives the answer a scene holds back
-//   pnpm demo offline            # its server ends and the apps stay, until
-//   pnpm demo online             # it is back
-//   pnpm demo pause              # its server answers nothing and stays connected, for a few seconds at most, until
+//   pnpm demo offline            # the apps cannot reach its server, which goes on with its work
+//   pnpm demo down               # its server is killed, in the middle of what it does
+//   pnpm demo online             # after either: it runs and can be reached
+//   pnpm demo pause              # its server stands still and stays connected, for a few seconds at most, until
 //   pnpm demo resume             # it goes on with what it was sent meanwhile
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import { WebSocket } from "ws";
 import { gookoHome, instanceId } from "../../src/home.ts";
+import { writeLocalCredential } from "../../src/pairing.ts";
 import { PROTOCOL_VERSION } from "../../src/protocol.ts";
 import { defaultReaperPorts } from "../../src/reaper.ts";
 import { askDemo, demoMeant, freePorts, runningDemos, serveControl } from "./control.ts";
 import { startModel } from "./model.ts";
+import { startNetwork } from "./network.ts";
 import { sceneList, withScenes } from "./scenes.ts";
 import { demoPlaces, seedDemo } from "./seed.ts";
 import { type DemoLanguage, story } from "./story.ts";
@@ -152,7 +155,7 @@ if (options.udid !== undefined && process.platform !== "darwin") fail("--udid ne
 if (options.udid !== undefined && options.ios) fail("--ios is for the demo's own simulator, --udid for another: one of them");
 if (options.dev && options.ios) fail("--ios is one simulator for all demos: with --dev, name your own with --udid <simulator>");
 if (options.hidden && !options.dev) fail("--hidden goes with --dev");
-if (options.name !== undefined) fail("--name goes with pair, next, offline, online, pause or resume");
+if (options.name !== undefined) fail("--name goes with pair, next, offline, down, online, pause or resume");
 
 /** The simulator the iOS app goes to. Made when `--ios` finds none, so that it is known from the start whose it is. */
 let simulator: string | undefined;
@@ -166,8 +169,9 @@ if (options.ios) {
 const holder = simulator && (await runningDemos(base)).find((demo) => demo.simulator === simulator);
 if (holder) fail(`the demo ${holder.name} of ${holder.checkout} has this simulator`);
 
-const [freePort, freeCdp, vitePort] = (await freePorts(3)) as [number, number, number];
-// The plain demo stays where it was: its paths are in screenshots, and a paired phone looks for its port.
+const [freePort, freeCdp, vitePort, serverPort] = (await freePorts(4)) as [number, number, number, number];
+// Where the apps find the server, behind the network (network.ts). The plain demo stays where it was: its paths are in
+// screenshots, and a paired phone looks for its port.
 const PORT = options.dev ? freePort : PLAIN_PORT;
 const cdp = options.cdp ? Number(options.cdp) : options.dev ? freeCdp : undefined;
 const language = options.lang as DemoLanguage;
@@ -186,7 +190,7 @@ const demoEnv: NodeJS.ProcessEnv = {
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_TERMINAL_PROMPT: "0",
   GOOKO_HOME: places.home,
-  GOOKO_PORT: String(PORT),
+  GOOKO_PORT: String(serverPort),
   GOOKO_BIND: "127.0.0.1",
   GOOKO_PUBLIC_URLS: `wss://127.0.0.1:${PORT}`,
   // Its own key, so that the login Keychain is left alone.
@@ -246,8 +250,12 @@ const { token } = await seedDemo(root, told, language, model.url);
 
 const log = join(root, "server.log");
 let server: ChildProcess | undefined;
+/** How the desktop app finds the server on its own computer, and the secret of this run of it. */
+const credential = join(places.home, "server", "local.json");
 /** Starts the server and waits until it takes connections. */
-async function goOnline(): Promise<void> {
+async function startServer(): Promise<void> {
+  // The one before was killed and left its own.
+  rmSync(credential, { force: true });
   const started = spawn("/bin/sh", ["-c", 'exec "$0" src/main.ts >> "$1" 2>&1', process.execPath, log], {
     cwd: repo,
     env: demoEnv,
@@ -258,16 +266,18 @@ async function goOnline(): Promise<void> {
   children.push(started);
   started.on("exit", () => {
     children.splice(children.indexOf(started), 1);
-    // Taken offline: the apps are to be seen without it.
+    // Taken down: the apps are to be seen without it.
     if (stopping || server !== started) return;
     console.error(readFileSync(log, "utf8").split("\n").slice(-20).join("\n"));
     console.error(`demo: the server stopped (${log})`);
     void stop(1);
   });
-  const credential = join(places.home, "server", "local.json");
-  for (let i = 0; i < 300 && server === started && !(existsSync(credential) && (await answers(PORT))); i += 1) await sleep(100);
+  for (let i = 0; i < 300 && server === started && !(existsSync(credential) && (await answers(serverPort))); i += 1) await sleep(100);
+  if (server !== started) return;
+  // The desktop app goes through the network too.
+  writeLocalCredential(dirname(credential), { ...JSON.parse(readFileSync(credential, "utf8")), port: PORT });
 }
-async function goOffline(): Promise<void> {
+async function killServer(): Promise<void> {
   const ending = server;
   server = undefined;
   if (!ending || ending.exitCode !== null || ending.signalCode !== null) return;
@@ -279,7 +289,8 @@ async function goOffline(): Promise<void> {
 /** A link that pairs a device with this demo. */
 const pair = async () => (await exec(process.execPath, ["src/cli.ts", "pair"], { cwd: repo, env: demoEnv })).stdout.trim();
 
-await goOnline();
+await startServer();
+const network = await startNetwork(PORT, serverPort);
 await serveControl(
   base,
   { name: demoName, checkout: repo, ...(simulator ? { simulator } : {}) },
@@ -290,14 +301,20 @@ await serveControl(
       return "The model goes on.";
     },
     offline: async () => {
+      if (network.isCut()) throw new Error("the apps are offline already: pnpm demo online");
+      await network.cut();
+      return "The apps cannot reach the server, which goes on. pnpm demo online ends that.";
+    },
+    down: async () => {
       if (!server) throw new Error("the server is off already: pnpm demo online");
-      await goOffline();
+      await killServer();
       return "The server is off. pnpm demo online brings it back.";
     },
     online: async () => {
-      if (server) throw new Error("the server is on");
-      await goOnline();
-      return "The server is on.";
+      if (server && !network.isCut()) throw new Error("the apps are online");
+      if (!server) await startServer();
+      await network.restore();
+      return "The server runs and can be reached.";
     },
     pause: () => {
       if (!server?.kill("SIGSTOP")) throw new Error("the server is off");

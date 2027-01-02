@@ -45,12 +45,13 @@ background). Do not change `scripts/demo` for a picture:
 - One of your own is a file anywhere, `--scene $TMPDIR/mine.ts`: ten lines, the example is at the top of
   `scripts/demo/scenes.ts`. One that others will want goes in there.
 - A scene stops where there is something to see. `pnpm demo next` lets the model go on, in all of them.
-- `pnpm demo offline` ends the server and leaves the apps, `pnpm demo online` brings it back.
-- `pnpm demo pause` has the server answer nothing for the moment, `pnpm demo resume` lets it go on: for what an app shows
-  between a press and its answer.
+- `pnpm demo offline` cuts the network: the apps lose the server, which goes on with its work (`next` too), and catch up
+  after `pnpm demo online`. `pnpm demo down` kills the server in the middle of what it does; `online` starts it again.
+  `pnpm demo pause` leaves the apps connected to a server that answers nothing until `pnpm demo resume`.
 - The demo's `gh` merges: press the button in the app, and the task finishes by the server's own rules.
 
-With several demos of one checkout, add `--name <name>` (the JSON's) to `next`, `offline`, `online`, `pause`, `resume` and `pair`.
+With several demos of one checkout, add `--name <name>` (the JSON's) to `next`, `offline`, `down`, `online`, `pause`,
+`resume` and `pair`.
 
 ### On iOS
 
@@ -65,9 +66,10 @@ until grep -m1 'The iOS app is open' ${TMPDIR:-/tmp}/gooko-demo.log; do sleep 2;
   simulator for everybody, "Gooko Demo", which it erases first, and does not go with `--dev`.
 - A pairing link works for ten minutes. Another: `xcrun simctl openurl <udid> "$(pnpm -s demo pair)"`. The app takes one
   only while it is not paired.
-- Put back what you changed in the simulator to look at something, before tests run in it: their pictures and heights
-  depend on it. `xcrun simctl ui <udid> appearance light`, `xcrun simctl ui <udid> content_size large`,
-  `xcrun simctl status_bar <udid> clear`, and the language if you set the simulator's own.
+- The iOS tests can run in the same simulator, before or after (`GOOKO_TEST_SIM_NAME=<its name> scripts/ios-test.sh`): their
+  app is another one beside the demo's, always in English. The simulator's appearance, text size and status bar count for
+  them too, as their pictures and heights depend on these, so put back what you changed first: `xcrun simctl ui <udid> appearance light`,
+  `xcrun simctl ui <udid> content_size large`, `xcrun simctl status_bar <udid> clear`.
 
 Prefer it to a page with a mocked `window.gooko`: the mock has to be written again for every screen, and shows what you
 made up instead of what the server sends.

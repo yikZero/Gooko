@@ -1,4 +1,4 @@
-// A demo that runs, from another terminal: `pnpm demo pair | next | offline | online`. Each demo listens on a socket in its
+// A demo that runs, from another terminal: `pnpm demo pair | next | offline | down | online`. Each demo listens on a socket in its
 // own folder, which only this account can enter.
 import { readdirSync } from "node:fs";
 import { createServer, request } from "node:http";
