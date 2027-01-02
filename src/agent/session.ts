@@ -59,7 +59,7 @@ export class Session {
   readonly #rests: Rests;
   readonly #instructions: Instructions;
   readonly #turn = new Turn();
-  /** Counts the person's Stops: a message on its way in when one comes is not begun. */
+  /** Counts the person's Stops, from their first half on (`clearQueue`): a message on its way in when one comes is not begun. */
   #stops = 0;
   /** An extension ended the run, nobody else: what waits is answered all the same. */
   #goesOn = false;
@@ -242,11 +242,17 @@ export class Session {
   }
 
   /** A message from the person or an extension. Resolves when the run it started is over, or once it is queued. */
-  async prompt(text: string, options: PromptOptionsIn, expand = true, stops = this.#stops): Promise<void> {
+  prompt(text: string, given: PromptOptionsIn, expand = true): Promise<void> {
+    return this.#queue.comes(given, (options) => this.#admit(text, options, expand, this.#stops));
+  }
+
+  async #admit(text: string, options: PromptOptionsIn, expand: boolean, stops: number): Promise<void> {
+    const begins = () => this.#queue.placed(options.queue?.id);
     if (this.#turn.isEnding)
-      return this.#turn.later(async () => (stops === this.#stops ? this.prompt(text, options, expand, stops) : options.taken?.("stopped")));
+      return this.#turn.later(async () => (stops === this.#stops ? this.#admit(text, options, expand, stops) : options.taken?.("stopped")));
     if (options.answers !== undefined && options.answers === this.restsOn) {
       await this.choice.checkSignIn();
+      if (stops !== this.#stops) return options.taken?.("stopped");
       if (options.answers === this.restsOn) return this.#takeUp(() => options.taken?.("resumed"));
     }
     const compaction = options.source === "rpc" && !options.images?.length ? compactCommand(text) : undefined;
@@ -256,7 +262,7 @@ export class Session {
       options.taken?.("handled");
       return over;
     }
-    if (expand && (await runCommand(this.#core.runner, text))) return options.taken?.("handled");
+    if (expand && (await runCommand(this.#core.runner, text, begins))) return options.taken?.("handled");
     if (this.#isHeldBack(options)) return;
     const said = await this.#core.runner.emitInput(
       text,
@@ -274,6 +280,7 @@ export class Session {
       if (stops !== this.#stops) return options.taken?.("stopped");
       if (this.#isHeldBack(options)) return;
       if (this.#run) return this.#wait({ text: prompt, ...(images?.length ? { images } : {}) }, options);
+      begins();
       await this.#start({ messageType: "user", prompt, ...(images ? { images: [...images] } : {}), id: options.queue?.id }, () => options.taken?.("started"));
     };
     await admit();
@@ -400,7 +407,9 @@ export class Session {
     return this.#core.root.submit({ type: "write", entry: entryDraft(customEntry(note), this.transcript) }, ctx);
   }
 
+  /** The first half of the person's Stop: what they wrote goes back to them, so none of it may come in any more. */
   clearQueue(): Promise<QueuedId[]> {
+    this.#stops += 1;
     return this.#reading.clear();
   }
 
@@ -730,7 +739,7 @@ export class Session {
     this.#compactor.whenFree();
   }
 
-  /** The person's Stop. */
+  /** The other half: what goes on ends. */
   stop(): Promise<void> {
     this.#stops += 1;
     return this.abort();

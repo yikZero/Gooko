@@ -113,6 +113,8 @@ export interface Runtime {
   stopEpoch: number;
   /** A Stop on its way: over once the turn is, or its child was ended. What is sent meanwhile waits for it. */
   stopping?: Promise<unknown>;
+  /** What was given back since the last Stop began and is in no Stop's answer yet, by key: in one alone, or two devices would put it into a draft. */
+  readonly givenBack: Set<string>;
   /** The messages that wait in the agent, as its `queue_update` events have them. */
   queuedItems: TrackedQueuedItem[];
   /** Messages taken here that Pi does not have yet, shown waiting on every device. */
@@ -146,6 +148,7 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     borrowed: new Set(),
     retired,
     stopEpoch: 0,
+    givenBack: new Set(),
     queuedItems: [],
     handoff: new Handoff(),
     appliedAttentionKeys: new Set(),

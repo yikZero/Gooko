@@ -8,8 +8,9 @@
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { type ConversationId, defineDoc, type JsonObject, type Tx } from "@earendil-works/pi-durable";
 import { compactCommand } from "../shared/compact-command.ts";
-import type { AnswerOf, QueueChange, QueuedId, QueuedPlace, QueueMode } from "./channel.ts";
+import type { AnswerOf, Disposition, QueueChange, QueuedId, QueuedPlace, QueueMode } from "./channel.ts";
 import type { CustomMessage } from "./core.ts";
+import type { PromptOptionsIn } from "./session-options.ts";
 import { fromStored, toStored } from "./transcript.ts";
 
 interface Said extends Omit<QueuedPlace, "id"> {
@@ -49,6 +50,8 @@ export const WaitingDoc = defineDoc<Waiting>({
 
 export class MessageQueue {
   #items: Queued[] = [];
+  /** The one its person handed over last, while it has no place yet: it neither waits nor is the agent at it. */
+  #coming: QueuedId | undefined;
   /** Taken to be sent, and not in the conversation yet. */
   #leaving: Queued[] = [];
   /** The ones in the store, as they are there. */
@@ -116,8 +119,34 @@ export class MessageQueue {
     }
   }
 
+  /**
+   * A message handed over, which `admit` finds a place for: until it waits, is `placed` or refused, a Stop withdraws it
+   * too. Told "compacting", it has no place.
+   */
+  async comes(options: PromptOptionsIn, admit: (options: PromptOptionsIn) => Promise<void>): Promise<void> {
+    const { queue: { id, mode } = {}, taken } = options;
+    if (id === undefined || mode === undefined || !taken) return admit(options);
+    this.#coming = { id, mode };
+    const placed = (disposition: Disposition) => {
+      if (disposition !== "compacting") this.placed(id);
+      taken(disposition);
+    };
+    try {
+      await admit({ ...options, taken: placed });
+    } catch (error) {
+      this.placed(id);
+      throw error;
+    }
+  }
+
+  /** The agent is at it. */
+  placed(id: string | undefined): void {
+    if (this.#coming?.id === id) this.#coming = undefined;
+  }
+
   push(item: Queued): void {
     this.#items.push(item);
+    this.placed(idOf(item));
     this.#cleared = false;
     if (!idOf(item)) return;
     this.#changed(this.waiting);
@@ -135,13 +164,13 @@ export class MessageQueue {
     if (idOf(item)) this.#changed(this.waiting, compactionIn(item) ? undefined : idOf(item));
   }
 
-  /** Withdraws them all; returns the server's. */
+  /** Withdraws them all; returns the server's: every one it handed over that the model will not read. */
   clear(): QueuedId[] {
-    const { waiting } = this;
+    const withdrawn = [...this.waiting, ...(this.#coming ? [this.#coming] : [])];
     this.#items = [];
+    this.#coming = undefined;
     this.#cleared = true;
-    this.#changed([]);
-    return waiting;
+    return withdrawn;
   }
 
   /** `arrange_queue` (channel.ts). An extension's messages keep their place, before the server's. */

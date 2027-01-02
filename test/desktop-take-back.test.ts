@@ -16,3 +16,15 @@ test("what a Stop returns is in that conversation's draft before the host is tol
   await stopConversation(client, "c1");
   assert.deepEqual(dismissed, [["c1", ["k2"], "one more thing"]]);
 });
+
+test("a Stop whose agent had to be ended returns what waited all the same, and says what went wrong", async () => {
+  const errors: unknown[] = [];
+  const client = {
+    uploadLimits: NO_LIMITS,
+    stop: async () => ({ status: "failed", error: "no answer", dropped: [{ id: "k3", mode: "follow_up", text: "and this", createdAt: 0 }] }),
+    showError: (error: { error: string }) => errors.push(error.error),
+    dismissUnsent: () => undefined,
+  } as unknown as GookoClient;
+  await stopConversation(client, "c2");
+  assert.deepEqual([draftStore.getText("c2"), errors], ["and this", ["no answer"]]);
+});

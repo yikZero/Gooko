@@ -18,7 +18,8 @@ export function takeBack(client: GookoClient, conversation: string, messages: re
 export async function stopConversation(client: GookoClient, conversation: string): Promise<readonly QueuedMessage[]> {
   const result = await client.stop(conversation);
   if (result.status === "failed" || result.status === "unknown") client.showError(result);
-  const back = result.status === "accepted" ? (result.dropped ?? []) : [];
+  // Also when its agent did not answer and had to be ended.
+  const { dropped: back = [] } = result;
   takeBack(client, conversation, back);
   return back;
 }

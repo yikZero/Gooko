@@ -17,13 +17,14 @@ interface Held {
   started: boolean;
   /** The agent took it from its queue to read it: the queue shows it until it is stored. */
   taken?: true;
-  /** Its sender was told it is accepted before Pi had it: it no longer keeps the message. */
+  /** Its sender was told that it is accepted, and no longer keeps it. */
   answered: boolean;
 }
 
 export class Handoff {
   #held: Held[] = [];
-  readonly #waiters = new Set<() => void>();
+  /** By their keys, the senders that can be told "accepted" before the hand-off is over. */
+  readonly #waiters = new Map<string, () => void>();
 
   /** The command as Pi gets it (its prompt text) and as a queue shows it. `midTurn`: where a `prompt` waits while a turn runs. */
   static track(key: string, command: MessageCommand, prepared: PreparedCommand, fromPerson = false, midTurn: QueueMode = "follow_up"): TrackedQueuedItem {
@@ -62,7 +63,7 @@ export class Handoff {
     return this.#held.some((held) => held.answered && held.item.commandKey === key);
   }
 
-  /** Its sender lost the answer and asked again under the same key: told that it is here, it keeps the message no longer. */
+  /** Its sender hears that it is accepted, maybe as it lost the answer and asked again: it keeps the message no longer. */
   toldAccepted(key: string): void {
     for (const held of this.#held) if (held.item.commandKey === key) held.answered = true;
   }
@@ -73,9 +74,14 @@ export class Handoff {
     if (held) held.started = true;
   }
 
-  /** Whether the agent took it from its queue and is about to store it. One not here is stored, or was lost with its agent. */
-  isRead(key: string): boolean {
-    return this.#held.some((held) => held.taken === true && held.item.commandKey === key);
+  /** Whether it is the person's and Gooko has to see that they get it back: nobody else keeps it. */
+  isOurs(item: TrackedQueuedItem): boolean {
+    return item.fromPerson === true && !this.#held.some((held) => !held.answered && held.item.commandKey === item.commandKey);
+  }
+
+  /** What the agent is at and has not stored yet. */
+  get begun(): TrackedQueuedItem[] {
+    return this.#held.filter((held) => held.started).map((held) => held.item);
   }
 
   /** Leaves unless a run started with it (failed, stopped, refused, queued). True if it left. */
@@ -86,20 +92,20 @@ export class Handoff {
   }
 
   /**
-   * A Stop: the person's own messages that wait here and that their sender no longer keeps, to be given back; they leave.
-   * Not the one `handing` names: Pi may be taking it right now.
+   * A Stop: every device whose message is here hears that it is accepted. So from now on all of them are Gooko's to give
+   * back, and how far a hand-off has got makes no difference. Returns those that wait here; the one `handing` names is
+   * with the agent, which says what becomes of it.
    */
-  takeAnswered(handing?: string): TrackedQueuedItem[] {
-    const back = this.#held.filter((held) => held.answered && !held.started && held.item.fromPerson && held.item.commandKey !== handing);
-    this.#held = this.#held.filter((held) => !back.includes(held));
-    return back.map((held) => held.item);
+  stop(handing?: string): TrackedQueuedItem[] {
+    for (const { item } of this.#held) if (item.fromPerson) this.#hold(item.commandKey);
+    return this.#held.filter((held) => !held.started && held.item.commandKey !== handing && this.isOurs(held.item)).map((held) => held.item);
   }
 
   /** The agent took it from its queue: it stays there for the clients until it is stored, a moment later. */
   took(item: TrackedQueuedItem): void {
     const held = this.#held.find((one) => one.item.commandKey === item.commandKey);
     if (held) Object.assign(held, { item, started: true, taken: true });
-    else this.#held.push({ item, mode: item.mode, started: true, answered: false, taken: true });
+    else this.#held.push({ item, mode: item.mode, started: true, answered: true, taken: true });
   }
 
   /** Whether a message of its person's waits here. */
@@ -117,7 +123,7 @@ export class Handoff {
     return this.#held.filter((held) => held.taken).map((held) => held.item);
   }
 
-  /** The messages of these commands were stored. True if any left. */
+  /** The messages of these commands were stored, or are with their person again. True if any left. */
   landed(keys: readonly string[]): boolean {
     const before = this.#held.length;
     this.#held = this.#held.filter((held) => !keys.includes(held.item.commandKey));
@@ -145,8 +151,8 @@ export class Handoff {
 
   /**
    * A client's command's answer: its hand-off's, or "accepted" once it waits for something slow (`slow`: a compaction,
-   * room for its process or a turn being stopped now; `holdAll`: one that starts before Pi has it). `late` gets the hand-off's own answer when the
-   * sender already heard back.
+   * room for its process or a turn being stopped now; `holdAll`: one that starts before Pi has it) or a Stop comes (`stop`).
+   * `late` gets the hand-off's own answer when the sender already heard back.
    */
   answer(key: string, slow: boolean, delivery: Promise<ServerMessage>, late: (ack: ServerMessage) => void): Promise<ServerMessage> {
     let held = false;
@@ -159,20 +165,24 @@ export class Handoff {
       };
     });
     if (slow) hold();
-    else this.#waiters.add(hold);
+    else this.#waiters.set(key, hold);
     void delivery.then(
       (ack) => {
-        this.#waiters.delete(hold);
+        this.#waiters.delete(key);
         if (held) late(ack);
       },
-      () => this.#waiters.delete(hold),
+      () => this.#waiters.delete(key),
     );
     return Promise.race([delivery, early]);
   }
 
   /** A compaction started or the conversation waits for room: what waits for Pi waits for that now, so those senders hear back. */
   holdAll(): void {
-    for (const hold of this.#waiters) hold();
-    this.#waiters.clear();
+    for (const key of [...this.#waiters.keys()]) this.#hold(key);
+  }
+
+  #hold(key: string): void {
+    this.#waiters.get(key)?.();
+    this.#waiters.delete(key);
   }
 }

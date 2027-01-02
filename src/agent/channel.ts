@@ -99,7 +99,11 @@ interface Exchanges {
    * meanwhile does not come back. No `queue_update` follows: the answer says it all.
    */
   arrange_queue: [{ readonly order: readonly QueueChange[] }, { readonly waiting: readonly QueuedId[]; readonly withdrawn: readonly QueuedId[] }];
-  /** Withdraws every waiting message; answers which. */
+  /**
+   * The first half of a Stop (`abort` is the other): withdraws every message handed over that the model has not read, and
+   * answers which. One that has no place yet is among them, also one told "compacting"; a prompt still to be answered is
+   * then told "stopped". What is not named is in the conversation or about to be. No `queue_update` follows.
+   */
   clear_queue: [object, { readonly withdrawn: readonly QueuedId[] }];
   /** Ends the running turn or compaction; answered when it has ended. */
   abort: [object, unknown];

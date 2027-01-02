@@ -108,11 +108,9 @@ export interface Resume {
 export async function resumeTurn({ runtime, run, store, draining, agent, over }: Resume): Promise<void> {
   // Whoever takes the run out meanwhile (archiving), or begins it (an agent whose answer was lost), has it from there.
   const giveUp = async () => {
-    // The agent's word that nothing waits any more comes before its answer.
-    const waiting = runtime.queuedItems;
     // What waits would begin the next turn by itself, and its person is about to have it back.
-    if (waiting.length > 0 && runtime.agent?.running) await runtime.agent.call({ type: "clear_queue" }).catch(() => undefined);
-    over(false, waiting);
+    if (runtime.queuedItems.length > 0 && runtime.agent?.running) await runtime.agent.call({ type: "clear_queue" }).catch(() => undefined);
+    over(false, runtime.queuedItems);
   };
   const isOver = () => resumingRunOf(runtime.runs) !== run || draining() || !mayResume(store, runtime.id, run);
   while (resumingRunOf(runtime.runs) === run && !draining()) {

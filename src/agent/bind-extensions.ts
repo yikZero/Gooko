@@ -100,10 +100,11 @@ function commands({ runner, resources }: Core): ReturnType<ExtensionActions["get
 }
 
 /** Whether it was the name of an extension's command, which has been carried out then. */
-export async function runCommand(runner: ExtensionRunner, text: string): Promise<boolean> {
+export async function runCommand(runner: ExtensionRunner, text: string, onFound: () => void): Promise<boolean> {
   const [, name, args = ""] = /^\/([^ ]*)(?: ([\s\S]*))?$/.exec(text) ?? [];
   const command = name ? runner.getCommand(name) : undefined;
   if (!command) return false;
+  onFound();
   try {
     await command.handler(args, runner.createCommandContext());
   } catch (error) {
