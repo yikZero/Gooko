@@ -4,22 +4,22 @@ import UIKit
 
 @testable import Gooko
 
-/// How large the title of a chat is written in the bar. The bar hands a title's own width back to it, and what it does with
-/// that only its pixels say.
-@Suite("The size of a chat's title", .serialized)
+/// How the title of a task's chat is written in the bar, which only its pixels say.
+@Suite("The words of a task's title", .serialized)
 @MainActor
 struct ChatTitleSizeTests {
     /// Each line of the title in the bar, from above, in points.
-    private func lines(of title: String) async throws -> [CGRect] {
+    private func lines(of title: String, pr: Bool = false) async throws -> [CGRect] {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         window.overrideUserInterfaceStyle = .light
         window.traitOverrides.preferredContentSizeCategory = .large
         window.rootViewController = UIHostingController(
             rootView: NavigationStack {
                 Color.white.navigationBarTitleDisplayMode(.inline).toolbar {
                     ToolbarItem(placement: .principal) {
-                        ChatHeaderTitlePill(info: nil, title: title, maxWidth: 220, onTap: {})
+                        ChatHeaderTitlePill(info: pr ? Self.withPr(title) : nil, title: title, onTap: {})
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -36,6 +36,14 @@ struct ChatTitleSizeTests {
             return !found.isEmpty && found == last
         }
         return found
+    }
+
+    private static func withPr(_ title: String) -> ConversationInfo {
+        ConversationInfo(
+            id: "s-1", kind: "session", title: title, cwd: "/tmp", project: nil, branch: nil, origin: "gooko",
+            setup: "ready", setupStage: nil, error: nil, running: false, createdAt: 0, extraDirs: [], workspaces: nil,
+            model: nil, unread: false, unsentMessage: nil, updatedAt: 0, preview: nil, lastClientDeviceId: nil,
+            pr: ConversationPrSummary(number: 128, url: "https://github.com/acme/app/pull/128"), doneAt: nil)
     }
 
     private static func ink(_ window: UIWindow) -> [CGRect] {
@@ -56,7 +64,7 @@ struct ChatTitleSizeTests {
         var found: [CGRect] = []
         for y in 0..<height {
             // The edge of the glass is lighter than any letter.
-            let inked = (0..<width).filter { pixels[y * width + $0] < 90 }
+            let inked = (0..<width).filter { pixels[y * width + $0] < 130 }
             guard let left = inked.first, let right = inked.last else { continue }
             let row = CGRect(
                 x: CGFloat(left) / scale, y: CGFloat(y) / scale, width: CGFloat(right + 1 - left) / scale,
@@ -70,7 +78,10 @@ struct ChatTitleSizeTests {
         return found
     }
 
-    @Test("A title that fits is as large as any other", arguments: ["停下来", "出错", "修好登录", "Build"])
+    /// Where words begin: the glass of a title alone in its bar is 16 from the side of the screen, and they are 16 inside.
+    private static let edge: CGFloat = 32
+
+    @Test("A title that fits is as large as any other, at the left", arguments: ["停下来", "出错", "修好登录", "Build"])
     func short(title: String) async throws {
         let lines = try await lines(of: title)
         try #require(lines.count == 1)
@@ -79,10 +90,16 @@ struct ChatTitleSizeTests {
         ).width
         // Its letters leave a little free at both ends; in the small form they are a sixth narrower.
         #expect(lines[0].width > whole * 0.9, "\(lines[0].width) of \(whole)")
+        #expect(abs(lines[0].minX - Self.edge) < 2.5, "\(lines)")
     }
 
-    @Test("One that does not fit is on two lines")
-    func long() async throws {
-        #expect(try await lines(of: "把登录页和注册页的样式统一成新的设计规范并补上测试").count == 2)
+    @Test("One that does not fit is on two lines, and both lines begin on one edge, as the line under a title does")
+    func twoLines() async throws {
+        let long = "把登录页和注册页的样式统一成新的设计规范并补上测试"
+        for lines in [try await lines(of: long), try await lines(of: "停下来", pr: true)] {
+            try #require(lines.count == 2)
+            // A letter's own margin is under 1.5.
+            #expect(abs(lines[0].minX - lines[1].minX) < 1.5 && abs(lines[0].minX - Self.edge) < 2.5, "\(lines)")
+        }
     }
 }

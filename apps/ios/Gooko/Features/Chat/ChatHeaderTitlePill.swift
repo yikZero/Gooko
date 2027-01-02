@@ -66,77 +66,139 @@ struct ChatAssistantTitle: View {
 
 /// A task's chat in the bar: its title, and under it that it is done or its PR. Without either the title has both lines.
 /// All of it opens the task's details, where its branch is, and nothing else in the bar does.
+///
+/// It takes all the room there is, so the bar itself lays it out from Back to the button at the end (`BarWidth`): whatever
+/// it says, and whatever becomes known later, its edges stay.
 struct ChatHeaderTitlePill: View {
     let info: ConversationInfo?
     /// What it is called until its own title is known.
     let title: String?
-    /// What the buttons beside it leave (`ChatTitleRoom`).
-    let maxWidth: CGFloat
-    var onTap: (() -> Void)? = nil
-    /// Over a second line, and smaller than any other name for it: the two leave air in the height of the bar's buttons.
-    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
-
-    /// Of a title that shares the bar's height with another line.
-    private var smallTitle: Font { .system(size: titleSize, weight: .semibold) }
+    /// Nothing until the task is known.
+    let onTap: (() -> Void)?
 
     var body: some View {
-        let isDone = info?.doneAt != nil
-        let pr = info?.pr
-        let hasSubtitle = isDone || pr != nil
-
-        let name = Text(info?.title ?? title ?? L10n.t("chat.fallbackTitle"))
-        let words = VStack(spacing: 0) {
-            Group {
-                if hasSubtitle {
-                    name.font(smallTitle).lineLimit(1)
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        name.font(GookoFont.bodySemibold).lineLimit(1)
-                        name.font(smallTitle).lineLimit(2).multilineTextAlignment(.center)
+        let name = info?.title ?? title ?? L10n.t("chat.fallbackTitle")
+        // Larger, two lines touch the edges of the glass. The details have the title in full.
+        let twoLines = TwoLines(name: name, info: info).dynamicTypeSize(...DynamicTypeSize.xLarge)
+        // One button all along: another view in its place once the task is known would be another piece of glass.
+        Button {
+            onTap?()
+        } label: {
+            BarWidth {
+                Group {
+                    if info?.doneAt != nil || info?.pr != nil {
+                        twoLines
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            Text(name).font(GookoFont.bodySemibold).lineLimit(1)
+                            twoLines
+                        }
                     }
                 }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 44)
             }
-            .foregroundStyle(.primary)
-            if isDone {
-                Text(L10n.t("tasks.reason.done"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            } else if let pr {
-                PrNumberLabel(pr: pr, font: .caption.monospacedDigit().weight(.medium))
-            }
+            .contentShape(Capsule())
+            .titleGlass(isInteractive: true)
         }
-        .padding(.horizontal, 20)
-        .frame(height: 44)
+        .buttonStyle(.plain)
+        .allowsHitTesting(onTap != nil)
+        .accessibilityRemoveTraits(onTap == nil ? .isButton : [])
+        .accessibilityHint(onTap == nil ? "" : L10n.t("session.detail.title"))
+    }
 
-        let pill = AtMost(width: maxWidth) {
-            words
-        }
-        .clipShape(Capsule())
-        .contentShape(Capsule())
-        .glassEffect(onTap != nil ? .regular.interactive() : .regular, in: .capsule)
-        .overlay(
-            Capsule()
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
-        )
+    /// The title over another line, or on two.
+    private struct TwoLines: View {
+        let name: String
+        let info: ConversationInfo?
+        /// Smaller than any other name: two lines leave air in the height of the bar's buttons.
+        @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
+        private var titleFont: Font { .system(size: titleSize, weight: .semibold) }
 
-        if let onTap {
-            Button(action: onTap) {
-                pill
+        var body: some View {
+            let isDone = info?.doneAt != nil
+            let pr = info?.pr
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name)
+                    .font(titleFont)
+                    .lineLimit(isDone || pr != nil ? 1 : 2)
+                if isDone {
+                    Text(L10n.t("tasks.reason.done"))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else if let pr {
+                    PrNumberLabel(pr: pr, font: .caption.monospacedDigit().weight(.medium))
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityHint(L10n.t("session.detail.title"))
-        } else {
-            pill
         }
     }
 }
 
-/// Back, with how many other conversations have something unread.
+/// As wide as the navigation bar lets a title be.
+///
+/// The bar asks a title how wide it would like to be, and then gives it the room there is. Mostly: after someone began to go
+/// back and did not, it takes the title at its word, and one that would like to be as wide as can be runs under the button
+/// at the end. So once it has a width, that is what it would like.
+private struct BarWidth<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var given: CGFloat?
+
+    var body: some View {
+        let most = UIView.layoutFittingExpandedSize.width
+        Fit(wish: given ?? most, most: most) { content }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                if $0 > 0, $0 < most { given = $0 }
+            }
+    }
+
+    /// Any width it is offered, and `wish` when it is asked.
+    private struct Fit: Layout {
+        let wish: CGFloat
+        let most: CGFloat
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let offered = proposal.width ?? most
+            let width = offered < most ? offered : wish
+            let height = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height
+            return CGSize(width: width, height: height ?? 0)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+}
+
+/// An assistant's chat in the bar until it is known whose it is: in the middle, where its picture and name will be.
+struct ChatAssistantTitlePlaceholder: View {
+    let title: String?
+
+    var body: some View {
+        Text(title ?? L10n.t("chat.fallbackTitle"))
+            .font(GookoFont.bodySemibold)
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .padding(.horizontal, 20)
+            .frame(height: 44)
+            .titleGlass(isInteractive: false)
+    }
+}
+
+extension View {
+    fileprivate func titleGlass(isInteractive: Bool) -> some View {
+        glassEffect(isInteractive ? .regular.interactive() : .regular, in: .capsule)
+            .overlay { Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }
+    }
+}
+
+/// Back from an assistant's chat, with how many other conversations have something unread.
 struct ChatBackButton: View {
     let unread: Int
-    /// How wide what it shows is.
-    let onWidth: (CGFloat) -> Void
     let action: () -> Void
 
     var body: some View {
@@ -153,58 +215,7 @@ struct ChatBackButton: View {
                     .frame(minWidth: 20, minHeight: 20)
                     .background(AlertTone.new.color, in: Capsule())
             }
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
-            } action: {
-                onWidth($0)
-            }
         }
         .accessibilityLabel(L10n.t("chat.backWithUnread", unread))
-    }
-}
-
-/// As wide as what is in it, but never wider than `width`, whoever asks: the bar goes on using an answer it got for more
-/// room than there is now, so the title cannot leave its limit to the bar.
-///
-/// What is in it is told of that limit alone, never of the size the bar hands back: offered exactly the width it had asked
-/// for, a title was short of it by the last digit of a sum, and took its small form in a pill made for the large one.
-private struct AtMost: Layout {
-    let width: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let fit = subviews.first?.sizeThatFits(room(proposal)) ?? .zero
-        // The number of a pull request does not shrink: what is too wide is cut by the pill.
-        return CGSize(width: min(fit.width, width), height: fit.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: room(proposal))
-    }
-
-    /// Until the bar was measured there is no limit but what it offers.
-    private func room(_ proposal: ProposedViewSize) -> ProposedViewSize {
-        ProposedViewSize(width: width.isFinite ? width : proposal.width, height: proposal.height)
-    }
-}
-
-/// The room for the title of a chat between the buttons of the bar, from how wide they are. Not from where they are: the
-/// bar measures them before it places them, and moves and stretches their glass after. It leaves both sides what the wider
-/// button takes: the title stays in the middle whatever comes, goes or grows beside it.
-struct ChatTitleRoom: Equatable {
-    /// How wide the bar is, inside the safe area.
-    var bar: CGFloat?
-    /// How wide what Back shows is, with its count.
-    var back: CGFloat = 0
-    /// How wide the icon at the end is.
-    var end: CGFloat = 0
-
-    /// `besideCount`: Back has a count. Without one it is the system's, and as wide as the button at the end.
-    func width(besideCount: Bool) -> CGFloat {
-        guard let bar else { return .infinity }
-        let content = besideCount ? max(back, end) : end
-        // The glass of a button is a circle, or 10 wider than its content on each side.
-        let button = max(44, content + 20)
-        // From the edge to the button, up to 20 (landscape), and the 12 the bar keeps between two pieces of glass.
-        return max(0, bar - 2 * (button + 20 + 12))
     }
 }

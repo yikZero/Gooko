@@ -108,9 +108,8 @@ struct TabTests {
             conv("s3", kind: "session", unread: true), conv("s4", kind: "session"),
         ]
         #expect(list.unread(beside: "main_u1", in: .assistants) == 1)
-        #expect(list.unread(beside: "s1", in: .tasks) == 2)
-        // A task a mention opened over an assistant's chat.
-        #expect(list.unread(beside: "s1", in: .assistants) == 2)
+        // An assistant a mention opened over the tasks.
+        #expect(list.unread(beside: "main_u1", in: .tasks) == 3)
     }
 
     @Test("An icon has a dot for what asks behind it, not for what is on screen, nor for a task's new reply")
