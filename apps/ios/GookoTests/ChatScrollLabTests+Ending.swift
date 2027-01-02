@@ -108,6 +108,33 @@ extension ChatScrollLabTests {
         #expect((steps.min() ?? 0) >= -ChatLab.pixel, "and never down")
     }
 
+    // It has another way to go than the words: "stopped" comes in between.
+    @Test("A turn is stopped with a message waiting under it: the message does not jump", arguments: [true, false])
+    func stopsOverAMessage(fillsTheScreen: Bool) async throws {
+        let lab = try ChatLab("stops-over-\(fillsTheScreen)", history: fillsTheScreen ? fixture.history : [])
+        defer { lab.close() }
+        await lab.pass(800)
+        let turn = LabFixture.short(fixture.next, works: false)
+        lab.send(turn)
+        try await lab.replay(turn, until: "answerEnd")
+        lab.send(fixture.after)
+        await lab.pass(1500)
+        lab.holdUIKitTime()
+        var waiting: [CGFloat] = []
+        lab.onSample = { _ in waiting.append(lab.shownTop(of: fixture.after.user.id) ?? .infinity) }
+        lab.record()
+        lab.nextFrame()
+        #expect(waiting[0] < .infinity, "the message shows")
+        lab.end(turn, .stopped)
+        await lab.pass(600)
+        lab.stopRecording()
+        let most = zip(waiting, waiting.dropFirst()).map { abs($1 - $0) }.max() ?? 0
+        let way = abs((waiting.last ?? 0) - waiting[0])
+        #expect(way > 10, "it has somewhere to go")
+        #expect(most <= max(3, way / 4), "the message goes \(most) of \(way)pt in a frame")
+        lab.expectCleanFrames("stopped over a message")
+    }
+
     @Test("A turn ends as the next message is sent: the last words go one way")
     func endsAsTheNextIsSent() async throws {
         let lab = try ChatLab("ends-next", history: fixture.history)

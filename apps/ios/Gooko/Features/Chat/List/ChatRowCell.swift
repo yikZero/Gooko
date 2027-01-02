@@ -368,6 +368,7 @@ final class ChatRowView: UIView {
     private func hideUnused(_ views: [UIView], _ used: Int) {
         for view in views.dropFirst(used) where !view.isHidden {
             view.isHidden = true
+            view.layer.stopsSliding()
             (view as? ChatReleasable)?.releaseContent()
         }
     }
@@ -412,8 +413,11 @@ final class ChatRowView: UIView {
     /// What is drawn over `y` slides to where it is, and the rest of it (`closeUp`).
     func slides(from over: CGFloat, rest: CGFloat, at y: CGFloat) {
         for part in parts where !part.isHidden {
-            if part.frame.maxY <= y { part.layer.slides(from: over) }
-            if part.frame.minY >= y { part.layer.slides(from: rest) }
+            if part.frame.minY >= y {
+                part.layer.slides(from: rest)
+            } else if part.frame.maxY <= y {
+                part.layer.slides(from: over)
+            }
         }
     }
 

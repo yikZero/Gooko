@@ -678,7 +678,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // Where the rows show that it goes on from.
         if glides { scroll.endAnimations() }
         let shown = glides && !rows.isEmpty ? end.map(snapshot(of:)) ?? snapshot(.hold(nil), asShown: true) : nil
-        let endTop = end.flatMap { shownTop(of: $0.row) }
+        let endTops = end == nil ? [:] : shownTops()
         let isPastEnd = collectionView.contentOffset.y > scroll.maxY + 0.5 || end?.movesBelow == true
         isCommitting = true
 
@@ -737,7 +737,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             }
             CATransaction.commit()
             if reader.sticksToBottom, !change.topOnly { animateSent(change.inserted) }
-            if let end, let endTop { closeUp(end, from: endTop) }
+            if let end { closeUp(end, from: endTops) }
         }
         if case .rows = anchor { reader.held(nearBottom: scroll.isNearBottom) }
 

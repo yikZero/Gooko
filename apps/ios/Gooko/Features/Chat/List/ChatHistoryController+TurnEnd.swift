@@ -8,7 +8,10 @@ import UIKit
 
 extension ChatHistoryController {
     struct TurnEnd {
+        /// The turn's, or the one over it that is the last now: a message sent meanwhile, under which the turn went on.
         let row: String
+        /// The turn's row goes with its end.
+        var isGone = false
         /// How much closer what stands over the last words is to them now.
         let gapAbove: CGFloat
         /// How far down the row those words end, before and now.
@@ -19,9 +22,13 @@ extension ChatHistoryController {
 
     /// The turn that went on is over with `newRows`.
     func turnEnd(in newRows: [ChatRow]) -> TurnEnd? {
-        guard let id = rows.last(where: \.isLive)?.id, let now = newRows.last(where: { $0.id == id }), !now.isLive,
-            let old = displayed[id], let new = preparedLayout(id)
-        else { return nil }
+        guard let index = rows.lastIndex(where: \.isLive) else { return nil }
+        let id = rows[index].id
+        guard let ended = newRows.last(where: { $0.id == id }) else {
+            guard index > 0, let last = newRows.last, last.id == rows[index - 1].id, !last.isLive else { return nil }
+            return TurnEnd(row: rows[index - 1].id, isGone: true, gapAbove: 0, bottoms: (0, 0), movesBelow: true)
+        }
+        guard !ended.isLive, let old = displayed[id], let new = preparedLayout(id) else { return nil }
         let words: (was: ChatRowLayout.Words, now: ChatRowLayout.Words)
         switch (old.lastWords, new.lastWords) {
         case (let was?, let now?) where was.key == now.key: words = (was, now)
@@ -35,27 +42,36 @@ extension ChatHistoryController {
             movesBelow: abs(below) > 0.5)
     }
 
-    /// Where a row begins on screen.
-    func shownTop(of row: String) -> CGFloat? {
-        rows.firstIndex { $0.id == row }.flatMap(listLayout.frame).map { $0.minY - collectionView.contentOffset.y }
+    /// Where the rows begin on screen.
+    func shownTops() -> [String: CGFloat] {
+        let tops = rows.indices.compactMap { index in
+            listLayout.frame(at: index).map { (rows[index].id, $0.minY - collectionView.contentOffset.y) }
+        }
+        return Dictionary(tops) { top, _ in top }
     }
 
     /// Called in the commit that ends the turn, with all of it where it belongs: what stands over the last words is drawn
     /// where it was, they as far from it as they were, and both slide to their places. Only their picture does (I14).
-    /// `top`: where its row began on screen.
-    func closeUp(_ end: TurnEnd, from top: CGFloat) {
+    /// `tops`: where the rows began on screen.
+    func closeUp(_ end: TurnEnd, from tops: [String: CGFloat]) {
         // From further than what shows, nothing on screen now would still be there.
-        guard end.gapAbove > 0.5, end.gapAbove <= collectionView.bounds.height / 2,
-            let index = rows.firstIndex(where: { $0.id == end.row }), let now = shownTop(of: end.row)
+        guard end.isGone || end.gapAbove > 0.5, end.gapAbove <= collectionView.bounds.height / 2,
+            let index = rows.firstIndex(where: { $0.id == end.row }), let was = tops[end.row]
         else { return }
-        let over = min(0, max(top - now, -end.gapAbove))
+        let now = shownTops()
+        let over = min(0, max(was - (now[end.row] ?? was), -end.gapAbove))
         let rest = over + end.gapAbove
         for case let cell as ChatRowCell in collectionView.visibleCells {
             guard let item = collectionView.indexPath(for: cell)?.item else { continue }
-            if item == index {
+            if item == index, !end.isGone {
                 cell.rowView.slides(from: over, rest: rest, at: displayed[end.row]?.lastWords?.top ?? 0)
+            } else if item < index, !end.isGone {
+                cell.layer.slides(from: over)
+            } else if let was = tops[rows[item].id], let now = now[rows[item].id] {
+                cell.layer.slides(from: was - now)
             } else {
-                cell.layer.slides(from: item < index ? over : rest)
+                // What came with the end comes along with the words.
+                cell.layer.slides(from: rest)
             }
         }
     }
