@@ -44,11 +44,13 @@ enum ChatStreetAddresses {
     ]
     /// Streets only with a name or a direction before them: 西大街, 天目山路, 高新一路, 人民大街, 世纪大道, 沪太公路, 转塘街道.
     private static let needsName = set("山路 一路 大街 大道 公路 街道")
+    /// 西大街, 建国门外大街.
+    private static let directions = set("东 西 南 北 内 外")
     private static let notNames = set("沿着 顺着 乡间 这个 那个 第一 第二 第三 网络 小区 社区 园区 景区")
     /// Words an address comes after in a sentence.
-    private static let leads = set("从 去 到 到了 在 往 走到 寄 寄到 送到 位于 住 住在 的 是 这个 那个").union(leadsOrNames)
+    private static let leads = set("从 去 到 到了 在 往 走 走到 寄 寄到 送到 位于 住 住在 的 是 了 把 跟 离 这个 那个").union(leadsOrNames)
     /// Names begin with these as well: 送仙桥路, 和义大道. The tokenizer makes single letters of such a name.
-    private static let leadsOrNames = set("走 送 了 把 跟 离 为 和")
+    private static let leadsOrNames = set("送 为 和")
     private static func set(_ words: String) -> Set<String> { Set(words.split(separator: " ").map(String.init)) }
 
     /// `isArriving`: the text goes on at its end. What may still be part of an address there is no link yet.
@@ -120,7 +122,7 @@ enum ChatStreetAddresses {
             let all = tokens(ns, in: NSRange(location: 0, length: street.location + 1))
             // Most words that end in 路 and have a number are no street, and the detector is slow.
             guard let name = nameStart(all),
-                isStreet(all[name...].map(\.word), hasDistrict: all.contains(where: isDistrict))
+                isStreet(all[name...].map(\.word), hasDistrict: hasDistrict(all, before: name))
             else { return nil }
             for start in starts(all, name: name) {
                 // Never only the end of a name, or of a word.
@@ -158,24 +160,43 @@ enum ChatStreetAddresses {
     }
 
     /// Where to ask the detector from, one after the other: in a sentence it finds nothing in many an address that it finds
-    /// alone. After the last of the `leads`, after a space, and at a name that is one word. Not at the first word of any
-    /// other name, for which word that is nobody knows: of 世纪, 城南, 路 the last two are another street.
+    /// alone. After the last of the `leads`, after the last space, and at a name that is one word. Not at the first word
+    /// of any other name, for which word that is nobody knows: of 世纪, 城南, 路 the last two are another street.
     private static func starts(_ words: [Token], name: Int) -> [Int] {
         let lead = words[..<name].indices.last { index in
-            leads.contains(words[index].word)
-                && !(leadsOrNames.contains(words[index].word) && words[index + 1].word.count == 1)
+            let next = words[index + 1].word
+            let mayBeName = leadsOrNames.contains(words[index].word) && next.count == 1 && !directions.contains(next)
+            return leads.contains(words[index].word) && !(mayBeName && isJoined(words, at: index + 1))
         }
         let first = lead.map { $0 + 1 } ?? 0
-        let isOneWord = name == words.count - 1 && !"东西南北中城环".contains(words[name].word.first ?? " ")
-        return (first...name).filter { index in
-            index == first || index == name && isOneWord
-                || words[index].at > words[index - 1].at + (words[index - 1].word as NSString).length
+        let space = (first...name).last { !isJoined(words, at: $0) } ?? first
+        // 老解放路 is another street than 解放路.
+        let isOneWord =
+            name == words.count - 1 && !"东西南北中城环".contains(words[name].word.first ?? " ")
+            && !(name > first && words[name - 1].word.count == 1 && isJoined(words, at: name))
+        return Set([first, max(first, space), isOneWord ? name : first]).sorted()
+    }
+
+    /// Whether nothing is between this word and the one before.
+    private static func isJoined(_ words: [Token], at index: Int) -> Bool {
+        index > 0 && words[index].at == words[index - 1].at + (words[index - 1].word as NSString).length
+    }
+
+    /// Whether a district comes right before a name, or before the letters the tokenizer makes of one it does not know:
+    /// 福田区, 福, 华, 一路.
+    private static func hasDistrict(_ words: [Token], before name: Int) -> Bool {
+        var index = name
+        while index > 0, isJoined(words, at: index), words[index - 1].word.count == 1,
+            !leads.contains(words[index - 1].word)
+        {
+            index -= 1
         }
+        return isJoined(words, at: index) && isDistrict(words[index - 1].word)
     }
 
     /// 福田区, not 小区.
-    private static func isDistrict(_ token: Token) -> Bool {
-        token.word.count > 2 && "省市区县镇乡".contains(token.word.last ?? " ")
+    private static func isDistrict(_ word: String) -> Bool {
+        word.count > 2 && "省市区县镇乡".contains(word.last ?? " ")
     }
 
     /// Whether the words before a number name a street.
@@ -190,9 +211,9 @@ enum ChatStreetAddresses {
             if last.count == 1 { end = before.removeLast() + end }
         }
         if needsName.contains(end) {
-            guard let name = before.last, !notNames.contains(name), !leads.contains(name) else { return false }
-            // Of a name it does not know it makes single letters: 福田区, 福, 华, 一路. A district says that it is one.
-            return hasDistrict || name.count > 1 || "东西南北".contains(name)
+            guard let name = before.last, !notNames.contains(name), !leads.contains(name), !isDistrict(name)
+            else { return false }
+            return hasDistrict || name.count > 1 || directions.contains(name)
         }
         return !words.contains(end)
     }
