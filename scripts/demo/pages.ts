@@ -469,6 +469,94 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
       await dialog.waitFor({ state: "detached", ...WAIT });
     });
   }
+  const question = page.getByRole("alertdialog");
+  const answer = async (key: "settings.unsavedStay" | "settings.unsavedDiscard") => {
+    await question.getByRole("button", { name: words[key]!, exact: true }).click(WAIT);
+    await question.waitFor({ state: "detached", ...WAIT });
+  };
+  const field = (key: string) => page.getByRole("textbox", { name: words[key]!, exact: true });
+  const section = (key: string) => settingsNav.filter({ hasText: words[key]! }).first();
+  // It was gone without a word, whichever way the page was left.
+  await visit("project's settings left with something unsaved", async () => {
+    const { title } = story(language).projects[0]!;
+    const heading = page.getByRole("heading", { level: 1, name: title, exact: true });
+    const openProject = async () => {
+      await section("settings.projects").click(WAIT);
+      await page.locator("main").getByRole("button", { name: title }).last().click(WAIT);
+      await heading.waitFor(WAIT);
+      const advanced = button(words["project.advanced"]!);
+      if ((await advanced.getAttribute("aria-expanded")) !== "true") await advanced.click(WAIT);
+    };
+    const written = [field("project.instructions"), field("project.envKeyLabel").last(), field("project.setup"), field("project.startScript")];
+    const ways: Readonly<Record<string, () => Promise<unknown>>> = {
+      "another page of Settings": () => settingsNav.nth(1).click(WAIT),
+      "the list of projects": () => page.locator("main").getByRole("button", { name: words["settings.projects"]!, exact: true }).click(WAIT),
+      "the way out of Settings": leaveSettings,
+      Escape: () => page.keyboard.press("Escape"),
+      "the page before": () => page.keyboard.press("ControlOrMeta+["),
+      "a conversation": async () => {
+        const task = story(language).sessions[0]!.title;
+        await page.keyboard.press("ControlOrMeta+k");
+        await page.keyboard.type(task);
+        await page
+          .getByRole("option", { selected: true })
+          .filter({ hasText: task })
+          .filter({ hasNotText: words["search.createTask"]!.replace("{query}", task) })
+          .waitFor(WAIT);
+        await page.keyboard.press("Enter");
+      },
+    };
+    await openProject();
+    await section("settings.general").click(WAIT);
+    await heading.waitFor({ state: "detached", ...WAIT });
+    if (await question.isVisible()) throw new Error("it asks with nothing changed");
+    await openProject();
+    await button(words["project.envAdd"]!).click(WAIT);
+    for (const one of written) await one.fill("UNSAVED", WAIT);
+    await written.at(-1)!.blur();
+    for (const [way, go] of Object.entries(ways)) {
+      await go();
+      await question.waitFor(WAIT).catch(() => {
+        throw new Error(`${way} asks nothing`);
+      });
+      await answer("settings.unsavedStay");
+      for (const one of written) if ((await one.inputValue(WAIT)) !== "UNSAVED") throw new Error(`what was written is gone after ${way}`);
+    }
+    // The app's own question says to stay (apps/desktop/scripts/hidden-window.cjs). Playwright hears of it too.
+    const closing = page.waitForEvent("dialog", WAIT);
+    void page.close({ runBeforeUnload: true });
+    await (await closing).dismiss().catch(() => undefined);
+    await sleep(SETTLE_MS);
+    await section("settings.general").click(WAIT);
+    await answer("settings.unsavedDiscard");
+    await heading.waitFor({ state: "detached", ...WAIT });
+    await openProject();
+    for (const one of [written[0]!, written[2]!, written[3]!]) if ((await one.inputValue(WAIT)) === "UNSAVED") throw new Error("what was discarded is there");
+  });
+  await visit("a skill's form closed with something unsaved", async () => {
+    await section("settings.skills").click(WAIT);
+    await button(words["skills.add"]!).first().click(WAIT);
+    const dialog = page.getByRole("dialog");
+    const name = dialog.getByRole("textbox").first();
+    await name.fill("half", WAIT);
+    await page.keyboard.press("Escape");
+    await answer("settings.unsavedStay");
+    if ((await name.inputValue(WAIT)) !== "half") throw new Error("what was written is gone");
+    await page.keyboard.press("Escape");
+    await answer("settings.unsavedDiscard");
+    await dialog.waitFor({ state: "detached", ...WAIT });
+  });
+  // It saves when the cursor leaves it: taken off the page with the cursor in it, it was not told.
+  await visit("profile left with the cursor in it", async () => {
+    const about = field("settings.contextSection");
+    await section("settings.personalization").click(WAIT);
+    await about.fill("Lives by the sea", WAIT);
+    await page.keyboard.press("ControlOrMeta+[");
+    await about.waitFor({ state: "detached", ...WAIT });
+    await section("settings.personalization").click(WAIT);
+    await sleep(SETTLE_MS);
+    if ((await about.inputValue(WAIT)) !== "Lives by the sea") throw new Error("what was written is gone");
+  });
   // The last one that needs the server. Left busy, the dialog could not even be cancelled.
   await visit("delete refused while Settings are open", async () => {
     await leaveSettings();

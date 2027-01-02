@@ -19,6 +19,7 @@ import { shortHome } from "../../format.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { errorText } from "../../requestError.ts";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { SettingsFold } from "./SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
@@ -113,7 +114,9 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
         showToast(t("settings.saved"));
         return true;
       } catch (reason) {
-        if (mountedRef.current) setWorktreeError(reason instanceof Error ? reason.message : String(reason));
+        const message = errorText(reason);
+        if (mountedRef.current) setWorktreeError(message);
+        else toast.error(message);
         return false;
       }
     });

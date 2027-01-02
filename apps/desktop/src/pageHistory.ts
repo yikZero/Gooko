@@ -4,7 +4,7 @@ import type { Page } from "./navigation.ts";
 /** How many pages back it remembers. */
 const KEPT = 40;
 
-const samePage = (a: Page, b: Page): boolean => {
+export const samePage = (a: Page, b: Page): boolean => {
   if (a.kind === "conversation" && b.kind === "conversation") return a.id === b.id && (a.jumpSeq ?? 0) === (b.jumpSeq ?? 0);
   if (a.kind === "settings" && b.kind === "settings") return a.section === b.section;
   return a.kind === b.kind;
@@ -26,6 +26,10 @@ export class PageHistory {
     if (samePage(this.#pages[this.#at]!, page)) return;
     this.#pages = [...this.#pages.slice(0, this.#at + 1), page].slice(-KEPT);
     this.#at = this.#pages.length - 1;
+  }
+
+  canStep(delta: -1 | 1): boolean {
+    return this.#pages[this.#at + delta] !== undefined;
   }
 
   /** One page back or forward; undefined at either end. */

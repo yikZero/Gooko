@@ -258,6 +258,7 @@ export interface MessageParams {
   "members.meta": { readonly count: number; readonly seen: string | number };
   "members.metaDevices": { readonly count: number };
   "members.disableTitle": { readonly name: string | number };
+  "settings.unsavedBody": { readonly names: string | number };
   "settings.modelsMore": { readonly count: number };
   "modelAuth.viaPlan": { readonly plan: string | number };
   "modelAuth.viaEnv": { readonly name: string | number };

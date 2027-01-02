@@ -112,6 +112,13 @@ Pick the first that fits (`docs/design-system.md` §9):
 4. A toast (`toast`, `toast.success/error/info` from `@/components/ui/Toaster`): undo or another action, a menu or
    shortcut action, a background failure with no place on screen.
 
+## Forms with a Save button
+
+- One in Settings says while it holds something unsaved: `useUnsaved(dirty && !saving ? name : undefined)`
+  (`apps/desktop/src/unsaved.ts`). Leaving the page, closing the window and quitting then ask first. A dialog's own way out (Esc, ×)
+  goes through `leave(onClose)`; its Cancel does not.
+- A field that saves on blur needs nothing: it is blurred before its page goes.
+
 ## Check
 
 - While working: `pnpm check` (types, biome, guard, i18n; 15 seconds); `npx biome check --write apps/desktop/src` fixes

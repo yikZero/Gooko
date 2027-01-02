@@ -12,6 +12,7 @@ import type { ProjectDetail } from "../../client.ts";
 import { CodeEditor } from "../../components/CodeEditor.tsx";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
+import { useUnsaved } from "../../unsaved.ts";
 import { projectSettingsStyles } from "./project-settings.styles.ts";
 
 export interface ProjectScriptCardProps {
@@ -78,6 +79,7 @@ export function ProjectScriptCard({
   }, [scope, script.content]);
 
   const dirty = value !== script.content;
+  useUnsaved(dirty && !saving ? title : undefined);
 
   const save = async () => {
     if (!dirty || saving) return;
