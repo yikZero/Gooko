@@ -142,7 +142,13 @@ test("whatever a skill is described with, and whatever else stood in its file, P
       "true",
       "中文：冒号",
     ];
-    const heads = ["{name: old, description: old, license: MIT}", "# Kept\nname: old\ndescription: old\nlicense: MIT", "description: Broken: yes"];
+    const heads = [
+      "{name: old, description: old, license: MIT}",
+      "# Kept\nname: old\ndescription: old\nlicense: MIT",
+      "!tag\nname: old\ndescription: old\nlicense: MIT",
+      "name: old\ndescription: &d MIT\nlicense: *d",
+      "description: Broken: yes",
+    ];
     const cases = [...descriptions.map((description) => ({ description, head: undefined })), ...heads.map((head) => ({ description: "a: b", head }))];
     const dir = join(assistantDir, "skills");
     for (const [i, { description, head }] of cases.entries()) {

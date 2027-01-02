@@ -1,7 +1,7 @@
 // A skill Pi leaves out because its SKILL.md cannot be read: the conversation that would have it is told which file and
 // why with its first turn (extensions/skill-precedence.ts), instead of searching the disk for a skill it was told to use.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { connectHost } from "../extensions/host.ts";
@@ -28,8 +28,8 @@ test("a session hears with its first turn of a project skill that cannot be read
     ask: async (method) => (method === "context" ? { disabledSkillPaths: [], workspace: { skillDirs: [dirname(dirname(other))] } } : null),
     log: () => undefined,
   });
-  const env = { ...LAUNCH.session, GOOKO_PROJECT_SKILLS_DIR: join(root, "project") };
-  const handlers = inspectBridge(env).handlers.get("before_agent_start") ?? [];
+  const given = { GOOKO_PROJECT_SKILLS_DIR: join(root, "project"), GOOKO_ASSISTANT_SKILLS_DIR: join(root, "own") };
+  const handlers = inspectBridge({ ...LAUNCH.session, ...given }).handlers.get("before_agent_start") ?? [];
   const ctx = {
     cwd: join(root, "app"),
     sessionManager: { getBranch: () => [], getEntries: () => [], getSessionFile: () => undefined },
@@ -37,11 +37,11 @@ test("a session hears with its first turn of a project skill that cannot be read
   };
   const turn = async () => {
     const options = { skills: [] as { name: string }[], contextFiles: [], sections: {} as Record<string, string>, selectedTools: [] };
-    process.env.GOOKO_PROJECT_SKILLS_DIR = env.GOOKO_PROJECT_SKILLS_DIR;
+    Object.assign(process.env, given);
     try {
       for (const handler of handlers) await handler({ systemPromptOptions: options, messageType: "user", prompt: "Go on" }, ctx);
     } finally {
-      delete process.env.GOOKO_PROJECT_SKILLS_DIR;
+      for (const key of Object.keys(given)) delete process.env[key];
     }
     return { skills: options.skills.map((skill) => skill.name), told: options.sections[SECTION], sections: Object.keys(options.sections) };
   };
@@ -71,6 +71,16 @@ test("only a skill the conversation would use is told of: not one turned off, no
   // The nearest is the broken one: the next of its name is used without a word, so that is told.
   put(at("repo/.agents/skills"), BROKEN);
   assert.deepEqual(told(), [at("repo/.agents/skills")]);
+  // One that is hidden from the model gives way to the next of its name.
+  put(at("repo/.agents/skills"), GOOD.replace("---\nBoot", "disable-model-invocation: true\n---\nBoot"));
+  put(at("project"), BROKEN);
+  assert.deepEqual(told(), [at("project")]);
+  assert.equal(unreadSkills({ cwd: dirs.cwd }, [], new Set()), undefined, "a subagent has no skills");
+  rmSync(at("project"));
+  // The same folder by two ways is one skill.
+  put(at("repo/.agents/skills"), BROKEN);
+  mkdirSync(join(root, "repo", ".claude", "skills"), { recursive: true });
+  symlinkSync(dirname(at("repo/.agents/skills")), join(root, "repo", ".claude", "skills", "sim"));
   // Pi only warns of this one, and reads it.
   put(at("own", "odd"), "---\nname: Odd_Name\ndescription: Odd\n---\nDo it.\n");
   assert.deepEqual(told(), [at("repo/.agents/skills")]);

@@ -1,5 +1,5 @@
 // Shared Markdown YAML frontmatter parser for project actions and Agent Skills.
-import { isMap, isScalar, parseDocument, parse as parseYaml } from "yaml";
+import { isMap, isScalar, parseDocument, parse as parseYaml, stringify } from "yaml";
 
 export interface ParsedFrontmatter {
   readonly data: Readonly<Record<string, unknown>>;
@@ -37,14 +37,25 @@ export function parseFrontmatter(raw: string): ParsedFrontmatter {
   return { data: {}, body };
 }
 
-/** The frontmatter as it is written, without `keys` (compared in lowercase): empty when there is none, or none that reads. */
+/**
+ * The frontmatter without `keys` (compared in lowercase), to stand under other lines: empty when there is none, or none
+ * that reads. As it is written, its comments too; its values alone where that would not read there (written as
+ * `{a: b}`, with a tag of its own, or naming an anchor of what was taken out).
+ */
 export function otherFrontmatter(raw: string, keys: readonly string[]): string {
   const document = frontmatterDocument(raw);
   if (!document || document.errors.length > 0 || !isMap(document.contents)) return "";
-  document.contents.items = document.contents.items.filter((pair) => !keys.includes(String(isScalar(pair.key) ? pair.key.value : pair.key).toLowerCase()));
-  // Written as `{a: b}`, it would not go with the lines it is put under.
-  document.contents.flow = false;
-  return document.contents.items.length > 0 ? document.toString({ lineWidth: 0 }).trimEnd() : "";
+  const stays = (key: unknown) => !keys.includes(String(key).toLowerCase());
+  const values = Object.entries(document.toJS() as Record<string, unknown>).filter(([key]) => stays(key));
+  document.contents.items = document.contents.items.filter((pair) => stays(isScalar(pair.key) ? pair.key.value : pair.key));
+  if (document.contents.items.length === 0) return "";
+  try {
+    const written = document.toString({ lineWidth: 0 }).trimEnd();
+    if (parseDocument(`above: it\n${written}`).errors.length === 0) return written;
+  } catch {
+    // An alias to what was taken out cannot be written.
+  }
+  return stringify(Object.fromEntries(values), { lineWidth: 0 }).trimEnd();
 }
 
 /** Whether the frontmatter is YAML that reads (or there is none). */
