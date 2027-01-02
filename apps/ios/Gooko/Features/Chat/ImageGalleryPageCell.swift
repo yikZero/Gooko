@@ -29,6 +29,8 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     /// How far over the bottom of the page the counter of the pictures reaches; the system's buttons stay clear of it.
     private var counterTop: () -> CGFloat = { 0 }
     private let doubleTap = UITapGestureRecognizer()
+    /// Does nothing itself: a finger held on the picture, to select words say, is no tap when it is lifted, nor one of two.
+    private let hold = UILongPressGestureRecognizer()
     /// Where in the window two fingers have the picture, and how large.
     private var pinched: (frame: CGRect, scale: CGFloat)?
     private var isZoomed = false
@@ -78,8 +80,17 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
 
         let singleTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap))
         singleTap.require(toFail: doubleTap)
+        // Of a tap it fails as the finger is lifted, so that is not kept waiting.
+        singleTap.require(toFail: hold)
+        doubleTap.require(toFail: hold)
         singleTap.delegate = self
         zoomScrollView.addGestureRecognizer(singleTap)
+
+        // A tap may drift further than the 10 points a hold is given by itself.
+        hold.allowableMovement = .greatestFiniteMagnitude
+        hold.cancelsTouchesInView = false
+        hold.delegate = self
+        zoomScrollView.addGestureRecognizer(hold)
 
         zoomScrollView.pinchGestureRecognizer?.addTarget(self, action: #selector(handlePinch(_:)))
 
@@ -431,6 +442,13 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         _ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
         gesture === doubleTap && other is UITapGestureRecognizer && other.view?.isDescendant(of: imageView) == true
+    }
+
+    /// A finger that was held can still drag the picture, or select words in it.
+    func gestureRecognizer(
+        _ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
+    ) -> Bool {
+        gesture === hold
     }
 
     /// One step back: out of a selection, out of a zoom, then out of the viewer.

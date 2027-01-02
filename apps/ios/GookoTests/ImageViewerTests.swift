@@ -516,6 +516,31 @@ struct ImageViewerTests {
         await other.finish()
     }
 
+    /// Fingers that are lifted where they went down. UIKit has the gestures wait for one another as under real ones.
+    private func press(_ page: UIScrollView, taps: Int, holding: Bool) async throws {
+        let gestures = page.gestureRecognizers ?? []
+        for case let hold as UILongPressGestureRecognizer in gestures { hold.state = holding ? .began : .failed }
+        for case let tap as UITapGestureRecognizer in gestures {
+            tap.state = tap.numberOfTapsRequired == taps ? .ended : .failed
+        }
+        try await Task.sleep(for: .milliseconds(200))
+    }
+
+    @Test("A tap closes the picture and two zoom it, and a finger held on it does neither", arguments: [false, true])
+    func holdingIsNoTap(holding: Bool) async throws {
+        let stage = try Stage()
+        await stage.open([stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))])
+        await stage.land()
+        let page = try #require(stage.pictureOnPage?.superview as? UIScrollView)
+        try await press(page, taps: 2, holding: holding)
+        #expect((page.zoomScale == 1) == holding)
+        page.zoomScale = 1
+        try await press(page, taps: 1, holding: holding)
+        #expect(stage.isAtRest == holding)
+        if holding { stage.close() }
+        await stage.finish()
+    }
+
     @Test("A picture that is dragged before it is read is read once it is back")
     func waitsForTheFinger() async throws {
         let stage = try Stage()
