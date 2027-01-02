@@ -47,9 +47,11 @@ background). Do not change `scripts/demo` for a picture:
 - A scene stops where there is something to see. `pnpm demo next` lets the model go on, in all of them.
 - `pnpm demo offline` cuts the network: the apps lose the server, which goes on with its work (`next` too), and catch up
   after `pnpm demo online`. `pnpm demo down` kills the server in the middle of what it does; `online` starts it again.
+  `pnpm demo pause` leaves the apps connected to a server that answers nothing until `pnpm demo resume`.
 - The demo's `gh` merges: press the button in the app, and the task finishes by the server's own rules.
 
-With several demos of one checkout, add `--name <name>` (the JSON's) to `next`, `offline`, `down`, `online` and `pair`.
+With several demos of one checkout, add `--name <name>` (the JSON's) to `next`, `offline`, `down`, `online`, `pause`,
+`resume` and `pair`.
 
 ### On iOS
 
