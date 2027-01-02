@@ -133,9 +133,9 @@ export function RoutineEditor({
 
   const changed = useChanged([
     [name, mode, prompt, script, precheck, assistant, project, model, thinking, delivery, timeSensitive],
-    [cadence, timezone, timeoutMinutes, notifyLimit, secrets],
+    [{ ...cadence, days: [...cadence.days].sort() }, timezone, timeoutMinutes, notifyLimit, [...secrets].sort()],
   ]);
-  useUnsaved(changed && !saving ? name.trim() || t("routines.addTitle") : undefined);
+  useUnsaved(changed && !saving ? name.trim() || editing?.name || t("routines.addTitle") : undefined);
 
   useEffect(() => {
     let live = true;

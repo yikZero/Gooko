@@ -78,8 +78,9 @@ export function SkillEditorDialog({
     description !== (skill?.description ?? "") ||
     body !== (skill?.body ?? "") ||
     manualOnly !== (skill?.disableModelInvocation ?? false) ||
-    scope !== initialScope;
-  useUnsaved(changed && !saving ? name.trim() || t("skills.addTitle") : undefined);
+    scope !== initialScope ||
+    (scope === "project" && project !== (skill?.project ?? projects[0]?.id ?? ""));
+  useUnsaved(changed && !saving ? name.trim() || skill?.name || t("skills.addTitle") : undefined);
 
   const save = async () => {
     if (saving || readOnly || !complete) return;

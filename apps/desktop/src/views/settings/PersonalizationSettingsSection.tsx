@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { TextArea } from "@/components/ui/TextArea";
 import { useT } from "../../i18n.ts";
+import { useUnsaved } from "../../unsaved.ts";
 import { ReplyLanguageRow } from "./ReplyLanguageRow.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { TextAreaSkeleton } from "./SettingsSkeletons.tsx";
@@ -22,6 +23,7 @@ export function PersonalizationSettingsSection({ controller, loadError }: Person
   const [userContext, setUserContext] = useState(() => snapshot?.userContext ?? "");
   const [contextWide, setContextWide] = useState(false);
   const [savingContext, setSavingContext] = useState(false);
+  const [notSaved, setNotSaved] = useState(false);
 
   const prevContextRef = useRef<string | undefined>(snapshot ? (snapshot.userContext ?? "") : undefined);
   const submittedContextRef = useRef<string | undefined>(undefined);
@@ -45,6 +47,8 @@ export function PersonalizationSettingsSection({ controller, loadError }: Person
   }, [snapshot]);
 
   const contextDirty = snapshot !== undefined && userContext !== (snapshot.userContext ?? "");
+  // It saves by itself; once that failed, only here is what they wrote.
+  useUnsaved(contextDirty && notSaved && !savingContext ? t("settings.contextSection") : undefined);
 
   const saveUserContext = async () => {
     if (!contextDirty || savingContext) return;
@@ -58,6 +62,7 @@ export function PersonalizationSettingsSection({ controller, loadError }: Person
         return patchServer({ userContext: draft });
       });
       if (!ok && submittedContextRef.current === draft) submittedContextRef.current = undefined;
+      if (mountedRef.current) setNotSaved(!ok);
     } finally {
       if (mountedRef.current) setSavingContext(false);
     }

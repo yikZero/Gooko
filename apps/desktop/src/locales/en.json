@@ -841,7 +841,7 @@
   "settings.contextAutoHint": "⌘ Enter to save",
   "settings.contextUnsaved": "Unsaved",
   "settings.unsavedTitle": "Discard unsaved changes?",
-  "settings.unsavedBody": "These changes will be lost: {names}",
+  "settings.unsavedBody": "Not saved yet: {names}",
   "settings.unsavedStay": "Keep editing",
   "settings.unsavedDiscard": "Discard changes",
   "settings.replyLanguage": "Reply language",

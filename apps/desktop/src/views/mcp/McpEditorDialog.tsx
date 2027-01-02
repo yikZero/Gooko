@@ -84,9 +84,11 @@ export function McpEditorDialog({
 
   const changed = useChanged([
     [name, layer, description, transport, url, command, argsText, cwd, exposure, scopes],
-    [headerRows, envRows, oauthClientId, oauthSecret, oauthCallbackPort, oauthCallbackUrl],
+    // As they would be saved: an empty row, or a value opened and left as it was, is no change.
+    [kvRecordOf(headerRows) ?? headerRows, kvRecordOf(envRows) ?? envRows],
+    [oauthClientId, oauthSecret, oauthCallbackPort, oauthCallbackUrl],
   ]);
-  useUnsaved(changed && !saving ? name.trim() || t("mcp.addTitle") : undefined);
+  useUnsaved(changed && !saving ? name.trim() || editing?.name || t("mcp.addTitle") : undefined);
 
   const exposureOptions = useMemo(
     () => [

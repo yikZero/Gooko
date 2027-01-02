@@ -495,12 +495,10 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
       Escape: () => page.keyboard.press("Escape"),
       "the page before": () => page.keyboard.press("ControlOrMeta+["),
       "a conversation": async () => {
+        const task = story(language).sessions[0]!.title;
         await page.keyboard.press("ControlOrMeta+k");
-        await page.keyboard.type(story(language).assistants[0]!.name);
-        await page
-          .getByRole("option", { selected: true })
-          .filter({ hasText: story(language).assistants[0]!.name })
-          .waitFor(WAIT);
+        await page.keyboard.type(task);
+        await page.getByRole("option", { selected: true }).filter({ hasText: task }).filter({ hasNotText: "“" }).waitFor(WAIT);
         await page.keyboard.press("Enter");
       },
     };

@@ -627,16 +627,20 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     // The page holds something unsaved (UnsavedDialog.tsx). The event waits for no promise, so the question does not either.
     currentWin.webContents.on("will-prevent-unload", (event) => {
       // The next version is waiting for this process to end.
-      const discard =
-        updater.installing() ||
-        dialog.showMessageBoxSync(currentWin, {
+      let discard = updater.installing();
+      if (!discard) {
+        // Minimized, it would hold the question, and the app with it, out of sight.
+        revealWindow();
+        const answer = dialog.showMessageBoxSync(currentWin, {
           type: "warning",
           message: say("unsavedTitle"),
           detail: say("unsavedBody"),
           buttons: [say("unsavedStay"), say("unsavedDiscard")],
           defaultId: 0,
           cancelId: 0,
-        }) === 1;
+        });
+        discard = answer === 1;
+      }
       if (discard) event.preventDefault();
       else quitting = false;
     });
@@ -738,8 +742,9 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       const pairing = await pairingPromise;
       if (!connection && !pairingBusy && !unpairing) pairing ? connect(pairing) : setStatus("unpaired");
     });
-    app.on("before-quit", () => {
-      quitting = true;
+    app.on("before-quit", (event) => {
+      // Not while a server is being installed (server-install.ts).
+      quitting = !event.defaultPrevented;
     });
     // Not before: the window may yet be kept open, and needs all of this.
     app.on("will-quit", () => {

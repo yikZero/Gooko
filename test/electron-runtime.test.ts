@@ -40,6 +40,9 @@ function testWindow() {
     isDestroyed = () => false;
     isVisible = () => false;
     isMinimized = () => true;
+    restore() {}
+    show() {}
+    focus() {}
     constructor() {
       super();
       win = this;
@@ -253,7 +256,7 @@ function runApp(userData: string, deviceId: string, dialog: object = {}) {
     return [state.conversations, state.projects, state.assistants, state.tasks].map((list) => list.map(({ id }) => id));
   };
   const quit = () => {
-    app.emit("before-quit");
+    app.emit("before-quit", {});
     opened().emit("closed");
     app.emit("will-quit");
   };
@@ -718,10 +721,10 @@ test("a window kept open for unsaved changes as the app quits still has its conn
       window.webContents.emit("will-prevent-unload", { preventDefault: () => (may = true) });
       return may;
     };
-    app.emit("before-quit");
+    app.emit("before-quit", {});
     assert.equal(close(), false);
     assert.equal(connection.closed, false);
-    app.emit("before-quit");
+    app.emit("before-quit", {});
     assert.equal(close(), true);
     quit();
     assert.equal(connection.closed, true);

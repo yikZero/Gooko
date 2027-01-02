@@ -53,7 +53,7 @@ import { createReplyPlacing } from "./replyPlacing.ts";
 import { errorText, failureOf } from "./requestError.ts";
 import { useSidebarPane } from "./sidebarPane.ts";
 import { stopConversation } from "./takeBack.ts";
-import { leave } from "./unsaved.ts";
+import { hasUnsaved, leave } from "./unsaved.ts";
 import { soulDrafts } from "./views/assistant/soulDrafts.ts";
 import { ConnectionBadge } from "./views/ConnectionBadge.tsx";
 import { ConversationPage, clearLostSends } from "./views/ConversationPage.tsx";
@@ -233,8 +233,8 @@ function Workspace({ status }: { status: ConnectionStatus }) {
     },
     [commitPage, pageHistory],
   );
-  /** A page of Settings goes with what is written in it; a conversation stays, or keeps its draft. */
-  const leavePage = useCallback((go: () => void) => (currentPageRef.current.kind === "settings" ? leave(go) : go()), []);
+  /** A page of Settings goes with what is written in it; a conversation keeps its draft, but not a form opened in its panel. */
+  const leavePage = useCallback((go: () => void) => (currentPageRef.current.kind === "settings" || hasUnsaved() ? leave(go) : go()), []);
   const setPage = useCallback(
     (next: Page) => {
       if (samePage(currentPageRef.current, next)) showPage(next);

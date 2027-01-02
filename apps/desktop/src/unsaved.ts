@@ -1,4 +1,4 @@
-// What a person wrote in Settings and has not saved, and the question before it is lost. A form says what it holds
+// What a person wrote in a form of Settings and has not saved, and the question before it is lost. A form says what it holds
 // (`useUnsaved`); what would take a form away goes through `leave`, and the window's own end through UnsavedDialog.
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 
@@ -24,7 +24,11 @@ export function useUnsaved(name: string | undefined): void {
   useEffect(() => {
     if (name === undefined) return;
     unsaved.set(id, name);
-    return () => void unsaved.delete(id);
+    return () => {
+      unsaved.delete(id);
+      // The form went by itself (its project was removed elsewhere): nothing is left to ask about.
+      if (question.open && !hasUnsaved()) stay();
+    };
   }, [id, name]);
 }
 
