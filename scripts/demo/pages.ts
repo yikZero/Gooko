@@ -10,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import type { Locator } from "playwright-core";
 import { askDemo } from "./control.ts";
+import { countTurns } from "./drawn.ts";
 import { SCENES } from "./scenes.ts";
 import { demoPlaces } from "./seed.ts";
 import { type DemoLanguage, type DemoSession, story } from "./story.ts";
@@ -90,6 +91,7 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
   const background = (count: number) =>
     button(count === 1 ? words["chat.runningJobsActiveOne"]! : words["chat.runningJobsActive"]!.replace("{count}", String(count)));
 
+  const turns = await countTurns(page);
   // Again from the start, now that somebody listens.
   const start = async () => {
     await page.reload();
@@ -113,6 +115,29 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
       await page.locator("[data-chat-scroll] article").first().waitFor(WAIT);
     });
   }
+  // Each thing stored, and each change in the lists of conversations and tasks, drew every turn on the page again: a long
+  // conversation stuttered while it, or any task beside it, was at work.
+  await visit("turns that are over while another goes on", async () => {
+    await page.locator("[data-main-assistant]").click(WAIT);
+    const over = page.locator("[data-chat-scroll] [data-turn-head]");
+    await over.first().waitFor(WAIT);
+    const replies = page.locator("[data-chat-scroll] article");
+    await sleep(SETTLE_MS);
+    await turns.reset();
+    await page.locator("[data-composer] [role=textbox]").click(WAIT);
+    await page.keyboard.type("hello");
+    await page.keyboard.press("Enter");
+    await replies
+      .filter({ hasText: story(language).canned })
+      .last()
+      .waitFor(WAIT);
+    await sleep(1000);
+    // It has no id of its own before its message is stored.
+    const drawn = new Set((await turns.drawn()).filter(Boolean));
+    if (drawn.size === 0) throw new Error("no turn was drawn: nothing is counted");
+    // The new one, and the one before it, which is no longer the last.
+    if (drawn.size > 2) throw new Error(`turns that are over were drawn again: ${[...drawn].join(", ")}`);
+  });
   // Beside the link instead of under its middle, a tip seems to belong to the words next to it.
   await visit("tip of a link", async () => {
     const changelog = story(language).sessions.find((session) => session.id.startsWith("changelog"))!;

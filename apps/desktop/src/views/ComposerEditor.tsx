@@ -10,7 +10,7 @@ import { Text } from "@tiptap/extension-text";
 import { UndoRedo } from "@tiptap/extensions";
 import { Slice } from "@tiptap/pm/model";
 import type { Selection } from "@tiptap/pm/state";
-import type { EditorView } from "@tiptap/pm/view";
+import type { EditorProps, EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { type RefObject, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { colors } from "@/theme/tokens.stylex";
@@ -102,76 +102,79 @@ export function ComposerEditor({ ref, value, onChange, onEnter, onArrowUp, onPas
   const editorRef = useRef<Editor | null>(null);
   const syncedEditorRef = useRef<Editor | null>(null);
 
+  // One object for as long as it is open: for another, Tiptap gives the whole state to the view again, with every letter.
+  const [editorProps] = useState<EditorProps>(() => ({
+    attributes: () => ({
+      class: `${stylex.props(styles.root).className ?? ""} ${latest.current.className ?? ""}`,
+      role: "textbox",
+      "aria-multiline": "true",
+      "aria-label": latest.current.ariaLabel ?? "",
+    }),
+    handleDOMEvents: {
+      // ProseMirror has no use for Esc but marks it handled, and the window's Esc (stop the turn)
+      // leaves alone what is handled. While the input method composes, it is the input method's.
+      keydown: (_view, event) => event.key === "Escape" && !event.isComposing && event.keyCode !== 229,
+    },
+    handleKeyDown(view, event): boolean {
+      const ed = editorRef.current;
+      if (!ed || event.isComposing || event.keyCode === 229) return false;
+      if (event.key === "Enter") {
+        if (event.shiftKey) {
+          if (event.metaKey || event.ctrlKey || event.altKey) return true;
+          if (!ed.isActive("listItem")) return ed.commands.splitBlock();
+          // The next item; on an empty one, out of the list (or a level up).
+          return ed.commands.splitListItem("listItem") || ed.commands.liftListItem("listItem") || true;
+        }
+        event.preventDefault();
+        latest.current.onEnter({ other: event.metaKey || event.ctrlKey || event.altKey });
+        return true;
+      }
+      if (event.key === "ArrowUp" && !event.shiftKey && latest.current.onArrowUp?.()) return true;
+      const mods = event.metaKey || event.ctrlKey || event.altKey;
+      // Backspace at the start of an item takes its marker away (a level up when nested), the text stays: right
+      // after `- ` the line is empty again in one press.
+      if (event.key === "Backspace" && !mods && !event.shiftKey && atItemStart(view.state.selection)) return ed.commands.liftListItem("listItem");
+      // Tab stays in a list even where the item cannot move.
+      if (event.key === "Tab" && !mods && ed.isActive("listItem")) {
+        if (event.shiftKey) ed.commands.liftListItem("listItem");
+        else ed.commands.sinkListItem("listItem");
+        return true;
+      }
+      return false;
+    },
+    // Copied text reads like what is sent: one line a line, lists with their markers; part of one line is just its text.
+    clipboardTextSerializer(slice) {
+      let lines = 0;
+      slice.content.descendants((n) => {
+        if (n.isTextblock) lines++;
+        return !n.isTextblock;
+      });
+      return lines <= 1 ? slice.content.textBetween(0, slice.content.size) : docToText({ type: "doc", content: slice.content.toJSON() ?? [] });
+    },
+    handlePaste(view, event) {
+      const data = event.clipboardData;
+      if (!data) return false;
+      const files = Array.from(data.items).flatMap((item) => (item.kind === "file" ? [item.getAsFile()].filter((f): f is File => f !== null) : []));
+      const plain = data.getData("text/plain");
+      // Numbers, Excel and Keynote put the text and a picture of it on the clipboard: that is a text paste.
+      const pictureOfText =
+        Boolean(plain) && Boolean(data.getData("text/html")) && files.every((f) => f.type.startsWith("image/") && (!f.name || /^image\.\w+$/i.test(f.name)));
+      if (files.length > 0 && !pictureOfText && latest.current.onPasteFiles) {
+        latest.current.onPasteFiles(files);
+        return true;
+      }
+      if (!plain) return files.length > 0;
+      const text = plain.replace(/\r\n?/g, "\n");
+      if (!latest.current.onPasteText?.(text)) insertPlain(view, text);
+      return true;
+    },
+  }));
+
   const editor = useEditor({
     extensions: EDITOR_EXTENSIONS,
     content: initialContent,
     editable: !disabled,
-    editorProps: {
-      attributes: () => ({
-        class: `${stylex.props(styles.root).className ?? ""} ${latest.current.className ?? ""}`,
-        role: "textbox",
-        "aria-multiline": "true",
-        "aria-label": latest.current.ariaLabel ?? "",
-      }),
-      handleDOMEvents: {
-        // ProseMirror has no use for Esc but marks it handled, and the window's Esc (stop the turn)
-        // leaves alone what is handled. While the input method composes, it is the input method's.
-        keydown: (_view, event) => event.key === "Escape" && !event.isComposing && event.keyCode !== 229,
-      },
-      handleKeyDown(view, event): boolean {
-        const ed = editorRef.current;
-        if (!ed || event.isComposing || event.keyCode === 229) return false;
-        if (event.key === "Enter") {
-          if (event.shiftKey) {
-            if (event.metaKey || event.ctrlKey || event.altKey) return true;
-            if (!ed.isActive("listItem")) return ed.commands.splitBlock();
-            // The next item; on an empty one, out of the list (or a level up).
-            return ed.commands.splitListItem("listItem") || ed.commands.liftListItem("listItem") || true;
-          }
-          event.preventDefault();
-          latest.current.onEnter({ other: event.metaKey || event.ctrlKey || event.altKey });
-          return true;
-        }
-        if (event.key === "ArrowUp" && !event.shiftKey && latest.current.onArrowUp?.()) return true;
-        const mods = event.metaKey || event.ctrlKey || event.altKey;
-        // Backspace at the start of an item takes its marker away (a level up when nested), the text stays: right
-        // after `- ` the line is empty again in one press.
-        if (event.key === "Backspace" && !mods && !event.shiftKey && atItemStart(view.state.selection)) return ed.commands.liftListItem("listItem");
-        // Tab stays in a list even where the item cannot move.
-        if (event.key === "Tab" && !mods && ed.isActive("listItem")) {
-          if (event.shiftKey) ed.commands.liftListItem("listItem");
-          else ed.commands.sinkListItem("listItem");
-          return true;
-        }
-        return false;
-      },
-      // Copied text reads like what is sent: one line a line, lists with their markers; part of one line is just its text.
-      clipboardTextSerializer(slice) {
-        let lines = 0;
-        slice.content.descendants((n) => {
-          if (n.isTextblock) lines++;
-          return !n.isTextblock;
-        });
-        return lines <= 1 ? slice.content.textBetween(0, slice.content.size) : docToText({ type: "doc", content: slice.content.toJSON() ?? [] });
-      },
-      handlePaste(view, event) {
-        const data = event.clipboardData;
-        if (!data) return false;
-        const files = Array.from(data.items).flatMap((item) => (item.kind === "file" ? [item.getAsFile()].filter((f): f is File => f !== null) : []));
-        const plain = data.getData("text/plain");
-        // Numbers, Excel and Keynote put the text and a picture of it on the clipboard: that is a text paste.
-        const pictureOfText =
-          Boolean(plain) && Boolean(data.getData("text/html")) && files.every((f) => f.type.startsWith("image/") && (!f.name || /^image\.\w+$/i.test(f.name)));
-        if (files.length > 0 && !pictureOfText && latest.current.onPasteFiles) {
-          latest.current.onPasteFiles(files);
-          return true;
-        }
-        if (!plain) return files.length > 0;
-        const text = plain.replace(/\r\n?/g, "\n");
-        if (!latest.current.onPasteText?.(text)) insertPlain(view, text);
-        return true;
-      },
-    },
+    editorProps,
     onCreate({ editor: ed }) {
       // React <Activity> hides & destroys the TipTap instance; restore the latest draft immediately when recreated.
       if (held.current && docToText(ed.getJSON()) !== held.current) {

@@ -39,6 +39,7 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
 import { isShownInTurn, shownReceipts } from "../receipts.ts";
+import { sameValues, useSame } from "../sameRows.ts";
 import { assembleTurnBase, type TurnCompaction, type TurnSegment, type TurnStop, visibleTurnSegments, withWritten } from "../turnAssembly.ts";
 import { foldedTurn, turnsGoingOn, workGroups } from "../turnWork.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
@@ -752,16 +753,21 @@ export function Conversation({
   // In a turn that goes on it is a step of that.
   const showCompacting = isCompacting && !live && compactingShows(view, longTerm, waiting);
 
-  const { answersByTurnId, absorbedAnswersByTurnId, askedQuestionsByUserId, absorbedAnswerIds, absorbedToTurnId, absorbedSendingKeys } = useMemo(
+  const { absorbedAnswerIds, absorbedToTurnId, absorbedSendingKeys, ...decisions } = useMemo(
     () => linkTurnDecisions(items, results, sending, Boolean(view.anchorHasNewer), isCompacting),
     [items, results, sending, view.anchorHasNewer, isCompacting],
   );
 
   const hasVisibleUserSending = Boolean(!view.anchorHasNewer && sending?.some((item) => !absorbedSendingKeys.has(item.key) && !item.trigger));
-  const { triggersByTurnId, liveTriggers, absorbedTriggerIds, absorbedTriggerToTurnId } = useMemo(
+  const { liveTriggers, absorbedTriggerIds, absorbedTriggerToTurnId, ...links } = useMemo(
     () => linkSystemTriggers(items, (isLiveAlone || (isToBegin && !madeWay)) && !hasVisibleUserSending),
     [items, isLiveAlone, isToBegin, madeWay, hasVisibleUserSending],
   );
+  // Put together anew with everything stored: a turn is drawn again only when its own changed.
+  const answersByTurnId = useSame(decisions.answersByTurnId, sameValues);
+  const absorbedAnswersByTurnId = useSame(decisions.absorbedAnswersByTurnId, sameValues);
+  const askedQuestionsByUserId = useSame(decisions.askedQuestionsByUserId, sameValues);
+  const triggersByTurnId = useSame(links.triggersByTurnId, sameValues);
 
   const visibleItems = useMemo(
     () =>

@@ -27,6 +27,7 @@ import { useT } from "../i18n.ts";
 import { isPrimaryModifier } from "../keys.ts";
 import { lazyView } from "../lazyView.ts";
 import type { ModelChoices } from "../models.ts";
+import { useSame } from "../sameRows.ts";
 import { type ChatColumnHandle, ConversationChatColumn } from "./conversation/ConversationChatColumn.tsx";
 import { ConversationHeader } from "./conversation/ConversationHeader.tsx";
 import { conversationStyles } from "./conversation/conversation.styles.ts";
@@ -102,8 +103,9 @@ export function ConversationPage({
   const assistants = useClient(client, () => client.assistants);
   const projects = useClient(client, () => client.projects);
   const conversations = useClient(client, () => client.conversations);
-  // The names tool rows say for the ids they were given (sessions, assistants, projects).
-  const stepNames = useMemo(() => stepNamesOf(conversations, assistants, projects), [conversations, assistants, projects]);
+  // The names tool rows say for the ids they were given (sessions, assistants, projects). Every turn on the page reads
+  // them, and the lists change with each thing a task does: another object is for other names only.
+  const stepNames = useSame(useMemo(() => stepNamesOf(conversations, assistants, projects), [conversations, assistants, projects]));
   // Subscribe only to coarse view fields so 60fps token deltas never re-render header, split layout, or SessionDetails.
   const subscribeView = useCallback((listener: () => void) => client.onViewChange(id, listener), [client, id]);
   const turnGoing = useSyncExternalStore(subscribeView, () => isAtWork(client.view(id)));

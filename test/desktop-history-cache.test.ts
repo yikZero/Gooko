@@ -363,4 +363,22 @@ describe("mergeSnapshotEntries", () => {
     const disjoint = mergeSnapshotEntries({ loaded: true, epoch: 3, entries: makeEntries(1, 50) }, { epoch: 3, entries: makeEntries(60, 100) });
     assert.equal(disjoint[0]?.seq, 60);
   });
+
+  // A turn is drawn again when one of its entries is another object.
+  it("keeps the objects of the entries that did not change, also of another epoch", () => {
+    const prev = { loaded: true, epoch: 2, entries: makeEntries(1, 50) };
+    const grown = mergeSnapshotEntries(prev, { epoch: 3, entries: makeEntries(40, 51) });
+    assert.deepEqual(grown, makeEntries(40, 51));
+    for (const entry of grown.slice(0, -1)) assert.equal(entry, prev.entries[entry.seq - 1]);
+
+    assert.equal(mergeSnapshotEntries(prev, { epoch: 2, entries: makeEntries(40, 50) }), prev.entries);
+
+    const [changed, same] = mergeSnapshotEntries(prev, {
+      epoch: 2,
+      mediaRev: 1,
+      entries: makeEntries(1, 2).map((entry) => (entry.seq === 1 ? ({ ...entry, text: "new words" } as ProjectedEntry) : entry)),
+    });
+    assert.equal((changed as { text: string }).text, "new words");
+    assert.equal(same, prev.entries[1]);
+  });
 });

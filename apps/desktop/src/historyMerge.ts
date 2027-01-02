@@ -1,16 +1,27 @@
 // Pure snapshot/history merge helpers shared by the desktop renderer and Node unit tests.
+import { replaceEqualDeep } from "@tanstack/react-query";
 import type { ProjectedEntry } from "../../../src/protocol.ts";
 
 /**
  * Preserves already-paged older entries across a fresh snapshot when the epoch matches and the older window overlaps
  * the snapshot's first seq (mirroring iOS `ConversationReducer.applySnapshot(_:preserving:)`).
+ *
+ * An entry that says what it said before stays the same object, and so does the list: the first message to a conversation
+ * at rest brings a whole snapshot, and every turn on the page would be put together and drawn again for it.
  */
 export function mergeSnapshotEntries(
   previous: { readonly loaded: boolean; readonly epoch?: number; readonly mediaRev?: number; readonly entries: readonly ProjectedEntry[] },
   incoming: { readonly epoch: number; readonly mediaRev?: number; readonly entries: readonly ProjectedEntry[] },
-): ProjectedEntry[] {
-  const next = [...incoming.entries];
-  if (!previous.loaded) return next;
+): readonly ProjectedEntry[] {
+  if (!previous.loaded) return incoming.entries;
+  const merged = withOlder(previous, incoming);
+  const had = new Map(previous.entries.map((entry) => [entry.seq, entry]));
+  const entries = merged.map((entry) => replaceEqualDeep(had.get(entry.seq), entry));
+  return entries.length === previous.entries.length && entries.every((entry, i) => entry === previous.entries[i]) ? previous.entries : entries;
+}
+
+function withOlder(previous: Parameters<typeof mergeSnapshotEntries>[0], incoming: Parameters<typeof mergeSnapshotEntries>[1]): readonly ProjectedEntry[] {
+  const next = incoming.entries;
   if (previous.epoch !== undefined && previous.epoch !== incoming.epoch) return next;
   if (previous.mediaRev !== undefined && incoming.mediaRev !== undefined && previous.mediaRev !== incoming.mediaRev) return next;
   const firstSeq = next[0]?.seq;

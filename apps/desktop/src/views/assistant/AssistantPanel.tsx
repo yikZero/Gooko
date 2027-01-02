@@ -2,7 +2,7 @@
 // name, each changed where it stands. Under it, one at a time: its routines, what it remembers, its personality.
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { addTransitionType, type ComponentProps, type ReactNode, startTransition, useEffect, useRef, useState, ViewTransition } from "react";
+import { addTransitionType, type ComponentProps, memo, type ReactNode, startTransition, useEffect, useRef, useState, ViewTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -60,7 +60,7 @@ const TABS = ["routines", "memory", "soul"] as const;
 type AssistantTab = (typeof TABS)[number];
 const readTab = (): AssistantTab => TABS.find((tab) => tab === localStorage.getItem(ASSISTANT_TAB_KEY)) ?? "routines";
 
-export function AssistantPanel({
+export const AssistantPanel = memo(function AssistantPanel({
   client,
   conversationId,
   assistant,
@@ -190,7 +190,7 @@ export function AssistantPanel({
       />
     </aside>
   );
-}
+});
 
 type Save = (change: ProfileChange) => Promise<boolean>;
 

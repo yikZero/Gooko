@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sameRows } from "../apps/desktop/src/sameRows.ts";
+import { sameRows, sameValues } from "../apps/desktop/src/sameRows.ts";
 
 test("a list sent whole keeps the objects of the rows that did not change, so the sidebar draws only the others again", () => {
   const row = (id: string, title = id) => ({ id, title, row: { chips: [title] } });
@@ -15,4 +15,25 @@ test("a list sent whole keeps the objects of the rows that did not change, so th
   assert.equal(sameRows(had, [row("a"), row("b"), row("c")]), had);
   assert.deepEqual(sameRows(had, [row("b"), row("a"), row("c")]), [b, a, had[2]]);
   assert.deepEqual(sameRows(had, [row("a"), row("b")]), [a, b]);
+});
+
+test("a map made again keeps the values that did not change, so one more message draws only its own turn again", () => {
+  const had = new Map([
+    ["a", [{ id: "1" }]],
+    ["b", [{ id: "2" }]],
+  ]);
+  const grown = sameValues(
+    had,
+    new Map([
+      ["a", [{ id: "1" }]],
+      ["b", [{ id: "2" }, { id: "3" }]],
+      ["c", [{ id: "4" }]],
+    ]),
+  );
+  assert.deepEqual([...grown.keys()], ["a", "b", "c"]);
+  assert.equal(grown.get("a"), had.get("a"));
+  assert.deepEqual(grown.get("b"), [{ id: "2" }, { id: "3" }]);
+  assert.equal(sameValues(had, new Map([...had].map(([key, rows]) => [key, rows.map((row) => ({ ...row }))]))), had);
+  // One that is gone is not kept for the others' sake.
+  assert.deepEqual([...sameValues(had, new Map([["b", [{ id: "2" }]]]))], [["b", [{ id: "2" }]]]);
 });
