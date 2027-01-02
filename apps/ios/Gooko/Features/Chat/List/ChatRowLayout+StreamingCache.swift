@@ -74,9 +74,9 @@ final class StreamingProseBlockCache: @unchecked Sendable {
     }
 
     /// Splits Markdown into independent top-level chunks separated by blank lines outside fenced code/math blocks
-    /// and loose list continuations. Returns nil when reference link definitions (`[id]:`) appear.
+    /// and loose list continuations. Returns nil when one may define a link for the others (`ChatLinkDefinitions`).
     static func splitTopLevelChunks(_ markdown: String) -> [String]? {
-        guard markdown.contains("\n\n"), !markdown.contains("]:") else { return nil }
+        guard markdown.contains("\n\n"), !ChatLinkDefinitions.mayBe(in: markdown) else { return nil }
         var chunks: [String] = []
         var current: [Substring] = []
         var fenceChar: Character?

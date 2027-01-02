@@ -43,6 +43,8 @@ Read this only when touching `UIViewRepresentable`, `ChatHistoryController`, `Ch
     Use an O(1) key like `DisplayItemsTailKey(count:lastId:)` (`apps/ios/Gooko/Features/Chat/ChatUnseenTracker.swift`).
   - Never save by `.onChange` what must not be lost: SwiftUI runs it a few times before it draws again and leaves out the
     changes after. Write it where it is changed (`Binding.typed(into:for:)`, `ComposerDraftSync.swift`).
+  - Never read `ConversationViewModel.turn` in a page: it changes with every few letters of an answer, and the whole page
+    with it. Its states (`isAtWork`, `canStop`…) do not (`ChatPageWatchTests`).
   - Bind filtered/sorted collections once at the top of `body` (`let assistants = ...`, `let currentSessions = ...`) and
     use `.contains(where: \.unread)` instead of allocating ID arrays just to check `.isEmpty`.
 

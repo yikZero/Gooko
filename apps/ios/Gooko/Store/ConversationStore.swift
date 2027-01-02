@@ -16,8 +16,24 @@ public final class ConversationViewModel {
     /// Messages sent from this device that the host has not answered for yet: drawn at once, so a send never waits on the
     /// round trip to appear (`outgoing`, `queueing`).
     public internal(set) var sending: [SendingMessage] = []
-    /// The turn that goes on, as the server tells of it. Everything about what is done now is read from it.
-    public private(set) var turn: LiveTurn?
+    /// The turn that goes on, as the server tells of it. It has the words being written, so whoever reads it is told of
+    /// every few letters: that is the list of messages. What is done now is asked of the properties below.
+    public private(set) var turn: LiveTurn? {
+        didSet {
+            let next = turn.map { TurnStage(id: $0.id, now: $0.now) }
+            if next != stage { stage = next }
+        }
+    }
+
+    private struct TurnStage: Equatable {
+        let id: String?
+        let now: LiveTurn.Now
+    }
+
+    /// Of `turn`, what it is and what is being done, without the words. Every state the page shows is read from here, or
+    /// all of it (title, composer, bars) is worked out again with each piece of an answer. Written with `turn` and
+    /// nowhere else.
+    private var stage: TurnStage?
     public private(set) var state: ConversationState = .idle
     public private(set) var total = 0
     public private(set) var unsent: [QueuedMessage] = []
@@ -79,13 +95,13 @@ public final class ConversationViewModel {
 
     /// A turn goes on, from the moment its message is taken until its answer is given: what its agent still does after
     /// that is Gooko's own. Organizing the memory without one is none.
-    public var isAtWork: Bool { turn.map { !isAnswered && !($0.isOrganizing && $0.id == nil) } ?? false }
+    public var isAtWork: Bool { stage.map { !isAnswered && !($0.now.isOrganizing && $0.id == nil) } ?? false }
 
     /// For its person the turn is over, though its run is not.
-    public var isAnswered: Bool { turn?.now == .closing(answered: true) }
+    public var isAnswered: Bool { stage?.now == .closing(answered: true) }
 
     /// Its memory is being organized, in a turn or without one.
-    public var isOrganizing: Bool { turn?.isOrganizing ?? false }
+    public var isOrganizing: Bool { stage?.now.isOrganizing ?? false }
 
     /// The memory was organized in the turn that goes on, before it said or did anything.
     var organizedFirst: [ProcessStep] {
@@ -96,22 +112,22 @@ public final class ConversationViewModel {
     }
 
     /// The computer has no room for its agent yet.
-    public var isQueued: Bool { turn?.now == .starting(queued: true) }
+    public var isQueued: Bool { stage?.now == .starting(queued: true) }
 
     /// Stop ends the turn or a compaction, and drops what waits. A compaction that came by itself after a turn shows only
     /// while something waits on it, and so does Stop.
     var canStop: Bool { isAtWork || !handoff.isEmpty || isOrganizingByHand }
 
     /// The person asked for the compaction going on. A long-term conversation's never shows by itself (docs/memory.md).
-    var isOrganizingByHand: Bool { turn?.now == .organizing(reason: "manual") && !isLongTerm }
+    var isOrganizingByHand: Bool { stage?.now == .organizing(reason: "manual") && !isLongTerm }
 
     /// What Stop was pressed for here: a turn by its id, "new" before it has one, "" for what is none.
     private var stoppedHere: String?
 
-    private var stoppable: String { isAtWork ? turn?.id ?? "new" : "" }
+    private var stoppable: String { isAtWork ? stage?.id ?? "new" : "" }
 
     /// Stop was pressed and what it ends has not ended yet, which for a slow one is well after the host's answer.
-    var isStopping: Bool { turn?.now == .stopping || stoppedHere == stoppable }
+    var isStopping: Bool { stage?.now == .stopping || stoppedHere == stoppable }
 
     /// Stop was pressed: shown until the turn has ended (`stopAnswered`).
     func beginStopping() {
