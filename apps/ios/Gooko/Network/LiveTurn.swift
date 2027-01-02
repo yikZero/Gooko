@@ -19,6 +19,8 @@ public struct LiveTurn: Sendable, Equatable {
         case stopping
         /// Its model is done. `answered`: it gave its answer, and what is left is Gooko's own.
         case closing(answered: Bool)
+
+        public var isOrganizing: Bool { if case .organizing = self { true } else { false } }
     }
 
     public enum Clock: Sendable, Equatable {
@@ -90,8 +92,6 @@ public struct LiveTurn: Sendable, Equatable {
                 waitsForRoom: step["waitsForRoom"]?.boolValue ?? false)
         }
     }
-
-    public var isOrganizing: Bool { if case .organizing = now { true } else { false } }
 }
 
 extension LiveTurn.Now {

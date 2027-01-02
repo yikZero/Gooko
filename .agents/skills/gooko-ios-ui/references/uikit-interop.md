@@ -47,6 +47,8 @@ Read this only when touching `UIViewRepresentable`, `ChatHistoryController`, `Ch
     no `@State` beside it (`ComposerDraftStore.written`, `attachments`), and written where it is changed.
   - `.task(id:)` leaves them out as well, and then never starts for the last value. Its id changes once for one cause: what
     follows from a value is worked out from it, not kept in a flag that is set a moment later (`NothingFound`).
+  - Never read `ConversationViewModel.turn` in a page: it changes with every few letters of an answer, and the whole page
+    with it. Its states (`isAtWork`, `canStop`…) do not (`ChatPageWatchTests`).
   - Bind filtered/sorted collections once at the top of `body` (`let assistants = ...`, `let currentSessions = ...`) and
     use `.contains(where: \.unread)` instead of allocating ID arrays just to check `.isEmpty`.
 
