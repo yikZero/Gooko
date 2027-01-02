@@ -4,13 +4,13 @@ import UIKit
 
 @testable import Gooko
 
-/// A chat's page and the system's keyboard, on a clock that the test steps by frames. SwiftUI takes its way from the
+/// A chat's page and the system's keyboard, on a clock that the test steps by frames, or in real time (`watch`). SwiftUI takes its way from the
 /// keyboard alone: a safe area that grows in an animation of ours it does not follow.
 ///
 /// There is one keyboard for all windows of an app, and a page left in another test's window can take it out at the side for
 /// as long as the app runs. So `scripts/ios-test.sh` runs these in an app of their own.
 @MainActor
-private final class DockLab {
+final class DockLab {
     /// One frame as it is on screen.
     struct Frame {
         /// How far the keyboard is up.
@@ -19,8 +19,12 @@ private final class DockLab {
         let composer: CGFloat
         /// What the bar of a command shows, from its left to its lower edge; nil while there is none.
         let bar: CGPoint?
-        /// The messages that wait, in what shows of their card; nil while none do.
+        /// The card of the composer.
+        let card: CGRect
+        /// The card of the messages that wait; nil while none do.
         let queue: CGRect?
+        /// The lower edge of the last message.
+        let end: CGFloat
         /// The messages.
         let messages: CGFloat
         /// The upper edge of the ground under the composer, which covers them.
@@ -40,10 +44,14 @@ private final class DockLab {
     private(set) var frames: [Frame] = []
     /// A row, and words in it.
     private var watched: (row: String, words: String)?
+    private let isInRealTime: Bool
 
     var chat: ConversationViewModel { app.viewModel(for: "s-1") }
 
-    init(jobs: Int, queue: Int = 0, size: UIContentSizeCategory = .large) async throws {
+    init(
+        jobs: Int, queue: Int = 0, size: UIContentSizeCategory = .large, isInRealTime: Bool = false
+    ) async throws {
+        self.isInRealTime = isInRealTime
         let defaults = try #require(UserDefaults(suiteName: suite))
         app = AppState(
             storage: InMemoryPairingStorage(pairing: nil), historyCache: HistoryCacheStore(databaseURL: nil),
@@ -89,6 +97,7 @@ private final class DockLab {
         }
         await history.settled()
         await settle()
+        if isInRealTime { return }
         let layer = root.view.layer
         CATransaction.flush()
         layer.timeOffset = layer.convertTime(CACurrentMediaTime(), from: nil)
@@ -103,6 +112,8 @@ private final class DockLab {
 
     /// So many of the person's messages wait for the turn to end.
     func wait(_ count: Int) { Self.wait(count, in: chat) }
+
+    func wait(_ messages: [QueuedMessage]) { chat.applyDock(frame: Dock(queue: messages)) }
 
     private static func wait(_ count: Int, in chat: ConversationViewModel) {
         chat.applyDock(
@@ -247,26 +258,48 @@ private final class DockLab {
     func pass(_ count: Int) {
         for _ in 0..<count {
             CATransaction.flush()
-            window.rootViewController?.view.layer.timeOffset += 1.0 / 60
+            if !isInRealTime { window.rootViewController?.view.layer.timeOffset += 1.0 / 60 }
             RunLoop.main.run(mode: .default, before: .now)
+            frames.append(frame())
+        }
+    }
+
+    /// What changes now, as it is on screen until it is over. In real time, which is the one of SwiftUI's animations.
+    func watch(_ change: () -> Void) async {
+        record()
+        change()
+        let end = ContinuousClock.now + .milliseconds(700)
+        while ContinuousClock.now < end {
+            RunLoop.main.pass()
+            try? await Task.sleep(for: .milliseconds(8))
             frames.append(frame())
         }
     }
 
     private func frame() -> Frame {
         func shown(_ view: UIView) -> CGRect {
-            let (it, all) = (view.layer, window.layer)
-            return (it.presentation() ?? it).convert(view.bounds, to: all.presentation() ?? all)
+            let (it, all) = (view.layer.presentation() ?? view.layer, window.layer.presentation() ?? window.layer)
+            return it.convert(it.bounds, to: all)
         }
         // The spinner turns: where it stands is where its parent does.
         let bar = Self.find(RunningSpinnerView.self, in: page.view)?.superview
-        // The rows scroll past a height: what they scroll in is as large as they are, and has no other name.
-        let card = Self.find(UIScrollView.self, in: page.view) { [list, field] in
-            !$0.isDescendant(of: list) && $0 !== field
+        // What is not as wide as the page around it is its card.
+        let card = { [page] (part: UIView) in
+            Array(sequence(first: part, next: \.superview).prefix { $0.bounds.width < page.view.bounds.width }).last
+                ?? part
+        }
+        let composer = card(field)
+        // The rows that wait scroll past a height: what they scroll in has no other name. What has faded is there for a while.
+        let queue = Self.find(UIScrollView.self, in: page.view) { [list] in
+            !$0.isDescendant(of: list) && !$0.isDescendant(of: composer)
+                && sequence(first: $0 as UIView, next: \.superview)
+                    .allSatisfy { ($0.layer.presentation() ?? $0.layer).opacity > 0.02 }
         }
         return Frame(
             keyboard: window.bounds.height - shown(keyboard).minY, composer: shown(field).maxY,
-            bar: bar.map { CGPoint(x: shown($0).minX, y: shown($0).maxY) }, queue: card.map(shown),
+            bar: bar.map { CGPoint(x: shown($0).minX, y: shown($0).maxY) },
+            card: shown(composer), queue: queue.map { shown(card($0)) },
+            end: list.visibleCells.map { shown($0).maxY }.max() ?? 0,
             messages: -(list.layer.presentation() ?? list.layer).bounds.minY,
             ground: history.view.subviews.last { $0 is ChatEdgeBlurView }.map { shown($0).minY } ?? 0,
             answer: answer(shown))
@@ -507,18 +540,27 @@ struct ChatDockTests {
 
     @Test("A bar is as wide as the page, also over a composer that is not: a chat that is only read")
     func barOverNarrowComposer() async throws {
-        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene)
-        var width: CGFloat = 0
+        let app = AppState(
+            storage: InMemoryPairingStorage(pairing: nil), historyCache: HistoryCacheStore(databaseURL: nil))
+        app.conversations = [
+            ConversationInfo(
+                id: "a-1", kind: "assistant", title: "Scout", cwd: "/tmp", project: nil, branch: nil, origin: "user",
+                setup: "archived", setupStage: nil, error: nil, running: false, createdAt: 0, extraDirs: [],
+                workspaces: nil, model: nil, unread: false, unsentMessage: nil, updatedAt: 0, preview: nil,
+                lastClientDeviceId: nil, pr: nil)
+        ]
+        app.viewModel(for: "a-1").sends.error = "No room"
+        let window = UIWindow(
+            windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
         window.rootViewController = UIHostingController(
-            rootView: Color.clear.chatDock(.constant(ChatDockHeights())) {
-                Color.clear.frame(height: 30).onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-            } composer: {
-                Color.clear.frame(width: 80, height: 40)
+            rootView: NavigationStack {
+                ChatView(appState: app, conversationId: "a-1", place: .assistants, onFinished: {})
             })
-        window.isHidden = false
+        window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        await waitUntil { width > 0 }
-        #expect(width == window.bounds.width)
+        let reader = try ScreenReader(window)
+        await waitUntil { reader.says(L10n.t("chat.removedAssistant")) && reader.button(L10n.t("common.close")) != nil }
+        let close = try #require(reader.button(L10n.t("common.close"))).accessibilityFrame
+        #expect(abs(window.bounds.maxX - close.maxX - PageMetrics.margin) <= 1, "its end is at \(close.maxX)")
     }
 }

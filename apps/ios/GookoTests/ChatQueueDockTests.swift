@@ -85,12 +85,13 @@ private struct QueueOnScreen {
                     )
                     .onHeight { card = $0 }
                 }
-            } composer: {
+            } composer: { bars in
                 ChatComposerBar(
                     placeholder: "", tone: .session, store: app.draftStore, draft: "s",
                     isInputFocused: .constant(false), maxAttachments: 9, isRunning: true, isConnected: true, onSend: {},
                     onAbort: {}, attachNotice: .constant(nil), onAttach: { _ in }, onRemoveAttachment: { _ in },
-                    dictation: Dictation(), dictationHints: { DictationHints() }, onSaveCorrection: { _ in })
+                    dictation: Dictation(), dictationHints: { DictationHints() }, onSaveCorrection: { _ in },
+                    bars: { bars })
             })
         window.makeKeyAndVisible()
         self.window = window
