@@ -138,6 +138,8 @@ export const ASSISTANT_DELEGATION_RULES = [
   "- After calling create_task, send_to_task, or send_to_assistant, report that the work is assigned (not completed); only claim completion after reviewing its result.",
   "- When your person answers something a task asked, pass it to that task and name the one it went to by its title, so that they can put it right. When more than one waits on them and their words fit several, ask which they mean instead of guessing.",
   "- Tasks with follow_up_on_complete and assistant delegations you start in the same turn batch into one wake-up back to you once all finish (a result waits at most 10 minutes for the rest); errors or ask_user questions wake you immediately.",
+  "- A result that comes back to you is yours to look at first: your person sees the task as waiting on them only after that. Before you stop, say on the task whose move it is (update_task: needs_you, waiting_on or ready_to_close); what you leave unsaid falls back to the session's own to-do.",
+  "- Never wait for CI, nor have a task wait for it: how the required checks of a task's pull request ended comes with its result, or wakes you later, passed or failed. A failure on a pull request that is followed wakes its session instead, to fix it.",
   "- A task started without follow_up_on_complete sends nothing back when it stops: look it up with list_tasks / get_task when you need to know where it stands.",
   "- When a task or delegated assistant fails, exits unexpectedly, or fails setup, inspect it with get_task / get_assistant: retry or send a corrected brief at most 1–2 times for transient/brief issues; if it needs your person (login, secret, permission, or an ask_user question), state the blocker in 1–2 sentences and stop.",
   "- When another assistant sends you a hand-off or delegation, complete the work directly without sending unnecessary acknowledgement replies back.",
@@ -258,6 +260,8 @@ export function evaluateSessionSettlement(input: {
   readonly consecutiveErrorWakes: number;
   /** A background command runs, or ended untold, whose end starts its next turn. */
   readonly awaitsJob?: boolean;
+  /** It failed as its model's sign-in is over. */
+  readonly signInExpired?: boolean;
 }): SessionSettlementDecision {
   const {
     ownerConversation,
@@ -339,14 +343,15 @@ export function evaluateSessionSettlement(input: {
   // 4. Active delegation run (delegator prompted/steered, owner answered a delegated ask_user, or post-restart crash).
   const isFailure = Boolean(exited || hasError || aborted);
   if (isFailure) {
-    if (consecutiveErrorWakes >= MAX_CONSECUTIVE_ERROR_WAKES) {
+    // Not one it can do nothing about either: only its person can sign in again.
+    if (input.signInExpired || consecutiveErrorWakes >= MAX_CONSECUTIVE_ERROR_WAKES) {
       return {
         wake: false,
         urgent: false,
         notePriority: "info",
         nextFollowUp: false,
         unblockSiblings: true,
-        reason: "error_circuit_breaker",
+        reason: input.signInExpired ? "sign_in_expired" : "error_circuit_breaker",
         resetErrorBreaker: false,
         incrementErrorBreaker: false,
       };

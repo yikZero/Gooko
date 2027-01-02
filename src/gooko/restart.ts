@@ -3,6 +3,7 @@ import type { GookoHome } from "../home.ts";
 import { personLanguage } from "../reply-language.ts";
 import { SETUP_CUT_OFF } from "../sessions/lifecycle.ts";
 import type { ConversationRow, Store } from "../store.ts";
+import { handTo } from "../tasks/hand-backs.ts";
 import { reportsToOwner } from "./helpers.ts";
 
 /**
@@ -37,6 +38,8 @@ export function settleAfterRestart(home: GookoHome, store: Store, activeAssistan
     if (!reportsToOwner(row)) continue;
     const note = `Session "${row.title}" (${row.id}): Gooko restarted during its setup, which did not finish`;
     store.addNote(row.ownerConversation, note, row.id, row.followUp ? "action" : "info");
-    if (row.followUp) store.setFollowUp(row.id, false);
+    if (!row.followUp) continue;
+    handTo(store.handBacks, row.id, row.ownerConversation, Date.now());
+    store.setFollowUp(row.id, false);
   }
 }

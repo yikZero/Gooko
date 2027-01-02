@@ -4,9 +4,11 @@ import { assistantSlugFromId } from "../assistant.ts";
 import type { SettledRun } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { log } from "../log.ts";
+import { isExpiredSignIn } from "../model-auth/expired.ts";
 import type { PendingSecretRequest } from "../protocol.ts";
 import { settledReport } from "../sessions/result-cards.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "../store.ts";
+import type { HandBackFlow } from "./hand-back-flow.ts";
 import { evaluateAssistantSettlement, evaluateSessionSettlement, formatActorLabel, lastAssistantFromEntries } from "./helpers.ts";
 
 export interface SettlementReportDeps {
@@ -17,6 +19,8 @@ export interface SettlementReportDeps {
   readonly waitForBatch: (ownerConversation: string) => void;
   /** Whether a background command of this conversation will start its next turn when it ends. */
   readonly awaitsJob: (row: ConversationRow) => boolean;
+  /** Whose the task is from now on: its assistant's to look at, or not (any more). */
+  readonly handBacks: Pick<HandBackFlow, "handBack" | "keep">;
   readonly wakeOwnerIfUnblocked: (ownerConversation: string, excludeId: string) => void;
   readonly noteTo: (
     targetConversationId: string,
@@ -41,6 +45,10 @@ export function hasOtherActiveFollowUp(
     return row.status === "preparing" || working(row);
   });
 }
+
+/** The ends of a delegated run that are its assistant's to look at (`evaluateSessionSettlement`). */
+const FINISHED: ReadonlySet<string> = new Set(["delegated_complete", "delegated_batched"]);
+const HANDED: ReadonlySet<string> = new Set([...FINISHED, "delegated_exit", "delegated_error", "delegated_abort"]);
 
 const WAITING = "is not done: it waits for a background job, goes on when that ends, and reports back then.";
 
@@ -112,6 +120,7 @@ export function reportSessionSettlement(
     hasOtherActiveFollowUp: deps.hasOtherActiveFollowUp(row.id, ownerId),
     consecutiveErrorWakes: deps.consecutiveErrorWakes.get(row.id) ?? 0,
     awaitsJob: deps.awaitsJob(row),
+    signInExpired: isExpiredSignIn(last?.error),
   });
   if (decision.nextFollowUp !== row.followUp) {
     deps.store.setFollowUp(row.id, decision.nextFollowUp);
@@ -132,6 +141,9 @@ export function reportSessionSettlement(
     reason: decision.reason,
     actors: actorList,
   });
+  // The same answer that wakes the assistant says whose the task is now. Not a question, which is their person's at once.
+  if (HANDED.has(decision.reason)) deps.handBacks.handBack(row, FINISHED.has(decision.reason));
+  else deps.handBacks.keep(row.id);
   // Only to an assistant waiting on the run; one that is not looks the session up when it needs to.
   if (row.followUp || decision.wake) {
     const waiting = decision.reason === "delegated_waiting";
@@ -173,6 +185,7 @@ export function stopJobFor(deps: SettlementReportDeps, row: ConversationRow, run
   const wake = !deps.hasOtherActiveFollowUp(row.id, row.ownerConversation);
   const who = row.kind === "session" ? "Session" : "Assistant";
   const text = `${who} "${row.title}" (${row.id}) is not done and stands still: your person stopped the background job it waited for ("${job.description}").`;
+  if (row.kind === "session") deps.handBacks.handBack(row, false);
   deps.noteTo(row.ownerConversation, row.id, text, { wake, priority: "action" });
   if (!wake) deps.waitForBatch(row.ownerConversation);
 }

@@ -69,6 +69,8 @@ export interface GookoDialogContext {
   readonly dreams: Pick<DreamRunner, "start" | "takeReports">;
   /** Synchronous background claim handler for `/gooko-wake` (`BackgroundPump.handleWakeClaim`). */
   readonly wakeClaim?: (conversationId: string, piIdle: boolean) => WakeClaimResponse;
+  /** The tasks whose results are not to reach an assistant yet (src/gooko/hand-back-flow.ts). */
+  readonly held?: (conversationId: string) => readonly string[];
   readonly onlineDevices: () => readonly OnlineDeviceInfo[];
   readonly assistants: () => AssistantInfo[];
   readonly saveAssistant: (input: SaveAssistantInput) => Promise<AssistantInfo>;
@@ -287,7 +289,7 @@ export async function handleGookoDialog(
     return ctx.wakeClaim ? ctx.wakeClaim(row.id, input.idle === true) : { messages: [] };
   }
   if (method === "notes") {
-    return takeNotes(ctx.store, (id) => ctx.host.isRunning(id), row, false);
+    return takeNotes(ctx.store, (id) => ctx.host.isRunning(id), row, false, ctx.held?.(row.id));
   }
   if (isSessionDialogMethod(method)) return await handleSessionDialog(ctx, row, method, input, tools);
   if (isAssistantDialogMethod(method)) return await handleAssistantDialog(ctx, row, method, input, tools);

@@ -133,17 +133,18 @@ and teardown code in `src/gooko.ts`.
   `contain` for each write, as what follows a refused one in the same is skipped. What still reaches nobody drains the
   server and starts it anew (`endInOrder` in `src/shut-down.ts`); the turns then keep their count of tries
   (`OpenTurns.keepTries`), as one of them may be why.
-
 - **I19 No room is a wait, never an error.** Whatever starts an agent process goes through `ConversationHost.#ensure`, which
   waits in the one line of `ProcessRoom` (`src/process-room.ts`); only a subagent needs no room. Whose turn it is is asked
   anew each time, of the conversation: a message its person writes moves up what waits there already. While it waits,
   `Runtime.starting` is not set, so Stop and archiving do not wait for it: `gaveUp` ends the wait. A turn that hands work to
   another conversation does not wait for its room (`answerWhenHeld`): its own process may be what takes it.
 
+- **I20 A stopped task nobody works on is on its person's list.** Whose it is: `docs/follow-ups.md`, "Whose a stopped task is".
+
 ## Before you change it
 
-- [ ] Editing `src/conversation-runs.ts`, `src/attention/store.ts`, `src/attention/rules.ts`, `src/background/pump.ts`
-      or `src/background/source.ts`? Add no `node:sqlite` import. The Tear models run this code as it is.
+- [ ] Editing `src/conversation-runs.ts`, `src/attention/store.ts`, `src/attention/rules.ts`, `src/background/pump.ts`,
+      `src/background/source.ts` or `src/tasks/hand-backs.ts`? Add no `node:sqlite` import. The Tear models run this code as it is.
 - [ ] Adding a way for a turn to end? Close its row in `open_turns`, or the next server starts it again.
 - [ ] Writing to the store from a timer or an event handler? `contain` it (I18).
 - [ ] Adding an async branch that starts a turn? Check that every failure and early return releases the `starting` run
@@ -169,11 +170,10 @@ and teardown code in `src/gooko.ts`.
 
 ## Tests
 
-- `pnpm verify`: `test/agent-session.test.ts`, `test/agent-rest.test.ts`, `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
-  `test/conversation-resume.test.ts`,
-  `test/conversation-handoff.test.ts`, `test/command-room.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/shut-down.test.ts`, `test/pbt-wake-gate.test.ts`, `test/host-runtime.test.ts` (I19)
+- `pnpm verify`: `test/agent-session.test.ts`, `test/agent-rest.test.ts`, `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`, `test/conversation-resume.test.ts`,
+  `test/conversation-handoff.test.ts`, `test/command-room.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/shut-down.test.ts`, `test/pbt-wake-gate.test.ts`, `test/host-runtime.test.ts` (I19), `test/hand-backs.test.ts` (I20)
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
-  `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`
+  `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`, `test/models/hand-backs.tear.ts` (I20)
 - `pnpm test:e2e`: `test/e2e/queue.test.ts`, `test/e2e/in-turn-ask.test.ts`, `test/e2e/ask-keep-working.test.ts`, `test/e2e/jobs.test.ts`
 - `pnpm test:scenarios`, when `src/agent/` or the start, stop or queue code changed

@@ -885,7 +885,7 @@
 "tasks.state.preparing" = "准备中";
 "tasks.state.jobs" = "等后台工作完成";
 "tasks.state.queued" = "排队中";
-"tasks.state.handingBack" = "正在交回 %@";
+"tasks.state.handingBack" = "%@ 在看";
 "tasks.state.checks" = "等检查完成";
 "tasks.state.pr" = "PR 待合并";
 "tasks.state.watching" = "等结果";

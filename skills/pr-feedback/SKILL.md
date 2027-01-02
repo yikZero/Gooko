@@ -51,7 +51,9 @@ Your task may still say it waits for that review. See what stands in the way of 
 
 - Nothing: merge it if your person already asked for that; else end with a `wrap_up` `todo` for them to merge it.
 - Something you can settle: a point written with the approval, an open thread, a conflict. Settle it first.
-- Checks still running: `gh pr checks <url> --watch` as a background command, so its end brings you back.
+- Checks still running: do not wait for them. If your person already asked for the merge, `gh pr merge <url> --auto` with
+  the repository's merge method; where it does not allow that, `gh pr checks <url> --watch` as a background command.
+  Else end as for nothing: Gooko reads the checks and says on the task when one failed.
 - Someone else: name them in `update_task`'s `waiting_on`.
 
 ## Limits
