@@ -198,7 +198,10 @@ function Workspace({ status }: { status: ConnectionStatus }) {
       next.kind === "conversation" && next.id
         ? next
         : next.kind === "settings" && prev.kind === "conversation" && prev.id
-          ? prev
+          ? // Discarded with what was written in a form of its panel.
+            hasUnsaved()
+            ? null
+            : prev
           : next.kind === "settings"
             ? undefined
             : null;

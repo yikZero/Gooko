@@ -47,8 +47,8 @@ export function PersonalizationSettingsSection({ controller, loadError }: Person
   }, [snapshot]);
 
   const contextDirty = snapshot !== undefined && userContext !== (snapshot.userContext ?? "");
-  // It saves by itself; once that failed, only here is what they wrote.
-  useUnsaved(contextDirty && notSaved && !savingContext ? t("settings.contextSection") : undefined);
+  // It saves by itself; once that failed, only here is what they wrote, also while it tries again.
+  useUnsaved(contextDirty && notSaved ? t("settings.contextSection") : undefined);
 
   const saveUserContext = async () => {
     if (!contextDirty || savingContext) return;

@@ -498,7 +498,11 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
         const task = story(language).sessions[0]!.title;
         await page.keyboard.press("ControlOrMeta+k");
         await page.keyboard.type(task);
-        await page.getByRole("option", { selected: true }).filter({ hasText: task }).filter({ hasNotText: "“" }).waitFor(WAIT);
+        await page
+          .getByRole("option", { selected: true })
+          .filter({ hasText: task })
+          .filter({ hasNotText: words["search.createTask"]!.replace("{query}", task) })
+          .waitFor(WAIT);
         await page.keyboard.press("Enter");
       },
     };
@@ -518,10 +522,11 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
       await answer("settings.unsavedStay");
       for (const one of written) if ((await one.inputValue(WAIT)) !== "UNSAVED") throw new Error(`what was written is gone after ${way}`);
     }
-    // Playwright hears of it in place of the app, which asks by itself (test/electron-runtime.test.ts).
+    // The app's own question says to stay (apps/desktop/scripts/hidden-window.cjs). Playwright hears of it too.
     const closing = page.waitForEvent("dialog", WAIT);
     void page.close({ runBeforeUnload: true });
-    await (await closing).dismiss();
+    await (await closing).dismiss().catch(() => undefined);
+    await sleep(SETTLE_MS);
     await section("settings.general").click(WAIT);
     await answer("settings.unsavedDiscard");
     await heading.waitFor({ state: "detached", ...WAIT });
