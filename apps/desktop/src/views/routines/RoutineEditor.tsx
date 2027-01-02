@@ -19,7 +19,7 @@ import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconFolder1, IconKey1, IconSparkles } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleDelivery, ScheduleInfo } from "../../client.ts";
+import { type AssistantInfo, type GookoClient, type ProjectInfo, type ScheduleDelivery, type ScheduleInfo, useClient } from "../../client.ts";
 import { ClockField } from "../../components/ClockField.tsx";
 import { CodeEditor } from "../../components/CodeEditor.tsx";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
@@ -184,9 +184,12 @@ export function RoutineEditor({
     ...(model && !models.models.some((m) => m.id === model) ? [{ value: model, label: model }] : []),
   ];
   // The levels the model its runs will use takes (this routine's, else its assistant's, else the default).
-  const runModel = (own: string) => {
+  const assistantModel = useClient(client, () => {
     const target = assistant ? assistants.find((a) => a.id === assistant)?.conversationId : homeIdOf(client.conversations);
-    const id = own || client.conversations.find((c) => c.id === target)?.model || models.assistantFallback || models.fallback;
+    return client.conversations.find((c) => c.id === target)?.model;
+  });
+  const runModel = (own: string) => {
+    const id = own || assistantModel || models.assistantFallback || models.fallback;
     return models.models.find((m) => m.id === id);
   };
   const levels = thinkingOptions(runModel(model), thinking, t("routines.modelDefault"), t);

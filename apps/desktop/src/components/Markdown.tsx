@@ -36,7 +36,7 @@ import { parseGookoUri } from "../../../../src/shared/gooko-uri.ts";
 import { resolveLinkIconKind } from "../../../../src/shared/link-icons.ts";
 import { isLocalTarget } from "../../../../src/shared/local-target.ts";
 import { openFence } from "../../../../src/shared/markdown-fences.ts";
-import type { GookoClient } from "../client.ts";
+import { type GookoClient, useClient } from "../client.ts";
 import { codePlugin } from "../codeHighlighter.ts";
 import { isRenderableInlineImageMime, isVideoMime } from "../files/resolver.ts";
 import { bareGithubPr, prStateKey } from "../format.ts";
@@ -368,6 +368,26 @@ function hostOf(url: string): string {
   }
 }
 
+/** A pull request by its number, in the color of its state when one of the tasks here has it. */
+function PullRequestLink({ env, href, pr, ...rest }: { env: MarkdownRenderEnv; href?: string; pr: NonNullable<ReturnType<typeof bareGithubPr>> }) {
+  const { client, t } = env;
+  const tone = useClient(client, () => client.conversations.find((c) => c.pr && c.pr.number === pr.number && pr.url.startsWith(c.pr.url))?.pr?.tone);
+  return (
+    <ExternalLink
+      href={href}
+      {...rest}
+      data-pr-link=""
+      aria-label={tone ? [pr.label, t(prStateKey(tone))].join(t("common.factJoin")) : pr.label}
+      {...stylex.props(styles.prLink)}
+    >
+      <InlineMark>
+        <Icon icon={IconPullRequest} size={18} className={stylex.props(inlineMark.icon, styles.prIcon, tone && PR_ICON_TONE[tone]).className} />
+      </InlineMark>
+      {pr.label}
+    </ExternalLink>
+  );
+}
+
 function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...rest }: { href?: string; children?: ReactNode; "data-tight"?: string }) {
   const env = useContext(MarkdownRenderContext);
   if (!env) {
@@ -428,22 +448,10 @@ function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...re
   }
   const pr = bareGithubPr(href, childText(linkChildren));
   if (pr) {
-    const known = env.client.conversations.find((c) => c.pr && c.pr.number === pr.number && pr.url.startsWith(c.pr.url))?.pr;
-    const mark = (
-      <>
-        <InlineMark>
-          <Icon icon={IconPullRequest} size={18} className={stylex.props(inlineMark.icon, styles.prIcon, known && PR_ICON_TONE[known.tone]).className} />
-        </InlineMark>
-        {pr.label}
-      </>
-    );
-    const name = known ? [pr.label, env.t(prStateKey(known.tone))].join(env.t("common.factJoin")) : pr.label;
     return (
       <>
         {gap}
-        <ExternalLink href={href} {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
-          {mark}
-        </ExternalLink>
+        <PullRequestLink {...rest} env={env} href={href} pr={pr} />
       </>
     );
   }
