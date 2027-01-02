@@ -93,6 +93,9 @@ export const BRIDGE_METHODS = {
   // Memory.
   recall_history: { for: ASSISTANTS, area: "memory", namesProject: "project" },
   read_history: { for: ASSISTANTS, area: "memory" },
+  // A task looks into its own conversation only: no field names another.
+  recall_own_history: { for: SESSION, area: "memory", tool: "recall_history" },
+  read_own_history: { for: SESSION, area: "memory", tool: "read_history" },
   memory_recall: { for: ASSISTANTS, area: "memory", tool: false },
   // Whether its person lets it note things down unasked: asked around a compaction, which files notes too.
   memory_capture: { for: ASSISTANTS, area: "core", tool: false },

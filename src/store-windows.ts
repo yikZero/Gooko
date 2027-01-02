@@ -2,6 +2,7 @@
 // begins, so a snapshot or a history page never starts inside one (src/shared/turn-start.ts).
 import type { StatementSync } from "node:sqlite";
 import type { InputIntent } from "./protocol.ts";
+import { escapeLike } from "./search.ts";
 import { INTENT_POLICIES, isTriggerIntent } from "./shared/timeline-events.ts";
 import { NOT_TURN_START_INTENTS } from "./shared/turn-start.ts";
 import type { EntryRow } from "./store.ts";
@@ -89,6 +90,26 @@ export function entriesAround(
       : asRows<EntrySql>(prepare(`${ENTRY_SELECT} WHERE conversation_id = ? AND seq >= ? AND seq <= ? ORDER BY seq`).all(conversationId, start, end));
   const entries = [...(hasOlder ? more(from, first - 1) : []), ...rows, ...(hasNewer ? more(last + 1, to) : [])];
   return { entries: entries.map(toEntryRow), hasOlder: hasOlder && entries[0]!.seq > 1, hasNewer: hasNewer && to < end };
+}
+
+/** How many steps a search reads at most: what it looks for may also be only in what is stored beside their text. */
+const STEPS_READ = 1500;
+
+/**
+ * The tool calls and results whose stored text has all of `words` (lower case), newest first, and some where it is not
+ * in what they say. Read from the entries themselves, as the search index has only the beginnings of calls and no
+ * result: 60 MB of them take about 70 ms. SQLite's LIKE knows no case but of ASCII letters, so a word with others
+ * (`Привет`) is left to who reads the text.
+ */
+export function* stepsWith(prepare: Prepare, conversationId: string, words: readonly string[], sinceMs = 0): Generator<EntryRow> {
+  const likes = words
+    .filter((word) => /^[\0-\x7f]*$/.test(word) || word === word.toUpperCase())
+    .map((word) => `%${escapeLike(JSON.stringify(word).slice(1, -1))}%`);
+  const rows = prepare(
+    `${ENTRY_SELECT} WHERE conversation_id = ? AND entry_type = 'message' AND role IN ('assistant', 'toolResult') AND COALESCE(timestamp_ms, 0) >= ?
+     ${"AND entry LIKE ? ESCAPE '\\' ".repeat(likes.length)}ORDER BY seq DESC LIMIT ${STEPS_READ}`,
+  ).iterate(conversationId, sinceMs, ...likes) as Iterable<EntrySql>;
+  for (const row of rows) yield toEntryRow(row);
 }
 
 // A message with words of its own, or a reply that was stopped or failed: not one that only calls tools, nor a result.

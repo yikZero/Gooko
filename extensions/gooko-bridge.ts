@@ -21,7 +21,6 @@ import {
 import { defineTool } from "./define-tool.ts";
 import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
-import { hintAtHistory, lastOf } from "./history-hint.ts";
 import { host, isSteered } from "./host.ts";
 import { createJobTools, createSubagentTool, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
@@ -31,6 +30,7 @@ import { createMachineTools, type KnownMachine } from "./machine-tools.ts";
 import { registerMcpLoadout } from "./mcp-loadout.ts";
 import { createMcpTools } from "./mcp-tools.ts";
 import { type HandedNotes, idleNotesMessage, readNotesOnOwnerTurns } from "./notes-delivery.ts";
+import { createOwnHistoryTools, hintAtHistory, lastOf } from "./own-history.ts";
 import { createPersonTools } from "./person-tools.ts";
 import { createPrFollowTools } from "./pr-follow-tools.ts";
 import { registerPreamble } from "./preamble.ts";
@@ -760,6 +760,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
     pi.registerTool(notifyAssistantTool);
     pi.registerTool(createSubagentTool(pi, host, json));
     for (const tool of taskTools.session) pi.registerTool(tool);
+    for (const tool of createOwnHistoryTools(host, json)) pi.registerTool(tool);
     for (const tool of createPrFollowTools(host, json, process.env.GOOKO_PR_FOLLOW === "auto")) pi.registerTool(tool);
     // A project note added while it runs (dialog-projects.ts) waits for the person's next message.
     readNotesOnOwnerTurns(pi, host);

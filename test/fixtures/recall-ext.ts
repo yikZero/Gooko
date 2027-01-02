@@ -11,7 +11,8 @@ export const RECALL_LOG = ".e2e-recall.jsonl";
 
 export default function recallExtension(pi: ExtensionAPI): void {
   setupLongTermMemory(
-    pi,
+    // Without its tools: the session it is put into has two of the same names for its own conversation.
+    { ...pi, registerTool: () => undefined },
     async <T>(method: string, payload: unknown): Promise<T | undefined> => {
       if (method !== "memory_recall") return undefined;
       const { text, exclude } = payload as { text: string; exclude: string[] };
