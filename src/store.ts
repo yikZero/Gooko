@@ -85,7 +85,6 @@ import {
 import { applyMigrations, openableVersion } from "./store-migrations.ts";
 import * as noteStore from "./store-notes.ts";
 import * as windows from "./store-windows.ts";
-import { TaskChecks } from "./tasks/checks.ts";
 import { SqliteHandBackRows } from "./tasks/hand-back-rows.ts";
 import { TaskPrs } from "./tasks/prs.ts";
 import { TASK_COLUMNS, TaskStore } from "./tasks/store.ts";
@@ -195,8 +194,7 @@ export class Store {
   readonly push: PushStore;
   readonly methodUse: MethodUse;
   readonly tasks: TaskStore; // the sessions as tasks (src/tasks/tasks.ts works on it)
-  readonly prs: TaskPrs; // which pull requests each of them has
-  readonly checks: TaskChecks; // and how the checks of those stand
+  readonly prs: TaskPrs; // which pull requests each of them has, and how their checks stand
   readonly handBacks: SqliteHandBackRows; // whose a task is that stopped (src/tasks/hand-backs.ts)
   readonly suggestions: Suggestions;
   readonly openTurns: OpenTurns;
@@ -390,7 +388,6 @@ export class Store {
     this.methodUse = new MethodUse(this.#db);
     this.tasks = new TaskStore(this.#db);
     this.prs = new TaskPrs(this.#db);
-    this.checks = new TaskChecks(this.#db);
     this.handBacks = new SqliteHandBackRows(this.#db);
     this.prs.onRecorded = (id, pr) => this.searchIndex.upsertConversationPr(id, pr);
     this.openTurns = new OpenTurns(this.#db);

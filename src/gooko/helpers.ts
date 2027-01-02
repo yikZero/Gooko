@@ -259,9 +259,9 @@ export function evaluateSessionSettlement(input: {
   readonly hasOtherActiveFollowUp: boolean;
   readonly consecutiveErrorWakes: number;
   /** A background command runs, or ended untold, whose end starts its next turn. */
+  readonly awaitsJob?: boolean;
   /** It failed as its model's sign-in is over. */
   readonly signInExpired?: boolean;
-  readonly awaitsJob?: boolean;
 }): SessionSettlementDecision {
   const {
     ownerConversation,

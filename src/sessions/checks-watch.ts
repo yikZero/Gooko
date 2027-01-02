@@ -32,7 +32,7 @@ interface OpenPr extends ChecksRow {
 function openPrs(store: Store, task: string, now: number): OpenPr[] {
   return store.prs.of(task).flatMap((pr) => {
     if (pr.state !== "OPEN") return [];
-    const row = store.checks.of(pr.url);
+    const row = store.prs.checks.of(pr.url);
     if (!row) return [];
     // A newer commit was seen elsewhere than was read here: its checks have yet to begin.
     const read: ChecksRow = pr.headSha && pr.headSha !== row.head ? { ...UNREAD, head: pr.headSha, since: now, at: now } : row;
@@ -123,7 +123,7 @@ function lineOf(one: OpenPr, now: number): string {
 /** What an assistant reads of a task's checks beside its result, or when they have one; told from then on. */
 export function tellChecks(store: Store, task: string, now: number): string | undefined {
   const open = openPrs(store, task, now).filter((one) => one.verdict !== "none");
-  for (const one of open) if (isUntold(one, now)) store.checks.tell(one.pr.url, resultKey(one));
+  for (const one of open) if (isUntold(one, now)) store.prs.checks.tell(one.pr.url, resultKey(one));
   return open.length ? open.map((one) => lineOf(one, now)).join("\n") : undefined;
 }
 
@@ -181,7 +181,7 @@ export class ChecksWatch {
       if (all) this.#allReadAt = now;
       // One never read is as good as running: a pull request just opened.
       const running = (id: string) =>
-        store.prs.of(id).some((pr) => pr.state === "OPEN" && !store.checks.of(pr.url)) || checksOf(store, id, now)?.pending === true;
+        store.prs.of(id).some((pr) => pr.state === "OPEN" && !store.prs.checks.of(pr.url)) || checksOf(store, id, now)?.pending === true;
       await this.read(this.#open().filter((id) => all || running(id)));
       // What a session was not told of in time shows without news from GitHub.
       if (all && !this.#stopped) this.#deps.sync();
@@ -206,15 +206,15 @@ export class ChecksWatch {
       for (const [url, pr] of read) {
         const project = store.conversation(taskOf.get(url)!)?.project;
         const ignored = projects.find((one) => one.id === project)?.prFollow.ignoredChecks ?? [];
-        if (pr.state === "OPEN") news = store.checks.record(url, pr.head, judgeChecks(pr, ignored), this.#now()) || news;
-        else store.checks.forget(url);
+        if (pr.state === "OPEN") news = store.prs.checks.record(url, pr.head, judgeChecks(pr, ignored), this.#now()) || news;
+        else store.prs.checks.forget(url);
         store.prs.seen(infoOf(url, pr));
       }
       // GitHub did not answer for a commit pushed since: from now on it waits for that one's checks, and only so long.
       for (const [url, id] of taskOf) {
         const head = read.has(url) ? undefined : store.prs.of(id).find((pr) => pr.url === url)?.headSha;
-        const known = store.checks.of(url);
-        if (head && known && known.head !== head) store.checks.record(url, head, UNREAD, this.#now());
+        const known = store.prs.checks.of(url);
+        if (head && known && known.head !== head) store.prs.checks.record(url, head, UNREAD, this.#now());
       }
       if (news) this.#deps.sync();
     }

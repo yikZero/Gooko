@@ -6,6 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ConversationPrSummary, PrBadge, PrInfo } from "../protocol.ts";
 import { prKey } from "../shared/pr-address.ts";
 import { prBadgeOf, prSummaryFromInfo, urgentTone } from "../shared/pr-tone.ts";
+import { TaskChecks } from "./checks.ts";
 
 /**
  * How a pull request came to be a task's, the strongest first: its person chose to follow it there; its branch was
@@ -59,6 +60,8 @@ export class TaskPrs {
   readonly #db: DatabaseSync;
   readonly #rows = new Map<string, readonly Row[]>();
   readonly #since: number;
+  /** How the checks of the open ones stood when last read. */
+  readonly checks: TaskChecks;
   /** What a list or a card shows of a task's pull requests changed. */
   onChange?: () => void;
   /** A pull request was written down for a session (the search finds it by that). */
@@ -66,6 +69,7 @@ export class TaskPrs {
 
   constructor(db: DatabaseSync, now = Date.now()) {
     this.#db = db;
+    this.checks = new TaskChecks(db);
     db.exec(`
       CREATE TABLE IF NOT EXISTS task_prs (
         key TEXT PRIMARY KEY,
