@@ -87,7 +87,7 @@ private struct QueueOnScreen {
                 }
             } composer: {
                 ChatComposerBar(
-                    placeholder: "", tone: .session, text: .constant(""), stagedAttachments: .constant([]),
+                    placeholder: "", tone: .session, store: app.draftStore, draft: "s",
                     isInputFocused: .constant(false), maxAttachments: 9, isRunning: true, isConnected: true, onSend: {},
                     onAbort: {}, attachNotice: .constant(nil), onAttach: { _ in }, onRemoveAttachment: { _ in },
                     dictation: Dictation(), dictationHints: { DictationHints() }, onSaveCorrection: { _ in })

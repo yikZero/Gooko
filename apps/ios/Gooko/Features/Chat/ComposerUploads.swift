@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 import UIKit
 
@@ -52,12 +53,17 @@ enum ComposerUploads {
     }
 
     static func loadPreviews(_ items: [StagedAttachment], appState: AppState) async {
-        for item in items where item.lacksPreview {
+        let store = appState.draftStore
+        // As they are by their turn: taken out meanwhile, or loaded by this chat's page in the other tab.
+        for id in items.map(\.id) {
+            guard let item = store.attachment(id), item.awaitsPreview else { continue }
             let image = await picture(of: item, appState: appState)
             guard !Task.isCancelled else { return }
-            appState.draftStore.updateAttachment(id: item.id) {
+            store.updateAttachment(id: id) {
+                guard $0.lacksPreview else { return }
                 $0.previewImage = image
-                $0.previewFailed = image == nil
+                // Up by now, it has another place to come from, which is tried next.
+                $0.previewFailed = image == nil && $0.uploadedFile?.id == item.uploadedFile?.id
             }
         }
     }
@@ -87,19 +93,19 @@ enum ComposerUploads {
 struct ComposerUploadUpkeep: ViewModifier {
     let appState: AppState
     let conversationId: String
-    let staged: [StagedAttachment]
-
-    private struct Missing: Hashable {
-        let pictures: [String]
-        let isConnected: Bool
-    }
 
     func body(content: Content) -> some View {
         let isConnected = appState.connectionStatus == .connected
-        let missing = staged.filter(\.lacksPreview).map { "\($0.id) \($0.uploadedFile?.id ?? "")" }
         content
-            .task(id: Missing(pictures: missing, isConnected: isConnected)) {
-                await ComposerUploads.loadPreviews(staged, appState: appState)
+            .task(id: isConnected) {
+                let store = appState.draftStore
+                for item in store.attachments(for: conversationId) where isConnected && item.previewFailed {
+                    store.updateAttachment(id: item.id) { $0.previewFailed = false }
+                }
+                // Not a task for each set of pictures: SwiftUI starts only the first few in a frame, so the last may be
+                // left out. This hears of each change, or of all that came while it loaded.
+                let waiting = Observations { store.attachments(for: conversationId).filter(\.awaitsPreview) }
+                for await items in waiting { await ComposerUploads.loadPreviews(items, appState: appState) }
             }
             .onChange(of: isConnected, initial: true) { _, isConnected in
                 if isConnected { ComposerUploads.resume(in: conversationId, appState: appState) }
