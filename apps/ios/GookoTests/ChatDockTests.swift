@@ -36,11 +36,11 @@ final class DockLab {
     private let suite = "gooko.tests.dock.\(UUID().uuidString)"
     let app: AppState
     let window: UIWindow
-    private let page: UIViewController
-    private let keyboard = UIView()
-    private let field: UITextView
-    private let list: UICollectionView
-    private let history: ChatHistoryController
+    let page: UIViewController
+    let keyboard = UIView()
+    let field: UITextView
+    let list: UICollectionView
+    let history: ChatHistoryController
     private(set) var frames: [Frame] = []
     /// A row, and words in it.
     private var watched: (row: String, words: String)?
