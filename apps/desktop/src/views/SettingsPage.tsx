@@ -1,7 +1,7 @@
 // Settings router shell: delegates each section to its focused component and isolates live presence subscriptions.
 import * as stylex from "@stylexjs/stylex";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { type AssistantInfo, type ConnectionStatus, type GookoClient, type ProjectInfo, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import { lazyView } from "../lazyView.ts";
@@ -32,7 +32,7 @@ const RoutinesSettingsView = lazyView(() => import("./RoutinesSettingsView.tsx")
 const SecretsSettingsView = lazyView(() => import("./SecretsSettingsView.tsx").then((m) => m.SecretsSettingsView));
 const SkillsSettingsView = lazyView(() => import("./SkillsSettingsView.tsx").then((m) => m.SkillsSettingsView));
 
-export function SettingsPage({
+export const SettingsPage = memo(function SettingsPage({
   client,
   status,
   section,
@@ -167,4 +167,4 @@ export function SettingsPage({
       </div>
     </div>
   );
-}
+});

@@ -1549,6 +1549,43 @@ struct ChatScrollLabTests {
         #expect(lab.cv.numberOfItems(inSection: 0) == controller.rows.count)
     }
 
+    // Each put all the rows in again, and drew those on screen: ten times a second, for as long as the command ran.
+    @Test("What a command prints, and words written below an older part, put nothing into the list")
+    func nothingToShow() async throws {
+        let lab = try ChatLab("nothing-to-show", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        var commits = 0
+        lab.controller.onCommit = { commits += 1 }
+        lab.vm.tell(.at(.working(calls: ["c1"]), id: "u", runs: ["c1"], tail: "one"))
+        await lab.settle()
+        #expect(commits > 0, "the step is there")
+        commits = 0
+        for lines in 2...5 {
+            lab.vm.tell(
+                .at(
+                    .working(calls: ["c1"]), id: "u", runs: ["c1"],
+                    tail: (1...lines).map(String.init).joined(separator: "\n")))
+            await lab.settle()
+        }
+        #expect(commits == 0, "what it prints")
+        lab.vm.tell(.saying("One", id: "u"))
+        await lab.settle()
+        #expect(commits > 0, "the words are there")
+        lab.vm.applyAnchorWindow(
+            HistoryAroundResponse(
+                conversation: "lab-nothing-to-show", epoch: 1, entries: Array(fixture.history.prefix(20)),
+                total: fixture.history.count, hasOlder: false, hasNewer: true, info: nil))
+        await lab.settle()
+        commits = 0
+        for _ in 0..<4 {
+            lab.vm.write(" more")
+            lab.vm.flushWords()
+            await lab.settle()
+        }
+        #expect(commits == 0, "words below the older part")
+    }
+
     @Test("The reply starts and streams while the message sent still glides in: one way, to the bottom")
     func replyWhileGliding() async throws {
         let lab = try ChatLab("reply-gliding", history: fixture.history)

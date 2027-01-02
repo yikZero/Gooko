@@ -37,6 +37,12 @@ public struct LiveTurn: Sendable, Equatable {
         public let startedAt: Double?
         public let tail: String?
         public let waitsForRoom: Bool
+
+        /// As its line says it: what it prints meanwhile, which comes ten times a second, is for who opens it.
+        var withoutOutput: Step {
+            Step(
+                state: state, startedAt: startedAt, tail: tail?.isEmpty == false ? "" : nil, waitsForRoom: waitsForRoom)
+        }
     }
 
     public struct Part: Sendable, Equatable {
@@ -57,6 +63,8 @@ public struct LiveTurn: Sendable, Equatable {
     public var parts: [Part]
     /// By the call's id. A call with neither a result nor a place here does not run.
     public let steps: [String: Step]
+
+    var stepsWithoutOutput: [String: Step] { steps.mapValues(\.withoutOutput) }
 
     init(
         id: String? = nil, after: Int? = nil, clock: Clock, now: Now, since: Double, parts: [Part] = [],

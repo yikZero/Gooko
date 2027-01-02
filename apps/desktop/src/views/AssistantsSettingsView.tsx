@@ -9,7 +9,7 @@ import { Card, CardRow, RowText } from "@/components/ui/Card";
 import { ContextMenu } from "@/components/ui/Menu";
 import { IconBubble3, IconChevronRightMedium, IconPencil, IconPlusLarge } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
-import type { AssistantInfo, GookoClient } from "../client.ts";
+import { type AssistantInfo, type GookoClient, useClient } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../components/StatusMark.tsx";
 import { useT } from "../i18n.ts";
@@ -42,6 +42,7 @@ export function AssistantsSettingsView({
 }: AssistantsSettingsViewProps) {
   const t = useT();
   const own = useGookoIdentity();
+  const homeId = useClient(client, () => homeIdOf(client.conversations));
   const byDefault = models.assistantFallback ?? models.fallback;
   const defaultName = models.models.find((m) => m.id === byDefault)?.name ?? byDefault?.split("/").pop();
   const row = (conversationId: string, name: string, avatar: ReactNode, desc: string | undefined, main?: boolean) => (
@@ -83,7 +84,7 @@ export function AssistantsSettingsView({
       />
 
       <Card as="section" flush xstyle={[settingsStyles.card, settingsStyles.headFirst]} aria-label={t("assistants.title")}>
-        {row(homeIdOf(client.conversations), own.name, <AssistantAvatar size={32} />, t("assistants.mainDesc"), true)}
+        {row(homeId, own.name, <AssistantAvatar size={32} />, t("assistants.mainDesc"), true)}
         {assistants.map((a) => row(a.conversationId, a.name, <SpecialistAvatar id={a.id} name={a.name} avatar={a.avatar} size={32} />, a.description))}
       </Card>
 

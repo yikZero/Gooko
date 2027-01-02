@@ -69,13 +69,18 @@ struct WrittenPartsTests {
             else { return nil }
             return detail
         }
+        /// In the sheet of that step.
+        func output() -> String? {
+            let rows = ChatRow.rows(items: view.displayItems, live: view.turn)
+            return ChatStepsModel(.step("c1"), rows: rows, names: StepNames(), live: view.turn)?.output(of: "c1")
+        }
         func turn(_ step: LiveTurn.Step) -> LiveTurn {
             LiveTurn(
                 id: "u", clock: .stands(ms: 0), now: .working(calls: ["c1"]), since: 0, steps: ["c1": step])
         }
         view.tell(turn(.init(state: .runs, startedAt: 1, tail: "Busy", waitsForRoom: true)), [entry])
-        #expect(detail()?.waitsForRoom == true && detail()?.tail == "Busy")
+        #expect(detail()?.waitsForRoom == true && output() == "Busy")
         view.tell(turn(.init(state: .runs, startedAt: 1, tail: nil, waitsForRoom: false)))
-        #expect(detail()?.waitsForRoom == false && detail()?.tail == nil)
+        #expect(detail()?.waitsForRoom == false && output() == nil)
     }
 }

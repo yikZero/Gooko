@@ -51,6 +51,7 @@ import { PageHistory, samePage } from "./pageHistory.ts";
 import { queryClient } from "./queryClient.ts";
 import { createReplyPlacing } from "./replyPlacing.ts";
 import { errorText, failureOf } from "./requestError.ts";
+import { useSame } from "./sameRows.ts";
 import { useSidebarPane } from "./sidebarPane.ts";
 import { stopConversation } from "./takeBack.ts";
 import { hasUnsaved, leave } from "./unsaved.ts";
@@ -451,7 +452,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   ) : null;
 
   const mainConversation = useMemo(() => conversations.find((c) => c.id === homeId), [conversations, homeId]);
-  const gookoIdentity = useMemo(() => gookoIdentityOf(mainConversation), [mainConversation]);
+  const gookoIdentity = useSame(useMemo(() => gookoIdentityOf(mainConversation), [mainConversation]));
   useEffect(() => {
     syncNotificationAvatars(mainConversation, assistants);
   }, [mainConversation, assistants]);

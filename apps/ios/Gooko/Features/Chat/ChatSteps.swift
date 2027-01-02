@@ -64,22 +64,37 @@ final class ChatStepsModel: Identifiable {
     private(set) var steps: [ChatStep]
     /// All that were in it: the page of one stays while it is open, also when the list has the step no more.
     private var seen: [String: ChatStep]
+    /// What those that run have printed by now, by the step's id.
+    private var outputs: [String: String]
 
-    init?(_ ref: ChatStepsRef, rows: [ChatRow], names: StepNames) {
+    init?(_ ref: ChatStepsRef, rows: [ChatRow], names: StepNames, live: LiveTurn? = nil) {
         guard let steps = Self.find(ref, in: rows, names: names), !steps.isEmpty else { return nil }
         self.ref = ref
         self.steps = steps
         seen = Dictionary(steps.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        outputs = Self.outputs(of: steps, live)
     }
 
     var isList: Bool { if case .group = ref { true } else { false } }
 
     func step(_ id: String) -> ChatStep? { seen[id] }
 
-    func follow(_ rows: [ChatRow], names: StepNames) {
-        guard let next = Self.find(ref, in: rows, names: names), !next.isEmpty, next != steps else { return }
-        steps = next
-        seen.merge(next.map { ($0.id, $0) }) { $1 }
+    func output(of step: String) -> String? { outputs[step] }
+
+    func follow(_ rows: [ChatRow], names: StepNames, live: LiveTurn? = nil) {
+        if let next = Self.find(ref, in: rows, names: names), !next.isEmpty, next != steps {
+            steps = next
+            seen.merge(next.map { ($0.id, $0) }) { $1 }
+        }
+        // After the steps, for what one that is new has printed already.
+        let printed = Self.outputs(of: Array(seen.values), live)
+        if printed != outputs { outputs = printed }
+    }
+
+    private static func outputs(of steps: [ChatStep], _ live: LiveTurn?) -> [String: String] {
+        guard let live else { return [:] }
+        return Dictionary(
+            steps.compactMap { step in live.steps[step.id]?.tail.map { (step.id, $0) } }, uniquingKeysWith: { $1 })
     }
 
     private static func find(_ ref: ChatStepsRef, in rows: [ChatRow], names: StepNames) -> [ChatStep]? {

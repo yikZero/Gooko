@@ -1,7 +1,7 @@
 // What saving something changed in it, field by field (`ToolReceipt.changes`), in the card over its receipt.
 import * as stylex from "@stylexjs/stylex";
 import type { ReceiptChange, ReceiptDiffChunk, ReceiptField } from "../../../../../src/shared/receipts.ts";
-import type { GookoClient } from "../../client.ts";
+import { type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { levelLabel } from "../../models.ts";
@@ -64,10 +64,13 @@ const LONG: ReadonlySet<ReceiptField> = new Set([
 export function ReceiptChanges({ changes, client }: { changes: readonly ReceiptChange[]; client: GookoClient }) {
   const { t, cadence, when: momentOf } = useRoutineText();
   const own = useGookoIdentity();
+  const projects = useClient(client, () => client.projects);
+  const assistants = useClient(client, () => client.assistants);
+  const tasks = useClient(client, () => client.tasks);
   const say = (field: ReceiptField, value: string | undefined): string => {
-    if (field === "project") return value ? (client.projects.find((project) => project.id === value)?.title ?? value) : t("routines.projectAll");
-    if (field === "assistant") return value ? (client.assistants.find((assistant) => assistant.id === value)?.name ?? value) : own.name;
-    if (field === "task" && value) return client.tasks.find((task) => task.id === value)?.title ?? value;
+    if (field === "project") return value ? (projects.find((project) => project.id === value)?.title ?? value) : t("routines.projectAll");
+    if (field === "assistant") return value ? (assistants.find((assistant) => assistant.id === value)?.name ?? value) : own.name;
+    if (field === "task" && value) return tasks.find((task) => task.id === value)?.title ?? value;
     if (field === "model") return value ?? t("routines.modelDefault");
     if (field === "replyLanguage") return value ?? t("settings.replyLanguageAutomatic");
     if (value === undefined) return t("receipt.unset");

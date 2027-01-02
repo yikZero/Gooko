@@ -109,7 +109,7 @@ export interface ConversationView {
   readonly anchorHasNewer?: boolean;
   /** What it is, while it is not among the client's `conversations` (a finished task whose folder was put away, a run). */
   readonly info?: ConversationInfo;
-  readonly entries: ProjectedEntry[];
+  readonly entries: readonly ProjectedEntry[];
   readonly total: number;
   readonly state: ConversationState;
   /** The turn that goes on, as the server has it. */
@@ -175,7 +175,7 @@ export interface CachedHistorySlice {
   readonly epoch: number;
   readonly total: number;
   readonly mediaRev?: number;
-  readonly entries: ProjectedEntry[];
+  readonly entries: readonly ProjectedEntry[];
 }
 
 export type ConnectionStatus = "unpaired" | "connecting" | "connected" | "offline" | "revoked" | "unauthorized" | "fingerprint" | "no-bridge";

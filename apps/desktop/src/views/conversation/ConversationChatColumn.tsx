@@ -2,7 +2,7 @@
 // DecisionCard, and Composer — isolating 60fps streaming updates from ConversationHeader and SessionDetails.
 
 import * as stylex from "@stylexjs/stylex";
-import { type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toaster";
 import { useOrderInFlight } from "@/components/ui/useReorder";
 import { chatColors } from "@/theme/chatColors";
@@ -103,7 +103,7 @@ export interface ConversationChatColumnProps {
   onSelectConversation?: (id: string) => void;
 }
 
-export function ConversationChatColumn({
+export const ConversationChatColumn = memo(function ConversationChatColumn({
   chatHandleRef,
   client,
   id,
@@ -630,4 +630,4 @@ export function ConversationChatColumn({
       )}
     </div>
   );
-}
+});

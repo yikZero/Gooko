@@ -69,7 +69,9 @@ public struct ToolStepDetail: Sendable, Equatable {
     public let isCommand: Bool
     /// What it counts as among others, and the file it is of.
     public let counts: StepCount?
-    public let tail: String?
+    /// It runs and has printed something: what, `LiveTurn.Step.tail` has. Not in here, or the row it is in would be laid
+    /// out again for every line of it.
+    public let hasOutput: Bool
     /// It has not started: the computer has no room for it yet.
     public let waitsForRoom: Bool
     /// Completed tool duration in milliseconds when timestamps are available.
@@ -89,7 +91,7 @@ public struct ToolStepDetail: Sendable, Equatable {
         input: String,
         isCommand: Bool = false,
         counts: StepCount? = nil,
-        tail: String? = nil,
+        hasOutput: Bool = false,
         waitsForRoom: Bool = false,
         durationMs: Int? = nil,
         thoughts: [Thought] = [],
@@ -102,7 +104,7 @@ public struct ToolStepDetail: Sendable, Equatable {
         self.input = input
         self.isCommand = isCommand
         self.counts = counts
-        self.tail = tail
+        self.hasOutput = hasOutput
         self.waitsForRoom = waitsForRoom
         self.durationMs = durationMs
         self.thoughts = thoughts

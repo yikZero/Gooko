@@ -487,7 +487,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         stepNames = StepNames(
             conversations: appState.conversations, assistants: appState.assistants, projects: appState.projects)
         taskRefs = appState.board.refs
-        steps?.follow(allRows, names: stepNames)
+        steps?.follow(allRows, names: stepNames, live: viewModel.turn)
         // A first open shows the newest screenful first, then prepends the rest above the visible area
         // (skip partial batching when a search jump target is pending so we never flash the bottom before jumping).
         let showing =
@@ -517,7 +517,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             missing = []
         }
         if missing.isEmpty {
-            commit(showing, partial: partial, keep: keep)
+            // A command that prints more, or words that are written below an older part, change nothing that is here.
+            if isOnScreen(showing), !partial {
+                if nearTop { onNeedOlder() }
+            } else {
+                commit(showing, partial: partial, keep: keep)
+            }
             return updates.end(next: scheduleUpdate)
         }
 
@@ -565,6 +570,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 self.updates.end(next: self.scheduleUpdate)
             }
         }
+    }
+
+    /// These rows, as they are laid out by now, are what was committed last, and nothing else waits for a commit.
+    private func isOnScreen(_ newRows: [ChatRow]) -> Bool {
+        !rows.isEmpty && !showingPartial && !goesToLatest && !reader.waitsForCommit && onShown == nil
+            && newRows.allSatisfy { displayed[$0.id] === prepared[$0.id]?.layout } && newRows == rows
     }
 
     /// Whether a computed snapshot may be shown: every row still exists in the view model now, with the same content and
@@ -1160,7 +1171,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             reader.toggled(row: rowId, revealTop: !opening && key.hasPrefix("user:"))
             scheduleUpdate()
         case .openSteps(let ref):
-            guard let model = ChatStepsModel(ref, rows: rows, names: stepNames) else { return }
+            guard let model = ChatStepsModel(ref, rows: rows, names: stepNames, live: viewModel.turn) else { return }
             steps = model
             onOpenSteps(model)
         case .retry:

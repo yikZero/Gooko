@@ -12,7 +12,7 @@ struct ChatStepsSheet: View {
                 .sheetClose { dismiss() }
                 .navigationDestination(for: String.self) { id in
                     if let step = model.step(id) {
-                        ChatStepDetail(step: step, appState: appState)
+                        ChatStepDetail(step: step, model: model, appState: appState)
                     }
                 }
         }
@@ -34,7 +34,7 @@ struct ChatStepsSheet: View {
             .navigationTitle(L10n.plural("process.steps", count: model.steps.count))
             .navigationBarTitleDisplayMode(.inline)
         } else if let step = model.steps.first {
-            ChatStepDetail(step: step, appState: appState)
+            ChatStepDetail(step: step, model: model, appState: appState)
         }
     }
 }
@@ -89,6 +89,7 @@ private struct ChatStepRow: View {
 
 private struct ChatStepDetail: View {
     let step: ChatStep
+    let model: ChatStepsModel
     let appState: AppState
 
     var body: some View {
@@ -161,7 +162,7 @@ private struct ChatStepDetail: View {
             let lines = output.trimmingCharacters(in: .newlines)
                 .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).count
             ChatStepPart(title: L10n.plural("process.outputLines", count: lines), code: output)
-        } else if tool.isRunning, let tail = tool.detail?.tail, !tail.isEmpty {
+        } else if tool.isRunning, let tail = model.output(of: tool.id), !tail.isEmpty {
             ChatStepPart(title: L10n.t("jobs.output"), code: tail)
         }
     }
@@ -428,7 +429,7 @@ extension ChatToolRow {
     var hasDetail: Bool {
         !thought.isEmpty || !images.isEmpty || detail?.input.isEmpty == false
             || detail?.nestedCalls.isEmpty == false || output != nil
-            || (isRunning && detail?.tail?.isEmpty == false)
+            || (isRunning && detail?.hasOutput == true)
     }
 
     /// At the end of its row.

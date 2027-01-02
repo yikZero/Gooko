@@ -28,7 +28,7 @@ import type { DockNext, ProjectedEntry } from "../../../../src/protocol.ts";
 import { isLongTermId } from "../../../../src/shared/conversation-ids.ts";
 import { humanizeGookoUris } from "../../../../src/shared/gooko-uri.ts";
 import type { LiveTurn } from "../../../../src/shared/live-turn.ts";
-import { type ConversationView, type GookoClient, isAtWork, isOrganizing, type QueuedMessage } from "../client.ts";
+import { type ConversationView, type GookoClient, isAtWork, isOrganizing, type QueuedMessage, useClient } from "../client.ts";
 import { ImageGalleryProvider } from "../components/imageGallery.tsx";
 import { TurnEndLine } from "../components/TurnEndLine.tsx";
 import { type TurnCard, TurnWork } from "../components/TurnWork.tsx";
@@ -39,6 +39,7 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
 import { isShownInTurn, shownReceipts } from "../receipts.ts";
+import { sameValues, useSame } from "../sameRows.ts";
 import { assembleTurnBase, type TurnCompaction, type TurnSegment, type TurnStop, visibleTurnSegments, withWritten } from "../turnAssembly.ts";
 import { foldedTurn, turnsGoingOn, workGroups } from "../turnWork.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
@@ -171,10 +172,13 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const steps = live?.steps;
   const base = useMemo(() => assembleTurnBase({ entries, results, steps, triggers, compactions }), [entries, results, steps, triggers, compactions]);
   // The server sends receipts only in a person's own Gooko.
+  const projects = useClient(client, () => client.projects);
   const receipts = useMemo(
-    () => shownReceipts(base.receipts.filter(isShownInTurn), (projectId) => client.projects.find((p) => p.id === projectId)?.title ?? projectId),
-    [base.receipts, client],
+    () => shownReceipts(base.receipts.filter(isShownInTurn), (projectId) => projects.find((p) => p.id === projectId)?.title ?? projectId),
+    [base.receipts, projects],
   );
+
+  const isMember = useClient(client, () => client.selfInfo?.user.role === "member");
 
   const parts = live?.answer?.parts;
   const segments = useMemo(() => withWritten(base, parts), [base, parts]);
@@ -338,7 +342,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           onReply={next && onQuickReply ? (label) => onQuickReply(label, next.callId) : undefined}
           onRetry={onRetry}
           hasProcess={turnFold.hasWork}
-          onOpenSettings={client.selfInfo?.user.role !== "member" ? onOpenSettings : undefined}
+          onOpenSettings={isMember ? undefined : onOpenSettings}
         />
       )}
       {(showCopy || (turnTimestamp !== undefined && !showAnswersAfter && !answeredLast)) && (
@@ -752,16 +756,21 @@ export function Conversation({
   // In a turn that goes on it is a step of that.
   const showCompacting = isCompacting && !live && compactingShows(view, longTerm, waiting);
 
-  const { answersByTurnId, absorbedAnswersByTurnId, askedQuestionsByUserId, absorbedAnswerIds, absorbedToTurnId, absorbedSendingKeys } = useMemo(
+  const { absorbedAnswerIds, absorbedToTurnId, absorbedSendingKeys, ...decisions } = useMemo(
     () => linkTurnDecisions(items, results, sending, Boolean(view.anchorHasNewer), isCompacting),
     [items, results, sending, view.anchorHasNewer, isCompacting],
   );
 
   const hasVisibleUserSending = Boolean(!view.anchorHasNewer && sending?.some((item) => !absorbedSendingKeys.has(item.key) && !item.trigger));
-  const { triggersByTurnId, liveTriggers, absorbedTriggerIds, absorbedTriggerToTurnId } = useMemo(
+  const { liveTriggers, absorbedTriggerIds, absorbedTriggerToTurnId, ...links } = useMemo(
     () => linkSystemTriggers(items, (isLiveAlone || (isToBegin && !madeWay)) && !hasVisibleUserSending),
     [items, isLiveAlone, isToBegin, madeWay, hasVisibleUserSending],
   );
+  // Put together anew with everything stored: a turn is drawn again only when its own changed.
+  const answersByTurnId = useSame(decisions.answersByTurnId, sameValues);
+  const absorbedAnswersByTurnId = useSame(decisions.absorbedAnswersByTurnId, sameValues);
+  const askedQuestionsByUserId = useSame(decisions.askedQuestionsByUserId, sameValues);
+  const triggersByTurnId = useSame(links.triggersByTurnId, sameValues);
 
   const visibleItems = useMemo(
     () =>

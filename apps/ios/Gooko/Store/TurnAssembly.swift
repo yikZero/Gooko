@@ -254,7 +254,7 @@ extension MessageParser {
                                 input: ToolStepLabel.rawInput(args),
                                 isCommand: ToolStepLabel.isCommand(args),
                                 counts: counts,
-                                tail: now?.tail,
+                                hasOutput: now?.tail?.isEmpty == false,
                                 waitsForRoom: now?.waitsForRoom ?? false,
                                 // The server has worked the time out (measured, else from the stored times).
                                 durationMs: result?.durationMs,
