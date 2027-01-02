@@ -79,6 +79,44 @@ struct LoadingRow: View {
     }
 }
 
+/// In place of a list with nothing in it, while one types what to look for. What the last answer left there stays until the
+/// next one is here: gone with every letter, it would flicker. A spinner shows only for what takes a while: most answers
+/// are there before it would be seen.
+struct NothingFound<Asked: Equatable, Words: View>: View {
+    /// What is looked for now: each letter has the whole while again.
+    let asked: Asked
+    /// What the last answer was to; nil when that was something else altogether, or there was none.
+    let answered: Asked?
+    @ViewBuilder let words: (Asked) -> Words
+    @State private var isLate = false
+
+    private struct Wait: Equatable {
+        let asked: Asked
+        let isOver: Bool
+    }
+
+    var body: some View {
+        // Told from the two, not handed in: a flag that is set a moment after `asked` changes the wait twice in one frame,
+        // and SwiftUI starts no task for the second.
+        let isOver = asked == answered
+        ZStack {
+            if let answered, isOver || !isLate {
+                words(answered)
+            } else {
+                ProgressView().opacity(isLate ? 1 : 0)
+            }
+        }
+        .task(id: Wait(asked: asked, isOver: isOver)) {
+            guard !isOver else {
+                isLate = false
+                return
+            }
+            guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
+            isLate = true
+        }
+    }
+}
+
 /// Under a group: what its rows leave out.
 struct HintText: View {
     let text: Text

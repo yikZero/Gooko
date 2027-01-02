@@ -27,10 +27,11 @@ final class ChatHistoryModel {
     private(set) var indexing: SearchIndexingProgress?
     /// `records` is what this phone kept.
     private(set) var isOffline = false
-    private(set) var isLoading = true
+    private var isLoading = true
     private(set) var errorMessage: String?
     private var cursor: String?
-    private var loaded: ChatHistorySearch?
+    /// What `records`, or why there are none, is the answer to.
+    private(set) var loaded: ChatHistorySearch?
     private var isLoadingMore = false
     /// The page before the ones shown did not come: it is asked for again by a tap, not by itself.
     private(set) var moreFailed = false
@@ -41,13 +42,18 @@ final class ChatHistoryModel {
 
     /// The first page. The last list stays while words or a day change; another kind's list never does.
     func load(_ search: ChatHistorySearch, conversation: String, appState: AppState) async {
-        if loaded?.kind != search.kind { records = [] }
+        if loaded?.kind != search.kind {
+            records = []
+            loaded = nil
+        } else if loaded == search, errorMessage != nil || isOffline {
+            // Asked again, by a tap or the connection that is back: why it did not come is no answer any more.
+            loaded = nil
+        }
         cursor = nil
         moreFailed = false
-        errorMessage = nil
         isLoading = true
         // Typing: one question for the word, not one for each letter.
-        if loaded?.kind == search.kind, loaded?.query != search.query, !search.query.isEmpty {
+        if let loaded, loaded.query != search.query, !search.query.isEmpty {
             try? await Task.sleep(for: .milliseconds(160))
         }
         guard !Task.isCancelled else { return }
@@ -59,6 +65,7 @@ final class ChatHistoryModel {
             hasMorePages = false
             indexing = page.response.indexing
             isOffline = page.offline
+            errorMessage = nil
         } catch {
             guard !Task.isCancelled else { return }
             records = []

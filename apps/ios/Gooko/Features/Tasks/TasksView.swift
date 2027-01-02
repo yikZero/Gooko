@@ -124,6 +124,7 @@ struct TasksView: View {
     var body: some View {
         let tasks = appState.tasks
         let isEmpty = !tasks.contains { !$0.isDone }
+        let projects = grouping == .project ? projectItems(tasks) : []
 
         List {
             if isEmpty {
@@ -131,11 +132,17 @@ struct TasksView: View {
             } else if grouping == .status {
                 byStatus(tasks)
             } else {
-                byProject(tasks)
+                byProject(projects)
             }
             shelves(tasks)
         }
         .gookoList()
+        .slidingRows(
+            Rows(
+                tasks: TaskInbox.places(tasks), projects: projects.map(\.id),
+                hasSuggestions: !appState.suggestions.isEmpty),
+            of: Page(isKnown: appState.board.known, grouping: grouping)
+        )
         .pullToRefresh { await appState.refresh() }
         .onAppear { appState.showInbox(true) }
         .onDisappear { appState.showInbox(false) }
@@ -151,6 +158,17 @@ struct TasksView: View {
             }
         }
         .taskDesk(desk, appState: appState)
+    }
+
+    private struct Rows: Equatable {
+        let tasks: [TaskInbox.Place]
+        let projects: [String]
+        let hasSuggestions: Bool
+    }
+
+    private struct Page: Equatable {
+        let isKnown: Bool
+        let grouping: Grouping
     }
 
     private var groupingMenu: some View {
@@ -203,11 +221,14 @@ struct TasksView: View {
 
     // MARK: By project
 
-    @ViewBuilder
-    private func byProject(_ tasks: [TaskInfo]) -> some View {
-        let projects = HomeProjectItem.build(
+    private func projectItems(_ tasks: [TaskInfo]) -> [HomeProjectItem] {
+        HomeProjectItem.build(
             projects: appState.projects.map { ($0.id, $0.title) }, tasks: tasks,
             conversations: appState.conversations, noProjectTitle: L10n.t("home.noProject"))
+    }
+
+    @ViewBuilder
+    private func byProject(_ projects: [HomeProjectItem]) -> some View {
         let isConnected = appState.connectionStatus == .connected
         Section {
             ForEach(projects) { item in
@@ -249,7 +270,7 @@ struct TasksView: View {
 
     private func moreRow(_ count: Int, of id: String) -> some View {
         Button {
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { _ = opened.insert(id) }
+            withAnimation(reduceMotion ? nil : GookoList.slide) { _ = opened.insert(id) }
         } label: {
             HStack(spacing: GookoList.markGap) {
                 ListRowIcon(icon: .chevronDownMedium)
@@ -328,6 +349,7 @@ struct ToStartView: View {
                 ContentUnavailableView(L10n.t("tasks.toStartEmpty"), icon: .checkCircle2)
             }
         }
+        .slidingRows([noted.map(\.id), suggested.map(\.id)], of: appState.board.known)
         .pullToRefresh { await appState.refresh() }
         .navigationTitle(L10n.t("tasks.section.asked"))
         .navigationBarTitleDisplayMode(.inline)
@@ -374,6 +396,7 @@ struct TaskShelfView: View {
                         }
                     }
                 }
+                .slidingRows(tasks.map(\.id), of: appState.board.known)
                 .pullToRefresh { await appState.refresh() }
             }
         }
@@ -443,6 +466,8 @@ private struct DoneTasksList: View {
                 }
             }
         }
+        // A page that comes in is there, above and below what is being read.
+        .slidingRows(groups.map { $0.tasks.map(\.id) }, of: Page(isKnown: appState.board.known, answers: answers))
         // From the start on every connection, and on the way back from a task: what was finished meanwhile.
         .task(id: isConnected) { if isConnected { await load(fromStart: true) } }
         .pullToRefresh {
@@ -454,6 +479,11 @@ private struct DoneTasksList: View {
             guard let renamed, let at = pages.firstIndex(where: { $0.id == renamed.id }) else { return }
             pages[at].title = renamed.title
         }
+    }
+
+    private struct Page: Equatable {
+        let isKnown: Bool
+        let answers: Int
     }
 
     /// The next page, or the first one again (after what is on its way: the last to answer would win).

@@ -286,6 +286,17 @@ public enum TaskInbox {
             .filter { !$0.tasks.isEmpty }
     }
 
+    /// Where a task is listed by where it stands.
+    struct Place: Equatable {
+        let id: String
+        let attention: TaskAttention
+        let zone: Zone?
+    }
+
+    static func places(_ tasks: [TaskInfo]) -> [Place] {
+        tasks.map { Place(id: $0.id, attention: $0.attention, zone: Zone($0)) }
+    }
+
     /// What a section shows until the person asks for the rest, so that many do not push what is under them away. One is
     /// never left over alone: it takes no more room than the row that would say so.
     public static func firstFew(_ tasks: [TaskInfo]) -> [TaskInfo] {
