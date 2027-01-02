@@ -6,7 +6,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     static let reuseId = "ImageGalleryPageCell"
 
     private let zoomScrollView = UIScrollView()
-    private let imageView = UIImageView()
+    private let imageView = ImageViewerPagePicture()
     private let spinner = UIActivityIndicatorView(style: .large)
     private let failureStack = FailureStackView()
 
@@ -23,6 +23,14 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     /// Whether the picture is on this page, and not on its way or under a finger.
     private var pictureRests: () -> Bool = { true }
     private var waitingImage: UIImage?
+    /// Whether this is the page on screen, and nothing on its way.
+    private var isStill: () -> Bool = { false }
+    private lazy var text = ImageViewerText(imageView: imageView) { [weak self] in self?.readText() }
+    /// How far over the bottom of the page the counter of the pictures reaches; the system's buttons stay clear of it.
+    private var counterTop: () -> CGFloat = { 0 }
+    private let doubleTap = UITapGestureRecognizer()
+    /// Does nothing itself: a finger held on the picture, to select words say, is no tap when it is lifted, nor one of two.
+    private let hold = UILongPressGestureRecognizer()
     /// Where in the window two fingers have the picture, and how large.
     private var pinched: (frame: CGRect, scale: CGFloat)?
     private var isZoomed = false
@@ -42,7 +50,10 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
 
     /// The viewer shows the picture itself, on its way or under a finger. The page still takes what fingers do.
     var hidesPicture = false {
-        didSet { imageView.alpha = hidesPicture ? 0 : 1 }
+        didSet {
+            imageView.alpha = hidesPicture ? 0 : 1
+            updateTextButtons()
+        }
     }
 
     override init(frame: CGRect) {
@@ -60,18 +71,26 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         zoomScrollView.backgroundColor = .clear
         contentView.addSubview(zoomScrollView)
 
-        imageView.contentMode = .scaleAspectFit
-        imageView.clipsToBounds = true
         zoomScrollView.addSubview(imageView)
 
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
+        doubleTap.addTarget(self, action: #selector(handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
+        doubleTap.delegate = self
         zoomScrollView.addGestureRecognizer(doubleTap)
 
         let singleTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap))
         singleTap.require(toFail: doubleTap)
+        // Of a tap it fails as the finger is lifted, so that is not kept waiting.
+        singleTap.require(toFail: hold)
+        doubleTap.require(toFail: hold)
         singleTap.delegate = self
         zoomScrollView.addGestureRecognizer(singleTap)
+
+        // A tap may drift further than the 10 points a hold is given by itself.
+        hold.allowableMovement = .greatestFiniteMagnitude
+        hold.cancelsTouchesInView = false
+        hold.delegate = self
+        zoomScrollView.addGestureRecognizer(hold)
 
         zoomScrollView.pinchGestureRecognizer?.addTarget(self, action: #selector(handlePinch(_:)))
 
@@ -92,6 +111,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         source = nil
         currentImage = nil
         waitingImage = nil
+        text.forget()
         imageView.image = nil
         hidesPicture = false
         zoomScrollView.zoomScale = 1
@@ -126,19 +146,26 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         initialImage: UIImage?,
         isWhole: Bool,
         horizontalInset: CGFloat,
+        textReader: @escaping ImageViewerText.Reader,
         pagerIsStill: @escaping () -> Bool,
         pictureRests: @escaping () -> Bool,
+        isStill: @escaping () -> Bool,
+        counterTop: @escaping () -> CGFloat,
         onClose: @escaping () -> Void,
         onPinchedAway: @escaping (CGRect) -> Void,
         onZoomedChange: @escaping (Bool) -> Void,
         onImageReady: @escaping (UIImage) -> Void
     ) {
-        loadTask?.cancel()
+        stopLoading()
+        text.forget()
+        text.reader = textReader
         self.appState = appState
         self.source = source
         self.horizontalInset = horizontalInset
         self.pagerIsStill = pagerIsStill
         self.pictureRests = pictureRests
+        self.isStill = isStill
+        self.counterTop = counterTop
         self.onClose = onClose
         self.onPinchedAway = onPinchedAway
         self.onZoomedChange = onZoomedChange
@@ -189,10 +216,55 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     func owns(_ gesture: UIGestureRecognizer) -> Bool { gesture === zoomScrollView.panGestureRecognizer }
 
     /// The viewer closes: nothing new comes in any more.
-    func stopLoading() { loadTask?.cancel() }
+    func stopLoading() {
+        loadTask?.cancel()
+        loadTask = nil
+    }
+
+    /// The pages turned away from this one, or the viewer closes.
+    func stopReading() { text.stop() }
+
+    /// Out of sight.
+    func forgetText() { text.forget() }
+
+    /// The picture came to rest, scrolled and zoomed as it is, or its file is in: its words can be read, or shown.
+    func readText() {
+        let size = imageView.bounds.size
+        guard isStill(), !isMoving, loadTask == nil, waitingImage == nil, size.width > 0, size.height > 0 else {
+            return
+        }
+        let seen = imageView.convert(zoomScrollView.bounds, from: zoomScrollView)
+        let shares = CGRect(
+            x: seen.minX / size.width, y: seen.minY / size.height, width: seen.width / size.width,
+            height: seen.height / size.height)
+        let visible = shares.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard !visible.isEmpty else { return }
+        updateTextButtons()
+        text.rest(showing: visible) { [weak self] in self.map { $0.isStill() && !$0.isMoving } ?? false }
+    }
+
+    /// The phone was turned, and a long picture shows another part. Words that stayed would have the system's button where
+    /// it was before (iOS 27.2).
+    func turned() {
+        text.forget()
+        readText()
+    }
+
+    private var isMoving: Bool {
+        zoomScrollView.isDragging || zoomScrollView.isDecelerating || zoomScrollView.isZooming
+            || zoomScrollView.isZoomBouncing
+    }
+
+    private func updateTextButtons() {
+        text.hidesButtons = hidesPicture || !isAtMinimumZoom
+        let free = max(0, contentView.bounds.maxY - zoomScrollView.convert(imageView.frame, to: contentView).maxY)
+        // Of the safe area the system takes care itself.
+        let safe = max(0, (window?.safeAreaInsets.bottom ?? 0) - free)
+        text.bottomInset = max(ImageViewerText.buttonMargin, counterTop() - free - safe)
+    }
 
     private func startLoad() {
-        loadTask?.cancel()
+        stopLoading()
         failureStack.isHidden = true
         guard let source, let appState else { return }
         if currentImage == nil {
@@ -202,16 +274,19 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         loadTask = Task { [weak self] in
             let image = await ChatImageViewerController.loadFullResolution(source: source, appState: appState)
             guard !Task.isCancelled, let self, self.source?.cacheKey == targetKey else { return }
+            self.loadTask = nil
             self.spinner.stopAnimating()
             guard let image else {
                 if self.currentImage == nil { self.failureStack.isHidden = false }
-                return
+                // What there is of it has words too.
+                return self.readText()
             }
             // The same picture, only sharper, can wait: a large one that comes in on the way costs a frame of it.
             if !self.pictureRests(), !self.isReshaped(by: image) {
                 self.waitingImage = image
             } else {
                 self.take(image)
+                self.readText()
             }
         }
     }
@@ -228,6 +303,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         let reshaped = isReshaped(by: image)
         isTall = isTall || Self.isTall(image)
         currentImage = image
+        text.forget()
         if !hadImage, !UIAccessibility.isReduceMotionEnabled {
             UIView.transition(
                 with: imageView, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]
@@ -288,6 +364,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         zoomScrollView.contentSize = size
         zoomScrollView.contentInset = layout.insets
         centerImage()
+        updateTextButtons()
         if isAtOpening { zoomScrollView.contentOffset = CGPoint(x: 0, y: -layout.insets.top) }
     }
 
@@ -322,8 +399,22 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         if isZoomed == isAtMinimumZoom {
             isZoomed.toggle()
             onZoomedChange?(isZoomed)
+            updateTextButtons()
         }
     }
+
+    func scrollViewDidEndZooming(_: UIScrollView, with _: UIView?, atScale _: CGFloat) { readText() }
+
+    func scrollViewDidEndDragging(_: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { readText() }
+    }
+
+    func scrollViewDidEndDecelerating(_: UIScrollView) { readText() }
+
+    /// VoiceOver scrolls this way.
+    func scrollViewDidEndScrollingAnimation(_: UIScrollView) { readText() }
+
+    func scrollViewDidScrollToTop(_: UIScrollView) { readText() }
 
     /// Let go of while small, the picture leaves from there. Asked of the gesture: the scroll view says that the zoom is
     /// over only once it has sprung back to a whole page.
@@ -339,13 +430,30 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         }
     }
 
-    /// A finger that lands on a moving picture stops it, and closes nothing.
-    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive _: UITouch) -> Bool {
-        CACurrentMediaTime() - lastMovedAt > 0.15 && pagerIsStill()
+    /// A finger that lands on a moving picture stops it, and closes nothing. One on a button of the system's, or on words
+    /// that stand out, is for these.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if let words = text.words, words.takesTap(at: touch.location(in: imageView)) { return false }
+        return gesture === doubleTap || (CACurrentMediaTime() - lastMovedAt > 0.15 && pagerIsStill())
     }
 
-    /// One step back: out of a zoom, then out of the viewer.
+    /// Two taps zoom, on words too: those are selected by holding a finger on them.
+    func gestureRecognizer(
+        _ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+        gesture === doubleTap && other is UITapGestureRecognizer && other.view?.isDescendant(of: imageView) == true
+    }
+
+    /// A finger that was held can still drag the picture, or select words in it.
+    func gestureRecognizer(
+        _ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
+    ) -> Bool {
+        gesture === hold
+    }
+
+    /// One step back: out of a selection, out of a zoom, then out of the viewer.
     @objc private func handleSingleTap() {
+        if text.words?.stepBack() == true { return readText() }
         if isAtMinimumZoom { onClose?() } else { zoomOut() }
     }
 

@@ -88,3 +88,25 @@ darkens where it is.
 - **Not the system's zoom transition** (`preferredTransition = .zoom`, tried on iOS 27.2): its black page grows out of the
   small picture as a card and lets the chat through at first, and on closing the picture lies over the top bar. A
   `dimmingColor` of black leaves the card's shadow, and keeps the chat dark while a finger drags the picture.
+
+## 6. Words in a Picture
+
+`ImageViewerText` (VisionKit). What its documentation does not say, seen on iOS 27.2:
+
+- **Nothing of it while the picture moves**: reading goes on outside the app, but putting its result on the picture takes
+  the main thread a whole frame. It waits for a picture at rest (`readText`), and a picture without words gets nothing at all.
+- **Cancelling the task does not stop the system**: it reads on for up to a second. So reading begins 250 ms after the
+  picture came to rest, and what comes too late is dropped.
+- **A tall picture is read in parts**: the system refuses a side of 8192 px or more, and makes the rest so small that it
+  finds no words in one some four times as tall as wide.
+- **The interaction is not on a `UIImageView`**: of that the system works out itself where the words are and never asks
+  `contentsRect(for:)`, and a part's words end up in the wrong place. Nor on an empty view over the picture: the menus'
+  previews are taken from the view it is on.
+- **The page's gestures come first**, as a picture with words is still one to zoom and close. A finger reaches the system's
+  views only on words (`hitTest`); two taps zoom, holding selects. Once the system's button is on, taps on words are its own.
+- **The system's button**: hide it with `setSupplementaryInterfaceHidden(_:animated: false)`. The property hides with an
+  animation, whose end also hides a button that is shown again by then. Turned on it has a white sign on the app's
+  accent color, which is white in the dark, so the picture is `.light` meanwhile; a tint does not help. When the phone
+  turns it stays where it was, so the words are taken off and read anew.
+- **The simulator reads** once `com.apple.mediaanalysisd` and `com.apple.mediaanalysisd.service` run, which a slim one has off.
+  Photos in it does not; a `QLPreviewController` does, and is what to compare with.
