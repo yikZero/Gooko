@@ -46,7 +46,7 @@ extension ChatHistoryController {
         if let file = hostFile(uri, rowId: rowId) { openFile(file) }
     }
 
-    /// The long-press menu of a link: open and copy a web page, call or copy a phone number, open a task, or what can be
+    /// The long-press menu of a link: open and copy a web page, call or copy a phone number, show or copy an address, open a task, or what can be
     /// done with a `gooko://` file or folder.
     func linkMenu(_ link: URL, rowId: String) -> UIMenu {
         if let uri = GookoURI.parse(link.absoluteString) {
@@ -56,6 +56,7 @@ extension ChatHistoryController {
             return copyMenu(link.absoluteString)
         }
         if let number = ChatPhoneNumbers.number(from: link) { return phoneMenu(link, number: number, rowId: rowId) }
+        if let address = ChatMapLinks.name(from: link) { return mapMenu(link, address: address, rowId: rowId) }
         return UIMenu(
             title: link.host ?? link.absoluteString,
             options: .displayInline,
@@ -87,6 +88,23 @@ extension ChatHistoryController {
                     title: L10n.t("chat.phone.copy"), image: UIImage(icon: .squareBehindSquare1)
                 ) { [weak self] _ in
                     UIPasteboard.general.string = number
+                    self?.notifyCopied()
+                },
+            ])
+    }
+
+    private func mapMenu(_ link: URL, address: String, rowId: String) -> UIMenu {
+        UIMenu(
+            title: address,
+            options: .displayInline,
+            children: [
+                UIAction(title: L10n.t("chat.address.open"), image: UIImage(icon: .compassRound)) { [weak self] _ in
+                    self?.openLink(link, rowId: rowId)
+                },
+                UIAction(
+                    title: L10n.t("chat.address.copy"), image: UIImage(icon: .squareBehindSquare1)
+                ) { [weak self] _ in
+                    UIPasteboard.general.string = address
                     self?.notifyCopied()
                 },
             ])

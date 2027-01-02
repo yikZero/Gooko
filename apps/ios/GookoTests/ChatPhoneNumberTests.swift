@@ -8,39 +8,9 @@ import UIKit
 @Suite("Phone numbers in a message")
 @MainActor
 struct ChatPhoneNumberTests {
-    private let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
-
-    private func style(streaming: Bool = false) -> ChatMarkdown.Style {
-        var style = ChatMarkdown.Style(
-            textColor: palette.label, secondaryColor: palette.muted, linkColor: palette.link, palette: palette)
-        style.streaming = streaming
-        return style
-    }
-
-    private func texts(_ markdown: String, streaming: Bool = false) -> [NSAttributedString] {
-        ChatMarkdown.blocks(markdown, style: style(streaming: streaming)).flatMap { block -> [NSAttributedString] in
-            switch block {
-            case .text(let text): return [text]
-            case .table(let rows): return rows.flatMap { $0 }
-            default: return []
-            }
-        }
-    }
-
-    /// Each link as `words>address`.
-    private func links(_ texts: [NSAttributedString]) -> [String] {
-        texts.flatMap { text in
-            var out: [String] = []
-            text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-                guard let url = value as? URL else { return }
-                out.append("\((text.string as NSString).substring(with: range))>\(url.absoluteString)")
-            }
-            return out
-        }
-    }
-
-    private func inReply(_ markdown: String) -> [String] { links(texts(markdown)) }
-    private func inBubble(_ text: String) -> [String] { links([ChatMarkdown.typed(text, style: style())]) }
+    private let shown = ShownLinks()
+    private func inReply(_ markdown: String) -> [String] { shown.inReply(markdown) }
+    private func inBubble(_ text: String) -> [String] { shown.inBubble(text) }
 
     @Test(
         "A phone number is a link without the marks around it, in a reply and in the person's own message",
@@ -110,12 +80,12 @@ struct ChatPhoneNumberTests {
                 "0571-55550123>tel:0571-55550123", "138-0013-8000>tel:138-0013-8000", "13900139000>tel:13900139000",
                 "120>tel:120", "400-555-0123>tel:400-555-0123", "0571-55550124 转 802>tel:0571-55550124;802",
             ])
-        let heading = try #require(texts(markdown).first)
+        let heading = try #require(shown.texts(markdown).first)
         let range = (heading.string as NSString).range(of: "0571")
         let font = try #require(heading.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont)
         #expect(font.fontDescriptor.symbolicTraits.contains(.traitBold))
         let color = heading.attribute(.ctForegroundColor, at: range.location, effectiveRange: nil) as CFTypeRef?
-        #expect(color.map { CFEqual($0, palette.link) } == true)
+        #expect(color.map { CFEqual($0, shown.palette.link) } == true)
     }
 
     @Test("Code of any length and what is a link already stay as they are")
@@ -164,26 +134,12 @@ struct ChatPhoneNumberTests {
             "13800138000/13900139000@example.com", "打 120\n1200 次", "[前台](tel:0571-55550123) 或 `138-0013-8000`",
         ])
     func arriving(reply: String) {
-        var shown: [String] = []
-        var soFar = ""
-        for character in reply {
-            soFar.append(character)
-            let now = links(texts(soFar, streaming: true))
-            for (index, link) in shown.enumerated() {
-                let words = link.prefix { $0 != ">" }
-                #expect(
-                    now.count > index && now[index].hasPrefix(words), "\(link) is gone at \(soFar.debugDescription)")
-            }
-            shown = now
-        }
-        let whole = links(texts(reply))
-        #expect(whole.count >= shown.count)
-        #expect(zip(whole, shown).allSatisfy { $0.hasPrefix($1.prefix { $0 != ">" }) })
+        shown.checkArriving(reply, mayGrow: true)
     }
 
     @Test("A number at the very end waits while more may come, and is a link once the reply is over")
     func atTheEnd() {
-        #expect(links(texts("电话 138-0013-8000", streaming: true)).isEmpty)
+        #expect(shown.links(shown.texts("电话 138-0013-8000", streaming: true)).isEmpty)
         #expect(inReply("电话 138-0013-8000") == ["138-0013-8000>tel:138-0013-8000"])
     }
 

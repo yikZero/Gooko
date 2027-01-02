@@ -64,20 +64,18 @@ enum ChatPhoneNumbers {
 
     /// The whole numbers the detector finds in these few words. Asked once for the same words.
     private static func read(_ words: String) -> [Number] {
-        if let known = known.object(forKey: words as NSString) { return known.numbers }
-        let matches =
-            detector?.matches(in: words, range: NSRange(location: 0, length: (words as NSString).length)) ?? []
-        let numbers = matches.compactMap { match -> Number? in
-            guard let written = match.phoneNumber else { return nil }
-            let number = String(written.prefix { $0 != ";" })
-            guard isWhole(number) else { return nil }
-            return Number(
-                place: match.range, url: url(calling: written),
-                withoutExtension: number == written
-                    ? nil : (length(of: number, in: words as NSString, at: match.range), url(calling: number)))
+        known.value(for: words) {
+            let all = NSRange(location: 0, length: (words as NSString).length)
+            return (detector?.matches(in: words, range: all) ?? []).compactMap { match in
+                guard let written = match.phoneNumber else { return nil }
+                let number = String(written.prefix { $0 != ";" })
+                guard isWhole(number) else { return nil }
+                return Number(
+                    place: match.range, url: url(calling: written),
+                    withoutExtension: number == written
+                        ? nil : (length(of: number, in: words as NSString, at: match.range), url(calling: number)))
+            }
         }
-        known.setObject(Numbers(numbers), forKey: words as NSString)
-        return numbers
     }
 
     /// How much of the words at `place` the digits of `number` take, with the bracket they end in.
@@ -95,17 +93,7 @@ enum ChatPhoneNumbers {
 
     private static func isDigit(_ character: unichar) -> Bool { (0x30...0x39).contains(character) }
 
-    private final class Numbers {
-        let numbers: [Number]
-        init(_ numbers: [Number]) { self.numbers = numbers }
-    }
-
-    /// An `NSCache` is safe on any thread.
-    private nonisolated(unsafe) static let known: NSCache<NSString, Numbers> = {
-        let cache = NSCache<NSString, Numbers>()
-        cache.countLimit = 512
-        return cache
-    }()
+    private static let known = ChatFoundCache<[Number]>()
 
     private static func window(around digits: NSRange, in text: NSString, from first: Int) -> NSRange {
         func isBound(_ index: Int) -> Bool {
