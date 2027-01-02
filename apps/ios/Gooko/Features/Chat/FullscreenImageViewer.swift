@@ -31,6 +31,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private let items: [ChatGalleryItem]
     private var currentIndex: Int
     private let clock: ChatFrameClock
+    private let textReader: ImageViewerText.Reader
 
     private let backdropView = UIView()
     private let flowLayout = UICollectionViewFlowLayout()
@@ -90,12 +91,14 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private var isLeaving: Bool { if case .leaving = phase { true } else { false } }
 
     init(
-        appState: AppState, items: [ChatGalleryItem], initialIndex: Int, clock: ChatFrameClock = DisplayFrameClock()
+        appState: AppState, items: [ChatGalleryItem], initialIndex: Int, clock: ChatFrameClock = DisplayFrameClock(),
+        textReader: @escaping ImageViewerText.Reader = ImageViewerText.read
     ) {
         self.appState = appState
         self.items = items
         self.currentIndex = max(0, min(initialIndex, max(0, items.count - 1)))
         self.clock = clock
+        self.textReader = textReader
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
@@ -414,6 +417,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private func rest() {
         phase = .open
         activePageCell()?.takeWaitingImage()
+        activePageCell()?.readText()
         prefetchNeighbors(around: currentIndex)
     }
 
@@ -450,6 +454,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
         activePageCell()?.stopLoading()
+        activePageCell()?.stopReading()
         chromeHidden = false
         setDarkStatusBar(false)
         typing?.becomeFirstResponder()
@@ -541,6 +546,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             initialImage: whole ?? preview(at: index),
             isWhole: whole != nil,
             horizontalInset: Self.pageGap / 2,
+            textReader: textReader,
             pagerIsStill: { [weak self] in
                 // Nor a tap while it opens: that is the second one of a double tap on the small picture.
                 self.map { !$0.isOpening && CACurrentMediaTime() - $0.lastPagedAt > 0.15 } ?? false
@@ -548,6 +554,11 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             pictureRests: { [weak self] in
                 guard let self, index == self.currentIndex else { return true }
                 if case .open = self.phase { return true } else { return false }
+            },
+            isStill: { [weak self] in self?.isStill(on: index) ?? false },
+            counterTop: { [weak self] in
+                guard let self, !self.counterPill.isHidden else { return 0 }
+                return self.view.bounds.height - self.counterPill.frame.minY + 8
             },
             onClose: { [weak self] in self?.close() },
             onPinchedAway: { [weak self] in self?.closePinched(at: $0) },
@@ -571,8 +582,29 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         return cell
     }
 
+    func collectionView(
+        _: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt _: IndexPath
+    ) {
+        (cell as? ImageGalleryPageCell)?.forgetText()
+    }
+
     func scrollViewWillBeginDragging(_: UIScrollView) {
         settle()
+    }
+
+    func scrollViewDidEndDragging(_: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { activePageCell()?.readText() }
+    }
+
+    func scrollViewDidEndDecelerating(_: UIScrollView) { activePageCell()?.readText() }
+
+    /// VoiceOver turns the pages this way.
+    func scrollViewDidEndScrollingAnimation(_: UIScrollView) { activePageCell()?.readText() }
+
+    /// Whether the page at `index` is the one on screen, and its picture on it.
+    private func isStill(on index: Int) -> Bool {
+        guard index == currentIndex, case .open = phase else { return false }
+        return !pagerView.isDragging && !pagerView.isDecelerating
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -585,6 +617,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         if let prevCell = pagerView.cellForItem(at: IndexPath(item: previousIndex, section: 0)) as? ImageGalleryPageCell
         {
             prevCell.resetZoom()
+            prevCell.stopReading()
         }
         doneResetTask?.cancel()
         setMoreButtonIcon(done: false)
@@ -752,23 +785,4 @@ extension UIView {
         }
         return nil
     }
-}
-
-/// Subtle top gradient scrim so white status bar icons and floating glass buttons stay legible over bright screenshots.
-private final class TopGradientView: UIView {
-    override class var layerClass: AnyClass { CAGradientLayer.self }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        guard let gradient = layer as? CAGradientLayer else { return }
-        gradient.colors = [
-            UIColor.black.withAlphaComponent(0.48).cgColor,
-            UIColor.black.withAlphaComponent(0.16).cgColor,
-            UIColor.clear.cgColor,
-        ]
-        gradient.locations = [0, 0.65, 1]
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
 }

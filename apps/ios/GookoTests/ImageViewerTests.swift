@@ -13,6 +13,34 @@ struct ImageViewerTests {
         var presence: CGFloat = 1
     }
 
+    /// Stands in for the system, which reads in its own time.
+    @MainActor
+    private final class Reading {
+        private(set) var begun: [UIImage] = []
+        private(set) var wereWanted: [Bool] = []
+        /// Until `finish`.
+        var takesLong = false
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+
+        var reader: ImageViewerText.Reader {
+            { [weak self] image, _ in
+                await self?.read(image)
+                return nil
+            }
+        }
+
+        private func read(_ image: UIImage) async {
+            begun.append(image)
+            if takesLong { await withCheckedContinuation { waiting.append($0) } }
+            wereWanted.append(!Task.isCancelled)
+        }
+
+        func finish() {
+            for continuation in waiting { continuation.resume() }
+            waiting = []
+        }
+    }
+
     /// A screen with small pictures on it, and the viewer over it.
     @MainActor
     private final class Stage {
@@ -51,8 +79,12 @@ struct ImageViewerTests {
                 }, appState: AppState())
         }
 
+        /// What is asked to be read of the pictures, which have no words.
+        let reading = Reading()
+
         func open(_ items: [ChatGalleryItem], appState: AppState) async {
-            viewer = ChatImageViewerController(appState: appState, items: items, initialIndex: 0, clock: clock)
+            viewer = ChatImageViewerController(
+                appState: appState, items: items, initialIndex: 0, clock: clock, textReader: reading.reader)
             viewer.setOut(from: window)
             time = 1
             viewer.view.layer.speed = 0
@@ -149,6 +181,17 @@ struct ImageViewerTests {
             let pages = try #require(viewer.view.subviews.compactMap { $0 as? UICollectionView }.first)
             pages.contentOffset.x += pages.bounds.width
             pages.layoutIfNeeded()
+            viewer.scrollViewDidEndDecelerating(pages)
+        }
+
+        /// The view that shows the picture on its page.
+        var pictureOnPage: ImageViewerPagePicture? {
+            func find(in view: UIView) -> ImageViewerPagePicture? {
+                if let found = view as? ImageViewerPagePicture { return found }
+                return view.subviews.lazy.compactMap { find(in: $0) }.first
+            }
+            let pages = viewer.view.subviews.compactMap { $0 as? UICollectionView }.first
+            return pages?.visibleCells.first.flatMap { find(in: $0.contentView) }
         }
     }
 
@@ -413,6 +456,94 @@ struct ImageViewerTests {
                 data
             }
             #expect(cache.anyCachedImage(for: "file:\(id)") != nil, "\(id)")
+        }
+    }
+
+    private func pictures(_ count: Int, in small: SmallPicture) -> [ChatGalleryItem] {
+        (0..<count).map { index in
+            ChatGalleryItem(
+                source: .pending(path: "\(index)"), preview: Stage.image(CGSize(width: 300 + index, height: 200))
+            ) { [weak small] in small }
+        }
+    }
+
+    /// Longer than the viewer waits before it reads.
+    private func waitPastTheDelay() async throws { try await Task.sleep(for: .milliseconds(400)) }
+
+    @Test("Only the picture on the page is read for words, and only once it is there")
+    func readsAtRest() async throws {
+        let stage = try Stage()
+        let items = pictures(2, in: stage.add(CGRect(x: 200, y: 500, width: 150, height: 100)))
+        await stage.open(items, appState: AppState())
+        stage.advance(5)
+        try await waitPastTheDelay()
+        #expect(stage.reading.begun.isEmpty, "it is read while it opens")
+        await stage.land()
+        await waitUntil { stage.reading.begun.count == 1 }
+        #expect(stage.reading.begun.first === items[0].preview)
+        try stage.turnPage()
+        await waitUntil { stage.reading.begun.count == 2 }
+        #expect(stage.reading.begun.last === items[1].preview)
+        stage.close()
+        await stage.finish()
+    }
+
+    @Test("A picture flipped past or closed at once is not read, and what is being read then is not wanted any more")
+    func stopsReading() async throws {
+        let stage = try Stage()
+        let items = pictures(3, in: stage.add(CGRect(x: 200, y: 500, width: 150, height: 100)))
+        await stage.open(items, appState: AppState())
+        await stage.land()
+        try stage.turnPage()
+        stage.reading.takesLong = true
+        try stage.turnPage()
+        await waitUntil { !stage.reading.begun.isEmpty }
+        #expect(stage.reading.begun.count == 1)
+        #expect(stage.reading.begun.first === items[2].preview)
+        stage.close()
+        stage.reading.finish()
+        await waitUntil { !stage.reading.wereWanted.isEmpty }
+        #expect(stage.reading.wereWanted == [false])
+        await stage.finish()
+
+        let other = try Stage()
+        await other.open(
+            pictures(1, in: other.add(CGRect(x: 20, y: 200, width: 150, height: 100))), appState: AppState())
+        await other.land()
+        other.close()
+        try await waitPastTheDelay()
+        #expect(other.reading.begun.isEmpty)
+        await other.finish()
+    }
+
+    @Test("A picture without words takes fingers as it did before it was read")
+    func wordlessPictureIsUntouched() async throws {
+        let stage = try Stage()
+        let items = pictures(1, in: stage.add(CGRect(x: 200, y: 500, width: 150, height: 100)))
+        await stage.open(items, appState: AppState())
+        await stage.land()
+        await waitUntil { !stage.reading.wereWanted.isEmpty }
+        let picture = try #require(stage.pictureOnPage)
+        #expect(picture.image === items[0].preview)
+        #expect(!picture.isUserInteractionEnabled)
+        #expect(picture.subviews.count == 1)
+        #expect(picture.interactions.isEmpty)
+        stage.close()
+        await stage.finish()
+    }
+
+    @Test("Of a long picture a part is read in which the system finds words, with all of it that is on screen")
+    func readsLongPicturesInParts() {
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+        #expect(
+            ImageViewerText.section(of: CGSize(width: 1_206, height: 2_622), around: whole) == whole)
+        let long = CGSize(width: 1_000, height: 10_000)
+        for top in [0, 0.1, 0.47, 0.78] {
+            let visible = CGRect(x: 0, y: top, width: 1, height: 0.22)
+            let section = ImageViewerText.section(of: long, around: visible)
+            #expect(section.insetBy(dx: 0, dy: -0.0001).contains(visible), "\(top)")
+            #expect(whole.insetBy(dx: 0, dy: -0.0001).contains(section), "\(top)")
+            #expect(section.height * long.height <= long.width * 3.5, "\(top)")
         }
     }
 }
