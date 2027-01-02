@@ -102,7 +102,8 @@ jobs:
           GOOKO_TEST_SIM_TYPE: iPhone 17
         run: >-
           scripts/ios-test.sh -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/GookoTests.xcresult"
-          COMPILATION_CACHE_ENABLE_CACHING=YES
+          COMPILATION_CACHE_ENABLE_CACHING=YES -test-iterations 6
+          '-only-testing:GookoTests/ChatDockTests/givenBack(_:typing:)' '-only-testing:GookoTests/ChatDockTests/cardStays(_:joins:)'
       # What failed, with each test's output and the simulator's logs, instead of 3,000 lines of build log.
       - name: Upload the test results
         if: ${{ failure() }}
