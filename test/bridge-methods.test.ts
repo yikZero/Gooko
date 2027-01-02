@@ -96,13 +96,14 @@ test("a coding session reads the notes waiting for it with its person's next mes
       log: () => undefined,
     });
     const ctx = {
+      cwd: root,
       sessionManager: { getBranch: () => [], getEntries: () => [], getSessionFile: () => undefined },
       getContextUsage: () => undefined,
     };
     const turn = async (event: Record<string, unknown>) => {
       const messages: { customType: string; content: string; details?: { noteIds?: number[] } }[] = [];
       for (const handler of inspectBridge(LAUNCH.session).handlers.get("before_agent_start") ?? []) {
-        const result = (await handler({ systemPromptOptions: { skills: [], contextFiles: [] }, ...event }, ctx)) as
+        const result = (await handler({ systemPromptOptions: { skills: [], contextFiles: [], sections: {} }, ...event }, ctx)) as
           | { message?: (typeof messages)[number] }
           | undefined;
         if (result?.message) messages.push(result.message);

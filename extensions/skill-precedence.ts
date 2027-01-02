@@ -5,8 +5,11 @@
 // Gooko, the person's own, the shared and the built-in one. When the repository's is hidden from the model
 // (`disable-model-invocation`), the next takes its place.
 import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadSkillsFromDir, type Skill } from "@earendil-works/pi-coding-agent";
+import { SKILL_DIRS } from "../src/project.ts";
+import { cutLine } from "../src/shared/message-format.ts";
 
 /** Gooko's built-in skill for the host browser and computer tools. */
 export const HOST_AUTOMATION_SKILL = fileURLToPath(new URL("../skills/host-automation/SKILL.md", import.meta.url));
@@ -117,6 +120,40 @@ export function refreshSkills(loaded: readonly Skill[], dirs: SkillDirs, disable
   const off = new Set([...disabled].map(safeReal));
   const { repository, fresh, rest } = readAgain(loaded, dirs, (skill) => !off.has(safeReal(skill.filePath)));
   return firstOfName([...preferOwnOverHidden(repository, fresh), ...fresh, ...rest]);
+}
+
+/**
+ * The skills this conversation would have but for a `SKILL.md` Pi cannot read, one line each with the file and why: Pi
+ * leaves such a skill out of the list without a word, and who was told to use it searches the disk. Undefined when
+ * there is none, or for an agent without skills (a subagent). `others`: the skill folders of a session's other worktrees.
+ * Not one turned off, nor one whose name a nearer folder has, which is used in its place anyway (`refreshSkills`).
+ */
+export function unreadSkills(dirs: SkillDirs, others: readonly string[], disabled: ReadonlySet<string>): string | undefined {
+  if (!dirs.own) return undefined;
+  const off = new Set([...disabled].map(safeReal));
+  const near = [...SKILL_DIRS.map((dir) => join(dirs.cwd, dir)), dirs.project, dirs.own, dirs.shared, dirs.builtin, ...others];
+  const folders = new Set(near.flatMap((dir) => (dir && existsSync(dir) ? [safeReal(dir)] : [])));
+  const names = new Set<string>();
+  const cwd = [safeReal(dirs.cwd)];
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const dir of folders) {
+    const { skills, diagnostics } = loadSkillsFromDir({ dir, source: "path" });
+    const read = new Set(skills.map((skill) => skill.filePath));
+    for (const { path, message } of diagnostics) {
+      // Pi also warns of skills it does read, and of one file more than once: the first says why.
+      if (!path || basename(path) !== "SKILL.md" || read.has(path) || seen.has(safeReal(path)) || off.has(safeReal(path))) continue;
+      seen.add(safeReal(path));
+      const name = basename(dirname(path));
+      if (!names.has(name)) lines.push(`- ${name}: ${path} (${cutLine(message, 200)})`);
+    }
+    for (const skill of skills) {
+      const givesWay = skill.disableModelInvocation && inside(cwd, skill.baseDir);
+      if (!givesWay && !off.has(safeReal(skill.filePath))) names.add(skill.name);
+    }
+  }
+  if (lines.length === 0) return undefined;
+  return `These skills are missing from the list above because the head of their SKILL.md cannot be read. When one is for your task, read that file directly instead of searching for it. Put right one that you wrote.\n${lines.sort().join("\n")}`;
 }
 
 /**
