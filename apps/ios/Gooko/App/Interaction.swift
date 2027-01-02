@@ -80,14 +80,15 @@ struct ConfirmButton: View {
 
 extension View {
     /// The cross that puts a sheet away, at the start of its toolbar (`docs/design-system-ios.md` §8). While `busy`,
-    /// neither it nor a swipe does: the sheet is the one place that would say why its request failed.
-    func sheetClose(busy: Bool = false, action: @escaping () -> Void) -> some View {
+    /// neither it nor a swipe does, nor a notification that leads elsewhere (`staysInSheet`). `refused`: it says why its
+    /// request failed.
+    func sheetClose(busy: Bool = false, refused: Bool = false, action: @escaping () -> Void) -> some View {
         toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(role: .close, action: action).disabled(busy)
             }
         }
-        .interactiveDismissDisabled(busy)
+        .staysInSheet(while: busy, refused: refused)
     }
 
     /// The ground of a page in a sheet that does not scroll in a `GookoForm`.

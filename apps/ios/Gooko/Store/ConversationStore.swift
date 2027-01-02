@@ -30,12 +30,20 @@ public final class ConversationViewModel {
     var answeringCallId: String?
     /// The card that has come up by itself: once, on whichever page of this conversation is on screen.
     var presentedDecisionCallId: String?
+    /// The sheet with its card is up.
+    var isCardUp = false
     var sends = ChatSends()
     /// Changes to the queued messages, for each page of this conversation.
     let queueEditor = ChatQueueEditor()
     /// Something of the person's that is nowhere else: a message on its way, or the key one whose answer never came has to
-    /// go again under, not to be there twice.
-    var holdsUnsaved: Bool { sends.hasLost || !sending.isEmpty }
+    /// go again under, not to be there twice, or what a card was filled in with.
+    var holdsUnsaved: Bool { sends.hasLost || !sending.isEmpty || holdsAnswer }
+
+    /// The card that still waits is filled in, in part or whole.
+    private var holdsAnswer: Bool {
+        guard let card = pendingDecisions?.callId else { return false }
+        return decisionDraft(for: card) != DecisionDraft(callId: card)
+    }
     public private(set) var queuedMessages: [QueuedMessage] = []
     /// Messages the host took that the agent does not have yet (`HandoffMessage`), from any device.
     public internal(set) var handoff: [HandoffMessage] = []

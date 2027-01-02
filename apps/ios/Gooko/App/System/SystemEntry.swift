@@ -21,7 +21,7 @@ final class SystemEntry {
 extension AppState {
     func follow(_ route: SystemEntry.Route) {
         switch route {
-        case .conversation(let id): pendingDeepLinkConversationId = id
+        case .conversation(let id): go(to: .conversation(id))
         case .newTask: pendingNewTask = NewTaskLink()
         case .shared: collectShares()
         }

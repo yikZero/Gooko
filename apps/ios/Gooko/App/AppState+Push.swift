@@ -67,7 +67,7 @@ extension AppState {
             self?.pushManager.recordRegistrationError(message)
         }
         bridge.onOpenConversation = { [weak self] conversationId in
-            self?.pendingDeepLinkConversationId = conversationId
+            self?.go(toNotified: conversationId)
         }
         bridge.isViewingConversation = { [weak self] conversationId in
             guard let self else { return false }
@@ -82,7 +82,7 @@ extension AppState {
             pushManager.recordRegistrationError(regError)
         }
         if let pendingConversation = bridge.consumePendingConversationId() {
-            pendingDeepLinkConversationId = pendingConversation
+            go(toNotified: pendingConversation)
         }
     }
 

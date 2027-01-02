@@ -102,7 +102,7 @@ public struct SessionDetailSheet: View {
             }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose(busy: desk.isWaiting(conversation.id)) { dismiss() }
+            .sheetClose(busy: desk.isWaiting(conversation.id), refused: desk.errorText != nil) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { taskMenu }
             }

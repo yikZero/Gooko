@@ -50,7 +50,7 @@ extension AppState {
         let waiting = ShareInbox.shared.items().filter { !takenShares.contains($0.id) }
         guard let newest = waiting.last, !pendingShares.contains(where: { $0.id == newest.id }) else { return }
         pendingShares = waiting
-        if activeConversationId != newest.conversationId { pendingDeepLinkConversationId = newest.conversationId }
+        go(to: .composer(of: newest.conversationId))
     }
 
     /// The caller has them now, and removes each from the inbox once it is in the composer.

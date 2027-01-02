@@ -98,6 +98,13 @@ final class HostFileOpener {
     private var task: Task<Void, Never>?
     private var reveal: Task<Void, Never>?
 
+    /// Leaves what is on its way: the person went to another page.
+    func cancel() {
+        task?.cancel()
+        reveal?.cancel()
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
     /// Shows a file in Quick Look.
     func open(_ file: HostFile, appState: AppState, presenter: @escaping () -> UIViewController?) {
         fetch(file, appState: appState, presenter: presenter) { url, copy in
