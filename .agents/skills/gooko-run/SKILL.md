@@ -46,9 +46,11 @@ background). Do not change `scripts/demo` for a picture:
   `scripts/demo/scenes.ts`. One that others will want goes in there.
 - A scene stops where there is something to see. `pnpm demo next` lets the model go on, in all of them.
 - `pnpm demo offline` ends the server and leaves the apps, `pnpm demo online` brings it back.
+- `pnpm demo pause` has the server answer nothing for the moment, `pnpm demo resume` lets it go on: for what an app shows
+  between a press and its answer.
 - The demo's `gh` merges: press the button in the app, and the task finishes by the server's own rules.
 
-With several demos of one checkout, add `--name <name>` (the JSON's) to `next`, `offline`, `online` and `pair`.
+With several demos of one checkout, add `--name <name>` (the JSON's) to `next`, `offline`, `online`, `pause`, `resume` and `pair`.
 
 ### On iOS
 

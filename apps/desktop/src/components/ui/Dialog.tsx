@@ -211,10 +211,13 @@ export function AlertDialog({ open, onOpenChange, confirmLabel, cancelLabel, onC
       mounted.current = false;
     };
   }, []);
-  // A new opening starts without the last one's error.
-  useEffect(() => {
+  // A new opening starts without the last one's error. Not in an effect: those run again as it comes back from behind
+  // Settings (<Activity>), still open, and it would no longer say why.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setFailed(undefined);
-  }, [open]);
+  }
   const cancel = () => {
     if (busy) return;
     setFailed(undefined);
@@ -231,11 +234,12 @@ export function AlertDialog({ open, onOpenChange, confirmLabel, cancelLabel, onC
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : String(reason);
       // It stays for another try, saying why; if the caller already closed or dropped it (done, then a refresh
-      // failed), a toast.
-      if (mounted.current && openRef.current) setFailed(message);
-      else toast.error(message);
+      // failed), or it is behind Settings now, a toast.
+      if (openRef.current) setFailed(message);
+      if (!mounted.current || !openRef.current) toast.error(message);
     } finally {
-      if (mounted.current) setBusy(false);
+      // Also behind Settings: left busy, it could not even be cancelled.
+      setBusy(false);
     }
   };
   return (

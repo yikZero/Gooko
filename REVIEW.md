@@ -22,7 +22,8 @@ How to review:
   changed without its page changing in the same commit is a finding.
 - A new or changed request of the apps: the right domain and verb, the right code, and a message that helps a person
   (`docs/api.md`).
-- If a bug is part of a pattern, say so, so every case gets fixed.
+- If a bug is part of a pattern, say so, so every case gets fixed: a bug fix names where else its cause can be, and says
+  whether the opposite direction and other triggers were checked, or that they were not.
 - A bug fix comes with a test or a Tear replay token. Read it: one that would pass without the fix does not count.
 - A new test that would still pass with the behavior it names broken, that asserts source text or wording nothing
   parses, or that repeats at another level what a test already holds, is a finding: it cannot be removed later.

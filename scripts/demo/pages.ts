@@ -222,6 +222,73 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
     await box.press("ControlOrMeta+a");
     await box.press("Backspace");
   });
+  const demo = (command: string) => askDemo(dirname(folder), basename(folder), command);
+  const settingsNav = page.getByRole("navigation", { name: words["settings.title"]!, exact: true }).locator("button");
+  const leaveSettings = () => settingsNav.first().click(WAIT);
+  /** To Settings and back while `card` is open, with what happens `meanwhile`. */
+  const pastSettings = async (card: Locator, meanwhile: () => Promise<unknown> = async () => {}) => {
+    // By a script, as the app's menu does it: a dialog may lie over the button.
+    await page.locator("[data-shot=nav-settings]").evaluate((button: HTMLElement) => button.click());
+    await card.waitFor({ state: "hidden", ...WAIT });
+    try {
+      await meanwhile();
+    } finally {
+      await leaveSettings();
+    }
+    await card.waitFor(WAIT);
+    await sleep(SETTLE_MS);
+  };
+  const secretCard = (index: number) => {
+    const asked = SCENES.secrets!((en, zh) => (language === "zh-CN" ? zh : en)).sessions![0]!.answers![0]!.blocks[index]!;
+    const card = page.getByRole("region", { name: "input" in asked ? String(asked.input.label) : "", exact: true });
+    return {
+      card,
+      value: card.locator("input[type=password]"),
+      keep: card.getByRole("checkbox", { name: words["secrets.scopePermanent"]!, exact: true }),
+      authorize: card.getByRole("button", { name: words["secrets.authorizeExisting"]!, exact: true }),
+    };
+  };
+  const secret = secretCard(0);
+  // A key is often looked up in Settings: what stands on the card is still there on the way back.
+  await visit("secret filled in halfway, then Settings", async () => {
+    await page.locator('button[data-conversation-id="scene-secrets"]').click(WAIT);
+    await secret.value.fill("half", WAIT);
+    await secret.keep.click(WAIT);
+    await pastSettings(secret.card);
+    if ((await secret.value.inputValue()) !== "half") throw new Error("what was filled in is gone");
+    if (!(await secret.keep.isChecked())) throw new Error("the box is no longer ticked");
+  });
+  await visit("secret refused while Settings are open", async () => {
+    // More than the server takes.
+    const tooLarge = "x".repeat(64 * 1024 + 1);
+    await secret.value.fill(tooLarge, WAIT);
+    await demo("pause");
+    try {
+      await secret.authorize.click(WAIT);
+      await pastSettings(secret.card, async () => {
+        await demo("resume");
+        await page.locator("section [role=alert]").waitFor({ state: "attached", ...WAIT });
+      });
+    } finally {
+      await demo("resume");
+    }
+    await secret.card.getByRole("alert").waitFor(WAIT);
+    if (await secret.authorize.isDisabled()) throw new Error("the card is still sending");
+    if ((await secret.value.inputValue()) !== tooLarge) throw new Error("what was filled in is gone");
+  });
+  await visit("secret taken, and the next one asked for", async () => {
+    await secret.value.fill("not-a-real-key", WAIT);
+    if (!(await secret.keep.isChecked())) await secret.keep.click(WAIT);
+    await secret.authorize.click(WAIT);
+    const next = secretCard(1);
+    await next.value.waitFor(WAIT);
+    await secret.card.waitFor({ state: "detached", ...WAIT });
+    if (await next.value.inputValue()) throw new Error("the key of the one before stands in the next card");
+    if (await next.keep.isChecked()) throw new Error("the next one would be kept because the one before was");
+    await next.value.fill("not-a-real-key", WAIT);
+    await next.card.getByRole("button", { name: words["common.cancel"]!, exact: true }).click(WAIT);
+    await next.card.waitFor({ state: "detached", ...WAIT });
+  });
   // Commands follow one another all day: were the header to make room for each, a press would land beside what it was
   // meant for.
   const places = (parts: Readonly<Record<string, Locator>>) =>
@@ -249,7 +316,7 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
     const next = async () => {
       for (const deadline = Date.now() + WAIT.timeout; ; await sleep(100)) {
         try {
-          return await askDemo(dirname(folder), basename(folder), "next");
+          return await demo("next");
         } catch (error) {
           if (Date.now() > deadline) throw error;
         }
@@ -354,12 +421,11 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
     await page.getByRole("heading", { level: 1, name: words["settings.general"]!, exact: true }).waitFor(WAIT);
   };
   await visit("settings", openSettings, { picture: false });
-  const settings = page.getByRole("navigation", { name: words["settings.title"]!, exact: true }).locator("button");
-  const sections = (await settings.allTextContents()).slice(1);
+  const sections = (await settingsNav.allTextContents()).slice(1);
   if (sections.length < 10) fail(`the settings list ${sections.length} pages`);
   for (const [index, name] of sections.entries()) {
     await visit(`settings: ${name}`, async () => {
-      const row = settings.nth(index + 1);
+      const row = settingsNav.nth(index + 1);
       await row.click(WAIT);
       await page.locator('nav button[aria-current="page"]', { hasText: name }).waitFor(WAIT);
       // By its name: the page before it and the conversation behind the settings have a heading too.
@@ -374,7 +440,7 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
   ];
   for (const { section, open, missing } of forms) {
     await visit(`save with nothing filled in: ${words[section]}`, async () => {
-      await settings.filter({ hasText: words[section]! }).first().click(WAIT);
+      await settingsNav.filter({ hasText: words[section]! }).first().click(WAIT);
       for (const key of open) await button(words[key]!).first().click(WAIT);
       const dialog = page.getByRole("dialog");
       const save = dialog.getByRole("button", { name: words["settings.save"]!, exact: true });
@@ -403,6 +469,35 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
       await dialog.waitFor({ state: "detached", ...WAIT });
     });
   }
+  // The last one that needs the server. Left busy, the dialog could not even be cancelled.
+  await visit("delete refused while Settings are open", async () => {
+    await leaveSettings();
+    const { name } = story(language).assistants[0]!;
+    await page.locator("[data-reorder-row][data-conversation-id]").filter({ hasText: name }).click(WAIT);
+    const more = page.locator("aside").getByRole("button", { name: words["session.more"]!, exact: true });
+    const details = button(words["session.details"]!);
+    await details.waitFor(WAIT);
+    if ((await details.getAttribute("aria-pressed")) !== "true") await details.click(WAIT);
+    await more.click(WAIT);
+    await page.getByRole("menuitem", { name: words["assistants.delete"]!, exact: true }).click(WAIT);
+    const dialog = page.getByRole("alertdialog");
+    const confirm = dialog.getByRole("button", { name: words["assistants.deleteConfirm"]!, exact: true });
+    await confirm.waitFor(WAIT);
+    await demo("pause");
+    try {
+      await confirm.click(WAIT);
+      await pastSettings(dialog, async () => {
+        await demo("offline");
+        await page.locator("[role=alertdialog] [role=alert]").waitFor({ state: "attached", ...WAIT });
+      });
+    } finally {
+      // Ends it also where this stopped before: nothing after it needs the server.
+      await demo("offline").catch(() => undefined);
+    }
+    await dialog.getByRole("alert").waitFor(WAIT);
+    await dialog.getByRole("button", { name: words["common.cancel"]!, exact: true }).click(WAIT);
+    await dialog.waitFor({ state: "detached", ...WAIT });
+  });
   const designSystem = async () => {
     await page.goto(`${url}/design-system.html`);
     await page.locator("[id=Receipts] button").first().waitFor(WAIT);
@@ -428,7 +523,7 @@ if (options.shots) mkdirSync(options.shots, { recursive: true });
 // One after the other: in a new checkout the first start downloads Electron, which two at once would write over each other.
 for (const language of languages) {
   try {
-    const demo = await startDemo(language, "jobs");
+    const demo = await startDemo(language, "jobs", "secrets");
     try {
       const { seen, failures } = await walk(demo, language);
       for (const { page: name, error } of failures) console.error(`✗ ${name}: ${error}`);

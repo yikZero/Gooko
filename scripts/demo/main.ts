@@ -21,6 +21,8 @@
 //   pnpm demo next               # the model gives the answer a scene holds back
 //   pnpm demo offline            # its server ends and the apps stay, until
 //   pnpm demo online             # it is back
+//   pnpm demo pause              # its server answers nothing and stays connected, for a few seconds at most, until
+//   pnpm demo resume             # it goes on with what it was sent meanwhile
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -150,7 +152,7 @@ if (options.udid !== undefined && process.platform !== "darwin") fail("--udid ne
 if (options.udid !== undefined && options.ios) fail("--ios is for the demo's own simulator, --udid for another: one of them");
 if (options.dev && options.ios) fail("--ios is one simulator for all demos: with --dev, name your own with --udid <simulator>");
 if (options.hidden && !options.dev) fail("--hidden goes with --dev");
-if (options.name !== undefined) fail("--name goes with pair, next, offline or online");
+if (options.name !== undefined) fail("--name goes with pair, next, offline, online, pause or resume");
 
 /** The simulator the iOS app goes to. Made when `--ios` finds none, so that it is known from the start whose it is. */
 let simulator: string | undefined;
@@ -296,6 +298,14 @@ await serveControl(
       if (server) throw new Error("the server is on");
       await goOnline();
       return "The server is on.";
+    },
+    pause: () => {
+      if (!server?.kill("SIGSTOP")) throw new Error("the server is off");
+      return "The server answers nothing. pnpm demo resume lets it go on.";
+    },
+    resume: () => {
+      if (!server?.kill("SIGCONT")) throw new Error("the server is off");
+      return "The server goes on.";
     },
   },
 );
