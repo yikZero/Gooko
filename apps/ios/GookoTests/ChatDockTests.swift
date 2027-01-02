@@ -276,6 +276,20 @@ final class DockLab {
         }
     }
 
+    func probe(seconds: Double, _ change: () -> Void, each: (Double, Double, Double, Frame) -> Void) async {
+        record()
+        change()
+        let end = CACurrentMediaTime() + seconds
+        while CACurrentMediaTime() < end {
+            let a = CACurrentMediaTime()
+            RunLoop.main.pass()
+            let b = CACurrentMediaTime()
+            try? await Task.sleep(for: .milliseconds(8))
+            let c = CACurrentMediaTime()
+            each(c, b - a, c - b, frame())
+        }
+    }
+
     private func frame() -> Frame {
         func shown(_ view: UIView) -> CGRect {
             let (it, all) = (view.layer.presentation() ?? view.layer, window.layer.presentation() ?? window.layer)
