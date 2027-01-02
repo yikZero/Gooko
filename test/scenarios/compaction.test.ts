@@ -10,6 +10,7 @@ import { localDate } from "../../src/shared/memory-notes.ts";
 import { systemText, type WireReply, type WireRequest } from "../fixtures/mock-anthropic.ts";
 import { gate, idle, inFolder, settled, shown, status, unsent } from "./control.ts";
 import { type Stage, scenario } from "./stage.ts";
+import { newResults } from "./work.ts";
 
 const TIME = { timeout: 240_000 };
 /** About 10,000 tokens: Pi keeps the newest 20,000 or so as they are, so three of these leave something to summarize. */
@@ -83,6 +84,16 @@ scenario("compaction/of-a-session", TIME, async (lab) => {
     shown(lab, id).some((line) => line.startsWith("user: ALPHA")),
     "the person keeps all of it",
   );
+  // And the tools it is told of find them.
+  const look = (name: string, input: Record<string, unknown>): WireReply => ({ calls: [{ name, input }] });
+  const answer = () => newResults(lab.requests(id).at(-1)).at(-1)!;
+  lab.plan(id, [look("recall_history", { query: "ALPHA" }), "Found."]);
+  await next(lab, id, "what came first?");
+  const [match] = (JSON.parse(answer()) as { matches: { seq: number; from: string; text: string }[] }).matches;
+  assert.deepEqual([match?.from, match?.text.slice(0, 11)], ["person", "ALPHA lorem"]);
+  lab.plan(id, [look("read_history", { seq: match!.seq, before: 0, after: 0 }), "Read."]);
+  await next(lab, id, "and word for word?");
+  assert.match(answer(), /person: ALPHA lorem ipsum/);
 });
 
 scenario("compaction/of-a-session-at-work", TIME, async (lab) => {

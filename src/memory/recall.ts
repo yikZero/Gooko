@@ -1,5 +1,5 @@
-// What a long-term conversation can look up of its own past word for word (recall_history / read_history), and which
-// of them, left alone, are big enough to compact before their person comes back (`/gooko-tidy`, docs/memory.md).
+// What a conversation can look up of its past word for word (recall_history / read_history; a task only its own), and
+// which long-term ones, left alone, are big enough to compact before their person comes back (`/gooko-tidy`, docs/memory.md).
 
 import { join } from "node:path";
 import { clientError } from "../client-errors.ts";
@@ -9,7 +9,8 @@ import { parseCommandKeyMarker } from "../gooko/input-format.ts";
 import type { GookoHome } from "../home.ts";
 import { log } from "../log.ts";
 import { settingsFor } from "../settings.ts";
-import { cut, cutLine, isFailedToolResultEntry, safeTail } from "../shared/message-format.ts";
+import { cut, cutLine, isFailedToolResultEntry, safeSlice, safeTail } from "../shared/message-format.ts";
+import { buildSnippet, matchesAllTerms, parseSearchQuery } from "../shared/search-match.ts";
 import { summarizeToolCall } from "../shared/tool-step.ts";
 import type { ConversationRow, EntryRow, Store } from "../store.ts";
 import { cleanMessageForRecall, formatAutoRecall } from "./related.ts";
@@ -161,32 +162,54 @@ export function createTidyRunner(
 /** Where the steps are folded, what is said between two of them, and Gooko's own notices, are cut to this. */
 const ASIDE_CHARS = 300;
 
+/** A tool call with everything it was given, a text (a script, a file's content) as it is. */
+function wholeCall({ name, args }: ToolCall): string {
+  const fields = Object.entries((args ?? {}) as Record<string, unknown>);
+  return [`[${name}]`, ...fields.map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)].join("\n");
+}
+
+/** A step (a tool call or its result) with nothing left out; undefined for an entry that is neither. */
+function wholeStep(entry: EntryRow, counts: (call: ToolCall) => boolean = () => true): string | undefined {
+  const m = (entry.entry as EntryLike).message;
+  if (m?.role === "toolResult") return textOf(m.content);
+  return callsOf(entry).filter(counts).map(wholeCall).join("\n") || undefined;
+}
+
+const resultName = (m: NonNullable<EntryLike["message"]>) => `${m.toolName ?? "tool"} ${isFailedToolResultEntry({ message: m }) ? "FAILED" : "result"}`;
+
 /**
  * One stored entry as a line of plain text, or undefined for what is not part of the conversation. `folded`: without
- * the calls a message makes, which its reader sees in another line (`stepsLine`).
+ * the calls a message makes, which its reader sees in another line (`stepsLine`). `whole`: nothing of it is cut.
  */
-function entryLine(entry: EntryRow, who: (role: "user" | "assistant") => string, commandMessage?: string, folded = false): string | undefined {
+function entryLine(
+  entry: EntryRow,
+  who: (role: "user" | "assistant") => string,
+  commandMessage?: string,
+  as: "folded" | "steps" | "whole" = "steps",
+): string | undefined {
+  const folded = as === "folded";
+  const short = (text: string, max: number) => (as === "whole" ? text : cut(text, max));
   const e = entry.entry as EntryLike;
   const formatted = formatLocalTimestamp(e?.timestamp);
   const at = `#${entry.seq} ${formatted ? `${formatted} ` : ""}`;
   if (e?.type === "compaction") return `${at}(compacted here)`;
-  if (e?.type === "custom_message" && e.display) return `${at}note: ${cut(textOf(e.content), folded ? ASIDE_CHARS : 1500)}`;
+  if (e?.type === "custom_message" && e.display) return `${at}note: ${short(textOf(e.content), folded ? ASIDE_CHARS : 1500)}`;
   const m = e?.type === "message" ? e.message : undefined;
   if (!m) return undefined;
   if (m.role === "user") {
     const clean = projectUserText(textOf(m.content), commandMessage, { stripCommandKey: Boolean(entry.commandKey) });
-    return `${at}${who("user")}: ${cut(clean, folded && entry.origin === "system" ? ASIDE_CHARS : 4000)}`;
+    return `${at}${who("user")}: ${short(clean, folded && entry.origin === "system" ? ASIDE_CHARS : 4000)}`;
   }
   if (m.role === "assistant") {
     // A reply that was stopped or whose request failed often has no words at all.
     const ended = m.stopReason === "aborted" ? "(stopped)" : m.stopReason === "error" ? `(FAILED: ${cutLine(m.errorMessage ?? "error", 300)})` : "";
-    const words = textOf(m.content, !folded);
-    const text = [cut(folded ? words.trim() : words, folded && callsOf(entry).length > 0 ? ASIDE_CHARS : 4000), ended].filter(Boolean).join("\n");
+    const words = as === "whole" ? [textOf(m.content, false), wholeStep(entry)].filter(Boolean).join("\n") : textOf(m.content, !folded);
+    const text = [short(folded ? words.trim() : words, folded && callsOf(entry).length > 0 ? ASIDE_CHARS : 4000), ended].filter(Boolean).join("\n");
     return text ? `${at}${who("assistant")}: ${text}` : undefined;
   }
   if (m.role === "toolResult") {
-    const failed = isFailedToolResultEntry({ message: m });
-    return `${at}${m.toolName ?? "tool"} ${failed ? "FAILED" : "result"}: ${resultText(textOf(m.content), failed)}`;
+    const text = textOf(m.content);
+    return `${at}${resultName(m)}: ${as === "whole" ? text : resultText(text, isFailedToolResultEntry({ message: m }))}`;
   }
   return undefined;
 }
@@ -287,12 +310,17 @@ function memoryScopes(store: Store, anchor: ConversationRow, everywhere: boolean
   return [...own, ...others];
 }
 
-export function recallHistory(store: Store, row: ConversationRow, input: { query?: unknown; everywhere?: unknown; project?: unknown; since?: unknown }) {
+function searchOf(input: { readonly query?: unknown; readonly since?: unknown }): { readonly query: string; readonly sinceMs?: number } {
   const query = typeof input.query === "string" ? input.query.trim() : "";
   if (!query) throw new Error("query is required");
-  const project = typeof input.project === "string" ? input.project.trim() : "";
   const sinceMs = typeof input.since === "string" && input.since.trim() ? Date.parse(input.since) : undefined;
   if (Number.isNaN(sinceMs)) throw new Error("since is a time: ISO-8601 with its offset");
+  return { query, ...(sinceMs === undefined ? {} : { sinceMs }) };
+}
+
+export function recallHistory(store: Store, row: ConversationRow, input: { query?: unknown; everywhere?: unknown; project?: unknown; since?: unknown }) {
+  const { query, sinceMs } = searchOf(input);
+  const project = typeof input.project === "string" ? input.project.trim() : "";
   const anchor = row;
   const everywhere = input.everywhere === true;
   const scopes = memoryScopes(store, anchor, everywhere);
@@ -353,7 +381,7 @@ export function readHistory(
   const cmdMeta = store.commandMetaBatch(entries.flatMap((e) => e.commandKey ?? []));
   const lineOf = (e: EntryRow) => {
     const cmdMessage = e.commandKey ? cmdMeta.get(e.commandKey)?.commandMessage : undefined;
-    return entryLine(e, (role) => speaker(store, row.id, where, role, e.origin), cmdMessage, folded);
+    return entryLine(e, (role) => speaker(store, row.id, where, role, e.origin), cmdMessage, folded ? "folded" : "steps");
   };
   const rendered = folded
     ? foldedLines(entries, lineOf, !hasNewer)
@@ -404,6 +432,90 @@ export function readHistory(
   };
 }
 
+/** How many of a person's messages, of the task's own, of the notes it was shown and of its steps one search of a task gives. */
+const OWN_MATCHES = 6;
+const STEP_SNIPPET_CHARS = 300;
+/** What looks things up is not what was looked for. */
+const LOOKS_UP = new Set(["recall_history", "read_history"]);
+
+/** What a step says, without a look into the history: the call, what it gave, or a script that makes one. */
+function stepText(entry: EntryRow): string | undefined {
+  if (LOOKS_UP.has((entry.entry as EntryLike).message?.toolName ?? "")) return undefined;
+  const looks = ({ name, args }: ToolCall) => LOOKS_UP.has(name) || (name === "codemode" && /\b(recall|read)_history\b/.test(JSON.stringify(args)));
+  return wholeStep(entry, (call) => !looks(call));
+}
+
+/**
+ * A task's search of its own conversation and nothing else, from its first message on: what was said, and the commands
+ * and results between, which the search index has only the beginnings of. A task has no memory/, so there is none in it.
+ */
+export function recallOwnHistory(store: Store, row: ConversationRow, input: { query?: unknown; since?: unknown }) {
+  const { query, sinceMs } = searchOf(input);
+  const said = (["user", "assistant", "notice"] as const).map((role) =>
+    store.search({
+      query,
+      userId: row.userId,
+      scope: "conversation",
+      conversationId: row.id,
+      role,
+      kinds: ["message"],
+      limit: OWN_MATCHES,
+      ...(sinceMs === undefined ? {} : { sinceMs }),
+    }),
+  );
+  const matches = said.flatMap(({ messages }) =>
+    messages.map((hit) => ({
+      seq: hit.seq,
+      when: formatLocalTimestamp(hit.timestampMs),
+      from:
+        hit.role === "user"
+          ? speaker(store, row.id, row, "user", store.entriesAround(row.id, hit.seq, 0, 0).entries[0]?.origin)
+          : hit.role === "notice"
+            ? "note"
+            : "you",
+      text: hit.snippet,
+    })),
+  );
+  const { terms } = parseSearchQuery(query);
+  let steps = 0;
+  for (const entry of store.stepsWith(row.id, terms, sinceMs)) {
+    const text = stepText(entry);
+    if (!text || !matchesAllTerms(text.toLowerCase(), terms)) continue;
+    steps += 1;
+    if (steps > OWN_MATCHES) break;
+    const e = entry.entry as EntryLike;
+    matches.push({
+      seq: entry.seq,
+      when: formatLocalTimestamp(e.timestamp),
+      from: e.message?.role === "toolResult" ? resultName(e.message) : "your call",
+      text: buildSnippet(text, terms, STEP_SNIPPET_CHARS).snippet,
+    });
+  }
+  const more = steps > OWN_MATCHES || said.some(({ totalMessages }) => (totalMessages ?? 0) > OWN_MATCHES);
+  return { matches, ...(more ? { note: "Older ones match too: add a word to narrow it down." } : {}) };
+}
+
+/** A task's reading of its own conversation: as `readHistory`, or with `offset` the one entry at `seq`, uncut. */
+export function readOwnHistory(
+  store: Store,
+  row: ConversationRow,
+  input: { seq?: unknown; before?: unknown; after?: unknown; steps?: unknown; offset?: unknown },
+  maxChars = MAX_READ_HISTORY_CHARS,
+) {
+  const { seq, before, after, steps } = input;
+  if (input.offset === undefined) return readHistory(store, row, { seq, before, after, steps }, maxChars);
+  const at = Number(seq);
+  const entry = Number.isInteger(at) && at > 0 ? store.entriesAround(row.id, at, 0, 0).entries.find((one) => one.seq === at) : undefined;
+  const command = entry?.commandKey ? store.commandMetaBatch([entry.commandKey]).get(entry.commandKey)?.commandMessage : undefined;
+  const text = entry && entryLine(entry, (role) => speaker(store, row.id, row, role, entry.origin), command, "whole");
+  if (!text) throw new Error("offset reads the one message or step at `seq`: recall_history finds them with theirs");
+  // Not from the middle of an emoji: what was left out of a page would be said to come next, again and again.
+  const from = text.length - safeSlice(text, Math.floor(Number(input.offset)) || 0).length;
+  const part = safeSlice(text, from, from + maxChars);
+  const next = from + part.length;
+  return { messages: [part], ...(next < text.length ? { next_offset: next, length: text.length } : {}) };
+}
+
 /** Automatic per-turn recall from the conversation's own memory/ (main & assistants only). */
 export function autoRecall(
   home: Pick<GookoHome, "root" | "piDir">,
@@ -438,6 +550,10 @@ export function handleMemoryDialog(
       return recallHistory(ctx.store, row, input);
     case "read_history":
       return readHistory(ctx.store, row, input);
+    case "recall_own_history":
+      return recallOwnHistory(ctx.store, row, input);
+    case "read_own_history":
+      return readOwnHistory(ctx.store, row, input);
     case "memory_recall":
       return autoRecall(ctx.home, ctx.store, row, input);
     case "dream":

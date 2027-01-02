@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
 import { commitsSettled, ensureAssistantHome } from "../src/assistant.ts";
 import type { GookoHome } from "../src/home.ts";
 import { personGookoDir } from "../src/people.ts";
@@ -122,6 +123,44 @@ test("a skill Pi cannot load is listed with why, and saving it puts it right", a
     saveSkill(home, assistantDir, { scope: "assistant", name: "no-words", description: "Has words", body, previousId: "assistant:no-words" });
     deleteSkill(home, assistantDir, "assistant:broken");
     assert.deepEqual(problems(), [["no-words", undefined, true]]);
+    await commitsSettled();
+  } finally {
+    cleanup();
+  }
+});
+
+test("whatever a skill is described with, and whatever else stood in its file, Pi reads the file it is saved to", async () => {
+  const { home, assistantDir, cleanup } = tempHome();
+  try {
+    await commitsSettled();
+    const descriptions = [
+      "Boot a phone: one per task",
+      "- a [list",
+      "'quoted\" \\ # no comment",
+      "--- not a fence",
+      "@at `code` %x &y *z !t",
+      "true",
+      "中文：冒号",
+    ];
+    const heads = [
+      "{name: old, description: old, license: MIT}",
+      "# Kept\nname: old\ndescription: old\nlicense: MIT",
+      "!tag\nname: old\ndescription: old\nlicense: MIT",
+      "name: old\ndescription: &d MIT\nlicense: *d",
+      "description: Broken: yes",
+    ];
+    const cases = [...descriptions.map((description) => ({ description, head: undefined })), ...heads.map((head) => ({ description: "a: b", head }))];
+    const dir = join(assistantDir, "skills");
+    for (const [i, { description, head }] of cases.entries()) {
+      const name = `notes-${i}`;
+      const file = join(dir, name, "SKILL.md");
+      if (head) put(dirname(file), `---\n${head}\n---\n\nOld.\n`);
+      saveSkill(home, assistantDir, { scope: "assistant", name, description, body: "---\nname: other\n---\nDo it: now" });
+      assert.equal(readFileSync(file, "utf8").includes("MIT"), head?.includes("MIT") ?? false, "what else the file said of itself stays");
+    }
+    const { skills, diagnostics } = loadSkillsFromDir({ dir, source: "test" });
+    assert.deepEqual(diagnostics, []);
+    assert.deepEqual(skills.map((s) => [s.name, s.description]).sort(), cases.map(({ description }, i) => [`notes-${i}`, description]).sort());
     await commitsSettled();
   } finally {
     cleanup();

@@ -56,7 +56,7 @@ export const CUSTOM_MESSAGE_POLICIES = {
   "gooko-history-hint": {
     inAssistant: "hidden",
     inSession: "hidden",
-    why: "Tells a compacted session's model where the original messages are",
+    why: "Tells a compacted session's model how to find the original messages",
   },
   "gooko-settle-check": {
     inAssistant: "hidden",
