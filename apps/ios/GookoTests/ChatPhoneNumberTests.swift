@@ -158,10 +158,20 @@ struct ChatPhoneNumberTests {
             if case .text(_, let text) = node { text.linkEntries } else { [] }
         }
         let link = try #require(links.first?.url)
-        let menu = try #require(lab.controller.rowMenu(row, link: link, press: nil).children.first as? UIMenu)
-        #expect(menu.title == "0571-55550123;802")
-        let copy = try #require(menu.children.last as? UIAction)
-        copy.performWithSender(nil, target: nil)
-        #expect(UIPasteboard.general.string == "0571-55550123;802")
+        #expect(link.absoluteString == "tel:0571-55550123;802")
+        let plain = try #require(URL(string: "tel:0571-55550123"))
+        for (language, link, number) in [
+            (ResolvedLanguage.en, link, "0571-55550123 ext. 802"), (.zhHans, link, "0571-55550123 转 802"),
+            (.en, plain, "0571-55550123"),
+        ] {
+            try L10n.withLanguage(language) {
+                let shown = lab.controller.rowMenu(row, link: link, press: nil).children.first
+                let menu = try #require(shown as? UIMenu)
+                #expect(menu.title == number)
+                let copy = try #require(menu.children.last as? UIAction)
+                copy.performWithSender(nil, target: nil)
+                #expect(UIPasteboard.general.string == number)
+            }
+        }
     }
 }
