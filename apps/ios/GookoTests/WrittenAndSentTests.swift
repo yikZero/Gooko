@@ -55,12 +55,14 @@ struct WrittenAndSentTests {
             socket.receive(#"{"t":"response","key":"\#(key)",\#(body)}"#)
         }
 
-        /// Where one writes, once it has the keyboard.
-        func field() async throws -> UITextView {
+        /// Where one writes, once it has the keyboard. A page that `opensTyping` has to take it by itself:
+        /// SwiftUI gives it the keyboard only as it appears, which on a slow Mac is after the field is found. Taken by
+        /// the test before that, and put away by the button it pressed, the keyboard came back up as the page appeared.
+        func field(opensTyping: Bool = false) async throws -> UITextView {
             func find() -> UITextView? { reader.first { ($0 as? UITextView)?.isEditable == true } as? UITextView }
             await waitUntil { find() != nil }
             let field = try #require(find())
-            await waitUntil { field.isFirstResponder || field.becomeFirstResponder() }
+            await waitUntil { field.isFirstResponder || (!opensTyping && field.becomeFirstResponder()) }
             return field
         }
 
@@ -118,7 +120,7 @@ struct WrittenAndSentTests {
     func refusedStart() async throws {
         var started: [String] = []
         let phone = try await Phone { app in NewTaskSheet(appState: app) { id, _ in started.append(id) } }
-        let field = try await phone.field()
+        let field = try await phone.field(opensTyping: true)
         field.insertText("Plan the trip")
         try await phone.reader.press(L10n.t("tasks.startAction"))
         await waitUntil { phone.asked(.sessionsCreate).count == 1 }
@@ -144,7 +146,7 @@ struct WrittenAndSentTests {
     func linkWhileStarting() async throws {
         let phone = try await Phone { RootTabsView(appState: $0) }
         phone.app.pendingNewTask = NewTaskLink(prompt: "First", project: nil)
-        let field = try await phone.field()
+        let field = try await phone.field(opensTyping: true)
         await waitUntil { field.text == "First" }
         try await phone.reader.press(L10n.t("tasks.startAction"))
         await waitUntil { phone.asked(.sessionsCreate).count == 1 }
