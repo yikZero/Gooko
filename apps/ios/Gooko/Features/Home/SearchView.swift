@@ -16,6 +16,8 @@ struct SearchView: View {
     @State private var response: SearchResponse = .empty
     @State private var offline = false
     @State private var isLoading = false
+    /// The words `response` is the answer to.
+    @State private var answered: String?
     @FocusState private var isTyping: Bool
     @State private var hasAppeared = false
 
@@ -67,6 +69,7 @@ struct SearchView: View {
             response = .empty
             offline = false
             isLoading = false
+            answered = nil
             return
         }
         isLoading = true
@@ -84,6 +87,7 @@ struct SearchView: View {
         response = result.response
         offline = result.offline
         isLoading = false
+        answered = query
     }
 
     @ViewBuilder
@@ -116,10 +120,8 @@ struct SearchView: View {
     @ViewBuilder
     private func emptyState(nothingFound: Bool) -> some View {
         if !query.isEmpty, nothingFound {
-            if isLoading {
-                ProgressView()
-            } else {
-                ContentUnavailableView.search(text: query)
+            NothingFound(asked: query, isLoading: isLoading, answer: answered) {
+                ContentUnavailableView.search(text: $0)
             }
         }
     }

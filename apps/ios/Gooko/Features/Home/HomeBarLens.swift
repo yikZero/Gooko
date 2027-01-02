@@ -48,7 +48,7 @@ struct HomeBarLens: UIViewRepresentable {
         private let gray = UIView()
         /// The icons at rest: over the gray pill, and outside of it.
         private let resting = UIView()
-        private let outlines = UIView()
+        let outlines = UIView()
         /// The filled icons under the glass, which bends them.
         private let lifted = UIView()
         /// All but the pill: a frame around it, wide enough to cover the bar.
@@ -143,11 +143,19 @@ struct HomeBarLens: UIViewRepresentable {
             // Its own track and dividers.
             for view in subviews where view is UIImageView { view.alpha = 0 }
             if lens == nil { lens = descendant(named: "_UILiquidLensView") }
-            if let lens, let group = lens.superview, outlines.superview !== group {
-                group.insertSubview(outlines, aboveSubview: lens)
-                group.descendant(named: "UISegment")?.superview?.addSubview(lifted)
-            }
+            hangIcons()
             draw()
+        }
+
+        /// In the control's own part that has the glass in it, which is as large as the control and stays. Not in what the
+        /// glass is in itself: under Reduce Motion that is the open segment, and the icons would move along with it.
+        func hangIcons() {
+            guard let lens,
+                let ground = sequence(first: lens, next: \.superview).first(where: { $0.superview === self }),
+                outlines.superview !== ground
+            else { return }
+            ground.insertSubview(outlines, at: 0)
+            ground.descendant(named: "UISegment")?.superview?.addSubview(lifted)
         }
 
         private lazy var link: UIUpdateLink = {

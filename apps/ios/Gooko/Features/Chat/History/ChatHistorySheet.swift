@@ -244,25 +244,31 @@ struct ChatHistorySheet: View {
     @ViewBuilder
     private var emptyState: some View {
         if model.records.isEmpty {
-            if model.isLoading {
-                LateProgressView()
-            } else if model.isOffline && (search.kind != .message || search.query.isEmpty) {
-                ContentUnavailableView(
-                    L10n.t("common.offline"), icon: .wifiOff,
-                    description: Text(L10n.t("chat.history.offlineHint")))
-            } else if let errorMessage = model.errorMessage {
-                ContentUnavailableView {
-                    Label(L10n.t("chat.history.failed"), icon: .exclamationTriangle)
-                } description: {
-                    Text(errorMessage).foregroundStyle(.muted)
-                } actions: {
-                    Button(L10n.t("common.retry")) { retries += 1 }
-                }
-            } else if !search.query.isEmpty {
-                ContentUnavailableView.search(text: search.query)
-            } else {
-                ContentUnavailableView(Self.emptyTitle(search), icon: Self.icon(search.kind))
+            NothingFound(
+                asked: search, isLoading: model.isLoading,
+                answer: model.loaded?.kind == search.kind ? model.loaded : nil, words: nothing)
+        }
+    }
+
+    /// Why there is nothing for what was asked last.
+    @ViewBuilder
+    private func nothing(_ search: ChatHistorySearch) -> some View {
+        if model.isOffline && (search.kind != .message || search.query.isEmpty) {
+            ContentUnavailableView(
+                L10n.t("common.offline"), icon: .wifiOff,
+                description: Text(L10n.t("chat.history.offlineHint")))
+        } else if let errorMessage = model.errorMessage {
+            ContentUnavailableView {
+                Label(L10n.t("chat.history.failed"), icon: .exclamationTriangle)
+            } description: {
+                Text(errorMessage).foregroundStyle(.muted)
+            } actions: {
+                Button(L10n.t("common.retry")) { retries += 1 }
             }
+        } else if !search.query.isEmpty {
+            ContentUnavailableView.search(text: search.query)
+        } else {
+            ContentUnavailableView(Self.emptyTitle(search), icon: Self.icon(search.kind))
         }
     }
 
@@ -300,19 +306,5 @@ struct ChatHistorySheet: View {
 
     private func open(_ file: FileObject) {
         HostFileOpener.shared.open(HostFile(file), appState: appState) { UIViewController.topMost }
-    }
-}
-
-/// A spinner only for what takes a while: most answers are there before it would be seen.
-private struct LateProgressView: View {
-    @State private var isLate = false
-
-    var body: some View {
-        ProgressView()
-            .opacity(isLate ? 1 : 0)
-            .task {
-                try? await Task.sleep(for: .milliseconds(300))
-                isLate = true
-            }
     }
 }
