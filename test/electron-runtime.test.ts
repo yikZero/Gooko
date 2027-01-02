@@ -204,7 +204,7 @@ test("addresses the host announces in welcome are saved with the pairing, so a r
 });
 
 /** One run of the app: what its window is told, its connection, and its end. */
-function runApp(userData: string, deviceId: string) {
+function runApp(userData: string, deviceId: string, dialog: object = {}) {
   const handlers = new Map<string, (event: unknown) => unknown>();
   const app = Object.assign(new EventEmitter(), {
     isPackaged: true,
@@ -225,11 +225,15 @@ function runApp(userData: string, deviceId: string) {
     send() {
       return true;
     }
-    close() {}
+    closed = false;
+    close() {
+      this.closed = true;
+    }
   }
   const { createWindow, connect, launch } = createMainRuntime({
     electron: {
       app,
+      dialog,
       ipcMain: { handle: (name: string, handler: (event: unknown) => unknown) => handlers.set(name, handler), on() {} },
       net: {},
       nativeTheme: {},
@@ -251,8 +255,9 @@ function runApp(userData: string, deviceId: string) {
   const quit = () => {
     app.emit("before-quit");
     opened().emit("closed");
+    app.emit("will-quit");
   };
-  return { connection: connection ?? assert.fail("no connection was made"), shown, quit };
+  return { app, window: opened(), connection: connection ?? assert.fail("no connection was made"), shown, quit };
 }
 
 const welcomeWithLists = {
@@ -699,4 +704,28 @@ test("the window reads no file:// address", () => {
   let cancel: boolean | undefined;
   ask!({ url: "file:///Users/me/.ssh/id_ed25519" }, (response) => (cancel = response.cancel));
   assert.equal(cancel, true);
+});
+
+// Quitting closes the window, which may be kept open for what is not saved in it: it was left without a server.
+test("a window kept open for unsaved changes as the app quits still has its connection", () => {
+  const userData = mkdtempSync(join(tmpdir(), "gooko-runtime-"));
+  try {
+    const answers = [0, 1];
+    const { app, window, connection, quit } = runApp(userData, "d1", { showMessageBoxSync: () => answers.shift() });
+    /** Whether the window may close. */
+    const close = () => {
+      let may = false;
+      window.webContents.emit("will-prevent-unload", { preventDefault: () => (may = true) });
+      return may;
+    };
+    app.emit("before-quit");
+    assert.equal(close(), false);
+    assert.equal(connection.closed, false);
+    app.emit("before-quit");
+    assert.equal(close(), true);
+    quit();
+    assert.equal(connection.closed, true);
+  } finally {
+    rmSync(userData, { recursive: true, force: true });
+  }
 });

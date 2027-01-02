@@ -55,6 +55,11 @@ const TEXT = {
   rendererCrashedMessage: { en: "The window keeps crashing", "zh-CN": "窗口反复崩溃" },
   rendererCrashedReload: { en: "Reload", "zh-CN": "重新加载" },
   rendererCrashedClose: { en: "Close window", "zh-CN": "关闭窗口" },
+  // The window closes over something written in Settings (main-runtime.ts); inside it, `settings.unsaved…` asks the same.
+  unsavedTitle: { en: "Discard unsaved changes?", "zh-CN": "放弃没保存的改动？" },
+  unsavedBody: { en: "Your unsaved changes in Settings will be lost", "zh-CN": "设置里没保存的改动会丢失" },
+  unsavedStay: { en: "Keep editing", "zh-CN": "继续编辑" },
+  unsavedDiscard: { en: "Discard changes", "zh-CN": "放弃改动" },
   // Answering a notification (notifications.ts); iOS says the same (`push.reply…`).
   replyPlaceholder: { en: "Message", "zh-CN": "消息" },
   replyNotSent: { en: "Couldn’t send your reply", "zh-CN": "回复没有发出" },

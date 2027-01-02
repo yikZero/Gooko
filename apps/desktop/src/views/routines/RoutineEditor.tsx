@@ -39,6 +39,7 @@ import {
   weekdayNames,
 } from "../../routineCadence.ts";
 import { weekDays } from "../../systemClock.ts";
+import { leave, useChanged, useUnsaved } from "../../unsaved.ts";
 import { MAX_NOTIFY_LIMIT, notifyLimitParam } from "./notifyLimit.ts";
 import { RoutineSecretWarning } from "./RoutineSecretWarning.tsx";
 import { routineStyles as styles } from "./routines.styles.ts";
@@ -129,6 +130,12 @@ export function RoutineEditor({
   const nameRef = useRef<HTMLInputElement>(null);
   /** The instructions or the script, whichever it runs. */
   const contentRef = useRef<HTMLTextAreaElement>(null);
+
+  const changed = useChanged([
+    [name, mode, prompt, script, precheck, assistant, project, model, thinking, delivery, timeSensitive],
+    [cadence, timezone, timeoutMinutes, notifyLimit, secrets],
+  ]);
+  useUnsaved(changed && !saving ? name.trim() || t("routines.addTitle") : undefined);
 
   useEffect(() => {
     let live = true;
@@ -266,7 +273,7 @@ export function RoutineEditor({
       error={error}
       open
       closeOnBackdrop={!(name.trim() || content)}
-      onOpenChange={(open) => !open && !saving && onClose()}
+      onOpenChange={(open) => !open && !saving && leave(onClose)}
       title={editing ? t("routines.editTitle") : t("routines.addTitle")}
       size="lg"
       closeLabel={t("common.close")}

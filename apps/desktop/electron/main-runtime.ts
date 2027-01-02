@@ -624,6 +624,23 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       getLanguage: () => language,
     });
 
+    // The page holds something unsaved (UnsavedDialog.tsx). The event waits for no promise, so the question does not either.
+    currentWin.webContents.on("will-prevent-unload", (event) => {
+      // The next version is waiting for this process to end.
+      const discard =
+        updater.installing() ||
+        dialog.showMessageBoxSync(currentWin, {
+          type: "warning",
+          message: say("unsavedTitle"),
+          detail: say("unsavedBody"),
+          buttons: [say("unsavedStay"), say("unsavedDiscard")],
+          defaultId: 0,
+          cancelId: 0,
+        }) === 1;
+      if (discard) event.preventDefault();
+      else quitting = false;
+    });
+
     let shownOnce = false;
     let showFallbackTimer: NodeJS.Timeout | undefined;
     const revealOnce = () => {
@@ -723,6 +740,9 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     });
     app.on("before-quit", () => {
       quitting = true;
+    });
+    // Not before: the window may yet be kept open, and needs all of this.
+    app.on("will-quit", () => {
       presenceTracker.stop();
       stopNetworkWatcher?.();
       windowState.flush();
