@@ -1,6 +1,8 @@
 // Docked secure credential prompt card shown above the composer when an agent calls `request_secret`.
 // Plaintext values stay strictly in ephemeral component state, submit over pinned TLS via `secrets.submit`,
-// never touch `draftStore`, and clear immediately on submit, cancel, or conversation switch.
+// never touch `draftStore`, and clear immediately on submit, cancel, or conversation switch. Behind Settings (<Activity>)
+// the card stays as it was left: effects are cleaned up there and run again on the way back, so none of them clears it, and
+// an answer that comes meanwhile is taken. Whoever shows it gives each request a card of its own (`key`).
 // The title and the reason are the assistant's own words, so a saved secret is always named too: that is what is allowed.
 
 import * as stylex from "@stylexjs/stylex";
@@ -53,34 +55,17 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
     />
   );
   const inputRef = useRef<HTMLInputElement>(null);
-  const mountedRef = useRef(true);
 
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!request.id) return;
-    setKeep(request.suggestedScope === "permanent");
-    setValue("");
-    setOverwriteMode(asksForValue);
-    setBusy(false);
-    setError(undefined);
-    setAllowRoutine(false);
-    setAllowProject(false);
-    if (asksForValue) {
-      // Only autofocus when nothing else (like the composer textarea) holds focus.
-      requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (!active || active === document.body) {
-          inputRef.current?.focus();
-        }
-      });
-    }
-  }, [request.id, asksForValue, request.suggestedScope]);
+    if (!asksForValue) return;
+    // Only autofocus when nothing else (like the composer textarea) holds focus.
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) {
+        inputRef.current?.focus();
+      }
+    });
+  }, [asksForValue]);
 
   const enterOverwriteMode = () => {
     setError(undefined);
@@ -111,9 +96,9 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
         ...(project && allowProject ? { projectId: project.id } : {}),
       });
     } catch (err) {
-      if (mountedRef.current) setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
-      if (mountedRef.current) setBusy(false);
+      setBusy(false);
     }
   };
 
@@ -139,11 +124,11 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
         ...(routine && allowRoutine && scope === "permanent" ? { scheduleId: routine.id } : {}),
         ...(project && allowProject && scope === "permanent" ? { projectId: project.id } : {}),
       });
-      if (mountedRef.current) setValue("");
+      setValue("");
     } catch (err) {
-      if (mountedRef.current) setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
-      if (mountedRef.current) setBusy(false);
+      setBusy(false);
     }
   };
 
@@ -156,7 +141,7 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
-      if (mountedRef.current) setBusy(false);
+      setBusy(false);
     }
   };
 
