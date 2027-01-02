@@ -155,6 +155,12 @@ enum ChatPhoneNumbers {
         return URL(string: "tel:" + parts.1 + groups.joined(separator: "-") + (parts.3.map { ";" + $0 } ?? ""))
     }
 
+    /// A number for people to read and send on: the `;` before an extension is for the phone.
+    static func readable(_ number: String) -> String {
+        let parts = number.split(separator: ";", maxSplits: 1).map(String.init)
+        return parts.count == 2 ? L10n.t("chat.phone.extension", parts[0], parts[1]) : number
+    }
+
     /// What a `tel:` link calls, decoded; nil for any other.
     static func number(from url: URL) -> String? {
         guard url.scheme?.lowercased() == "tel" else { return nil }

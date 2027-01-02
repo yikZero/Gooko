@@ -55,7 +55,9 @@ extension ChatHistoryController {
             if case .pending(_, let name) = uri { return copyMenu(name.isEmpty ? "file" : name) }
             return copyMenu(link.absoluteString)
         }
-        if let number = ChatPhoneNumbers.number(from: link) { return phoneMenu(link, number: number, rowId: rowId) }
+        if let number = ChatPhoneNumbers.number(from: link) {
+            return phoneMenu(link, number: ChatPhoneNumbers.readable(number), rowId: rowId)
+        }
         if let address = ChatMapLinks.name(from: link) { return mapMenu(link, address: address, rowId: rowId) }
         return UIMenu(
             title: link.host ?? link.absoluteString,

@@ -84,8 +84,10 @@ enum ChatMapLinks {
     /// Amap has one search by words, made for the names of places. A building has one, a floor or a room has none.
     /// 第一楼 is a name, 一楼 a floor.
     private static func withoutRoom(_ address: String) -> String {
+        let number = "[0-9一二三四五六七八九十]+"
         let place = address.replacingOccurrences(
-            of: #"(?:\s*(?:负|地下|(?<![A-Za-z])[A-Za-z])?(?<![第0-9一二三四五六七八九十])[0-9一二三四五六七八九十]+\s?(?:单元|层|楼|室|房))+\s*$"#,
+            of: #"(?:\s*(?:负|地下|(?<![A-Za-z])[A-Za-z])?(?<![第0-9一二三四五六七八九十])"# + number
+                + #"(?:\s?[-–—~～至到、/]\s?(?:负|地下|[A-Za-z])?"# + number + #")*\s?(?:单元|层|楼|室|房))+\s*$"#,
             with: "", options: .regularExpression)
         return place.isEmpty ? address : place
     }
