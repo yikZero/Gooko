@@ -45,6 +45,9 @@ final class DockLab {
     /// A row, and words in it.
     private var watched: (row: String, words: String)?
     private let isInRealTime: Bool
+    /// Frames of the display, by which the list glides.
+    private(set) var ticks = 0
+    private var stopFrames: () -> Void = {}
 
     var chat: ConversationViewModel { app.viewModel(for: "s-1") }
 
@@ -89,6 +92,7 @@ final class DockLab {
         history = try #require(
             sequence(first: list as UIResponder, next: \.next).lazy
                 .compactMap { $0 as? ChatHistoryController }.first)
+        stopFrames = DisplayFrameClock().frames { [weak self] _ in self?.ticks += 1 }
         let (history, list) = (history, list)
         // The keyboard of the case before is gone.
         let keyboard = keyboard
@@ -105,6 +109,7 @@ final class DockLab {
     }
 
     func close() {
+        stopFrames()
         window.isHidden = true
         window.rootViewController = nil
         UserDefaults.standard.removePersistentDomain(forName: suite)
@@ -254,12 +259,14 @@ final class DockLab {
 
     func record() { frames = [frame()] }
 
-    /// `count` frames go by, each looked at. SwiftUI gets a turn in each, as on a phone, and no other test does.
+    /// `count` frames go by, each looked at: of the display, to which the system's animations are brought. SwiftUI gets a
+    /// turn in each, as on a phone, and no other test does.
     func pass(_ count: Int) {
         for _ in 0..<count {
             CATransaction.flush()
             if !isInRealTime { window.rootViewController?.view.layer.timeOffset += 1.0 / 60 }
-            RunLoop.main.run(mode: .default, before: .now)
+            let seen = ticks
+            repeat { RunLoop.main.run(mode: .default, before: .now + 0.002) } while ticks == seen
             frames.append(frame())
         }
     }
@@ -281,7 +288,7 @@ final class DockLab {
             let (it, all) = (view.layer.presentation() ?? view.layer, window.layer.presentation() ?? window.layer)
             return it.convert(it.bounds, to: all)
         }
-        // The spinner turns: where it stands is where its parent does.
+        // By the edge it grows from as it fades in. The spinner turns: where it stands is where its parent does.
         let bar = Self.find(RunningSpinnerView.self, in: page.view)?.superview
         // What is not as wide as the page around it is its card.
         let card = { [page] (part: UIView) in
@@ -297,7 +304,7 @@ final class DockLab {
         }
         return Frame(
             keyboard: window.bounds.height - shown(keyboard).minY, composer: shown(field).maxY,
-            bar: bar.map { CGPoint(x: shown($0).minX, y: shown($0).maxY) },
+            bar: bar.map { CGPoint(x: shown(card($0)).minX, y: shown(card($0)).maxY) },
             card: shown(composer), queue: queue.map { shown(card($0)) },
             end: list.visibleCells.map { shown($0).maxY }.max() ?? 0,
             messages: -(list.layer.presentation() ?? list.layer).bounds.minY,
@@ -357,7 +364,6 @@ struct ChatDockTests {
         let ways = lab.frames.compactMap { frame in frame.bar.map { frame.composer - $0.y } }
         #expect(ways.count > 3, "\(what): a bar shows")
         let most = (ways.max() ?? 0) - (ways.min() ?? 0)
-        // It grows by a tenth as it fades in.
         #expect(most <= 2, "\(what): a bar moves by \(most)pt against the composer")
         let sides = lab.frames.compactMap { $0.bar?.x }
         let aside = (sides.max() ?? 0) - (sides.min() ?? 0)

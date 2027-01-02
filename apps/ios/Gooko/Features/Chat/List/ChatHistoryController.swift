@@ -676,7 +676,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // around this: what comes after that, as where a message sent begins to fade in, would be a frame late.
         CATransaction.begin()
         // Where the rows show that it goes on from.
-        if glides { scroll.endAnimations() }
+        if glides { scroll.endScrolling() }
         let shown = glides && !rows.isEmpty ? end.map(snapshot(of:)) ?? snapshot(.hold(nil), asShown: true) : nil
         let endTops = end == nil ? [:] : shownTops()
         let isPastEnd = collectionView.contentOffset.y > scroll.maxY + 0.5 || end?.movesBelow == true

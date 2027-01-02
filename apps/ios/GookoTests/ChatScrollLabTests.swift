@@ -143,14 +143,7 @@ final class LabClock: ChatFrameClock {
         return { [weak self] in self?.ticks[id] = nil }
     }
 
-    /// UIKit's own curves run on the display's time: here one of the same kind, on the lab's.
-    func remaining(duration: TimeInterval, options _: UIView.AnimationOptions, in _: UIView) -> () -> CGFloat {
-        let end = now + duration
-        return { [weak self] in
-            guard let self, now < end else { return 0 }
-            return CGFloat(pow((end - now) / duration, 3))
-        }
-    }
+    func time(in _: UIView) -> CFTimeInterval { now }
 
     static let frame: CFTimeInterval = 1.0 / 60
 
@@ -167,7 +160,7 @@ struct LabFrame {
     /// Distance from the bottom (0: at the bottom).
     let dist: CGFloat
     let gliding: Bool
-    /// Animations of UIKit's that move the list on screen beside the glide.
+    /// Animations of UIKit's that move the list on screen, but for the slide with the keyboard, which a glide adds to.
     let otherMovers: [String]
     /// Rows with text on screen that showed none (a blank flash).
     let blank: [String]
@@ -224,6 +217,8 @@ final class ChatLab {
     private var bar: CGFloat = 0
     /// The lines written beyond the first.
     private var written: CGFloat = 0
+    /// The list slides with the keyboard.
+    private var slides = false
     /// UIKit's animations go by the lab's clock too (`holdUIKitTime`).
     private var holdsUIKitTime = false
     /// Steps of turns replayed part way, by the turn's user message id: the next `replay` goes on from there.
@@ -356,6 +351,7 @@ final class ChatLab {
     private func sample() -> LabFrame {
         let viewport = cv.bounds
         let movers = cv.layer.animationKeys() ?? []
+        if movers.isEmpty { slides = false }
         let shown = (movers.isEmpty ? nil : cv.layer.presentation()?.bounds.origin.y) ?? cv.contentOffset.y
         var blank: [String] = []
         var cells: [(id: String, frame: CGRect)] = []
@@ -398,7 +394,7 @@ final class ChatLab {
         }
         let ground = controller.view.subviews.last { $0 is ChatEdgeBlurView }?.layer
         return LabFrame(
-            offset: shown, dist: dist, gliding: controller.scroll.isGliding, otherMovers: movers,
+            offset: shown, dist: dist, gliding: controller.scroll.isGliding, otherMovers: slides ? [] : movers,
             blank: blank, overlaps: overlaps, missing: missing, pictures: pictures, opacity: opacity, tops: tops,
             ground: (ground?.presentation() ?? ground)?.frame.minY ?? 0)
     }
@@ -528,6 +524,7 @@ final class ChatLab {
 
     /// The composer with the keyboard under it grows or shrinks to `bottom`.
     func setBottomInset(_ bottom: CGFloat) {
+        slides = true
         bottomInset = bottom
         setInsets()
     }

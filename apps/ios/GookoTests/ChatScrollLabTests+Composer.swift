@@ -93,6 +93,37 @@ extension ChatScrollLabTests {
         #expect(abs((ground.last ?? 0) - ground[0] - 300) <= ChatLab.pixel, "it gets there")
     }
 
+    // The glide took the slide over, to follow it frame by frame: the messages stood still for two frames, under the bar,
+    // and then made up for it in one.
+    @Test(
+        "A bar and the keyboard on their way at once: the messages go with both, nothing of them covered or gone",
+        arguments: [0, 1, 3, 8], [true, false])
+    func barAndKeyboard(framesBetween: Int, barFirst: Bool) async throws {
+        let lab = try ChatLab("bar-keyboard-\(framesBetween)-\(barFirst)", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.holdUIKitTime()
+        lab.record()
+        lab.nextFrame()
+        let gap = lab.frames[0].ground + lab.frames[0].offset
+        for (bar, bottom) in [(CGFloat(200), CGFloat(390)), (0, 90)] {
+            lab.record()
+            lab.nextFrame()
+            let acts = [{ lab.setBar(bar) }, { lab.setBottomInset(bottom) }]
+            (barFirst ? acts : acts.reversed()).first?()
+            for _ in 0..<framesBetween { lab.nextFrame() }
+            (barFirst ? acts : acts.reversed()).last?()
+            await lab.pass(600)
+            lab.stopRecording()
+            let what = "the bar \(bar), the keyboard \(bottom)"
+            let cut = lab.frames.map { gap - $0.ground - $0.offset }.max() ?? 0
+            #expect(cut <= 2, "\(what): \(cut)pt of the last line are covered")
+            #expect(abs(lab.dist) <= ChatLab.pixel, "\(what): at the bottom")
+            lab.expectOneWayDown(what)
+            lab.expectCleanFrames(what)
+        }
+    }
+
     @Test("A command ends while a message has its menu open: the messages move along once the menu is closed")
     func barGoesUnderMenu() async throws {
         let lab = try ChatLab("bar-menu", history: fixture.history)
