@@ -98,10 +98,13 @@ const STEPS_READ = 1500;
 /**
  * The tool calls and results whose stored text has all of `words` (lower case), newest first, and some where it is not
  * in what they say. Read from the entries themselves, as the search index has only the beginnings of calls and no
- * result: 60 MB of them take about 70 ms.
+ * result: 60 MB of them take about 70 ms. SQLite's LIKE knows no case but of ASCII letters, so a word with others
+ * (`Привет`) is left to who reads the text.
  */
 export function* stepsWith(prepare: Prepare, conversationId: string, words: readonly string[], sinceMs = 0): Generator<EntryRow> {
-  const likes = words.map((word) => `%${escapeLike(JSON.stringify(word).slice(1, -1))}%`);
+  const likes = words
+    .filter((word) => /^[\0-\x7f]*$/.test(word) || word === word.toUpperCase())
+    .map((word) => `%${escapeLike(JSON.stringify(word).slice(1, -1))}%`);
   const rows = prepare(
     `${ENTRY_SELECT} WHERE conversation_id = ? AND entry_type = 'message' AND role IN ('assistant', 'toolResult') AND COALESCE(timestamp_ms, 0) >= ?
      ${"AND entry LIKE ? ESCAPE '\\' ".repeat(likes.length)}ORDER BY seq DESC LIMIT ${STEPS_READ}`,

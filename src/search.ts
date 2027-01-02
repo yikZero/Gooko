@@ -58,7 +58,7 @@ export interface SearchQueryInput {
   readonly includeArchived?: boolean;
   readonly project?: string;
   readonly site?: string;
-  readonly role?: "user" | "assistant";
+  readonly role?: "user" | "assistant" | "notice";
   readonly sinceMs?: number;
   /** How many of each kind at most (20 unless said, 200 at most). */
   readonly limit?: number;
@@ -1080,7 +1080,7 @@ export class SearchIndex {
         whereParts.push("c.user_id = ?");
         args.push(input.userId);
       }
-      if (input.role === "user" || input.role === "assistant") {
+      if (input.role === "user" || input.role === "assistant" || input.role === "notice") {
         whereParts.push("d.doc_kind = ?");
         args.push(input.role);
       }

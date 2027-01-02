@@ -90,6 +90,11 @@ test("a task finds what was said, the command and the output from before its con
   assert.deepEqual(words(error), [[failed, "bash FAILED"]]);
   assert.match(error.matches[0]!.text, /KeyError: 'varnish'/);
 
+  const note = lab.add("task", undefined as never, { type: "custom_message", customType: "gooko-job", display: true, content: "The varnish job ended" });
+  assert.deepEqual(words(await lab.ask<Found>("recall_own_history", { query: "varnish job" })), [[note, "note"]]);
+  const greeted = lab.call("task", "bash", { command: "echo ПРИВЕТ" });
+  assert.deepEqual(words(await lab.ask<Found>("recall_own_history", { query: "Привет" })), [[greeted, "your call"]], "in capitals beyond ASCII too");
+
   assert.match((await lab.ask<Read>("read_own_history", { seq: said, before: 0, after: 0 })).messages[0]!, /person: Paint the lighthouse red, not orange/);
   const whole = await lab.ask<Read>("read_own_history", { seq: wrote, offset: 0 });
   assert.ok(whole.messages[0]!.includes(SCRIPT), "as it was written, every line of it");
@@ -156,6 +161,8 @@ test("what one look into the history gives has a limit, and says how to get the 
     offset = read.next_offset;
   }
   assert.ok(all.endsWith(`bash result: ${long}`), "page by page, nothing is missing");
+  const end = await lab.ask<Read>("read_own_history", { seq, offset: all.length - 1 });
+  assert.deepEqual(end, { messages: [""] }, "from the middle of the last emoji, there is no next page");
   const steps = await lab.ask<Read>("read_own_history", { before: 30, steps: true });
   assert.ok(steps.messages.join("\n").length <= MAX_READ_HISTORY_CHARS);
   await assert.rejects(lab.ask("read_own_history", { seq: 9_999, offset: 0 }), /recall_history finds them/);

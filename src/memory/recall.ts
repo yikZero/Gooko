@@ -169,10 +169,10 @@ function wholeCall({ name, args }: ToolCall): string {
 }
 
 /** A step (a tool call or its result) with nothing left out; undefined for an entry that is neither. */
-function wholeStep(entry: EntryRow): string | undefined {
+function wholeStep(entry: EntryRow, counts: (call: ToolCall) => boolean = () => true): string | undefined {
   const m = (entry.entry as EntryLike).message;
   if (m?.role === "toolResult") return textOf(m.content);
-  return callsOf(entry).map(wholeCall).join("\n") || undefined;
+  return callsOf(entry).filter(counts).map(wholeCall).join("\n") || undefined;
 }
 
 const resultName = (m: NonNullable<EntryLike["message"]>) => `${m.toolName ?? "tool"} ${isFailedToolResultEntry({ message: m }) ? "FAILED" : "result"}`;
@@ -432,17 +432,17 @@ export function readHistory(
   };
 }
 
-/** How many of a person's messages, of the task's own and of its steps one search of a task gives. */
+/** How many of a person's messages, of the task's own, of the notes it was shown and of its steps one search of a task gives. */
 const OWN_MATCHES = 6;
 const STEP_SNIPPET_CHARS = 300;
 /** What looks things up is not what was looked for. */
 const LOOKS_UP = new Set(["recall_history", "read_history"]);
 
-/** Whether a step is a look into the history: the call, what it gave, or a script that makes one. */
-function looksUp(entry: EntryRow): boolean {
-  const name = (entry.entry as EntryLike).message?.toolName;
-  if (name) return LOOKS_UP.has(name);
-  return callsOf(entry).some((call) => LOOKS_UP.has(call.name) || (call.name === "codemode" && /\b(recall|read)_history\b/.test(JSON.stringify(call.args))));
+/** What a step says, without a look into the history: the call, what it gave, or a script that makes one. */
+function stepText(entry: EntryRow): string | undefined {
+  if (LOOKS_UP.has((entry.entry as EntryLike).message?.toolName ?? "")) return undefined;
+  const looks = ({ name, args }: ToolCall) => LOOKS_UP.has(name) || (name === "codemode" && /\b(recall|read)_history\b/.test(JSON.stringify(args)));
+  return wholeStep(entry, (call) => !looks(call));
 }
 
 /**
@@ -451,30 +451,36 @@ function looksUp(entry: EntryRow): boolean {
  */
 export function recallOwnHistory(store: Store, row: ConversationRow, input: { query?: unknown; since?: unknown }) {
   const { query, sinceMs } = searchOf(input);
-  const said = (["user", "assistant"] as const).map((role) =>
+  const said = (["user", "assistant", "notice"] as const).map((role) =>
     store.search({
       query,
       userId: row.userId,
       scope: "conversation",
       conversationId: row.id,
       role,
+      kinds: ["message"],
       limit: OWN_MATCHES,
       ...(sinceMs === undefined ? {} : { sinceMs }),
     }),
   );
-  const matches = said.flatMap(({ messages }, asked) =>
+  const matches = said.flatMap(({ messages }) =>
     messages.map((hit) => ({
       seq: hit.seq,
       when: formatLocalTimestamp(hit.timestampMs),
-      from: asked === 0 ? speaker(store, row.id, row, "user", store.entriesAround(row.id, hit.seq, 0, 0).entries[0]?.origin) : "you",
+      from:
+        hit.role === "user"
+          ? speaker(store, row.id, row, "user", store.entriesAround(row.id, hit.seq, 0, 0).entries[0]?.origin)
+          : hit.role === "notice"
+            ? "note"
+            : "you",
       text: hit.snippet,
     })),
   );
   const { terms } = parseSearchQuery(query);
   let steps = 0;
   for (const entry of store.stepsWith(row.id, terms, sinceMs)) {
-    const text = wholeStep(entry);
-    if (!text || looksUp(entry) || !matchesAllTerms(text.toLowerCase(), terms)) continue;
+    const text = stepText(entry);
+    if (!text || !matchesAllTerms(text.toLowerCase(), terms)) continue;
     steps += 1;
     if (steps > OWN_MATCHES) break;
     const e = entry.entry as EntryLike;
@@ -503,7 +509,8 @@ export function readOwnHistory(
   const command = entry?.commandKey ? store.commandMetaBatch([entry.commandKey]).get(entry.commandKey)?.commandMessage : undefined;
   const text = entry && entryLine(entry, (role) => speaker(store, row.id, row, role, entry.origin), command, "whole");
   if (!text) throw new Error("offset reads the one message or step at `seq`: recall_history finds them with theirs");
-  const from = Math.max(0, Math.floor(Number(input.offset)) || 0);
+  // Not from the middle of an emoji: what was left out of a page would be said to come next, again and again.
+  const from = text.length - safeSlice(text, Math.floor(Number(input.offset)) || 0).length;
   const part = safeSlice(text, from, from + maxChars);
   const next = from + part.length;
   return { messages: [part], ...(next < text.length ? { next_offset: next, length: text.length } : {}) };
