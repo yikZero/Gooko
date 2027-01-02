@@ -318,6 +318,8 @@ public struct ChatComposerBar: View {
                 }
                 .geometryGroup()
         }
+        // The microphone is before the button, and after the text.
+        .accessibilityElement(children: .contain)
         .geometryGroup()
     }
 
@@ -467,7 +469,7 @@ public struct ChatComposerBar: View {
             }
             .buttonStyle(style)
             // A finger that came down on Stop does not start dictation because the turn ended before it went up.
-            .id(action)
+            .id(action == .stopping ? .stop : action)
             .disabled(action == .send(ready: false) || (action == .stop || action == .stopping) && !isConnected)
             .accessibilityLabel(mainA11y)
         }
