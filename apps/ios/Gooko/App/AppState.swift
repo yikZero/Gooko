@@ -30,12 +30,13 @@ public final class AppState {
     public private(set) var diagnosticsLog: [ConnectionLogEntry] = []
 
     public var pendingPairLink: SafePairingLink?
-    public var pendingDeepLinkConversationId: String?
-    /// A tapped mention chip: the conversation to go to from the one on screen (`HomeRoute.afterMention`).
-    public var pendingMentionConversationId: String?
+    /// Where the app was asked to go, until it is there. Set by `go(to:)`.
+    var destination: Destination?
+    /// How often it was asked: the same place twice is asked for twice.
+    var asks = 0
     /// The new-task sheet was asked for from outside the app (`SystemEntry`, a `gooko://new` link), until it takes this.
-    var pendingNewTask: NewTaskLink?
-    /// From a `gooko://` link: becomes `pendingDeepLinkConversationId` once it is known to be there.
+    var pendingNewTask: NewTaskLink? { didSet { if pendingNewTask != nil { go(to: .newTask) } } }
+    /// From a `gooko://` link: becomes `destination` once it is known to be there.
     var linkedConversationId: String?
     /// Shared from other apps, until their chat's composer takes them (`SharedContentReceiver`).
     var pendingShares: [SharedItem] = []
@@ -268,7 +269,7 @@ public final class AppState {
                 self.unpairing = false
                 self.pairing = stored
                 self.pendingPairLink = nil
-                self.pendingDeepLinkConversationId = nil
+                self.destination = nil
                 PushBridge.shared.consumePendingConversationId()
                 self.connectionStatus = .connecting
                 await self.connection.start(with: stored)
@@ -341,7 +342,7 @@ public final class AppState {
         try? storage.delete()
         pushManager.clearLocalState()
         iconBadge = nil
-        pendingDeepLinkConversationId = nil
+        destination = nil
         PushBridge.shared.consumePendingConversationId()
         forgetRecentAssistants()
         withdrawAssistants()

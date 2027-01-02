@@ -12,8 +12,8 @@ extension HomeRoute {
 
     /// The assistants' stack at a cold launch: straight into the one last talked with (the list one swipe back), unless a
     /// notification or a link is about to open another conversation, or there is none yet (no cached list).
-    static func launch(assistantId: String?, pendingDeepLink: String?) -> [HomeRoute] {
-        guard pendingDeepLink == nil, let assistantId else { return [] }
+    static func launch(assistantId: String?, destination: Destination?) -> [HomeRoute] {
+        guard destination == nil || destination == .newTask, let assistantId else { return [] }
         return [.conversation(assistantId)]
     }
 

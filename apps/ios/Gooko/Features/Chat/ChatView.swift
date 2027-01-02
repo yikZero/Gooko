@@ -599,7 +599,7 @@ public struct ChatView: View {
             .sheet(
                 isPresented: $showSessionDetail,
                 onDismiss: {
-                    if searchAfterDetail { openHistory() }
+                    if searchAfterDetail && isOnScreen { openHistory() }
                     searchAfterDetail = false
                 }
             ) {
@@ -621,6 +621,8 @@ public struct ChatView: View {
                     DecisionSheetView(batch: batch, draft: decisionDraft(for: batch.callId)) {
                         sendDecision($0, to: batch)
                     }
+                    .onAppear { viewModel.isCardUp = true }
+                    .onDisappear { viewModel.isCardUp = false }
                 }
             }
             .onChange(
@@ -644,6 +646,12 @@ public struct ChatView: View {
             .onAppear(perform: appeared)
             .onDisappear {
                 isOnScreen = false
+                // A card that had to wait for another sheet to close is not to come up over the page that is there now. It
+                // does when this one is opened again.
+                if showDecisionSheet && !viewModel.isCardUp {
+                    showDecisionSheet = false
+                    viewModel.presentedDecisionCallId = nil
+                }
                 wasInOlderPart = viewModel.anchorHasNewer
                 // Read by now. A message that did not go is in the draft again, and why stays with it.
                 if !appState.draftStore.hasDraft(for: conversationId) { sendError = nil }
@@ -988,7 +996,7 @@ public struct ChatView: View {
         if sheetWaited {
             inFlightDecisionCallId = nil
             // Said on the card, which is still up. Another may have taken its place there meanwhile.
-            if showDecisionSheet {
+            if showDecisionSheet && isOnScreen {
                 if activePendingDecisions?.callId != request { sendError = failure }
                 return
             }
@@ -999,11 +1007,11 @@ public struct ChatView: View {
         if !isDecisionSheetClosing { reopenDecisionSheet() }
     }
 
-    /// The card again, as it was filled in, with why its answers did not go. Not over what is being written, nor when the
-    /// card is gone: then the reason stands above the composer.
+    /// The card again, as it was filled in, with why its answers did not go. Not over what is being written, nor over another
+    /// page, nor when the card is gone: then the reason stands above the composer.
     private func reopenDecisionSheet() {
         guard let draft = viewModel.decisionDraft, let reason = draft.notSent else { return }
-        if activePendingDecisions?.callId == draft.callId && !isInputFocused {
+        if isOnScreen && activePendingDecisions?.callId == draft.callId && !isInputFocused {
             showDecisionSheet = true
         } else {
             sendError = reason

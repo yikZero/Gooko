@@ -85,6 +85,10 @@ read it first. This is how to write them.
 - A sheet that sends something stays up until the answer, its fields disabled (`TaskParkSheet`). A refusal is said on it
   and leaves what was typed. Once it has its answer it stays `busy` while it slides away: what comes meanwhile (a link)
   is for the next one, not for a page nobody sees any more.
+- What leads to a conversation from elsewhere than a row of the page on screen calls `AppState.go(to:)`, and changes no path
+  itself: that one place puts away what lies over the pages (`App/Destination.swift`), by SwiftUI or UIKit, so a new sheet does
+  nothing for it. It can be put away at any moment: what is written in it is in the draft store or the conversation as it is
+  written. Only while it sends something does it stay, which it says with `sheetClose(busy:refused:)`.
 - Never swap font weight on tap/selection (e.g., filter pills stay `GookoFont.secondaryMedium` in both states so
   neighboring chips never jump sideways).
 - Put a `.confirmationDialog` on the button that opens it, or on the row for a swipe (a row is then a view with its own

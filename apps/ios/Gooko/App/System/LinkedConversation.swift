@@ -23,7 +23,7 @@ extension AppState {
             guard !Task.isCancelled, linkedConversationId == id else { return false }
         }
         linkedConversationId = nil
-        pendingDeepLinkConversationId = id
+        go(to: .conversation(id))
         return false
     }
 

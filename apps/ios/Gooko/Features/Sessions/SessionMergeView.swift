@@ -48,7 +48,7 @@ struct SessionMergeView: View {
         .navigationTitle(L10n.t("session.detail.merge"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isMerging)
-        .interactiveDismissDisabled(isMerging)
+        .staysInSheet(while: isMerging, refused: errorText != nil)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 ConfirmButton(title: L10n.t("session.detail.mergeConfirm"), busy: isMerging) { Task { await merge() } }

@@ -50,6 +50,6 @@ struct GookoApp: App {
 
     private func open(_ activity: NSUserActivity) {
         guard let id = HandoffActivity.conversationId(in: activity) else { return }
-        appState.pendingDeepLinkConversationId = id
+        appState.go(to: .conversation(id))
     }
 }

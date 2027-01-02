@@ -32,10 +32,10 @@ struct RootTabsView: View {
         self.appState = appState
         // `bootstrap()` has restored the cached list before this view exists, so the first frame is already the chat.
         let launch = HomeRoute.launch(
-            assistantId: appState.launchConversationId, pendingDeepLink: appState.pendingDeepLinkConversationId)
+            assistantId: appState.launchConversationId, destination: appState.destination)
         _assistantsPath = State(initialValue: launch)
         _launchPath = State(initialValue: launch)
-        _isSettled = State(initialValue: launch.isEmpty && appState.pendingDeepLinkConversationId == nil)
+        _isSettled = State(initialValue: launch.isEmpty && appState.destination == nil)
     }
 
     var body: some View {
@@ -116,7 +116,7 @@ struct RootTabsView: View {
             // Also in place of what the launch opened, when that assistant turns out to be gone.
             guard untouchedSinceLaunch, let id, tab == .assistants,
                 assistantsPath.isEmpty || assistantsPath == launchPath,
-                !showSettings, newTaskSeed == nil, appState.pendingDeepLinkConversationId == nil,
+                !showSettings, newTaskSeed == nil, appState.destination == nil,
                 !launchPath.contains(where: { route in
                     appState.conversations.homeAssistants.contains { route == .conversation($0.id) }
                 })
@@ -144,34 +144,46 @@ struct RootTabsView: View {
             onDismiss: { if appState.pendingNewTask != nil { newTaskSeed = NewTaskSeed() } }
         ) { seed in
             NewTaskSheet(appState: appState, seed: seed) { id, _ in
-                open(.tasks, path: [.conversation(id)])
+                // Under its own sheet, which slides away. What was asked for meanwhile comes after it.
+                show(.conversation(id), wasCovered: false)
             }
         }
-        // A mention chip opens its conversation in the tab it was tapped in.
-        .onChange(of: appState.pendingMentionConversationId) { _, target in
-            guard let target else { return }
-            switch tab {
-            case .assistants: assistantsPath = HomeRoute.afterMention(assistantsPath, target: target)
-            case .tasks: tasksPath = HomeRoute.afterMention(tasksPath, target: target)
-            }
-            appState.pendingMentionConversationId = nil
+        .goesToDestination(appState, isShown: isShown, show: show)
+    }
+
+    /// The chat on screen asks with its card up: closed for a notification about that very question, it would have to be
+    /// opened again by hand. And a sheet of a new task takes what a link says itself (`NewTaskSheet.take`).
+    private func isShown(_ destination: Destination) -> Bool {
+        switch destination {
+        case .conversation(let id): isOnLatest(of: id) && appState.viewModel(for: id).isCardUp
+        case .newTask: newTaskSeed != nil
+        case .composer, .mention, .inbox: false
         }
-        .onChange(of: appState.pendingDeepLinkConversationId, initial: true) { _, target in
-            guard let target else { return }
-            showSettings = false
-            newTaskSeed = nil
-            if target == InboxNotice.id {
-                open(.tasks, path: [])
+    }
+
+    /// Where among the pages a destination is: nothing else knows that there are two places.
+    private func show(_ destination: Destination, wasCovered: Bool) {
+        switch destination {
+        case .conversation(let id), .composer(of: let id):
+            // Open already, it stays where it is, with what Back leads to.
+            if isOnLatest(of: id) {
+                open(tab, path: openPath)
             } else {
-                open(.place(of: target), path: [.conversation(target)])
+                open(.place(of: id), path: [.conversation(id)], inPlace: wasCovered)
             }
-            appState.pendingDeepLinkConversationId = nil
-        }
-        .onChange(of: appState.pendingNewTask, initial: true) { _, asked in
-            guard asked != nil else { return }
-            showSettings = false
+        case .mention(let id):
+            withTransaction(\.disablesAnimations, wasCovered) {
+                setPath(HomeRoute.afterMention(openPath, target: id), of: tab)
+            }
+        case .inbox: open(.tasks, path: [], inPlace: wasCovered)
+        case .newTask:
             if newTaskSeed == nil { newTaskSeed = NewTaskSeed() }
         }
+    }
+
+    /// The conversation is on screen, and was not opened at an older part of it.
+    private func isOnLatest(of id: String) -> Bool {
+        if case .conversation(id, jumpSeq: nil, _) = openPath.last { true } else { false }
     }
 
     private var isInChat: Bool { openChat != nil }
@@ -188,13 +200,17 @@ struct RootTabsView: View {
         // Over a chat of the same place it slides in. In the other place, and in place of what the launch opened by itself,
         // it is simply there.
         withTransaction(\.disablesAnimations, inPlace || untouchedSinceLaunch || tab != target) {
-            switch target {
-            case .assistants: assistantsPath = path
-            case .tasks: tasksPath = path
-            }
+            setPath(path, of: target)
         }
         tab = target
         opened += 1
+    }
+
+    private func setPath(_ path: [HomeRoute], of place: AppTab) {
+        switch place {
+        case .assistants: assistantsPath = path
+        case .tasks: tasksPath = path
+        }
     }
 }
 

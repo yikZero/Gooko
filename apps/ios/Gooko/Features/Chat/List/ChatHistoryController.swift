@@ -64,6 +64,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private let updates = ChatUpdateGate()
     /// After each commit, once rows, heights and offset are final for it (the scroll lab checks the screen there).
     var onCommit: (() -> Void)?
+    /// As a commit begins to change what is on screen, and once all of it is set (the scroll lab: no frame leaves between).
+    var onCommitting: ((Bool) -> Void)?
     var contextMenuPreview: (indexPath: IndexPath, press: ChatPress)?
     /// The text selected in a message (`ChatTextSelection`).
     private(set) lazy var textSelection = ChatTextSelection(list: self)
@@ -83,8 +85,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     /// Following the bottom, reading, gliding back or jumping: what each change keeps still (`ChatReader`).
     var reader = ChatReader()
-    /// Inside `commit`: its own offset changes are not the reader scrolling.
-    private var committing = false
+    /// Inside `commit`, until all of the change is set: its own offset changes are not the reader scrolling.
+    private var isCommitting = false { didSet { onCommitting?(isCommitting) } }
     /// Moves the list, and knows where it belongs.
     private(set) lazy var scroll: ChatScroll = {
         let scroll = ChatScroll(list: collectionView, layout: listLayout, clock: clock)
@@ -665,12 +667,14 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             && (scroll.takesAlong
                 || !reload && (change.same ? asks : change.prefix > 0) && view.window != nil
                     && !UIAccessibility.isReduceMotionEnabled)
+        // All of it is one frame. UIKit sends one as soon as the outermost transaction is over, and here none may be open
+        // around this: what comes after that, as where a message sent begins to fade in, would be a frame late.
+        CATransaction.begin()
         // Where the rows show that it goes on from.
         if glides { scroll.endAnimations() }
         let shown = glides && !rows.isEmpty ? snapshot(.hold(nil), asShown: true) : nil
         let isPastEnd = collectionView.contentOffset.y > scroll.maxY + 0.5
-        committing = true
-        defer { committing = false }
+        isCommitting = true
 
         // Before any layout or offset change: a scroll callback during this commit must already see it.
         showingPartial = partial
@@ -742,6 +746,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         prepared = prepared.filter { keep.contains($0.key) }
         reportEdges()
         renderAhead(force: oldIds != newIds, scrolled: false)
+        isCommitting = false
+        CATransaction.commit()
         // Still near the oldest message once a page is on screen: ask for the next one.
         if nearTop, !partial { onNeedOlder() }
         onCommit?()
@@ -903,7 +909,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     func scrollViewDidScroll(_: UIScrollView) {
         // A commit moving the offset before the collection view has laid out the new rows (the content size is still
         // the old one): the commit settles the reader and the edges itself once it has.
-        guard !committing else { return }
+        guard !isCommitting else { return }
         // A finger that only rests on the list stops a glide, but does not scroll.
         if collectionView.isTracking { stopGlide() }
         // Not `isTracking`: the scroll indicator and a trackpad drag the list without a finger on it.
@@ -921,7 +927,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         guard let cell = cell as? ChatRowCell else { return }
         cell.rowView.updateVisibleRect(cell.rowView.convert(collectionView.bounds, from: collectionView))
         // A commit does so once it is over: it may lay out where the list does not stay.
-        if scroll.isGliding, !committing { drawNow(cell.rowView) }
+        if scroll.isGliding, !isCommitting { drawNow(cell.rowView) }
         textSelection.cellShown(cell.rowView)
     }
 
@@ -1114,7 +1120,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         } else if foldsWait, reader.sticksToBottom {
             scheduleUpdate()
         }
-        if !committing { reportEdges() }
+        if !isCommitting { reportEdges() }
     }
 
     /// Opens a long message of the person's without moving its top.

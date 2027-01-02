@@ -21,6 +21,6 @@ extension ChatHistoryController {
     /// The one way from a message to another conversation: a mention, a task's name, a result's card. The home screen's
     /// navigation goes there, so that Back returns here.
     func openConversation(_ id: String) {
-        if id != viewModel.id { appState.pendingMentionConversationId = id }
+        if id != viewModel.id { appState.go(to: .mention(id)) }
     }
 }
