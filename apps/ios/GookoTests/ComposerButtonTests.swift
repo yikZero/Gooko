@@ -113,6 +113,14 @@ struct ComposerButtonTests {
                         "frame \(frames): \(mark) is not in the middle of \(button)")
                 }
             }
+            if change != .queued, let button = buttons.first {
+                for microphone in page.quiet(before: button) {
+                    let beside = (ComposerMetrics.target - ComposerMetrics.buttonSize) / 2 + ComposerMetrics.target / 2
+                    #expect(
+                        abs(button.minX - microphone.midX - beside) <= 2,
+                        "frame \(frames): the microphone is at \(microphone), not beside \(button)")
+                }
+            }
             if change == .picturesSent, let picture = page.picture {
                 sawPicture = true
                 #expect(picture.maxY <= rowTop + 1, "frame \(frames): the picture is over the row: \(picture)")
@@ -147,6 +155,12 @@ private struct ComposerLayers {
             guard let fill = (layer as? CAShapeLayer)?.fillColor?.components else { return false }
             return fill.dropLast().allSatisfy { $0 > 0.9 } && layer.bounds.width < 30
         }.filter { $0.midY > button.minY && $0.midY < button.maxY && $0.minX > button.minX - 60 }
+    }
+
+    /// The symbol without a shape around it, before the button.
+    func quiet(before button: CGRect) -> [CGRect] {
+        shown { $0.contents != nil && $0.bounds.width < 30 }
+            .filter { $0.midX > button.midX - 100 && abs($0.midX - button.midX) > 3 }
     }
 
     private func shown(_ fits: (CALayer) -> Bool) -> [CGRect] {

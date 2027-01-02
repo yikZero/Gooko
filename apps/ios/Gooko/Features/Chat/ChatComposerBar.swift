@@ -304,10 +304,19 @@ public struct ChatComposerBar: View {
     /// there: without that it was put where it ends, or stayed where it began, while the card was still on its way.
     private var actions: some View {
         HStack(spacing: 0) {
-            if hasQuietMicrophone {
-                dictationButton.motionTransition(.opacity)
-            }
+            if hasQuietMicrophone { Color.clear.frame(width: ComposerMetrics.target, height: ComposerMetrics.target) }
             mainButton
+                // By the button, which stays: by the row, which gets wider with it, it came and went under the button. Behind
+                // it, for one that says a word is still wide as it comes.
+                .background(alignment: .leading) {
+                    if hasQuietMicrophone {
+                        dictationButton
+                            .motionTransition(.opacity)
+                            .offset(x: -ComposerMetrics.target)
+                            .accessibilitySortPriority(1)
+                    }
+                }
+                .geometryGroup()
         }
         .geometryGroup()
     }
@@ -457,6 +466,8 @@ public struct ChatComposerBar: View {
                 touch
             }
             .buttonStyle(style)
+            // A finger that came down on Stop does not start dictation because the turn ended before it went up.
+            .id(action)
             .disabled(action == .send(ready: false) || (action == .stop || action == .stopping) && !isConnected)
             .accessibilityLabel(mainA11y)
         }
