@@ -75,7 +75,9 @@ struct PasteableComposerTextView: UIViewRepresentable {
                 Task { @MainActor in
                     let isFocused = context.coordinator.parent.isFocused
                     guard uiView.window != nil, isFocused != uiView.isFirstResponder else { return }
-                    if isFocused { uiView.becomeFirstResponder() } else { uiView.resignFirstResponder() }
+                    _ = isFocused ? uiView.becomeFirstResponder() : uiView.resignFirstResponder()
+                    // Here and not at the next update: there may be none before the page asks for the opposite.
+                    if isFocused == uiView.isFirstResponder { context.coordinator.wasFocused = isFocused }
                 }
             }
         }

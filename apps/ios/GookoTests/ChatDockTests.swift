@@ -516,6 +516,29 @@ struct ChatDockTests {
         if jobs > 0 { try expectBarStays(lab, "up and back") }
     }
 
+    // What the field had done was noted only at its next update. Without one in between, as with nothing here but the field,
+    // it took the page's next wish for the one before it and did nothing.
+    @Test("The page asks for the keyboard, sends it away and asks again: the field does each")
+    func pageAsksAgain() async throws {
+        let wish = FocusWish()
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: OnlyTheField(wish: wish))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        func field(_ view: UIView) -> PasteableUITextView? {
+            view as? PasteableUITextView ?? view.subviews.lazy.compactMap(field).first
+        }
+        let text = try #require(field(window))
+        for up in [true, false, true] {
+            wish.isFocused = up
+            await waitUntil { text.isFirstResponder == up }
+            #expect(text.isFirstResponder == up, "asked to be \(up ? "up" : "away")")
+            // The field tells the page what it is now a moment later.
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
     // In the middle of an update of SwiftUI's, the keyboard had the page laid out without the animations of that update: the
     // composer began lower, by the height of the bar that went.
     @Test("The page asks for the keyboard itself, and sends it away: the composer goes from where it is")
@@ -620,5 +643,22 @@ struct ChatDockTests {
         await waitUntil { reader.says(L10n.t("chat.removedAssistant")) && reader.button(L10n.t("common.close")) != nil }
         let close = try #require(reader.button(L10n.t("common.close"))).accessibilityFrame
         #expect(abs(window.bounds.maxX - close.maxX - PageMetrics.margin) <= 1, "its end is at \(close.maxX)")
+    }
+}
+
+/// What a page with nothing but the field wants of the keyboard.
+@Observable
+private final class FocusWish {
+    var isFocused = false
+}
+
+private struct OnlyTheField: View {
+    @Bindable var wish: FocusWish
+
+    var body: some View {
+        let _ = wish.isFocused
+        PasteableComposerTextView(
+            text: .constant(""), isFocused: $wish.isFocused, placeholder: "", canPasteImages: false,
+            onPasteImages: { _ in })
     }
 }
