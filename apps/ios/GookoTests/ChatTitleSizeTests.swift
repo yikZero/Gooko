@@ -10,6 +10,12 @@ import UIKit
 struct ChatTitleSizeTests {
     /// Each line of the title in the bar, from above, in points.
     private func lines(of title: String, pr: Bool = false) async throws -> [CGRect] {
+        try await settled(
+            ChatHeaderTitlePill(info: pr ? Self.withPr(title) : nil, title: title, onTap: {}), Self.ink)
+    }
+
+    /// What `read` finds in a bar with this title, once two pictures in a row say the same.
+    private func settled<Found: Equatable>(_ title: some View, _ read: (Picture) -> [Found]) async throws -> [Found] {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
@@ -19,7 +25,7 @@ struct ChatTitleSizeTests {
             rootView: NavigationStack {
                 Color.white.navigationBarTitleDisplayMode(.inline).toolbar {
                     ToolbarItem(placement: .principal) {
-                        ChatHeaderTitlePill(info: pr ? Self.withPr(title) : nil, title: title, onTap: {})
+                        title
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -29,10 +35,10 @@ struct ChatTitleSizeTests {
             window.isHidden = true
             window.rootViewController = nil
         }
-        var (found, last): ([CGRect], [CGRect]) = ([], [])
+        var (found, last): ([Found], [Found]) = ([], [])
         await waitUntil {
             window.layoutIfNeeded()
-            (last, found) = (found, Self.ink(window))
+            (last, found) = (found, Self.picture(of: window).map(read) ?? [])
             return !found.isEmpty && found == last
         }
         return found
@@ -46,8 +52,16 @@ struct ChatTitleSizeTests {
             pr: ConversationPrSummary(number: 128, url: "https://github.com/acme/app/pull/128"), doneAt: nil)
     }
 
-    private static func ink(_ window: UIWindow) -> [CGRect] {
-        let scale: CGFloat = 3
+    /// The bar in grays, `scale` pixels to a point.
+    private struct Picture {
+        let width: Int
+        let height: Int
+        let pixels: [UInt8]
+    }
+
+    private static let scale: CGFloat = 3
+
+    private static func picture(of window: UIWindow) -> Picture? {
         let (width, height) = (Int(window.bounds.width * scale), Int(140 * scale))
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
@@ -59,12 +73,16 @@ struct ChatTitleSizeTests {
             let context = CGContext(
                 data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
                 space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
-        else { return [] }
+        else { return nil }
         context.draw(drawn, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return Picture(width: width, height: height, pixels: pixels)
+    }
+
+    private static func ink(_ picture: Picture) -> [CGRect] {
         var found: [CGRect] = []
-        for y in 0..<height {
+        for y in 0..<picture.height {
             // The edge of the glass is lighter than any letter.
-            let inked = (0..<width).filter { pixels[y * width + $0] < 130 }
+            let inked = (0..<picture.width).filter { picture.pixels[y * picture.width + $0] < 130 }
             guard let left = inked.first, let right = inked.last else { continue }
             let row = CGRect(
                 x: CGFloat(left) / scale, y: CGFloat(y) / scale, width: CGFloat(right + 1 - left) / scale,
@@ -76,6 +94,24 @@ struct ChatTitleSizeTests {
             }
         }
         return found
+    }
+
+    /// A finger makes the glass larger, and what is drawn over it stays as it was: a second edge inside the first.
+    @Test("A title has no edge but that of its glass")
+    func oneEdge() async throws {
+        // The right half, from top to bottom, once there is glass in it: the words are in the left half.
+        func half(_ picture: Picture) -> [UInt8] {
+            let pixels = (0..<picture.height).flatMap { y in
+                picture.pixels[(y * picture.width + picture.width / 2)..<((y + 1) * picture.width)]
+            }
+            return pixels.contains { $0 < 250 } ? pixels : []
+        }
+        let title = try await settled(ChatHeaderTitlePill(info: nil, title: "Build", onTap: {}), half)
+        let glass = try await settled(
+            Color.clear.frame(width: 402 - 2 * 16, height: 44).glassEffect(.regular.interactive(), in: .capsule), half)
+        try #require(!glass.isEmpty && title.count == glass.count)
+        let most = zip(title, glass).map { abs(Int($0) - Int($1)) }.max() ?? 0
+        #expect(most < 4, "\(most) of 255 apart")
     }
 
     /// Where words begin: the glass of a title alone in its bar is 16 from the side of the screen, and they are 16 inside.

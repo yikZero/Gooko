@@ -220,6 +220,11 @@ page:
   cannot be used. Glass that is `.interactive()` answers the finger itself, and a `Menu` does too. In a chat what shows
   dims, not all that a finger can hit: a file's chip, the words and the chevron of a line. A finger that begins to scroll
   lets go of it.
+- Glass that is tapped has no outline drawn over it: it grows under a finger and the outline does not, leaving it as a
+  second edge inside. Its own edge is enough, in the light and the dark. The glass goes around the button
+  (`.buttonStyle(.plain).glassEffect(.regular.interactive(), in:)`), so that a press dims the words and not the glass, as in
+  the system's buttons. It stays in the label only where a finger hits more than the glass, as around the pill of
+  background work.
 
 **A card that asks** (`DecisionSheetView`). One question with one answer is answered by the tap on it, with nothing to
 submit after: a second tap would confirm nothing that the first did not say.
