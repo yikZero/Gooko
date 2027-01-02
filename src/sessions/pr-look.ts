@@ -141,8 +141,12 @@ export class PrLook {
   /** Resolves once it is `sure`, or GitHub did not answer a look that could have made it so. */
   async surely(id: string): Promise<void> {
     if (this.sure(id)) return;
-    const wait = this.#of(id).turnAt + AFTER_TURN_MS - this.#now();
-    if (wait > 0) await sleep(wait, undefined, { ref: false });
+    const session = this.#of(id);
+    const wait = session.turnAt + AFTER_TURN_MS - this.#now();
+    // A timer may be a moment early.
+    if (wait > 0) await sleep(wait + 10, undefined, { ref: false });
+    // One begun too soon to count is not joined.
+    if (session.going && session.going.since < session.turnAt + AFTER_TURN_MS) await session.going.done;
     if (!this.#stopped && !this.sure(id)) await this.look(id);
   }
 

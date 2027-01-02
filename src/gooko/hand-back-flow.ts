@@ -10,6 +10,7 @@ import { sessionWorktreeList } from "../sessions/lifecycle.ts";
 import type { PrFollower } from "../sessions/pr-follow.ts";
 import type { PrLook } from "../sessions/pr-look.ts";
 import type { ConversationRow, NotePriority, Store } from "../store.ts";
+import type { HandBack } from "../tasks/hand-backs.ts";
 import type { TaskWatch } from "../tasks/watch.ts";
 import { lastAssistantFromEntries } from "./helpers.ts";
 
@@ -30,7 +31,7 @@ export class HandBackFlow {
   readonly #deps: HandBackFlowDeps;
   readonly #checks: ChecksWatch;
   /** Sessions that take up what is on their pull request while their assistant waits, with the notes of what they had done: out of date now. */
-  readonly #fixing = new Map<string, readonly number[]>();
+  readonly #fixing = new Map<string, { readonly row: HandBack; readonly notes: readonly number[] }>();
 
   constructor(deps: HandBackFlowDeps) {
     this.#deps = deps;
@@ -69,7 +70,9 @@ export class HandBackFlow {
 
   /** The tasks an assistant is not to be woken for yet. */
   held(assistant: string): string[] {
-    return this.#deps.tasks.handBacks.waiting(assistant);
+    const { store, tasks } = this.#deps;
+    const fixing = [...this.#fixing.keys()].filter((id) => store.conversation(id)?.ownerConversation === assistant);
+    return [...tasks.handBacks.waiting(assistant), ...fixing];
   }
 
   /** The result of a session's run is its assistant's to look at. `holds`: with that of its pull request's checks, if some run. */
@@ -99,23 +102,25 @@ export class HandBackFlow {
    */
   fixes(id: string, taken: boolean): void {
     const { store, tasks } = this.#deps;
-    const row = store.conversation(id);
-    const before = this.#fixing.get(id);
-    if (!row || (taken ? !tasks.handBacks.held(id) : !before)) return;
     if (taken) {
-      const notes = store.claimNotes(row.ownerConversation, undefined, false).filter((note) => note.subject === id && note.priority === "action");
-      const ids = notes.map((note) => note.id);
-      this.#fixing.set(id, ids);
-      store.setNotePriority(ids, "info");
+      const row = tasks.handBacks.held(id);
+      if (!row) return;
+      const waiting = store.claimNotes(row.assistant, undefined, false).filter((note) => note.subject === id && note.priority === "action");
+      const notes = waiting.map((note) => note.id);
+      this.#fixing.set(id, { row, notes });
+      // Written down too: after a restart it still wakes nobody.
+      store.setNotePriority(notes, "info");
       store.setFollowUp(id, true);
       return;
     }
+    const before = this.#fixing.get(id);
+    if (!before) return;
     this.#fixing.delete(id);
-    store.setNotePriority(before ?? [], "action");
+    store.setNotePriority(before.notes, "action");
     store.setFollowUp(id, false);
-    // Its turn had begun, which took the task off its assistant.
-    if (!tasks.handBacks.held(id)) this.handBack(row, false);
-    if (!this.held(row.ownerConversation).includes(id)) this.#deps.wake(row.ownerConversation, id);
+    // Its turn may have begun, which took the task off its assistant.
+    tasks.handBacks.restore(before.row);
+    if (before.row.until === null && before.notes.length) this.#deps.wake(before.row.assistant, id);
   }
 
   /** An assistant's turn ended: the tasks it looked at go on to their person, unless it said otherwise. */

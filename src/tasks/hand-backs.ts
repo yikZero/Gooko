@@ -81,6 +81,8 @@ export interface Looked {
 
 export class HandBacks {
   readonly #deps: HandBacksDeps;
+  /** What a turn that is over had read, until its end is settled: no later turn's. By the `at` of its row then. */
+  readonly #settling = new Map<string, number>();
 
   constructor(deps: HandBacksDeps) {
     this.#deps = deps;
@@ -89,6 +91,12 @@ export class HandBacks {
   /** `handTo`, of a session that just stopped. */
   hand(task: string, assistant: string, todo: string | null, holds: boolean): void {
     handTo(this.#deps.rows, task, assistant, this.#deps.now(), { holds, todo });
+    this.#deps.changed();
+  }
+
+  /** As it stood: what its session went on with did not begin. */
+  restore(row: HandBack): void {
+    this.#deps.rows.set(row);
     this.#deps.changed();
   }
 
@@ -140,16 +148,24 @@ export class HandBacks {
   /** What the assistant's turn that ends now has read: asked before anything is waited for, as its next turn may read more. */
   looked(assistant: string): Looked {
     const { rows, now, unread, awaitsJob } = this.#deps;
-    const read = rows.all().filter((row) => row.assistant === assistant && !row.over && row.until === null && !unread(assistant, row.task));
+    const read = rows
+      .all()
+      .filter(
+        (row) => row.assistant === assistant && !row.over && row.until === null && !unread(assistant, row.task) && this.#settling.get(row.task) !== row.at,
+      );
     // However long it looked, what its end comes to is not late.
     const its = read.map((row) => ({ ...row, at: now() }));
-    for (const row of its) rows.set(row);
+    for (const row of its) {
+      rows.set(row);
+      this.#settling.set(row.task, row.at);
+    }
     return { rows: its, goesOn: awaitsJob(assistant) };
   }
 
   /** That turn is over, and how its tasks' pull requests stand was read since. `failed`: it broke off; `stopped`: by its person. */
   turnEnded({ rows, goesOn }: Looked, how: "done" | "failed" | "stopped"): void {
     for (const before of rows) {
+      if (this.#settling.get(before.task) === before.at) this.#settling.delete(before.task);
       const row = this.held(before.task);
       // Meanwhile taken up, written on, or handed over anew: a later turn's to end.
       if (row?.assistant !== before.assistant || row.at !== before.at || row.until !== null) continue;

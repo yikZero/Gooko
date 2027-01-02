@@ -204,6 +204,10 @@ function setup(t: TestContext, name: string) {
       live.source.noteArrived(TEST_MAIN);
     },
     personWrites: (id: string) => list(id, true),
+    stops: (id: string) => {
+      list(id, false);
+      look();
+    },
     fixes: (id: string, taken = true) => live.flow.fixes(id, taken),
     offline: (is: boolean) => {
       answers = !is;
@@ -536,6 +540,20 @@ test("the next turn begins before GitHub answered: each turn's end decides of wh
   assert.match(h.woken() ?? "", /s2/);
   await broke();
   assert.deepEqual([h.at(first), h.at(second)], ["yours: 看 1", `${WITH_MOKO} (turns)`]);
+  // A turn about something else, over sooner, decides nothing of what the one before read.
+  await h.ends();
+  const cut = h.session("s4");
+  await h.works(cut, { todo: "看 4" });
+  h.woken();
+  const cutOff = h.endsSlowly({ exited: true });
+  h.personWrites(TEST_MAIN);
+  await h.ends();
+  assert.equal(h.at(cut), WITH_MOKO);
+  await cutOff();
+  assert.deepEqual([h.at(cut), h.sent.at(-1)?.body], ["yours: 看 4", "等你查看：看 4"]);
+
+  await h.works(second, { todo: "看 2" });
+  h.woken();
   const done = h.endsSlowly();
   await h.later(MIN);
   await h.works(second, { todo: "再看 2" });
@@ -543,7 +561,7 @@ test("the next turn begins before GitHub answered: each turn's end decides of wh
   await done();
   assert.equal(h.at(second), `${WITH_MOKO} (turns)`, "the turn before had read what stood then");
   await h.ends();
-  assert.deepEqual([h.at(second), h.sent.length], ["yours: 再看 2", 1]);
+  assert.deepEqual([h.at(second), h.sent.length], ["yours: 再看 2", 2]);
 });
 
 test("a pull request followed by itself, just opened and failing: only its session is told", async (t) => {
@@ -559,7 +577,10 @@ test("a pull request followed by itself, just opened and failing: only its sessi
   h.personWrites(id);
   h.look();
   h.fixes(id, false);
-  assert.match(h.woken() ?? "", /s1/);
+  h.stops(id);
+  assert.deepEqual([h.woken(), h.at(id)], [undefined, CHECKS]);
+  await h.later(HOLD_MS);
+  assert.match(h.woken() ?? "", /s1[\s\S]*Its session is told of this/);
 });
 
 test("checks that fail after more than an hour are still the session's to fix first", async (t) => {

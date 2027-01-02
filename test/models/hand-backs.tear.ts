@@ -25,6 +25,7 @@ type Act =
   | { op: "assistant_ends"; how: "done" | "failed" | "stopped"; job: boolean }
   | { op: "github_answers" }
   | { op: "assistant_goes_on" }
+  | { op: "person_asks" }
   | { op: "minutes"; n: number }
   | { op: "restart" }
   | { op: "all_quiet" };
@@ -59,7 +60,10 @@ class World {
   works = false;
   results = 0;
   /** Ends of its turns that wait for GitHub: what a restart forgets. */
-  ends: { readonly looked: Looked; readonly how: "done" | "failed" | "stopped" }[] = [];
+  ends: { readonly looked: Looked; readonly how: "done" | "failed" | "stopped"; readonly read: ReadonlyMap<Task, number> }[] = [];
+  /** What the turn that goes on has read, by how often each task had changed hands by then. */
+  read = new Map<Task, number>();
+  readonly moves = { t1: 0, t2: 0 };
   /** A command of its own starts its next turn. */
   job = false;
   readonly handed = new Map<string, number>();
@@ -123,6 +127,8 @@ class World {
     for (const id of given) {
       const task = this.tasks[id];
       task.note = false;
+      this.moves[id] += 1;
+      this.read.set(id, this.moves[id]);
       const row = this.rows.get(id);
       if (row && !row.over) this.rows.set(id, { ...row, at: this.now, until: null });
       if (task.checks.kind === "over") task.told = task.checks.result;
@@ -131,6 +137,9 @@ class World {
   }
 
   step(act: Act): void {
+    // No two things a turn apart share a millisecond.
+    this.now += 1;
+    if ("task" in act) this.moves[act.task] += 1;
     switch (act.op) {
       case "session_works":
         Object.assign(this.tasks[act.task], { running: true, line: undefined });
@@ -164,13 +173,24 @@ class World {
         this.works = false;
         if (act.how === "failed" && this.#bug === BUG) return;
         this.job = act.job;
-        this.ends.push({ looked: this.handBacks.looked(ASSISTANT), how: act.how });
+        this.ends.push({ looked: this.handBacks.looked(ASSISTANT), how: act.how, read: this.read });
+        this.read = new Map();
         return;
       case "github_answers": {
         const end = this.ends.shift();
-        if (end) this.handBacks.turnEnded(end.looked, end.how);
+        if (!end) return;
+        const still = [...end.read].filter(([task, move]) => this.moves[task] === move && this.handBacks.held(task));
+        this.handBacks.turnEnded(end.looked, end.how);
+        // What a turn read goes by how that turn ended, whichever others ran meanwhile.
+        for (const [task] of still) {
+          if (this.rows.has(task) === (end.how === "done")) continue;
+          this.broken ??= `${task} was read by a turn that was ${end.how}, and went on as if not`;
+        }
         return;
       }
+      case "person_asks":
+        this.works = true;
+        return;
       case "assistant_goes_on":
         this.job = false;
         this.works = true;
@@ -178,6 +198,8 @@ class World {
       case "minutes":
         for (let i = 0; i < act.n; i += 1) {
           this.now += MIN;
+          // GitHub is not waited for longer than that.
+          while (this.ends.length) this.step({ op: "github_answers" });
           for (const task of TASKS) this.handBacks.checksRead(task);
           // Planted: nothing looks after one whose assistant broke off.
           if (this.#bug !== BUG) this.handBacks.tick();
@@ -188,6 +210,7 @@ class World {
         this.works = false;
         this.job = false;
         this.ends = [];
+        this.read = new Map();
         this.handBacks = this.#open();
         // The first look of the server that starts.
         if (this.#bug !== BUG) this.handBacks.tick();
@@ -261,6 +284,7 @@ export default test<Act, { step: number }, { world: typeof world }>({
       choice<Act>({ op: "restart" }, 1),
     ];
     if (snap.ends) out.push(choice<Act>({ op: "github_answers" }, 5));
+    if (!snap.assistantWorks && !snap.goesOn) out.push(choice<Act>({ op: "person_asks" }, 2));
     if (snap.goesOn) out.push(choice<Act>({ op: "assistant_goes_on" }, 3));
     if (snap.canWake) out.push(choice<Act>({ op: "assistant_wakes" }, 6));
     if (snap.assistantWorks) {
