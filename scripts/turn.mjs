@@ -119,9 +119,10 @@ export async function inTurn([command, ...args], lock = LOCK) {
   const release = process.platform === "darwin" && !process.env[HAS_TURN] ? await takeTurn(lock) : undefined;
   try {
     return await new Promise((resolve, reject) => {
-      const child = spawn(command, args, { stdio: "inherit", env: { ...process.env, [HAS_TURN]: "1" } });
-      // The turn is held until the command has ended, also when only this process is told to stop.
+      // The turn is held until the command has ended, also when only this process is told to stop. From before the
+      // command starts: one told in between would end at once, and leave the command running without a turn.
       for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
+      const child = spawn(command, args, { stdio: "inherit", env: { ...process.env, [HAS_TURN]: "1" } });
       child.on("error", reject);
       child.on("exit", (code, signal) => resolve(code ?? 128 + constants.signals[signal]));
     });
