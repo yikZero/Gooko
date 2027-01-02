@@ -489,11 +489,16 @@ struct ChatDockTests {
     // as when a message is sent, it was there in one frame. The messages still on their way showed under the composer.
     @Test(
         "A message is sent with the keyboard up: nothing shows under the composer on its way down",
-        arguments: [0, -1500])
-    func sends(readingAt dy: CGFloat) async throws {
+        arguments: [0, -1500], [false, true])
+    func sends(readingAt dy: CGFloat, isSlow: Bool) async throws {
         let lab = try await DockLab(jobs: 0)
         defer { lab.close() }
         await lab.rest(typing: true)
+        // The page is laid out long after the keyboard has said how it goes.
+        let slow = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: nil
+        ) { _ in if isSlow { Thread.sleep(forTimeInterval: 0.3) } }
+        defer { NotificationCenter.default.removeObserver(slow) }
         if dy != 0 { lab.scroll(by: dy) }
         try await lab.send("And the other page?")
         lab.pass(40)

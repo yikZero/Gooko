@@ -169,9 +169,9 @@ public struct ChatView: View {
         guard safeFrame.width > 0, listFrame.height > 0, dockHeights.composer > 0, dockHeights.bottom > 0 else {
             return ChatListCover()
         }
+        let keyboard = max(0, listFrame.maxY - dockHeights.bottom)
         return ChatListCover(
-            top: max(0, safeFrame.minY - listFrame.minY),
-            bottom: max(0, listFrame.maxY - dockHeights.bottom) + dockHeights.dock,
+            top: max(0, safeFrame.minY - listFrame.minY), bottom: keyboard + dockHeights.dock, keyboard: keyboard,
             bars: dockHeights.bars, written: dockHeights.written)
     }
 

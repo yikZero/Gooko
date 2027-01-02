@@ -518,7 +518,8 @@ final class ChatLab {
             NSSelectorFromString("keyboardWillChangeFrame:"),
             with: Notification(name: UIResponder.keyboardWillChangeFrameNotification, userInfo: slide))
         controller.setInsets(
-            top: top ?? cv.contentInset.top - 16, bottom: bottomInset + bar + written, bars: bar, written: written)
+            top: top ?? cv.contentInset.top - 16, bottom: bottomInset + bar + written, keyboard: bottomInset,
+            bars: bar, written: written)
         sampleIfRecording()
     }
 

@@ -133,7 +133,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private var lastStatus: ConnectionStatus?
     private weak var previousPopGestureDelegate: (any UIGestureRecognizerDelegate)?
     private weak var previousContentPopGestureDelegate: (any UIGestureRecognizerDelegate)?
-    private var lastKeyboardAnim: (duration: TimeInterval, options: UIView.AnimationOptions, at: CFTimeInterval)?
+    private var lastKeyboardAnim: (duration: TimeInterval, options: UIView.AnimationOptions)?
 
     private typealias LayoutKey = ChatLayoutKey
     func preparedLayout(_ row: String) -> ChatRowLayout? { prepared[row]?.layout }
@@ -200,7 +200,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         let options = UIView.AnimationOptions(rawValue: rawCurve << 16).union([
             .beginFromCurrentState, .allowUserInteraction,
         ])
-        lastKeyboardAnim = (duration: duration, options: options, at: CACurrentMediaTime())
+        lastKeyboardAnim = (duration: duration, options: options)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -291,9 +291,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     }
 
     /// What covers the list now (`ChatListCover`).
-    func setInsets(top: CGFloat, bottom: CGFloat, bars: CGFloat = 0, written: CGFloat = 0) {
+    func setInsets(
+        top: CGFloat, bottom: CGFloat, keyboard: CGFloat = 0, bars: CGFloat = 0, written: CGFloat = 0
+    ) {
         let before = insets
-        insets = ChatListCover(top: top, bottom: bottom, bars: bars, written: written)
+        insets = ChatListCover(top: top, bottom: bottom, keyboard: keyboard, bars: bars, written: written)
         // The keyboard steps aside for a message's menu and comes back after it: the list waits for that.
         if menuOpen { return motion(from: before, to: insets).animate { self.layoutBlurs() } }
         let animated = insetsMeasured
@@ -312,7 +314,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             // The finger that drags the keyboard away has the composer with it in every frame.
             guard !collectionView.isTracking else { return .atOnce }
             // In step with the actual keyboard curve.
-            let kb = lastKeyboardAnim.flatMap { CACurrentMediaTime() - $0.at < 0.25 ? $0 : nil }
+            let kb = cover.isTaken(from: before) ? lastKeyboardAnim : nil
             return .slide(
                 duration: kb?.duration ?? 0.25,
                 options: kb?.options ?? [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction])
@@ -1118,7 +1120,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // Who follows does so again first: a bar that went under the menu then moves the messages as at any other time.
         let selects = textSelection.isActive || textSelection.isOpening
         if !selects { holdStill(false, resume: resume) }
-        setInsets(top: insets.top, bottom: insets.bottom, bars: insets.bars, written: insets.written)
+        setInsets(
+            top: insets.top, bottom: insets.bottom, keyboard: insets.keyboard, bars: insets.bars,
+            written: insets.written)
         if textSelection.isActive { return textSelection.menuEnded() }
         if selects { holdStill(false) }
     }

@@ -8,6 +8,8 @@ struct ChatListCover: Equatable {
     var top: CGFloat = 0
     /// Everything at the bottom: the app's bar, the composer, what stands over it, the keyboard.
     var bottom: CGFloat = 0
+    /// Of `bottom`, what is under the composer: the keyboard, or the app's bar.
+    var keyboard: CGFloat = 0
     /// Of `bottom`, what stands over the composer: a command that runs, the queue, a card. It comes and goes by itself.
     var bars: CGFloat = 0
     /// Of `bottom`, the text being written.
@@ -22,6 +24,9 @@ struct ChatListCover: Equatable {
         /// The keyboard, the composer, or many lines pasted or cleared: on the system's curve.
         case slide
     }
+
+    /// The keyboard is what moves it, so it goes by the keyboard's curve, however long ago that was told.
+    func isTaken(from before: ChatListCover) -> Bool { abs(keyboard - before.keyboard) > 0.5 }
 
     @MainActor func move(from before: ChatListCover) -> Move {
         let composer = bottom - bars - written - (before.bottom - before.bars - before.written)

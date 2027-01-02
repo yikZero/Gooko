@@ -60,7 +60,8 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.onShown = { [onShown] in DispatchQueue.main.async(execute: onShown) }
         controller.bubbleTone = bubbleTone
         controller.mentionTargets = mentions
-        controller.setInsets(top: cover.top, bottom: cover.bottom, bars: cover.bars, written: cover.written)
+        controller.setInsets(
+            top: cover.top, bottom: cover.bottom, keyboard: cover.keyboard, bars: cover.bars, written: cover.written)
         return controller
     }
 
@@ -73,7 +74,8 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         wire(controller, coordinator: context.coordinator)
         controller.bubbleTone = bubbleTone
         controller.mentionTargets = mentions
-        controller.setInsets(top: cover.top, bottom: cover.bottom, bars: cover.bars, written: cover.written)
+        controller.setInsets(
+            top: cover.top, bottom: cover.bottom, keyboard: cover.keyboard, bars: cover.bars, written: cover.written)
         let currentLang = AppLanguage.shared.resolved
         if context.coordinator.language != currentLang {
             context.coordinator.language = currentLang
