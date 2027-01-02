@@ -64,10 +64,12 @@ private struct ChatStepRow: View {
             }
             Spacer(minLength: 0)
             if !isStatusBelow, let status {
-                Text(status)
-                    .font(GookoFont.bodyDigits)
-                    .foregroundStyle(.muted)
-                    .layoutPriority(1)
+                // In the middle of the row with the arrow, on the baseline a name of one line has there.
+                ZStack(alignment: Alignment(horizontal: .trailing, vertical: .firstTextBaseline)) {
+                    Text(verbatim: " ").font(GookoFont.body).accessibilityHidden(true)
+                    Text(status).font(GookoFont.secondaryDigits).foregroundStyle(.muted)
+                }
+                .layoutPriority(1)
             }
         }
         .frame(minHeight: 28)
@@ -88,8 +90,6 @@ private struct ChatStepRow: View {
 private struct ChatStepDetail: View {
     let step: ChatStep
     let appState: AppState
-    /// A log's lines are long: a size smaller than code, as in the background commands, more of them stay whole.
-    private static let outputFont = GookoFont.metaMono
 
     var body: some View {
         ScrollView {
@@ -160,9 +160,9 @@ private struct ChatStepDetail: View {
         if let output = tool.output {
             let lines = output.trimmingCharacters(in: .newlines)
                 .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).count
-            ChatStepPart(title: L10n.plural("process.outputLines", count: lines), code: output, font: Self.outputFont)
+            ChatStepPart(title: L10n.plural("process.outputLines", count: lines), code: output)
         } else if tool.isRunning, let tail = tool.detail?.tail, !tail.isEmpty {
-            ChatStepPart(title: L10n.t("jobs.output"), code: tail, font: Self.outputFont)
+            ChatStepPart(title: L10n.t("jobs.output"), code: tail)
         }
     }
 }
@@ -279,21 +279,21 @@ private struct ChatStepPart<Content: View>: View {
 }
 
 extension ChatStepPart where Content == ChatStepCode {
-    init(title: String, about: String = "", code: String, font: Font = GookoFont.secondaryMono) {
+    init(title: String, about: String = "", code: String) {
         self.init(title: title, about: about, copies: code, contentMargin: PageMetrics.sheetBlockMargin) {
-            ChatStepCode(code: code, font: font)
+            ChatStepCode(code: code)
         }
     }
 }
 
-/// A command, its arguments or what it printed, on the ground of code in a chat.
+/// A command, its arguments or what it printed, on the ground of code in a chat. Its lines are long: a size smaller than
+/// there, more of them stay whole.
 struct ChatStepCode: View {
     let code: String
-    let font: Font
 
     var body: some View {
         Text(code)
-            .font(font)
+            .font(GookoFont.metaMono)
             .foregroundStyle(.primary)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -367,6 +367,7 @@ private struct AtMost: Layout {
     }
 }
 
+/// Quieter than what the agent says, its emphasis and its code too.
 private struct ThoughtText: View {
     let text: String
     /// Made anew when the person changes the size of text.
@@ -374,7 +375,7 @@ private struct ThoughtText: View {
 
     var body: some View {
         Text(words)
-            .foregroundStyle(.primary)
+            .foregroundStyle(.muted)
             .textSelection(.enabled)
             .id(typeSize)
     }
@@ -401,9 +402,9 @@ private struct ChatNestedCallRow: View {
                     .foregroundStyle(.primary)
                 Spacer(minLength: 0)
                 if call.status == .unfinished {
-                    Text(L10n.t("process.unfinished")).font(GookoFont.meta).foregroundStyle(.muted)
+                    Text(L10n.t("process.unfinished")).font(GookoFont.secondary).foregroundStyle(.muted)
                 } else if let took = call.durationMs.flatMap(ProcessLive.formatStepDuration) {
-                    Text(took).font(GookoFont.metaDigits).foregroundStyle(.muted)
+                    Text(took).font(GookoFont.secondaryDigits).foregroundStyle(.muted)
                 }
             }
             if let summary = call.summary {

@@ -8,7 +8,8 @@ import { type AgentMessage, entryDraft, type NewEntry, type Transcript } from ".
 
 export const ctx = BACKGROUND_CONTEXT;
 
-export type CustomMessage = Extract<AgentMessage, { role: "custom" }>;
+/** `begins`: it is not read in a turn, but answered in one of its own. */
+export type CustomMessage = Extract<AgentMessage, { role: "custom" }> & { readonly begins?: true };
 export type StreamCall = Parameters<AgentSessionServices["modelRuntime"]["streamSimple"]>;
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

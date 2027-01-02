@@ -158,9 +158,11 @@ function handle(command) {
         entry("user", command.message, id);
       }
       if (command.message.includes("as it ends")) {
+        // As the agent has it: no `agent_settled` while a message waits. The run goes on with it.
         reply({ disposition: "queued" });
+        write({ type: "agent_end", messages: [] });
         const { id } = queue.pop();
-        settle();
+        keepQueue();
         write({ type: "queue_update", waiting: waiting(), taken: id });
         startCompaction();
         return setTimeout(() => {

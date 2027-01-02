@@ -113,8 +113,8 @@ test("Stop answers with the person's own messages that were still waiting, so th
   }
 });
 
-test("a message that came as a run ended shows, and the conversation goes on, until the next run has stored it", async () => {
-  const { host, store, frames } = fakeHost("host-between-runs");
+test("a message that came as a run ended shows, and the conversation goes on, until it is stored", async () => {
+  const { host, store, frames } = fakeHost("host-as-a-run-ends");
   try {
     await host.command("k1", "c1", { type: "prompt", message: "hold" });
     await until(() => host.isRunning("c1"), "the run to start");
@@ -124,11 +124,14 @@ test("a message that came as a run ended shows, and the conversation goes on, un
       const snapshot = host.snapshot("c1");
       if (snapshot.t !== "snapshot") return false;
       if (snapshot.entries.some((entry) => entry.kind === "user" && entry.text === "hold, as it ends")) return true;
-      const compacts = nows(frames).some((now) => now?.is === "organizing");
-      if (compacts) seen.push({ shown: queueFrames(frames).at(-1)?.length ?? 0, runs: host.isRunning("c1") });
+      seen.push({ shown: queueFrames(frames).at(-1)?.length ?? 0, runs: host.isRunning("c1") });
       return false;
     }, "it to be stored");
-    assert.ok(seen.length > 5, "there is a compaction in between");
+    assert.ok(
+      nows(frames).some((now) => now?.is === "organizing"),
+      "there is a compaction in between",
+    );
+    assert.ok(seen.length > 5);
     assert.deepEqual(
       seen.filter(({ shown, runs }) => shown !== 1 || !runs),
       [],

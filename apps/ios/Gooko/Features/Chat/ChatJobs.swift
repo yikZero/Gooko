@@ -10,6 +10,9 @@ struct ChatJobsPill: View {
     let name: String?
     @Binding var showJobs: Bool
 
+    static let spinnerGap: CGFloat = 6
+    private static let reach = (44 - GookoButton.pillMinHeight) / 2
+
     private var label: String {
         if running == 1, let name { return name }
         return running > 0 ? L10n.plural("jobs.running", count: running) : L10n.t("jobs.title")
@@ -19,23 +22,23 @@ struct ChatJobsPill: View {
         Button {
             showJobs = true
         } label: {
-            HStack(spacing: 7) {
-                // The gray that `.secondary` beside it has on glass.
-                if running > 0 { RunningSpinner(color: .label.withAlphaComponent(0.4)) }
+            HStack(spacing: Self.spinnerGap) {
+                if running > 0 { RunningSpinner() }
                 Text(label)
                     .lineLimit(1)
                     .font(GookoFont.secondaryMedium)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.muted)
                     .contentTransition(.numericText())
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, ComposerMetrics.wordsInset)
             .frame(minHeight: GookoButton.pillMinHeight)
             .glassEffect(.regular.interactive(), in: .capsule)
-            .frame(minHeight: 44)
+            // To the finger it is 44 high, and takes no room for that.
+            .padding(.vertical, Self.reach)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.vertical, -7)
+        .padding(.vertical, -Self.reach)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, PageMetrics.margin)
         .motionTransition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomLeading)))
@@ -192,7 +195,7 @@ private struct ChatJobDetail: View {
     var body: some View {
         GookoForm {
             Section {
-                ChatStepCode(code: job.command, font: GookoFont.metaMono).sheetBlockRow()
+                ChatStepCode(code: job.command).sheetBlockRow()
             } header: {
                 HStack {
                     gookoSectionHeader(L10n.t("jobs.command"))
@@ -202,7 +205,7 @@ private struct ChatJobDetail: View {
             }
             Section {
                 if let tail = job.tail {
-                    ChatStepCode(code: tail, font: GookoFont.metaMono).sheetBlockRow()
+                    ChatStepCode(code: tail).sheetBlockRow()
                 } else {
                     Text(L10n.t("jobs.noOutput")).font(GookoFont.body).foregroundStyle(.muted)
                 }

@@ -753,7 +753,7 @@ extension ChatMarkdown {
                     runFont = UIFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
                 } else {
                     if intent.contains(.stronglyEmphasized) {
-                        runFont = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
+                        runFont = UIFont.systemFont(ofSize: font.pointSize, weight: .medium)
                     }
                     if intent.contains(.emphasized),
                         let italic = runFont.fontDescriptor.withSymbolicTraits([

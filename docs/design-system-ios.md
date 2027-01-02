@@ -30,9 +30,9 @@ distances grow with the text: between two rows as much as between two paragraphs
 set in 16, the answer 4 further from it than the rows are from each other. A line of steps is as high as a line of what was
 said, though its letters are smaller: between two of them it stands in the middle, to the eye, at every size.
 What is said is 17, all the turn says of itself 15 in one weight, and what a machine said 13 in monospace. All of
-it begins on one edge. Of a turn at work the dots stand after the words of its head, where the chevron is once it is over:
-the words stay where they are. The dot of an end has its ink where letters begin, in the middle of the capitals, and its
-words 6 after it. A time that counts has digits of one width, so what follows moves only when it gains one.
+it begins on one edge. So does the ink of a mark, the dots of work and the dot of an end, in the middle of the capitals,
+and its words come 6 after it: of a turn at work the words of the head are set in by that, and move to the edge as it is
+over and the dots go. A time that counts has digits of one width, so what follows moves only when it gains one.
 
 **The steps of a turn.** The calls between two things said are one line: one call its words, several how many of each
 kind (`ChatStepWords`): "Edited 2 files, ran 3 commands". What was changed comes first, then what was run, then what was
@@ -45,8 +45,10 @@ the command. That a command ends a process is said only there: nearly always it 
 room the second kind goes first, and what is risky stays longest; no number is cut. Calls without a kind (tasks, reminders)
 are the first by its words, and how many they are. A tap opens a sheet: one call its details (the thought before it, what it
 was given, what came back), several their list, and each call its details from there. How long a call took is said from a
-full second on; under one nothing stands in its place. In the details a long thought is cut to its first lines, so that the
-command after it is in sight. Nothing opens in the chat itself, so a command never pushes what is being read. While it
+full second on; under one nothing stands in its place. In the sheet a step's name is 17, a thought 15 and gray, its emphasis
+medium and its code in that gray too, what a machine was given or said 13 in monospace, and a time 15 and gray wherever it
+stands, at the end of a row too. In the details a long thought is cut to its first lines, so that the command after it is in
+sight. Nothing opens in the chat itself, so a command never pushes what is being read. While it
 thinks, a tap on that line opens the whole thought in a sheet: it grows there as it is written and stays once it is over,
 whatever the turn does next. What a call returned to look at (a picture it read, a screenshot) is in the details of that
 call and nowhere else, so a picture that comes in moves nothing. Two kinds show without a tap: those in the answer, and,
@@ -78,8 +80,8 @@ Every size is one of Apple's text styles and grows with Dynamic Type. Pages use 
 | Size | Style | For |
 |---|---|---|
 | 17 | `body` | messages, bubbles, prose, what is said between the steps of a turn, a row and the value at its end, a field, a button across a sheet or in its bar, what a task or a project is called |
-| 15 | `subheadline` | the line under a name, a small button and the words beside it, the head of a turn, its steps and how it ended, what a head opens, tables; code, in monospace |
-| 13 | `footnote` | a time, a hint under a group, the heading of a section; what a command printed or a provider answered, in monospace |
+| 15 | `subheadline` | the line under a name, a small button and the words beside it, the head of a turn, its steps and how it ended, what a head opens, a thought, how long a step took, tables; code, in monospace |
+| 13 | `footnote` | a time, a hint under a group, the heading of a section; a command and what it printed, what a provider answered, in monospace |
 | 12 | `caption` | a count, a tag; never prose |
 | 22, 20, 17 | `title2`, `title3`, `headline` | the first three levels of heading in a message, semibold |
 
@@ -111,8 +113,9 @@ The table of what each color is for is `design-system.md` §3. Text a person rea
 
 **Gray.** What is read second is `.muted` (`Palette.muted`), the desktop's gray: black at 56%, white at 60% in the dark. It has
 4.6:1 or more on a page, a sheet and a block of gray, where the system's `secondaryLabel` has 3.1 to 3.4 in the light. On
-glass it stays the system's `.secondary`, which takes its light from what is behind: the composer and what stands on it, the
-title of a chat, the capsules over it. While Increase Contrast is on, the system's gray is the darker, and `muted` is that.
+glass it stays the system's `.secondary`, which takes its light from what is behind: the composer and what stands in it, the
+title of a chat, the capsules over it. The queue and the pill of background work have `.muted` all the same: the messages fade
+before they get behind them, and `.secondary` was 2.9:1 there in the light and 3.2:1 in the dark. While Increase Contrast is on, the system's gray is the darker, and `muted` is that.
 
 ## 4. Spacing
 
@@ -158,6 +161,12 @@ around it.
 | 24, the queue docked over it | the card's: they are as wide as each other, one above the other |
 | 17, the quote, a staged picture or file | 24 less the 7 around them. A round button is 34 and has the same 7, so all of them end on one line and the quote is a capsule |
 | 8, a picture or a file in the queue | `Radius.small`: they stand among the words, not in a corner |
+
+**What stands over the composer** keeps its lines. Bars are 8 apart and 8 from it (`ChatDockHeights.spacing`). Their words
+begin 16 in (`ComposerMetrics.wordsInset`), where its plus is drawn, and the two buttons of a queued message stand over its
+microphone and its round button. A queued message is one line, with what there is to know of it in one gray line above, so
+the page does not jump with its length. Of several, the title gives the number and the order of the rows which is next; to
+VoiceOver each row says its place.
 
 ## 6. What a finger can hit
 

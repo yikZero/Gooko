@@ -38,8 +38,8 @@ struct QueuedQuoteLine: View {
             Image(icon: .textQuote).imageScale(.small)
             Text(quote.line).lineLimit(1)
         }
-        .font(GookoFont.badge)
-        .foregroundStyle(.secondary)
+        .font(GookoFont.meta)
+        .foregroundStyle(.muted)
         .accessibilityElement(children: .combine)
     }
 }
