@@ -16,6 +16,7 @@ import type { GookoClient, ProjectFolderDetail } from "../../client.ts";
 import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { errorText } from "../../requestError.ts";
+import { useUnsaved } from "../../unsaved.ts";
 import { settingsKeys } from "../settings/queries.ts";
 import { projectSettingsStyles } from "./project-settings.styles.ts";
 
@@ -77,6 +78,7 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
 
   const parsedCopyPatterns = useMemo(() => parsePatterns(copyFilesText), [copyFilesText]);
   const copyFilesDirty = useMemo(() => JSON.stringify(parsedCopyPatterns) !== JSON.stringify(detail.copyFiles), [detail.copyFiles, parsedCopyPatterns]);
+  useUnsaved(copyFilesDirty && !savingCopyFiles ? t("project.copyFiles") : undefined);
 
   // Asked at once on opening, then after a pause in typing.
   const rules = parsedCopyPatterns.join("\n");

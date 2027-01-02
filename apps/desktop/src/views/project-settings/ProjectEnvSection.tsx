@@ -16,6 +16,7 @@ import { settingsStyles } from "@/views/settings/settings.styles";
 import type { ProjectDetail } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { useUnsaved } from "../../unsaved.ts";
 import { projectSettingsStyles } from "./project-settings.styles.ts";
 
 interface EnvRow {
@@ -88,6 +89,7 @@ export function ProjectEnvSection({ detail, patchProject }: ProjectEnvSectionPro
     if (saved.length !== current.length) return true;
     return current.some((row, i) => row.key.trim() !== saved[i]?.[0] || row.value !== saved[i]?.[1]);
   }, [detail.env, envRows]);
+  useUnsaved(envDirty && !savingEnv ? t("project.env") : undefined);
 
   const saveEnv = async () => {
     if (!envDirty || savingEnv) return;
