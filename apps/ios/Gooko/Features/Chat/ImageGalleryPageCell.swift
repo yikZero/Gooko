@@ -232,6 +232,13 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         text.rest(showing: visible) { [weak self] in self.map { $0.isStill() && !$0.isMoving } ?? false }
     }
 
+    /// The phone was turned, and a long picture shows another part. Words that stayed would have the system's button where
+    /// it was before (iOS 27.2).
+    func turned() {
+        text.forget()
+        readText()
+    }
+
     private var isMoving: Bool {
         zoomScrollView.isDragging || zoomScrollView.isDecelerating || zoomScrollView.isZooming
             || zoomScrollView.isZoomBouncing
