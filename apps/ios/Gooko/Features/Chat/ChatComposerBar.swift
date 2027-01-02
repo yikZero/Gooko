@@ -20,14 +20,14 @@ enum ComposerMetrics {
     static let wordsInset: CGFloat = 16
     /// Of what stands there, around the same point as the card's: half of a round button.
     static let innerRadius = radius - inset
+    /// A staged picture in the tray: big enough to tell what it is; a tap opens it full screen.
+    static let thumbSize: CGFloat = 88
 }
 
 /// iOS 26 Liquid Glass chat composer: a single-row 48 pt pill (`+`, input, microphone/send/stop) that expands smoothly for
-/// multi-line text and staged attachments; native image paste via `UITextView`.
-public struct ChatComposerBar: View {
-    /// A staged picture in the tray: big enough to tell what it is; a tap opens it full screen.
-    static let thumbSize: CGFloat = 88
-
+/// multi-line text and staged attachments; native image paste via `UITextView`. What stands over it in the chat (`bars`)
+/// stands on its upper edge, wherever that is on its way.
+struct ChatComposerBar<Bars: View>: View {
     let placeholder: String
     /// The conversation's colors: its send button is an assistant's own.
     let tone: ChatBubbleTone
@@ -63,6 +63,8 @@ public struct ChatComposerBar: View {
     let dictation: Dictation
     let dictationHints: Dictation.FetchHints
     let onSaveCorrection: @MainActor (DictationCorrection) async throws -> Void
+    /// Of the dock it is in (`chatDock`).
+    let bars: Bars
 
     /// The button at the end of the row, as the finger on it came down.
     @State private var pressed: MainAction?
@@ -96,7 +98,8 @@ public struct ChatComposerBar: View {
         onPreviewImages: @escaping ([ChatGalleryItem], Int) -> Void = { _, _ in },
         dictation: Dictation,
         dictationHints: @escaping Dictation.FetchHints,
-        onSaveCorrection: @escaping @MainActor (DictationCorrection) async throws -> Void
+        onSaveCorrection: @escaping @MainActor (DictationCorrection) async throws -> Void,
+        @ViewBuilder bars: () -> Bars = { EmptyView() }
     ) {
         self.placeholder = placeholder
         self.tone = tone
@@ -124,6 +127,7 @@ public struct ChatComposerBar: View {
         self.dictation = dictation
         self.dictationHints = dictationHints
         self.onSaveCorrection = onSaveCorrection
+        self.bars = bars()
     }
 
     private var text: String { store.written(for: draft) }
@@ -150,11 +154,19 @@ public struct ChatComposerBar: View {
         isConnected && stagedAttachments.count < maxAttachments
     }
 
-    public var body: some View {
+    var body: some View {
         VStack(spacing: ChatDockHeights.spacing) {
             DictationNotice(dictation: dictation, onSave: onSaveCorrection)
             bar
         }
+        // Behind it: it grows over a bar that fades.
+        .background(alignment: .top) { bars }
+        // What animates the composer is out here, so that the bars take the same way as its edge.
+        .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
+        .animation(.snappy(duration: 0.22), value: quote)
+        .animation(.snappy(duration: 0.2), value: mainAction)
+        .animation(.snappy(duration: 0.2), value: isRunning)
+        .animation(.snappy(duration: 0.2), value: dictation.phase)
         .animation(.snappy(duration: 0.22), value: dictation.notice)
         .modifier(DictationUpkeep(dictation: dictation, text: text))
     }
@@ -185,11 +197,6 @@ public struct ChatComposerBar: View {
         .glassEffect(.regular, in: .rect(cornerRadius: ComposerMetrics.radius))
         .padding(.horizontal, PageMetrics.margin)
         .padding(.bottom, 8)
-        .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
-        .animation(.snappy(duration: 0.22), value: quote)
-        .animation(.snappy(duration: 0.2), value: mainAction)
-        .animation(.snappy(duration: 0.2), value: isRunning)
-        .animation(.snappy(duration: 0.2), value: dictation.phase)
         .sheet(isPresented: $showAttachSheet) {
             AttachSheet(staged: stagedAttachments, limit: maxAttachments) { attached in
                 onAttach(attached)
@@ -509,7 +516,7 @@ public struct ChatComposerBar: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .frame(width: Self.thumbSize, height: Self.thumbSize)
+                .frame(width: ComposerMetrics.thumbSize, height: ComposerMetrics.thumbSize)
                 .clipShape(shape)
                 .overlay {
                     if item.previewImage == nil && item.error == nil {
@@ -583,7 +590,7 @@ public struct ChatComposerBar: View {
             .buttonStyle(.pressable)
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
-        .frame(width: Self.thumbSize, height: Self.thumbSize)
+        .frame(width: ComposerMetrics.thumbSize, height: ComposerMetrics.thumbSize)
     }
 
     /// The pictures in the tray, full screen from the one tapped: the host's copy once uploaded, the tray's until then.
@@ -643,7 +650,8 @@ public struct ChatComposerBar: View {
             }
             .padding(.horizontal, 10)
             .frame(
-                minWidth: 138, maxWidth: 210, minHeight: Self.thumbSize, maxHeight: Self.thumbSize, alignment: .leading
+                minWidth: 138, maxWidth: 210, minHeight: ComposerMetrics.thumbSize,
+                maxHeight: ComposerMetrics.thumbSize, alignment: .leading
             )
             .background(Color(.secondarySystemBackground).opacity(0.85), in: shape)
             .contentShape(shape)
@@ -679,7 +687,7 @@ public struct ChatComposerBar: View {
             .buttonStyle(.pressable)
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
-        .frame(height: Self.thumbSize)
+        .frame(height: ComposerMetrics.thumbSize)
     }
 }
 

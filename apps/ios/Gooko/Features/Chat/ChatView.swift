@@ -447,7 +447,7 @@ public struct ChatView: View {
                     }
                 }
                 .animation(.snappy(duration: 0.22), value: barsOverComposer)
-            } composer: {
+            } composer: { bars in
                 Group {
                     if isReadOnly {
                         HStack(spacing: 6) {
@@ -461,6 +461,8 @@ public struct ChatView: View {
                         .frame(height: 36)
                         .glassEffect(.regular, in: .capsule)
                         .padding(.bottom, 10)
+                        .frame(maxWidth: .infinity)
+                        .background(alignment: .top) { bars }
                     } else {
                         ChatComposerBar(
                             placeholder: composerPlaceholder,
@@ -495,7 +497,8 @@ public struct ChatView: View {
                             },
                             dictation: dictation,
                             dictationHints: { await appState.dictationHints(for: conversationId) },
-                            onSaveCorrection: { try await appState.saveDictationCorrection($0) }
+                            onSaveCorrection: { try await appState.saveDictationCorrection($0) },
+                            bars: { bars }
                         )
                         .modifier(
                             SharedContentReceiver(
