@@ -32,11 +32,7 @@ struct ProjectSessionsView: View {
             if !item.parked.isEmpty {
                 Section {
                     Button {
-                        if reduceMotion {
-                            showParked.toggle()
-                        } else {
-                            withAnimation(.snappy(duration: 0.22)) { showParked.toggle() }
-                        }
+                        withAnimation(reduceMotion ? nil : GookoList.slide) { showParked.toggle() }
                     } label: {
                         HStack(spacing: GookoList.markGap) {
                             ListRowIcon(icon: .clock)
@@ -64,6 +60,7 @@ struct ProjectSessionsView: View {
                 ContentUnavailableView(L10n.t("home.project.empty"), icon: .folder1)
             }
         }
+        .slidingRows(TaskInbox.places(item.tasks + item.parked), of: appState.board.known)
         .pullToRefresh { await appState.refresh() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)

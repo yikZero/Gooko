@@ -270,55 +270,62 @@ public struct ChatView: View {
             }
             // Overlays, not rows: nothing here moves the messages.
             .overlay(alignment: .top) {
-                ZStack {
-                    if let error = viewModel.compactionError {
-                        Button {
-                            viewModel.dismissCompactionError()
-                        } label: {
-                            Label(L10n.t("chat.compactionError", error), icon: .exclamationCircle)
-                                .font(GookoFont.meta)
-                                .lineLimit(2)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                        }
-                        .buttonStyle(.pressable)
-                        .glassEffect(.regular, in: .capsule)
-                        .padding(.horizontal, PageMetrics.margin)
-                        .padding(.top, 8)
-                        .motionTransition(.move(edge: .top).combined(with: .opacity))
-                        .task(id: error) {
-                            try? await Task.sleep(for: .seconds(5))
-                            guard !Task.isCancelled else { return }
-                            viewModel.dismissCompactionError()
-                        }
-                    } else if let shown = notice ?? queueEditor.noticeMessage {
-                        ChatNoticeToast(message: shown) {
-                            if notice == shown { notice = nil }
-                            if queueEditor.noticeMessage == shown { queueEditor.noticeMessage = nil }
-                        }
-                    } else if let doneToast {
-                        Label(doneToast, icon: .checkmark1)
-                            .font(GookoFont.secondaryMedium)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
+                // One under the other: a tap can be answered while the computer is away.
+                VStack(spacing: 0) {
+                    if appState.presentedStatus != .connected {
+                        ChatConnectionNotice(status: appState.presentedStatus) { appState.reconnectNow() }
+                    }
+                    ZStack {
+                        if let error = viewModel.compactionError {
+                            Button {
+                                viewModel.dismissCompactionError()
+                            } label: {
+                                Label(L10n.t("chat.compactionError", error), icon: .exclamationCircle)
+                                    .font(GookoFont.meta)
+                                    .lineLimit(2)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                            }
+                            .buttonStyle(.pressable)
                             .glassEffect(.regular, in: .capsule)
+                            .padding(.horizontal, PageMetrics.margin)
                             .padding(.top, 8)
                             .motionTransition(.move(edge: .top).combined(with: .opacity))
-                            .task(id: doneToastNonce) {
-                                try? await Task.sleep(for: .seconds(1.3))
+                            .task(id: error) {
+                                try? await Task.sleep(for: .seconds(5))
                                 guard !Task.isCancelled else { return }
-                                withAnimation(.easeOut(duration: 0.2)) { self.doneToast = nil }
+                                viewModel.dismissCompactionError()
                             }
-                    } else if viewModel.loadingHistory && isNearTopEdge {
-                        ProgressView()
-                            .controlSize(.small)
-                            .padding(8)
-                            .glassEffect(.regular, in: .circle)
-                            .padding(.top, 8)
-                            .transition(.opacity)
+                        } else if let shown = notice ?? queueEditor.noticeMessage {
+                            ChatNoticeToast(message: shown) {
+                                if notice == shown { notice = nil }
+                                if queueEditor.noticeMessage == shown { queueEditor.noticeMessage = nil }
+                            }
+                        } else if let doneToast {
+                            Label(doneToast, icon: .checkmark1)
+                                .font(GookoFont.secondaryMedium)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .glassEffect(.regular, in: .capsule)
+                                .padding(.top, 8)
+                                .motionTransition(.move(edge: .top).combined(with: .opacity))
+                                .task(id: doneToastNonce) {
+                                    try? await Task.sleep(for: .seconds(1.3))
+                                    guard !Task.isCancelled else { return }
+                                    withAnimation(.easeOut(duration: 0.2)) { self.doneToast = nil }
+                                }
+                        } else if viewModel.loadingHistory && isNearTopEdge {
+                            ProgressView()
+                                .controlSize(.small)
+                                .padding(8)
+                                .glassEffect(.regular, in: .circle)
+                                .padding(.top, 8)
+                                .transition(.opacity)
+                        }
                     }
+                    .animation(.easeOut(duration: 0.15), value: viewModel.loadingHistory && isNearTopEdge)
                 }
-                .animation(.easeOut(duration: 0.15), value: viewModel.loadingHistory && isNearTopEdge)
+                .animation(.snappy(duration: 0.2), value: appState.presentedStatus)
             }
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
@@ -366,44 +373,10 @@ public struct ChatView: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(spacing: 6) {
-                    if let headerAssistant {
-                        ChatAssistantTitle.Overhang(name: headerAssistant.title)
-                    }
-                    if appState.presentedStatus != .connected {
-                        HStack(spacing: 10) {
-                            if appState.presentedStatus.isTerminalError {
-                                Image(icon: .exclamationTriangleFill)
-                                    .font(GookoFont.meta)
-                                    .foregroundStyle(AlertTone.unpaired.color)
-                            } else if appState.presentedStatus == .connecting {
-                                ProgressView()
-                                    .controlSize(.mini)
-                            } else {
-                                Image(icon: .wifiOff)
-                                    .font(GookoFont.badgeMedium)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text(appState.presentedStatus.displayLabel)
-                                .font(GookoFont.secondaryMedium)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            if !appState.presentedStatus.isTerminalError {
-                                PillButton(title: L10n.t("common.retry"), icon: .arrowRotateClockwise) {
-                                    appState.reconnectNow()
-                                }
-                            }
-                        }
-                        .padding(.leading, 14)
-                        .padding(.trailing, appState.presentedStatus.isTerminalError ? 14 : 6)
-                        .padding(.vertical, 6)
-                        .glassEffect(.regular, in: .capsule)
-                        .padding(.top, 6)
-                        .frame(maxWidth: .infinity)
-                        .motionTransition(.move(edge: .top).combined(with: .opacity))
-                    }
+                // Only what is there from the start: what comes and goes here would push the text being read.
+                if let headerAssistant {
+                    ChatAssistantTitle.Overhang(name: headerAssistant.title)
                 }
-                .animation(.snappy(duration: 0.2), value: appState.presentedStatus)
             }
             .chatDock($dockHeights) {
                 VStack(spacing: ChatDockHeights.spacing) {

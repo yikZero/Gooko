@@ -66,6 +66,8 @@ read it first. This is how to write them.
   | A swipe that asks before it removes its row | `AskFirstSwipeButton` (`App/Controls.swift`) |
   | A dot beside a state's words | `StatusDot` (`App/Rows.swift`); what asks for the person: `AlertDot` |
   | Pull to refresh | `.pullToRefresh`, never `.refreshable`: the system can leave its spinner over the first row (`App/PullToRefresh.swift`) |
+  | Rows that come, go or move in a list that changes by itself | `.slidingRows` (`App/Interaction.swift`) |
+  | What a search page says when nothing is found | `NothingFound` (`App/ScreenLoading.swift`) |
   | Loading, not loaded, what went wrong | `LoadingRow`, `LoadRetryRow`, `ProblemText` (`App/ScreenLoading.swift`) |
 
 - Use `GookoButton` (`apps/ios/Gooko/App/Interaction.swift`) for consistent heights: `heroMinHeight` (36pt in

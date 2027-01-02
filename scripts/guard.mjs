@@ -554,6 +554,7 @@ const IOS_GLASS_GRAY_ALLOWLIST = new Set([
   "apps/ios/Gooko/App/Interaction.swift",
   "apps/ios/Gooko/App/Palette.swift",
   "apps/ios/Gooko/Features/Chat/ChatComposerBar.swift",
+  "apps/ios/Gooko/Features/Chat/ChatConnectionNotice.swift",
   "apps/ios/Gooko/Features/Chat/ChatHeaderTitlePill.swift",
   "apps/ios/Gooko/Features/Chat/ChatQuoteBar.swift",
   "apps/ios/Gooko/Features/Chat/ChatSecretRequestCard.swift",

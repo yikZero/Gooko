@@ -166,6 +166,8 @@ enum GookoList {
     static let markGap: CGFloat = 12
     /// Above and below the words of a row with a line under it.
     static let linedPadding: CGFloat = 12
+    /// Rows that come, go or move.
+    static let slide = Animation.snappy(duration: 0.22)
     /// The system adds 22 of its own over a header.
     static let headerInsets = EdgeInsets(top: 6, leading: PageMetrics.margin, bottom: 2, trailing: PageMetrics.margin)
 }
@@ -176,6 +178,12 @@ extension View {
             .listSectionSpacing(.compact)
             .environment(\.defaultMinListRowHeight, 0)
             .environment(\.defaultMinListHeaderHeight, 0)
+    }
+
+    /// The rows of a list slide as one comes, goes or moves, like those the person opens in it. `rows`: what is listed, and
+    /// where. `page`: what makes it another list (its first rows are here, it is grouped otherwise), which is simply there.
+    func slidingRows(_ rows: some Equatable, of page: some Equatable) -> some View {
+        modifier(SlidingRows(rows: rows, page: page))
     }
 
     /// A row of a plain list. One that opens a page is a `NavigationLink`, one that does something else a `Button` in the
@@ -212,6 +220,19 @@ extension View {
             .listRowSeparator(.hidden, edges: .top)
             .listRowSeparator(.visible, edges: .bottom)
             .listRowSeparatorTint(Color(uiColor: .separator).opacity(0.5))
+    }
+}
+
+private struct SlidingRows<Rows: Equatable, Page: Equatable>: ViewModifier {
+    let rows: Rows
+    let page: Page
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        // The inner one has the last word.
+        content
+            .animation(nil, value: page)
+            .animation(reduceMotion ? nil : GookoList.slide, value: rows)
     }
 }
 
