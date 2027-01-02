@@ -3,8 +3,8 @@ import Testing
 import UIKit
 @testable import Gooko
 
-/// The full-screen viewer, on a clock the tests step: where its picture is on every frame, and that the small picture
-/// it stands for is never missing nor there twice.
+/// The full-screen viewer, in time the tests step, Core Animation's too: where its picture is on every frame, and that the
+/// small picture it stands for is never missing nor there twice.
 @MainActor
 @Suite("Image viewer", .serialized)
 struct ImageViewerTests {
@@ -33,30 +33,89 @@ struct ImageViewerTests {
             return small
         }
 
+        static func image(_ size: CGSize) -> UIImage {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: size, format: format).image { context in
+                UIColor.red.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+        }
+
         /// Opens the first of `pictures`; nil is one whose message is not on screen.
         func open(_ pictures: [SmallPicture?]) async {
-            let image = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { context in
-                UIColor.red.setFill()
-                context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
-            }
-            let items = pictures.enumerated().map { index, small in
-                ChatGalleryItem(source: .pending(path: "\(index)"), preview: image) { [weak small] in small }
-            }
-            viewer = ChatImageViewerController(appState: AppState(), items: items, initialIndex: 0, clock: clock)
+            let image = Self.image(CGSize(width: 300, height: 200))
+            await open(
+                pictures.enumerated().map { index, small in
+                    ChatGalleryItem(source: .pending(path: "\(index)"), preview: image) { [weak small] in small }
+                }, appState: AppState())
+        }
+
+        func open(_ items: [ChatGalleryItem], appState: AppState) async {
+            viewer = ChatImageViewerController(appState: appState, items: items, initialIndex: 0, clock: clock)
             viewer.setOut(from: window)
+            time = 1
+            viewer.view.layer.speed = 0
+            viewer.view.layer.timeOffset = time
             window.rootViewController?.present(viewer, animated: false)
             await waitUntil { !self.moving.isHidden }
+            CATransaction.flush()
         }
+
+        /// What the viewer's layers have for the time: it stands still between two frames.
+        private var time: CFTimeInterval = 1
 
         func advance(_ frames: Int) {
-            for _ in 0..<frames { clock.advance() }
+            // An animation begins at the time it is committed.
+            CATransaction.flush()
+            for _ in 0..<frames {
+                time += LabClock.frame
+                viewer.view.layer.speed = 0
+                viewer.view.layer.timeOffset = time
+                CATransaction.flush()
+                endWhatIsOver(in: viewer.view.layer)
+                clock.advance()
+                CATransaction.flush()
+            }
         }
 
-        func close() { _ = viewer.accessibilityPerformEscape() }
+        /// Core Animation takes an animation away at its end and says so, but not where time stands still.
+        private func endWhatIsOver(in layer: CALayer) {
+            for key in layer.animationKeys() ?? [] {
+                guard let animation = layer.animation(forKey: key), animation.isRemovedOnCompletion,
+                    animation.beginTime > 0, animation.beginTime + animation.duration <= time
+                else { continue }
+                layer.removeAnimation(forKey: key)
+            }
+            for layer in layer.sublayers ?? [] { endWhatIsOver(in: layer) }
+        }
+
+        /// The app gets nothing done for a moment, in which the screen goes on.
+        func keepBusy() {
+            viewer.view.layer.speed = 1
+            viewer.view.layer.timeOffset = time - CACurrentMediaTime()
+            CATransaction.flush()
+            Thread.sleep(forTimeInterval: 0.05)
+            // What is asked of the screen is as of the last flush.
+            CATransaction.flush()
+        }
+
+        /// On to the end of the way.
+        func land() async {
+            advance(40)
+            await waitUntil { self.isAtRest }
+        }
+
+        func close() {
+            _ = viewer.accessibilityPerformEscape()
+            CATransaction.flush()
+        }
 
         func finish() async {
-            advance(40)
-            await waitUntil { self.window.rootViewController?.presentedViewController == nil }
+            await waitUntil {
+                self.advance(10)
+                return self.window.rootViewController?.presentedViewController == nil
+            }
             window.isHidden = true
         }
 
@@ -67,7 +126,24 @@ struct ImageViewerTests {
         var isAtRest: Bool { moving.isHidden }
 
         /// Where the moving picture is on screen, whether or not a bar cuts it off.
-        var box: CGRect { moving.convert(moving.subviews[0].frame, to: nil) }
+        var box: CGRect {
+            guard let clip = moving.layer.presentation(), let box = moving.subviews[0].layer.presentation() else {
+                return .null
+            }
+            return box.frame.offsetBy(dx: clip.frame.minX, dy: clip.frame.minY)
+        }
+
+        /// The moving picture itself, and how large the screen shows all of it.
+        var picture: (image: UIImage?, shown: CGSize) {
+            let view = moving.subviews[0].subviews[0] as? UIImageView
+            return (view?.image, view?.layer.presentation()?.frame.size ?? .zero)
+        }
+
+        /// What the page has, under the moving picture or without it.
+        var page: UIImage? {
+            let pages = viewer.view.subviews.compactMap { $0 as? UICollectionView }.first
+            return (pages?.visibleCells.first as? ImageGalleryPageCell)?.currentImage
+        }
 
         func turnPage() throws {
             let pages = try #require(viewer.view.subviews.compactMap { $0 as? UICollectionView }.first)
@@ -86,7 +162,7 @@ struct ImageViewerTests {
         let small = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
         await stage.open([small])
         #expect(small.presence == 0)
-        stage.advance(40)
+        await stage.land()
         #expect(stage.isAtRest)
 
         stage.close()
@@ -116,13 +192,99 @@ struct ImageViewerTests {
         #expect(small.presence == 1)
     }
 
+    @Test("While the main thread is busy the picture goes on growing")
+    func growsWhileTheAppIsBusy() async throws {
+        let stage = try Stage()
+        let small = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
+        await stage.open([small])
+        stage.advance(2)
+        let before = stage.box
+        stage.keepBusy()
+        #expect(stage.box.width > before.width + 20, "it stood still at \(stage.box)")
+        stage.close()
+        await stage.finish()
+    }
+
+    /// A file of the host's that is on this phone already: what the viewer loads by itself.
+    private func stored(_ size: CGSize, in cache: FileCache) throws -> (source: ChatImageSource, url: URL) {
+        let id = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
+        let url = cache.blobDiskURL(for: id)
+        try Stage.image(size).jpegData(compressionQuality: 0.8)?.write(to: url)
+        let file = FileObject(
+            id: id, name: "picture.jpg", mediaType: "image/jpeg", size: 1, width: Int(size.width),
+            height: Int(size.height))
+        return (.file(file), url)
+    }
+
+    @Test("The rest of a long picture comes in on the way without squeezing it")
+    func longPictureKeepsItsShape() async throws {
+        let stage = try Stage()
+        let small = stage.add(CGRect(x: 200, y: 500, width: 100, height: 100))
+        let appState = AppState()
+        let (source, url) = try stored(CGSize(width: 800, height: 4_000), in: appState.fileCache)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let top = Stage.image(CGSize(width: 800, height: 800))
+        await stage.open([ChatGalleryItem(source: source, preview: top) { [weak small] in small }], appState: appState)
+        stage.advance(4)
+        await waitUntil { stage.picture.image?.size.height == 4_000 }
+        CATransaction.flush()
+        let shown = stage.picture.shown
+        #expect(shown.width < 380, "it is not on its way any more")
+        #expect(abs(shown.height / shown.width - 5) < 0.05, "it is \(shown)")
+        stage.close()
+        await stage.finish()
+    }
+
+    @Test("A larger copy of the picture waits until it is on its page")
+    func largerCopyWaits() async throws {
+        let stage = try Stage()
+        let small = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
+        let appState = AppState()
+        let (source, url) = try stored(CGSize(width: 1_500, height: 1_000), in: appState.fileCache)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let preview = Stage.image(CGSize(width: 300, height: 200))
+        await stage.open(
+            [ChatGalleryItem(source: source, preview: preview) { [weak small] in small }], appState: appState)
+        stage.advance(4)
+        await waitUntil { appState.fileCache.anyCachedImage(for: source.cacheKey) != nil }
+        // It is here: time enough for it to be taken.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!stage.isAtRest)
+        #expect(stage.picture.image === preview)
+        #expect(stage.page === preview)
+        await stage.land()
+        await waitUntil { stage.page?.size.width == 1_500 }
+        stage.close()
+        await stage.finish()
+    }
+
+    /// Also next to its end, where a spring's speed is a large share of a short way.
+    @Test("Let go of, it goes on as fast as the finger went before it turns back", arguments: [20, 0.01])
+    func takesOnTheFingersSpeed(dragged: CGFloat) async throws {
+        let stage = try Stage()
+        let small = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
+        await stage.open([small])
+        await stage.land()
+        stage.viewer.drag(.began, by: .zero, velocity: .zero)
+        stage.viewer.drag(.changed, by: CGPoint(x: 0, y: dragged), velocity: .zero)
+        CATransaction.flush()
+        let there = stage.box
+        stage.viewer.drag(.ended, by: CGPoint(x: 0, y: dragged), velocity: CGPoint(x: 0, y: 700))
+        stage.advance(1)
+        let moved = stage.box.midY - there.midY
+        #expect(moved > 4 && moved < 700 * LabClock.frame, "it moved by \(moved)")
+        await stage.land()
+        stage.close()
+        await stage.finish()
+    }
+
     @Test("After turning the page it closes into the picture shown then; one that is not on screen fades")
     func closesIntoTheOneShown() async throws {
         let stage = try Stage()
         let first = stage.add(CGRect(x: 20, y: 200, width: 150, height: 100))
         let second = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
         await stage.open([first, second, nil])
-        stage.advance(40)
+        await stage.land()
         try stage.turnPage()
         stage.close()
         stage.advance(5)
@@ -134,7 +296,7 @@ struct ImageViewerTests {
         let other = try Stage()
         let only = other.add(CGRect(x: 20, y: 200, width: 150, height: 100))
         await other.open([only, nil])
-        other.advance(40)
+        await other.land()
         try other.turnPage()
         other.close()
         other.advance(5)
@@ -148,7 +310,7 @@ struct ImageViewerTests {
         let first = stage.add(CGRect(x: 20, y: 200, width: 150, height: 100))
         let second = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
         await stage.open([first, second])
-        stage.advance(40)
+        await stage.land()
         stage.close()
         stage.advance(3)
         try stage.turnPage()
@@ -164,7 +326,7 @@ struct ImageViewerTests {
         let stage = try Stage()
         let small = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
         await stage.open([small])
-        stage.advance(40)
+        await stage.land()
         stage.close()
         stage.advance(3)
         #expect(small.presence == 0)
@@ -185,12 +347,12 @@ struct ImageViewerTests {
         let stage = try Stage()
         let small = stage.add(CGRect(x: 200, y: 500, width: 150, height: 100))
         await stage.open([small])
-        stage.advance(40)
+        await stage.land()
         for velocity in [CGFloat(-500), -1_200] {
             stage.viewer.drag(.began, by: .zero, velocity: .zero)
             stage.viewer.drag(.changed, by: CGPoint(x: 0, y: 160), velocity: .zero)
             stage.viewer.drag(.ended, by: CGPoint(x: 0, y: 160), velocity: CGPoint(x: 0, y: velocity))
-            stage.advance(40)
+            await stage.land()
             #expect(stage.isAtRest, "let go at \(velocity)")
         }
         stage.viewer.drag(.began, by: .zero, velocity: .zero)
@@ -209,7 +371,7 @@ struct ImageViewerTests {
         let small = stage.add(CGRect(x: 200, y: 300, width: 150, height: 100))
         await stage.open([small])
         #expect(!field.isFirstResponder)
-        stage.advance(40)
+        await stage.land()
         stage.close()
         await stage.finish()
         #expect(field.isFirstResponder)
