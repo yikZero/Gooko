@@ -525,7 +525,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     row.branch ? `When a change is done and checked, commit it on ${row.branch} before you report, unless your person said not to commit.` : undefined,
     taskSession
       ? undefined
-      : "While you work, run the checks for what you changed, and the full suite once when you are done; when something fails, fix it and rerun only what failed. Where the repository says how it is checked, do that instead. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR.",
+      : "While you work, run the checks for what you changed, and the full suite once when you are done; when something fails, fix it and rerun only what failed. Where the repository says how it is checked, do that instead. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR. Once you pushed a pull request, do not wait for its CI, unless your person asked you to see it through: Gooko reads its required checks and tells whoever the task is with.",
     opener
       ? `When you stop, end with a report for ${opener}. It sees that message and nothing before it; your person can read it here too. Aim for 1500 characters: of one over ${REPORTED_CHARS}, it gets only the beginning and the end. Start with the result, in a sentence that makes sense on its own. Then say what is not done, what you checked and what you could not, where the work is (commit, pull request, files), what you decided yourself, and what only your person can decide. When your person writes here, answer them.`
       : taskSession

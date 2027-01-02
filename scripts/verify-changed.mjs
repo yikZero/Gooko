@@ -49,6 +49,7 @@ const IOS = [
   "apps/ios/",
   "scripts/ios-format.sh",
   "scripts/ios-test.sh",
+  "scripts/ios-tests.mjs",
   "scripts/turn.mjs",
   "src/protocol.ts",
   "src/shared/file-icons.json",
@@ -176,7 +177,7 @@ export const CHECKS = [
   },
   // What a person and the model see of a whole Gooko. Up to ten minutes, so CI leaves it to Nightly.
   { id: "scenarios", paths: SCENARIO_PATHS, command: ({ files }) => [scenarioCommand(files)] },
-  { id: "tear", paths: [...STATEFUL, "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
+  { id: "tear", paths: [...STATEFUL, "src/tasks/hand-backs.ts", "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
   {
     id: "scroll",
     paths: [
@@ -358,7 +359,7 @@ function main() {
 
   const passed = runSteps(
     run.flatMap((item) => item.commands.map((command) => ({ name: command, command }))),
-    { verbose: values.verbose },
+    { verbose: values.verbose, where: true },
   );
   notVerified();
   if (!passed) process.exit(1);

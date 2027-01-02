@@ -32,9 +32,16 @@ export interface SessionFacts {
   readonly prOpen?: boolean;
   /** A follow-up about it still looks for something, and when next (none: it looks now). */
   readonly followUp?: { readonly next?: number };
-  /** Finished, and its result is on its way to the assistant that opened it (waits for the turn's other sessions). */
-  readonly handingBack?: boolean;
+  /** What stands in the way of merging its pull request (checks that failed, a conflict), where nobody else sees to it, */
+  readonly checksFailed?: string;
+  /** or where its session is about to be told. */
+  readonly checksToFix?: string;
+  /** Stopped, and its result is its assistant's to look at (src/tasks/hand-backs.ts). */
+  readonly handedBack?: HandedBack;
 }
+
+/** `checks`: the assistant gets it once its pull request's checks have a result. `looking`: it is in a turn about it now. */
+export type HandedBack = "checks" | "waits" | "looking";
 
 /** The facts of one session, before they are reduced. */
 export interface SessionSignals {
@@ -53,7 +60,9 @@ export interface SessionSignals {
   readonly checksPending?: boolean;
   readonly prOpen?: boolean;
   readonly followUp?: { readonly next?: number };
-  readonly handingBack?: boolean;
+  readonly checksFailed?: string;
+  readonly checksToFix?: string;
+  readonly handedBack?: HandedBack;
 }
 
 /**
@@ -67,7 +76,9 @@ export function sessionFacts(s: SessionSignals): SessionFacts {
     ...(s.checksPending ? { checksPending: true } : {}),
     ...(s.prOpen ? { prOpen: true } : {}),
     ...(s.followUp ? { followUp: s.followUp } : {}),
-    ...(s.handingBack ? { handingBack: true } : {}),
+    ...(s.checksFailed ? { checksFailed: s.checksFailed } : {}),
+    ...(s.checksToFix ? { checksToFix: s.checksToFix } : {}),
+    ...(s.handedBack ? { handedBack: s.handedBack } : {}),
   };
   const waits = s.waitsFor && ({ phase: "running", activity: "jobs", waitsFor: s.waitsFor } as const);
   if (s.running) return waits ?? { phase: "running", activity: "running" };
@@ -114,6 +125,8 @@ export interface TaskStatus {
   /** `jobs`: since when the command it waits for runs. */
   readonly since?: number;
   readonly mark?: RowMark;
+  /** Only on the list: its person is not notified of it. */
+  readonly silent?: boolean;
 }
 
 /** Set aside and still so at `now`: a park whose time came no longer holds, whether or not that was written down yet. */
@@ -138,31 +151,45 @@ export const parkedOver = ({ attention, line }: TaskStatus): string | null => (a
 /** Whether its park covers what it is stopped on: that stands as it did when the person set it aside. */
 export const parkCovers = (task: TaskMarks, stopped: TaskStatus): boolean => task.parkOver === parkedOver(stopped);
 
+/** Whether its assistant has it: not while it asks its person something, nor once the time came they wanted it back. */
+const isHandedBack = (task: TaskMarks, facts: SessionFacts, now: number): boolean =>
+  facts.handedBack !== undefined && stoppedOn(task, facts)?.reason !== "question" && !task.wokeAt && !parkDue(task, now);
+
 /** Where a task stands at `now` (`placeOf`), and the mark of its row. */
 export function attentionOf(task: TaskMarks, facts: SessionFacts, now: number): TaskStatus {
   const place = placeOf(task, facts, now);
   const { attention } = place;
   if (attention === "done" || attention === "parked") return place;
   // One that is its person's turn says so in the inbox; its mark is only whether they have opened its reply, or it runs.
-  const running = facts.phase === "running" || facts.handingBack;
-  const mark = rowMark({ needs: attention === "blocked", running, unread: facts.unread });
+  // With its assistant it runs while that is in a turn about it, and its reply is the assistant's to read.
+  const handed = isHandedBack(task, facts, now) ? facts.handedBack : undefined;
+  const running = facts.phase === "running" || handed === "looking";
+  const mark = rowMark({ needs: attention === "blocked", running, unread: facts.unread && !handed });
   return mark ? { ...place, mark } : place;
 }
 
 /**
  * The first row that holds. done; blocked (a question waits on its person, or it
- * failed), unless they set it aside as it was; parked; yours (a to-do, ready to finish, a park whose time came); running (including a result on its way to
- * the assistant); news (a reply nobody read); quiet. Its pull request's checks are GitHub at work, not the assistant:
+ * failed), unless they set it aside as it was; parked; with its assistant, whatever it stopped on but a question (running,
+ * or quiet while its checks run); yours (a check that failed or a conflict, a to-do, ready to finish, a park whose time came); running;
+ * news (a reply nobody read); quiet. Its pull request's checks are GitHub at work, not the assistant:
  * they keep nothing running and hide no reply, a quiet task only says it waits.
  */
 function placeOf(task: TaskMarks, facts: SessionFacts, now: number): TaskStatus {
   if (task.doneAt) return { attention: "done", reason: "done", ...withLine(task.doneNote) };
-  const stopped = stoppedOn(task, facts);
+  const handed = isHandedBack(task, facts, now);
+  const stopped = handed ? undefined : stoppedOn(task, facts);
   const aside = parkHolds(task, now);
   if (stopped && !(aside && parkCovers(task, stopped))) return stopped;
   // Set aside with a to-do on it, or stopped: that stays, and comes back with it.
   const todo = task.needsKind === "review";
   if (aside) return { attention: "parked", reason: "parked", ...withLine(stopped?.line ?? (todo ? task.needsText : undefined)) };
+  if (handed)
+    return facts.handedBack === "checks"
+      ? { attention: "quiet", reason: "idle", activity: "checks" }
+      : { attention: "running", reason: "running", activity: "handing_back" };
+  // What the work ended on was said before the check failed.
+  if (facts.checksFailed && facts.phase === "idle") return { attention: "yours", reason: "todo", line: facts.checksFailed, ...(todo ? {} : { silent: true }) };
   if (todo) return { attention: "yours", reason: "todo", ...withLine(task.needsText) };
   if (task.proposedDone) return { attention: "yours", reason: "ready", ...withLine(task.doneNote) };
   if (task.wokeAt || parkDue(task, now)) return { attention: "yours", reason: "woke", ...withLine(task.parkNote) };
@@ -175,8 +202,8 @@ function placeOf(task: TaskMarks, facts: SessionFacts, now: number): TaskStatus 
       ...(command ? { line: command.description, since: command.startedAt } : withLine(says)),
     };
   }
-  if (facts.handingBack) return { attention: "running", reason: "running", activity: "handing_back" };
   if (facts.unread) return { attention: "news", reason: "reply", ...withLine(task.waitingOn) };
+  if (facts.checksToFix && !facts.followUp) return { attention: "quiet", reason: "idle", line: facts.checksToFix };
   return { attention: "quiet", reason: "idle", ...withLine(task.waitingOn), ...waitsFor(facts) };
 }
 

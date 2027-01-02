@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/node";
 import type { TaskAttention, TaskReason } from "../src/protocol.ts";
-import { attentionOf, DONE_BY_SERVER, type SessionFacts, type SessionPhase, sessionFacts, type TaskMarks } from "../src/tasks/state.ts";
+import { attentionOf, DONE_BY_SERVER, type HandedBack, type SessionFacts, type SessionPhase, sessionFacts, type TaskMarks } from "../src/tasks/state.ts";
 import { DONE_VISIBLE_MS, Tasks } from "../src/tasks/tasks.ts";
 import { scratch, testStore } from "./helpers.ts";
 import { makeTask, type TaskInput } from "./task-rows.ts";
@@ -37,11 +37,11 @@ test("a session is in one phase; a question counts only while it is not running"
   });
   assert.deepEqual(sessionFacts({ exists: true, running: false, lastError: "boom" }), { phase: "failed", error: "boom" });
   assert.deepEqual(sessionFacts({ exists: true, running: false, setupFailed: true }), { phase: "failed", error: "setup failed" });
-  assert.deepEqual(sessionFacts({ exists: true, running: false, unread: true, checksPending: true, handingBack: true }), {
+  assert.deepEqual(sessionFacts({ exists: true, running: false, unread: true, checksPending: true, handedBack: "waits" }), {
     phase: "idle",
     unread: true,
     checksPending: true,
-    handingBack: true,
+    handedBack: "waits",
   });
 });
 
@@ -60,13 +60,16 @@ const factsOf = (phase: SessionPhase, extra: Partial<SessionFacts> = {}): Sessio
 function expectedPlace(task: TaskMarks, facts: SessionFacts, now: number): [TaskAttention, TaskReason] {
   if (task.doneAt) return ["done", "done"];
   if (facts.phase === "asking" || task.needsKind === "input") return ["blocked", "question"];
-  if (facts.phase === "failed") return ["blocked", "failed"];
   const timeCame = task.parkUntil == null || task.parkUntil <= now;
+  const handed = facts.handedBack && !task.wokeAt && !(task.parkedAt && timeCame);
+  if (facts.phase === "failed" && !handed) return ["blocked", "failed"];
   if (task.parkedAt && !timeCame) return ["parked", "parked"];
+  if (handed) return facts.handedBack === "checks" ? ["quiet", "idle"] : ["running", "running"];
+  if (facts.checksFailed && facts.phase === "idle") return ["yours", "todo"];
   if (task.needsKind === "review") return ["yours", "todo"];
   if (task.proposedDone) return ["yours", "ready"];
   if (task.wokeAt || (task.parkedAt && timeCame)) return ["yours", "woke"];
-  if (facts.phase === "running" || facts.handingBack) return ["running", "running"];
+  if (facts.phase === "running") return ["running", "running"];
   return facts.unread ? ["news", "reply"] : ["quiet", "idle"];
 }
 
@@ -157,9 +160,19 @@ test("the order, row by row: what each place says on its row", () => {
     reason: "todo",
     line: "看看方案",
   });
-  // running: its session, a result on its way to the assistant; before a new reply.
+  // running: its session; before a new reply.
   assert.deepEqual(at(mine, factsOf("running", { activity: "queued" })), { attention: "running", reason: "running", activity: "queued" });
-  assert.deepEqual(at(mine, { phase: "idle", handingBack: true }), { attention: "running", reason: "running", activity: "handing_back" });
+  // With its assistant: whatever its session left to do, or failed on, is the assistant's to look at first. Not a question.
+  const withAssistant = { attention: "running", reason: "running", activity: "handing_back" };
+  const todo = { ...mine, needsKind: "review" as const, needsText: "合并 PR" };
+  assert.deepEqual(at(todo, { phase: "idle", handedBack: "waits" }), withAssistant);
+  assert.deepEqual(at(mine, factsOf("failed", { handedBack: "looking" })), withAssistant);
+  assert.deepEqual(at(todo, { phase: "idle", handedBack: "checks" }), { attention: "quiet", reason: "idle", activity: "checks" });
+  assert.equal(at(mine, factsOf("asking", { handedBack: "waits" })).reason, "question");
+  // A check that failed with nobody on it is its person's, before the to-do that was written while it ran. Alone it makes no sound.
+  const failedCheck = { attention: "yours", reason: "todo", line: "检查未通过：test" };
+  assert.deepEqual(at(todo, { phase: "idle", checksFailed: "检查未通过：test" }), failedCheck);
+  assert.deepEqual(at({ ...mine, waitingOn: "等 Dana" }, { phase: "idle", checksFailed: "检查未通过：test" }), { ...failedCheck, silent: true });
   // news, then quiet; its pull request's checks hide no reply and are only said.
   assert.deepEqual(at(mine, { phase: "idle", unread: true }), { attention: "news", reason: "reply" });
   assert.deepEqual(at(mine, { phase: "idle", unread: true, checksPending: true }), { attention: "news", reason: "reply" });
@@ -186,7 +199,10 @@ test("a row has one mark: stopped on its person, else at work, else a reply they
   assert.equal(mark({}, factsOf("asking", unread)), "needs");
   assert.equal(mark({}, factsOf("failed", unread)), "needs");
   assert.equal(mark({}, factsOf("running")), "running");
-  assert.equal(mark({}, factsOf("idle", { ...unread, handingBack: true })), "running");
+  // With its assistant it turns only while that is looking at it, and its reply is not its person's to open.
+  assert.equal(mark({}, factsOf("idle", { ...unread, handedBack: "looking" })), "running");
+  assert.equal(mark({}, factsOf("idle", { ...unread, handedBack: "waits" })), undefined);
+  assert.equal(mark({}, factsOf("idle", { ...unread, handedBack: "checks" })), undefined);
   assert.equal(mark({}, factsOf("idle", unread)), "new");
   assert.equal(mark({}, factsOf("idle")), undefined);
   // Their turn: marked while they have not opened the reply that says so, and not for good.
@@ -206,11 +222,12 @@ propTest(
     gen.constantFrom<SessionPhase>("running", "asking", "failed", "idle", "none"),
     gen.bool(),
     gen.bool(),
+    gen.constantFrom<HandedBack | undefined>(undefined, "checks", "waits", "looking"),
     gen.bool(),
     gen.option(gen.int(-3 * DAY, 3 * DAY)),
     gen.option(gen.int(-3 * DAY, 3 * DAY)),
     gen.bool(),
-    (done, needsKind, proposedDone, phase, unread, checksPending, handingBack, parkedAgo, untilIn, woke) => {
+    (done, needsKind, proposedDone, phase, unread, checksPending, handedBack, failed, parkedAgo, untilIn, woke) => {
       const task: TaskMarks = {
         doneAt: done ? NOW - DAY : null,
         needsKind,
@@ -219,12 +236,20 @@ propTest(
         ...(untilIn == null ? {} : { parkUntil: NOW + untilIn }),
         wokeAt: woke ? NOW - 1 : null,
       };
-      const facts = factsOf(phase, phase === "idle" || phase === "asking" || phase === "failed" ? { unread, checksPending, handingBack } : {});
+      const facts = factsOf(
+        phase,
+        phase === "idle" || phase === "asking" || phase === "failed"
+          ? { unread, checksPending, ...(handedBack ? { handedBack } : {}), ...(failed ? { checksFailed: "Checks failed: test" } : {}) }
+          : {},
+      );
       const status = attentionOf(task, facts, NOW);
       assert.ok(REASONS[status.attention].includes(status.reason), JSON.stringify(status));
       assert.deepEqual([status.attention, status.reason], expectedPlace(task, facts, NOW));
       // Only what is running says what keeps it busy, and what is idle that checks run; nothing done or parked shows the session's line.
-      assert.equal(status.activity !== undefined, status.attention === "running" || (status.reason === "idle" && facts.checksPending === true));
+      assert.equal(
+        status.activity !== undefined,
+        status.attention === "running" || (status.reason === "idle" && (facts.checksPending === true || facts.handedBack === "checks")),
+      );
       // As many amber marks as tasks counted beside the inbox.
       assert.equal(status.mark === "needs", status.attention === "blocked");
       if (status.attention === "parked") assert.ok(!status.line || status.line === task.needsText);
@@ -667,14 +692,7 @@ test("what changed since last looked at: the first look only takes stock; what t
   assert.deepEqual(tasks.owners(), ["u1"]);
 });
 
-test("a result on its way keeps a stopped task running, its pull request's checks do not; a question or a to-do still comes first", () => {
-  const review = attentionOf(
-    { needsKind: "review", needsText: "Merge PR" },
-    sessionFacts({ exists: true, running: false, unread: true, checksPending: true, handingBack: true }),
-    NOW,
-  );
-  assert.deepEqual(review, { attention: "yours", reason: "todo", line: "Merge PR", mark: "running" });
-
+test("its pull request's checks keep no stopped task running; a question or a to-do still comes first", () => {
   const asking = attentionOf({}, sessionFacts({ exists: true, running: false, pendingQuestions: ["Ship it?"], unread: true, checksPending: true }), NOW);
   assert.deepEqual(asking, { attention: "blocked", reason: "question", line: "Ship it?", mark: "needs" });
 

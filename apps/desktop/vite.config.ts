@@ -218,6 +218,9 @@ export default defineConfig(({ command }) => {
       pruneKatexFallbackFontsPlugin(),
     ],
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+    // The prepared dependencies are served once they are ready, not once every file asked for is transformed: StyleX's
+    // plugin loads a file's imports while it transforms it, so on a cold start each would wait for the other for good.
+    optimizeDeps: { holdUntilCrawlEnd: false },
     server: { port: 5199, strictPort: true },
     build: {
       // Electron 45 bundles Chromium 140+ / Node 24, so modern ES2024 output avoids unnecessary downleveling.

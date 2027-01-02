@@ -41,6 +41,7 @@ import { Browsers, leaseView } from "./gooko/browsers.ts";
 import { handleGookoDialog } from "./gooko/dialog.ts";
 import { createGreeting, type FirstModel } from "./gooko/first-model.ts";
 import type { Greeter } from "./gooko/greeter.ts";
+import { HandBackFlow } from "./gooko/hand-back-flow.ts";
 import { type ActiveRoutineRun, type CreateSession, isAutomationAllowed, MAIN, resolveExtraDirs, shouldAutoGreetConversation } from "./gooko/helpers.ts";
 import { buildLaunch } from "./gooko/launch.ts";
 import { listedExtras } from "./gooko/listed.ts";
@@ -173,6 +174,7 @@ export class Gooko {
   readonly #consecutiveErrorWakes = new Map<string, number>();
   readonly #wakeDebounceMs: number;
   readonly #batches = new DelegationBatches();
+  readonly #handBacks: HandBackFlow;
   #draining = false;
   #lastRunningHostCount = 0;
   readonly #stopController = new AbortController();
@@ -231,9 +233,10 @@ export class Gooko {
       store,
       isRunning: (id) => host.isRunning(id),
       waitingForBatch: (id) => {
-        const subjects = store.pendingNoteSubjects(id, { actionOnly: true });
+        const subjects = store.pendingNoteSubjects(id, { actionOnly: true }).filter((s) => !this.#handBacks.held(id).includes(s));
         return subjects.length > 0 && subjects.every((s) => this.#hasOtherActiveFollowUp(s, id));
       },
+      held: (id) => this.#handBacks.held(id),
       onBeforeClaim: (id) => this.#batches.woken(id, (s) => store.conversation(s)?.followUp === true),
       onNotesDelivered: (id) => host.notifyNotesChanged(id),
       debounceMs: this.#wakeDebounceMs,
@@ -290,6 +293,7 @@ export class Gooko {
       .addSync("batches", (id) => {
         this.#batches.woken(id);
         this.#batches.forget(id);
+        this.#handBacks.keep(id);
       })
       .addSync("attention", (id) => {
         this.#store.attention.resolveConversation(id, "retired", "retire");
@@ -461,9 +465,17 @@ export class Gooko {
     });
     this.#prFollow = new PrFollower({
       ...{ home, store, host, look: (id: string) => this.#prLook.look(id), onPoke: (id: string) => this.#pump.poke(id) },
+      onTaken: (id, taken) => this.#handBacks.fixes(id, taken),
     });
     this.#prLook = new PrLook({ home, store, host, onLooked: () => this.tasks.later() });
     this.tasks.prs = this.#prLook;
+    this.#handBacks = new HandBackFlow({
+      ...{ home, store, tasks: this.tasks, look: this.#prLook, follower: this.#prFollow, draining: () => this.#draining, noteTo: this.#noteTo.bind(this) },
+      wake: (assistant, task) => {
+        if (this.#hasOtherActiveFollowUp(task, assistant)) this.#waitForBatch(assistant);
+        this.#scheduleWake(assistant, false);
+      },
+    });
     store.prs.onChange = () => host.listChanged();
     this.tasks.stopWork = (id) => void Promise.allSettled([this.#runner.stop(id, false), this.#background.stopConversation(id)]);
     this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
@@ -488,6 +500,7 @@ export class Gooko {
       this.#scheduler.start();
       this.#prFollow.start();
       this.#prLook.start();
+      this.#handBacks.start();
       this.#modelAuth.start();
       for (const target of store.pendingScheduleRunTargets()) this.#flushDeliveries(target);
       this.#upkeep.start(() => this.#draining, this.#stopController.signal);
@@ -806,6 +819,7 @@ export class Gooko {
     this.#clearWakeTimers();
     this.#prFollow.stop();
     this.#prLook.stop();
+    this.#handBacks.stop();
     this.#warm.stop();
     for (const tracker of this.#setupTrackers.values()) tracker.controller?.abort();
     this.#mcp.login.stop();
@@ -1043,6 +1057,7 @@ export class Gooko {
       hasOtherActiveFollowUp: (excludeId: string, owner: string) => this.#hasOtherActiveFollowUp(excludeId, owner),
       waitForBatch: (owner: string) => this.#waitForBatch(owner),
       awaitsJob: (each: ConversationRow) => this.#background.awaited(each),
+      handBacks: this.#handBacks,
       wakeOwnerIfUnblocked: (owner: string, excludeId: string) => this.#wakeOwnerIfUnblocked(owner, excludeId),
       noteTo: (target: string, subject: string, text: string, opts: { wake?: boolean; urgent?: boolean; priority?: NotePriority; details?: NoteDetails }) =>
         this.#noteTo(target, subject, text, opts),
@@ -1072,6 +1087,7 @@ export class Gooko {
       void commitAssistantHome(row.cwd, "conversation");
       if (continuing) return;
       for (const id of toldSessions(this.#store, row, run)) this.reads.told(row.userId, id);
+      void this.#handBacks.assistantEnded(row, run, manualAbort);
       this.#upkeep.capture.conversationSettled(row);
       const repliedToOwner = this.#batches.takeReplied(row.id, row.ownerConversation);
       reportAssistantSettlement(this.#reportDeps(), row, run, { manualAbort, pendingSecret, repliedToOwner });
@@ -1084,6 +1100,7 @@ export class Gooko {
       this.#pump.poke(row.id);
       this.#prFollow.settled(row.id);
     }
+    this.#handBacks.sessionEnded(row.id);
     if (!this.#draining) this.#prLook.turnEnded(row.id);
     reportSessionSettlement(this.#reportDeps(), row, run, { intentionalAbort, pendingSecret });
   }
@@ -1101,7 +1118,7 @@ export class Gooko {
       {
         ...{ home: this.#home, store: this.#store, host: this.#host, computer: this.#computer, scheduler: this.#scheduler, activeRuns: this.#activeRuns },
         ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps, machines: this.machines, secrets: this.#secrets.for(row.userId) },
-        dreams: this.#upkeep.dreams,
+        ...{ dreams: this.#upkeep.dreams, held: (id: string) => this.#handBacks.held(id) },
         wakeClaim: (id, piIdle) => this.#pump.handleWakeClaim(id, piIdle),
         onlineDevices: () => this.#onlineDevicesProvider(),
         assistants: () => this.assistants(),

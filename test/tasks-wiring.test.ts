@@ -231,9 +231,6 @@ test("the facts of a session: running hides the last reply's question; the to-do
   const failed = prBadgeOf({ number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "fail" });
   info.set(id, { pr: failed, runningJobs: 0 });
   assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle", unread: true }, "one whose checks failed does not wait to be merged");
-  // Its result waits to be handed to the assistant that opened it.
-  store.addNote(TEST_MAIN, "session finished", id, "action");
-  assert.equal(sessionFactsOf(store, host, id).handingBack, true);
   // A reply that failed is no stop on its to-do line; while the server drains, a turn it lets finish still says one.
   watch.turnStarted(id);
   add(id, person("再改"), said("改了一半。", { todo: "看看", stopReason: "error", errorMessage: "overloaded" }));
@@ -679,8 +676,7 @@ test("a task that newly needs its person is notified once; a session about to wa
   watch.sync();
   assert.deepEqual([tasks.get(task.id)?.status.line, sent.length], ["Dana", 2]);
 
-  // A session that reports back to its assistant: its settling leaves a note there (by then the row's follow-up flag
-  // is already off), and the assistant's reply is the one notification.
+  // A session that reports back to its assistant: that looks at it first, and its reply is the one notification.
   const back = session(biscuit.id, { followUp: true });
   const other = tasks.update(back, { title: "查日志" });
   running.add(back);
@@ -689,9 +685,11 @@ test("a task that newly needs its person is notified once; a session about to wa
   running.delete(back);
   add(back, person("查"), said("查完了。", { todo: "看结论" }));
   watch.turnEnded(back);
-  store.setFollowUp(back, false);
-  store.addNote(biscuit.id, "session finished", back, "action");
+  watch.handBacks.hand(back, biscuit.id, "看结论", false);
   watch.listChanged([{ id: back, kind: "session", running: false }]);
+  watch.sync();
+  assert.deepEqual([tasks.get(other.id)?.status.activity, sent.length], ["handing_back", 2]);
+  watch.handBacks.turnEnded(watch.handBacks.looked(biscuit.id, "done"));
   watch.sync();
   assert.deepEqual([tasks.get(other.id)?.status.reason, sent.length], ["todo", 2]);
   // Its person then talks to it directly: from its next stop on it is theirs to hear about again.
@@ -699,7 +697,6 @@ test("a task that newly needs its person is notified once; a session about to wa
   watch.listChanged([{ id: back, kind: "session", running: true }]);
   watch.sync();
   running.delete(back);
-  store.markNotesDelivered(store.claimNotes(biscuit.id).map((note) => note.id));
   add(back, person("再查一下昨天的"), said("也查了。", { todo: "看新结论" }));
   watch.turnEnded(back);
   watch.listChanged([{ id: back, kind: "session", running: false }]);
@@ -989,8 +986,8 @@ test("what else tells the person: an assistant's question on a task, a turn that
   watch.sync();
   assert.equal(sent.length, 3);
 
-  // A session whose result goes back to its assistant: the note of it is written a moment after the session stops,
-  // and one that failed while setting up never ran at all. Either way the assistant's reply is the one notification.
+  // A session whose result goes back to its assistant, and one that failed while setting up and never ran at all:
+  // either way the assistant's reply is the one notification.
   const late = session(biscuit.id, { followUp: true });
   const reporting = tasks.update(late, { title: "查构建日志" });
   running.add(late);
@@ -1000,14 +997,19 @@ test("what else tells the person: an assistant's question on a task, a turn that
   add(late, person("查"), said("查完了。", { todo: "看结论" }));
   watch.turnEnded(late);
   watch.listChanged([{ id: late, kind: "session", running: false }]);
-  store.addNote(biscuit.id, "session finished", late, "action");
+  watch.handBacks.hand(late, biscuit.id, "看结论", false);
+  watch.sync();
+  watch.handBacks.turnEnded(watch.handBacks.looked(biscuit.id, "done"));
   watch.sync();
   assert.deepEqual([tasks.get(reporting.id)?.status.reason, sent.length], ["todo", 3]);
   const broken = session(biscuit.id, { followUp: true });
   const never = tasks.update(broken, { title: "装依赖" });
   watch.sync();
   store.setStatus(broken, "failed");
-  store.addNote(biscuit.id, "session setup failed", broken, "action");
+  watch.handBacks.hand(broken, biscuit.id, null, false);
+  watch.sync();
+  assert.deepEqual([tasks.get(never.id)?.status.activity, sent.length], ["handing_back", 3]);
+  watch.handBacks.turnEnded(watch.handBacks.looked(biscuit.id, "done"));
   watch.sync();
   // No words of its own for what went wrong: said in the person's language, not in English.
   assert.deepEqual([tasks.get(never.id)?.status.reason, tasks.get(never.id)?.status.line, sent.length], ["failed", "初始化失败", 3]);

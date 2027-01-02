@@ -102,9 +102,9 @@ function parseDetails(raw: string | null): NoteDetails | undefined {
 }
 
 /** See `Store.claimNotes`. */
-export function claimNoteRows(db: DatabaseSync, conversationId: string, expireMs: number, claim: boolean): NoteRow[] {
+export function claimNoteRows(db: DatabaseSync, conversationId: string, expireMs: number, claim: boolean, except: readonly string[] = []): NoteRow[] {
   const now = Date.now();
-  const rows = db
+  const all = db
     .prepare(
       "SELECT id, conversation_id, subject, text, priority, created_at, details FROM notes WHERE conversation_id = ? AND delivered_at IS NULL AND (claimed_at IS NULL OR claimed_at <= ?) ORDER BY id",
     )
@@ -117,6 +117,7 @@ export function claimNoteRows(db: DatabaseSync, conversationId: string, expireMs
     created_at: number;
     details: string | null;
   }[];
+  const rows = all.filter((row) => row.subject === null || !except.includes(row.subject));
   if (claim && rows.length) db.prepare(`UPDATE notes SET claimed_at = ? WHERE id IN (${rows.map(() => "?").join(",")})`).run(now, ...rows.map((row) => row.id));
   return rows.map((row) => {
     const details = parseDetails(row.details);
@@ -174,18 +175,19 @@ export function handedSessionRunRows(db: DatabaseSync, conversationId: string, a
   });
 }
 
-export function hasUnclaimedActionNoteRows(db: DatabaseSync, conversationId: string, expireMs: number): boolean {
+export function hasUnclaimedActionNoteRows(db: DatabaseSync, conversationId: string, expireMs: number, except: readonly string[] = []): boolean {
   const row = db
     .prepare(
-      "SELECT 1 FROM notes WHERE conversation_id = ? AND delivered_at IS NULL AND priority = 'action' AND (claimed_at IS NULL OR claimed_at <= ?) LIMIT 1",
+      `SELECT 1 FROM notes WHERE conversation_id = ? AND delivered_at IS NULL AND priority = 'action' AND (claimed_at IS NULL OR claimed_at <= ?)
+          AND (subject IS NULL OR subject NOT IN (SELECT value FROM json_each(?))) LIMIT 1`,
     )
-    .get(conversationId, Date.now() - expireMs);
+    .get(conversationId, Date.now() - expireMs, JSON.stringify(except));
   return Boolean(row);
 }
 
-export function demoteNotesToInfoRows(db: DatabaseSync, ids: readonly number[]): void {
+export function setNotePriorityRows(db: DatabaseSync, ids: readonly number[], priority: NotePriority): void {
   if (ids.length) {
-    db.prepare(`UPDATE notes SET priority = 'info' WHERE id IN (${ids.map(() => "?").join(",")}) AND delivered_at IS NULL`).run(...ids);
+    db.prepare(`UPDATE notes SET priority = ? WHERE id IN (${ids.map(() => "?").join(",")}) AND delivered_at IS NULL`).run(priority, ...ids);
   }
 }
 

@@ -345,7 +345,8 @@ const sessionTools = [
       extra_dirs: Type.Optional(Type.Array(Type.String(), { description: "More project ids or folders to attach" })),
       follow_up_on_complete: Type.Optional(
         Type.Boolean({
-          description: "Wake this conversation with the result when the task's session stops (default false; true when you will review or build on it)",
+          description:
+            "Wake this conversation with the result when the task's session stops, and with how the required checks of its pull request end (default false; true when you will review or build on it)",
         }),
       ),
     }),
