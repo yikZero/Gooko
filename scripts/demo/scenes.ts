@@ -357,6 +357,34 @@ export const SCENES: Readonly<Record<string, MakeScene>> = {
       },
     ],
   }),
+
+  secrets: (l) => ({
+    about: "a task that asks for two secrets, one card after the other",
+    sessions: [
+      {
+        id: "scene-secrets",
+        title: l("Publish the website", "发布网站"),
+        project: "scenes",
+        createdMinutesAgo: 2,
+        runs: l("Publish the website.", "发布网站。"),
+        answers: [
+          {
+            blocks: [
+              {
+                tool: "request_secret",
+                input: { name: "HOSTING_TOKEN", label: l("Hosting token", "托管平台令牌"), reason: l("To upload the site.", "用来上传网站。") },
+              },
+              {
+                tool: "request_secret",
+                input: { name: "DNS_TOKEN", label: l("DNS token", "DNS 令牌"), reason: l("To point the domain at it.", "用来把域名指过去。") },
+              },
+            ],
+          },
+          { blocks: [{ text: l("I’ll go on once I have both.", "拿到这两个密钥后我就继续。") }] },
+        ],
+      },
+    ],
+  }),
 };
 
 /** The names of the scenes, with what each shows. */
