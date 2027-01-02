@@ -169,10 +169,10 @@ public struct ChatView: View {
         guard safeFrame.width > 0, listFrame.height > 0, dockHeights.composer > 0, dockHeights.bottom > 0 else {
             return ChatListCover()
         }
+        let keyboard = max(0, listFrame.maxY - dockHeights.bottom)
         return ChatListCover(
-            top: max(0, safeFrame.minY - listFrame.minY),
-            bottom: max(0, listFrame.maxY - dockHeights.bottom) + dockHeights.dock,
-            bars: dockHeights.bars, written: dockHeights.written)
+            top: max(0, safeFrame.minY - listFrame.minY), bottom: keyboard + dockHeights.dock, keyboard: keyboard,
+            bars: dockHeights.over, written: dockHeights.written)
     }
 
     /// On an assistant's back button. A task's is the system's: its title has the room.
@@ -400,7 +400,8 @@ public struct ChatView: View {
                         }
                     }
                     if showsQueue {
-                        queueDock
+                        // The others are as tall as they are.
+                        queueDock.layoutPriority(-1)
                     }
                     if let batch = activePendingDecisions {
                         Button {

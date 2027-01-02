@@ -32,11 +32,6 @@ struct ChatGlideSpring {
     mutating func reaches(_ left: CGFloat) {
         speed = min(max(speed, min(0, -Self.pull * left)), max(0, -Self.pull * left))
     }
-
-    /// Something else moved it for a frame: it goes on from that speed.
-    mutating func moved(from left: CGFloat, to next: CGFloat, time: CFTimeInterval) {
-        if time > 0 { speed = (next - left) / CGFloat(time) }
-    }
 }
 
 /// The one place that moves the chat list. Everything else says what it wants: the bottom, a row, that nothing on screen
@@ -47,8 +42,11 @@ struct ChatGlideSpring {
 /// follows from where it is (is the reader at the bottom?) follows from `place`.
 ///
 /// UIKit unmounts rows that are off the list's own bounds, also when an animation still shows them: the glide moves the
-/// offset frame by frame, and no animation of UIKit's may run beside it (it would add to it on screen, on a clock of
-/// its own).
+/// offset frame by frame.
+///
+/// The keyboard moves the composer by an animation of UIKit's, and the list by the same one, whatever else moves it then:
+/// what shows is the sum. Nothing takes a slide over. To follow it frame by frame is to be late, also when the glide was
+/// there first: the messages stood still for two frames, under the bars, and made up for it in one.
 @MainActor
 final class ChatScroll {
     /// What arrives this long after a glide began still glides in with it; then it is a reply streaming, followed as ever.
@@ -65,8 +63,6 @@ final class ChatScroll {
         var lastFrame: CFTimeInterval
         /// The row it goes to; nil when it goes to the bottom.
         var row: String?
-        /// Only a bar over the composer came or went: no message is on its way with it.
-        var isBar = false
         /// Runs once the picture is there, or was stopped on its way.
         var ended: (() -> Void)?
         let stopFrames: () -> Void
@@ -76,8 +72,8 @@ final class ChatScroll {
     private let layout: ChatListLayout
     private let clock: ChatFrameClock
     private var flight: Flight?
-    /// The keyboard's slide: what is still to come of it now, and at the last frame.
-    private var pace: (remaining: () -> CGFloat, last: CGFloat)?
+    /// When the last slide with the keyboard is over.
+    private var slideEnd: CFTimeInterval?
     /// The picture is where the list is.
     var onArrived: () -> Void = {}
     /// It was put somewhere else at once: what shows there is on screen with the next frame.
@@ -110,6 +106,7 @@ final class ChatScroll {
     var isGoingDown: Bool { flight != nil && rowAhead == nil }
     /// New content at the bottom glides in with a glide that only just began.
     var takesAlong: Bool { flight.map { clock.now - $0.began < Self.joins } ?? false }
+    private var slides: Bool { slideEnd.map { clock.time(in: list) < $0 } ?? false }
 
     /// What shows of the list between the bars and the composer or the keyboard.
     private var visibleHeight: CGFloat {
@@ -130,7 +127,7 @@ final class ChatScroll {
     /// To `y`, for the row `row` to be read there. `ended` runs once the picture is there, or was stopped on its way.
     func go(to y: CGFloat, row: String?, ended: (() -> Void)? = nil) {
         let y = clamped(y)
-        endAnimations()
+        endScrolling()
         let before = flight?.ended
         flight?.ended = nil
         before?()
@@ -226,13 +223,6 @@ final class ChatScroll {
         sticks: Bool, bars: CGFloat, motion: ChatCoverMotion, _ resize: @escaping () -> Void,
         beside: @escaping () -> Void
     ) {
-        var slides = false
-        if case .slide(let duration, let options) = motion, let view = list.superview {
-            slides = true
-            // Also when nothing glides yet: a message sent just after goes on with it.
-            let remaining = clock.remaining(duration: duration, options: options, in: view)
-            pace = (remaining, remaining())
-        }
         let list = list
         let old = list.contentInset
         /// Keeps the passage read clear when the top bars change or the keyboard rises over the bottom, and gives the same
@@ -245,18 +235,18 @@ final class ChatScroll {
             let highest = min(minY, from)
             return min(max(from - (abs(top) > 1 ? top : 0) + (abs(bottom) > 1 ? bottom : 0), highest), maxY)
         }
-        // The composer goes with the keyboard, and the messages with the composer. A bar that comes or goes meanwhile moves
-        // them by its height on top of that: UIKit adds its animations up. By a glide of their own they would fall behind.
-        var bar = false
-        if case .glide = motion { bar = sticks && flight == nil }
-        let joins = bar && (pace?.remaining() ?? 0) > 0.002
-        let begins = bar && !joins
-        if slides, flight?.isBar == true { stop() }
-        if begins { endAnimations() }
         // Before the insets change: with them UIKit takes a list that is past its new end back to it at once, part of the
         // way it is to move here.
         let from = place
-        if flight != nil || begins {
+        switch motion {
+        case .slide(let duration, _):
+            slideEnd = clock.time(in: list) + duration
+            motion.animate { [self] in
+                resize()
+                if sticks || !list.isTracking { move(to: placed(from)) }
+                beside()
+            }
+        case .glide where sticks && !slides, .atOnce where flight != nil, .glide where flight != nil:
             // It stays where it is on screen and glides on from there.
             let shown = list.contentOffset
             UIView.performWithoutAnimation {
@@ -264,28 +254,26 @@ final class ChatScroll {
                 list.contentOffset = shown
             }
             let next = placed(from)
-            let isBar = begins || flight?.isBar == true
             fly(to: next, from: shown.y, row: rowAhead)
-            flight?.isBar = isBar
             if flight == nil { list.contentOffset.y = next }
             motion.animate(beside)
-            return
-        }
-        let change = {
-            resize()
-            guard sticks || !list.isTracking else { return }
-            let y = placed(from)
-            if y != list.contentOffset.y { list.contentOffset.y = y }
-        }
-        if slides || joins {
-            motion.animate {
-                change()
-                beside()
+        case .glide, .atOnce:
+            let change = { [self] in
+                resize()
+                if sticks || !list.isTracking { move(to: placed(from)) }
             }
-        } else {
-            change()
+            // A bar, on top of the slide.
+            if sticks, case .glide = motion { motion.animate(change) } else { change() }
             motion.animate(beside)
         }
+    }
+
+    /// The list belongs at `place` from now on, and the picture is as far from it as it was, but never over the top.
+    private func move(to place: CGFloat) {
+        let y = flight.map { max(place - $0.left, min(place, minY)) } ?? place
+        flight?.place = place
+        flight?.left = place - y
+        if y != list.contentOffset.y { list.contentOffset.y = y }
     }
 
     // MARK: The glide
@@ -304,29 +292,17 @@ final class ChatScroll {
             flight?.place = place
             flight?.left = left
             flight?.row = row
-            flight?.isBar = false
             return
         }
         guard abs(left) > 0.5 || isFar else { return }
-        // The part of the keyboard's slide that is over is done already. Most of it over, the list would have to go all the
-        // way in the few frames left.
-        if let slide = pace?.remaining {
-            let remaining = slide()
-            pace = remaining < 0.5 ? nil : (slide, remaining)
-        }
         flight = Flight(
             place: place, left: left, began: clock.now, lastFrame: clock.now, row: row,
             stopFrames: clock.frames { [weak self] now in self?.step(now) })
     }
 
-    /// An animation of UIKit's that moves the list (the keyboard, a fling) ends here, where it is on screen now: read
-    /// first, for ending it puts the list where it was going.
-    func endAnimations() {
-        let movers = list.layer.animationKeys() ?? []
-        let shown = movers.isEmpty ? nil : list.layer.presentation()?.bounds.origin.y
+    /// A fling, or a scroll UIKit animates, ends here. The keyboard's slide does not.
+    func endScrolling() {
         list.setContentOffset(list.contentOffset, animated: false)
-        for key in movers { list.layer.removeAnimation(forKey: key) }
-        if let shown { list.contentOffset.y = shown }
     }
 
     private func step(_ now: CFTimeInterval) {
@@ -336,30 +312,12 @@ final class ChatScroll {
         // step back the other way.
         let time = max(0, now - flight.lastFrame)
         flight.lastFrame = now
-        if let next = paced(left) {
-            flight.spring.moved(from: left, to: next, time: time)
-            flight.left = next
-        } else {
-            // At least a point a frame: a step under a pixel rounds away, and the last points would never close.
-            let moved = min(abs(left), max(1, abs(left - flight.spring.step(left, time: time))))
-            flight.left = left - (left < 0 ? -moved : moved)
-        }
+        // At least a point a frame: a step under a pixel rounds away, and the last points would never close.
+        let moved = min(abs(left), max(1, abs(left - flight.spring.step(left, time: time))))
+        flight.left = left - (left < 0 ? -moved : moved)
         self.flight = flight
         // The reader's finger on the list stops the glide in the scroll callback of this.
         list.contentOffset.y = flight.place - flight.left
         if self.flight != nil, abs(flight.left) <= 0.5 { arrive() }
-    }
-
-    /// What is left after this frame while the keyboard slides: the same share of it as the keyboard has.
-    private func paced(_ left: CGFloat) -> CGFloat? {
-        guard let pace else { return nil }
-        let remaining = min(pace.last, pace.remaining())
-        // The rest of it is less than a pixel, or the glide is done with it.
-        guard remaining > 0.002, pace.last > 0 else {
-            self.pace = nil
-            return nil
-        }
-        self.pace = (pace.remaining, remaining)
-        return left * remaining / pace.last
     }
 }

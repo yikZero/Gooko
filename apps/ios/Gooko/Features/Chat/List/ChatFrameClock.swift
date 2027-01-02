@@ -6,9 +6,8 @@ protocol ChatFrameClock: AnyObject {
     var now: CFTimeInterval { get }
     /// Calls `tick` with each frame's target time until the returned stop is called.
     func frames(_ tick: @escaping (CFTimeInterval) -> Void) -> () -> Void
-    /// Reads how much is still to come (1 to 0) of an animation UIKit starts in `view` now: the keyboard sliding away, with
-    /// a curve of its own that is written down nowhere.
-    func remaining(duration: TimeInterval, options: UIView.AnimationOptions, in view: UIView) -> () -> CGFloat
+    /// The time an animation of UIKit's in `view` goes by.
+    func time(in view: UIView) -> CFTimeInterval
 }
 
 extension CAFrameRateRange {
@@ -19,8 +18,6 @@ extension CAFrameRateRange {
 /// The display's frames (`CADisplayLink`).
 @MainActor
 final class DisplayFrameClock: ChatFrameClock {
-    /// How long a frame lasts.
-    private var frame: CFTimeInterval = 1 / 60
     var now: CFTimeInterval { CACurrentMediaTime() }
 
     func frames(_ tick: @escaping (CFTimeInterval) -> Void) -> () -> Void {
@@ -30,36 +27,13 @@ final class DisplayFrameClock: ChatFrameClock {
     }
 
     func link(_ tick: @escaping (CFTimeInterval) -> Void) -> CADisplayLink {
-        let proxy = DisplayLinkProxy { [weak self] link in
-            self?.frame = link.targetTimestamp - link.timestamp
-            tick(link.targetTimestamp)
-        }
+        let proxy = DisplayLinkProxy { link in tick(link.targetTimestamp) }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.step(_:)))
         link.preferredFrameRateRange = .messages
         return link
     }
 
-    func remaining(duration: TimeInterval, options: UIView.AnimationOptions, in view: UIView) -> () -> CGFloat {
-        // Shows nothing: it goes from 1 to 0 beside what is animated, and where it is on screen says how far that is.
-        let runner = UIView(frame: CGRect(x: 1, y: 0, width: 0, height: 0))
-        view.addSubview(runner)
-        UIView.animate(withDuration: duration, delay: 0, options: options) {
-            runner.frame.origin.x = 0
-        } completion: { _ in
-            runner.removeFromSuperview()
-        }
-        return { [weak self, weak runner] in
-            // Over, and taken away.
-            guard let runner, runner.superview != nil else { return 0 }
-            let layer = runner.layer
-            let hasBegun = layer.animationKeys()?.contains { (layer.animation(forKey: $0)?.beginTime ?? 0) > 0 }
-            // Not on screen yet.
-            guard hasBegun == true else { return 1 }
-            // A frame ahead: what is set by it now is on screen with the next frame, when the keyboard is there.
-            if let frame = self?.frame, layer.timeOffset != frame { layer.timeOffset = frame }
-            return min(1, max(0, layer.presentation()?.frame.minX ?? 1))
-        }
-    }
+    func time(in view: UIView) -> CFTimeInterval { view.layer.convertTime(CACurrentMediaTime(), from: nil) }
 }
 
 /// `CADisplayLink` retains its target: the proxy holds only the closure, whose owner holds it weakly.

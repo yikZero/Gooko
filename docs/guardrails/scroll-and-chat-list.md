@@ -91,11 +91,11 @@ Read this before changing how a conversation scrolls or lays out its rows:
   refuses any other write). Going somewhere puts the list there at once; the messages are drawn as far off as they were,
   and that distance goes to nothing. Desktop plays it in the compositor (`glide.ts`): it moves on while the page is
   busy. iOS counts from `ChatScroll.place` and moves the offset frame by frame: UIKit unmounts rows that only an
-  animation still shows, and a list taller than the screen to keep them took twice the memory, for very short commits. A
-  change on the way goes on from what is on screen: measured by a row that shows, so what grows above it is no part of
-  the way. It goes one way, never past the end. From further than what shows of the list (on iOS without what the bars,
-  the composer and the keyboard cover) it is there at once, without a fade: nothing on screen would still be there after
-  it. The reader's wheel or finger puts the list where they see it.
+  animation still shows, and a list taller than the screen to keep them took twice the memory. A glide adds to the
+  system's slide with the keyboard. A change on the way goes on from what is on screen: measured by a row that shows, so
+  what grows above it is no part of the way. It goes one way, never past the end. From further than what shows of the
+  list (on iOS without what the bars, the composer and the keyboard cover) it is there at once, without a fade: nothing
+  on screen would still be there after it. The reader's wheel or finger puts the list where they see it.
 - **I15 An older part stays until the latest messages are here.** Sending or going to the bottom from an older part of the
   conversation (`anchorHasNewer`) moves nothing and adds nothing to it. The latest messages, with the one sent, take its
   place in one frame at their end (`leavingFor` in `Conversation.tsx`, `leavesOlderPart` on iOS).
@@ -121,12 +121,12 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I19 iOS moves by what changed under the messages, not by how much** (`ChatListCover`). One line more or less of what
   is being written is there with the key. The keyboard, the composer and many lines at once take the messages along on
   the system's curve. A bar over the composer moves only who follows, by the list's own glide, together with what
-  arrives with it; while the keyboard is on its way, that glide would fall behind, and its height adds to the slide.
-  Which of these it is, is asked once (`motion(from:to:)`): the ground under the composer goes by the same answer as the
-  list (`beside` of `ChatScroll.resize`). By a rule of its own it was there first, and messages showed below it.
+  arrives with it; while the keyboard is on its way, its height adds to the slide. The curve is the keyboard's when what
+  is under the composer changed (`isTaken`), however late. It is asked once (`motion(from:to:)`): the ground under the
+  composer goes by the same answer as the list (`beside` of `ChatScroll.resize`).
 - **I20 On iOS only the keyboard moves the composer, and only the composer the bars over it** (`chatDock`). It hangs by its
-  lower edge in a `geometryGroup`; they on its upper edge inside it, under all that animates its height, in no group of
-  their own, so that one that goes stays put. A bar's height comes out of one layout: set after measuring, the bar leaps.
+  lower edge in a `geometryGroup`; they on its upper edge inside it, under all that animates its height, in no group: one
+  that goes stays put. Their height comes out of one layout, or they leap. Too much of them, and the queue gives way first.
 - **I21 On iOS one change to the list is one frame.** UIKit sends a frame when the outermost transaction ends, and an
   update may have none around it. So `commit` is one `CATransaction` until all of the change is set, also where a message
   sent begins to fade in (`animateSent`): set after it, the message was at times there in full for a frame first.

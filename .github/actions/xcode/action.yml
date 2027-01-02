@@ -1,0 +1,45 @@
+# What a job that runs the iOS tests needs, after actions/checkout: Xcode, XcodeGen, and what main's last run of them
+# compiled (ios.yml saves it). One place to bump them.
+name: Set up Xcode
+description: Xcode 27, XcodeGen, the Swift packages and the compilation cache
+
+outputs:
+  version:
+    description: Xcode's version and build ("27.2-27B52"), which the cache is kept by
+    value: ${{ steps.xcode.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Select the newest Xcode 27
+      id: xcode
+      shell: bash
+      run: |
+        set -euo pipefail
+        XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+        if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
+        xcodebuild -version
+        # "27.2-27B52": the caches below are per Xcode build, so an image update starts a fresh one instead of
+        # carrying the old compiler's entries along forever.
+        echo "version=$(xcodebuild -version | awk 'NR==1{v=$2} NR==2{b=$3} END{print v "-" b}')" >> "$GITHUB_OUTPUT"
+    # A pinned release with its checksum, as gitleaks: faster than Homebrew, and the same version every time.
+    - name: Install XcodeGen
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+        echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+        unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+    # The newest cache main saved; entries are keyed on their inputs, so an old one is never wrong, only missed.
+    # CompilationCache.noindex is Xcode's compilation cache: keyed on what goes into each compile, not on file dates, so
+    # it hits after a fresh checkout. Only CI turns it on.
+    - name: Restore the Swift packages and the compilation cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          apps/ios/DerivedData/SourcePackages
+          apps/ios/DerivedData/CompilationCache.noindex
+        key: ${{ runner.os }}-ios-xcode-${{ steps.xcode.outputs.version }}-${{ github.sha }}
+        restore-keys: |
+          ${{ runner.os }}-ios-xcode-${{ steps.xcode.outputs.version }}-

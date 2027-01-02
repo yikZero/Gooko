@@ -36,20 +36,24 @@ final class DockLab {
     private let suite = "gooko.tests.dock.\(UUID().uuidString)"
     let app: AppState
     let window: UIWindow
-    private let page: UIViewController
-    private let keyboard = UIView()
-    private let field: UITextView
-    private let list: UICollectionView
-    private let history: ChatHistoryController
+    let page: UIViewController
+    let keyboard = UIView()
+    let field: UITextView
+    let list: UICollectionView
+    let history: ChatHistoryController
     private(set) var frames: [Frame] = []
     /// A row, and words in it.
     private var watched: (row: String, words: String)?
     private let isInRealTime: Bool
+    /// Frames of the display, by which the list glides.
+    private(set) var ticks = 0
+    private var stopFrames: () -> Void = {}
 
     var chat: ConversationViewModel { app.viewModel(for: "s-1") }
 
     init(
-        jobs: Int, queue: Int = 0, size: UIContentSizeCategory = .large, isInRealTime: Bool = false
+        jobs: Int, queue: Int = 0, size: UIContentSizeCategory = .large, from top: CGFloat = 0,
+        isInRealTime: Bool = false
     ) async throws {
         self.isInRealTime = isInRealTime
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -63,6 +67,7 @@ final class DockLab {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         window = UIWindow(windowScene: scene)
         window.traitOverrides.preferredContentSizeCategory = size
+        if top > 0 { window.traitOverrides.verticalSizeClass = .compact }
         let root = UIViewController()
         page = UIHostingController(
             rootView: NavigationStack { [app] in
@@ -71,7 +76,7 @@ final class DockLab {
         window.rootViewController = root
         window.makeKeyAndVisible()
         root.addChild(page)
-        page.view.frame = root.view.bounds
+        page.view.frame = root.view.bounds.inset(by: UIEdgeInsets(top: top, left: 0, bottom: 0, right: 0))
         root.view.addSubview(page.view)
         page.didMove(toParent: root)
         keyboard.translatesAutoresizingMaskIntoConstraints = false
@@ -89,6 +94,7 @@ final class DockLab {
         history = try #require(
             sequence(first: list as UIResponder, next: \.next).lazy
                 .compactMap { $0 as? ChatHistoryController }.first)
+        stopFrames = DisplayFrameClock().frames { [weak self] _ in self?.ticks += 1 }
         let (history, list) = (history, list)
         // In real time a keyboard without keys: it takes its room as the system's does, whose keys are drawn again for each
         // change to the text. On GitHub's Macs that held up the next frame, for up to a minute, and once its service ended
@@ -112,9 +118,15 @@ final class DockLab {
     }
 
     func close() {
+        stopFrames()
         window.isHidden = true
         window.rootViewController = nil
         UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+
+    /// The lower edge of the bar at the top of the page.
+    var pageTop: CGFloat {
+        Self.find(UINavigationBar.self, in: page.view).map { $0.convert($0.bounds, to: window).maxY } ?? 0
     }
 
     /// So many of the person's messages wait for the turn to end.
@@ -294,12 +306,14 @@ final class DockLab {
 
     func record() { frames = [frame()] }
 
-    /// `count` frames go by, each looked at. SwiftUI gets a turn in each, as on a phone, and no other test does.
+    /// `count` frames go by, each looked at: of the display, to which the system's animations are brought. SwiftUI gets a
+    /// turn in each, as on a phone, and no other test does.
     func pass(_ count: Int) {
         for _ in 0..<count {
             CATransaction.flush()
             if !isInRealTime { window.rootViewController?.view.layer.timeOffset += 1.0 / 60 }
-            RunLoop.main.run(mode: .default, before: .now)
+            let seen = ticks
+            repeat { RunLoop.main.run(mode: .default, before: .now + 0.002) } while ticks == seen
             frames.append(frame())
         }
     }
@@ -321,7 +335,7 @@ final class DockLab {
             let (it, all) = (view.layer.presentation() ?? view.layer, window.layer.presentation() ?? window.layer)
             return it.convert(it.bounds, to: all)
         }
-        // The spinner turns: where it stands is where its parent does.
+        // By the edge it grows from as it fades in. The spinner turns: where it stands is where its parent does.
         let bar = Self.find(RunningSpinnerView.self, in: page.view)?.superview
         // What is not as wide as the page around it is its card.
         let card = { [page] (part: UIView) in
@@ -337,7 +351,7 @@ final class DockLab {
         }
         return Frame(
             keyboard: window.bounds.height - shown(keyboard).minY, composer: shown(field).maxY,
-            bar: bar.map { CGPoint(x: shown($0).minX, y: shown($0).maxY) },
+            bar: bar.map { CGPoint(x: shown(card($0)).minX, y: shown(card($0)).maxY) },
             card: shown(composer), queue: queue.map { shown(card($0)) },
             end: list.visibleCells.map { shown($0).maxY }.max() ?? 0,
             messages: -(list.layer.presentation() ?? list.layer).bounds.minY,
@@ -397,7 +411,6 @@ struct ChatDockTests {
         let ways = lab.frames.compactMap { frame in frame.bar.map { frame.composer - $0.y } }
         #expect(ways.count > 3, "\(what): a bar shows")
         let most = (ways.max() ?? 0) - (ways.min() ?? 0)
-        // It grows by a tenth as it fades in.
         #expect(most <= 2, "\(what): a bar moves by \(most)pt against the composer")
         let sides = lab.frames.compactMap { $0.bar?.x }
         let aside = (sides.max() ?? 0) - (sides.min() ?? 0)
@@ -503,6 +516,29 @@ struct ChatDockTests {
         if jobs > 0 { try expectBarStays(lab, "up and back") }
     }
 
+    // What the field had done was noted only at its next update. Without one in between, as with nothing here but the field,
+    // it took the page's next wish for the one before it and did nothing.
+    @Test("The page asks for the keyboard, sends it away and asks again: the field does each")
+    func pageAsksAgain() async throws {
+        let wish = FocusWish()
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: OnlyTheField(wish: wish))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        func field(_ view: UIView) -> PasteableUITextView? {
+            view as? PasteableUITextView ?? view.subviews.lazy.compactMap(field).first
+        }
+        let text = try #require(field(window))
+        for up in [true, false, true] {
+            wish.isFocused = up
+            await waitUntil { text.isFirstResponder == up }
+            #expect(text.isFirstResponder == up, "asked to be \(up ? "up" : "away")")
+            // The field tells the page what it is now a moment later.
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
     // In the middle of an update of SwiftUI's, the keyboard had the page laid out without the animations of that update: the
     // composer began lower, by the height of the bar that went.
     @Test("The page asks for the keyboard itself, and sends it away: the composer goes from where it is")
@@ -523,11 +559,16 @@ struct ChatDockTests {
     // as when a message is sent, it was there in one frame. The messages still on their way showed under the composer.
     @Test(
         "A message is sent with the keyboard up: nothing shows under the composer on its way down",
-        arguments: [0, -1500])
-    func sends(readingAt dy: CGFloat) async throws {
+        arguments: [0, -1500], [false, true])
+    func sends(readingAt dy: CGFloat, isSlow: Bool) async throws {
         let lab = try await DockLab(jobs: 0)
         defer { lab.close() }
         await lab.rest(typing: true)
+        // The page is laid out long after the keyboard has said how it goes.
+        let slow = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: nil
+        ) { _ in if isSlow { Thread.sleep(forTimeInterval: 0.3) } }
+        defer { NotificationCenter.default.removeObserver(slow) }
         if dy != 0 { lab.scroll(by: dy) }
         try await lab.send("And the other page?")
         lab.pass(40)
@@ -602,5 +643,22 @@ struct ChatDockTests {
         await waitUntil { reader.says(L10n.t("chat.removedAssistant")) && reader.button(L10n.t("common.close")) != nil }
         let close = try #require(reader.button(L10n.t("common.close"))).accessibilityFrame
         #expect(abs(window.bounds.maxX - close.maxX - PageMetrics.margin) <= 1, "its end is at \(close.maxX)")
+    }
+}
+
+/// What a page with nothing but the field wants of the keyboard.
+@Observable
+private final class FocusWish {
+    var isFocused = false
+}
+
+private struct OnlyTheField: View {
+    @Bindable var wish: FocusWish
+
+    var body: some View {
+        let _ = wish.isFocused
+        PasteableComposerTextView(
+            text: .constant(""), isFocused: $wish.isFocused, placeholder: "", canPasteImages: false,
+            onPasteImages: { _ in })
     }
 }

@@ -8,6 +8,8 @@ struct ChatListCover: Equatable {
     var top: CGFloat = 0
     /// Everything at the bottom: the app's bar, the composer, what stands over it, the keyboard.
     var bottom: CGFloat = 0
+    /// Of `bottom`, what is under the composer: the keyboard, or the app's bar.
+    var keyboard: CGFloat = 0
     /// Of `bottom`, what stands over the composer: a command that runs, the queue, a card. It comes and goes by itself.
     var bars: CGFloat = 0
     /// Of `bottom`, the text being written.
@@ -22,6 +24,9 @@ struct ChatListCover: Equatable {
         /// The keyboard, the composer, or many lines pasted or cleared: on the system's curve.
         case slide
     }
+
+    /// The keyboard is what moves it, so it goes by the keyboard's curve, however long ago that was told.
+    func isTaken(from before: ChatListCover) -> Bool { abs(keyboard - before.keyboard) > 0.5 }
 
     @MainActor func move(from before: ChatListCover) -> Move {
         let composer = bottom - bars - written - (before.bottom - before.bars - before.written)
@@ -57,17 +62,23 @@ struct ChatDockHeights: Equatable {
     /// Between two bars, and between them and the composer.
     static let spacing: CGFloat = 8
     /// Over all of it.
-    private static let top: CGFloat = 10
+    static let top: CGFloat = 10
 
+    /// Of the page over the keyboard, from the bar at its top.
+    var page: CGFloat = .infinity
     /// Where it ends on the screen: at the keyboard, or over the app's bar.
     var bottom: CGFloat = 0
     /// The composer alone.
     var composer: CGFloat = 0
-    /// What stands over it, with the space between.
+    /// What is there to stand over it, with the space between.
     var bars: CGFloat = 0
+    /// It fits, after the card of what waits has given way: behind the bar at the top of the page is no place for it.
+    var showsBars: Bool { bars <= page - composer }
+    /// What does stand over the composer.
+    var over: CGFloat { showsBars ? bars : 0 }
     var written: CGFloat = 0
     /// All of it.
-    var dock: CGFloat { Self.top + bars + composer }
+    var dock: CGFloat { Self.top + over + composer }
 }
 
 extension View {
