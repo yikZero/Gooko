@@ -5,6 +5,7 @@
 //   pnpm test:pages --shots <dir>    # also a picture of each in light and dark; in English and Chinese without --lang
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import type { Locator } from "playwright-core";
@@ -183,6 +184,41 @@ async function walk({ page, url, folder }: RunningDemo, language: DemoLanguage):
     await input.send("Input.insertText", { text: "中" });
     await box.getByText("draft 中", { exact: true }).waitFor(WAIT);
     if (!(await box.innerText()).includes("queued")) throw new Error("the message is gone");
+    await box.press("ControlOrMeta+a");
+    await box.press("Backspace");
+  });
+  // The conversation stays behind Settings with its effects cleaned up: taken for its end, it was said to send for good.
+  await visit("message that arrives while Settings are open", async () => {
+    const changelog = story(language).sessions.find((session) => session.id.startsWith("changelog"))!;
+    await page.locator(`button[data-conversation-id="${changelog.id}"]`).click(WAIT);
+    const box = page.locator("[data-composer] [role=textbox]");
+    await box.click(WAIT);
+    await page.keyboard.type("meanwhile");
+    // In one go, as the answer may come at any moment after the message went.
+    const send = page.locator("[data-composer]").getByRole("button", { name: words["composer.send"]!, exact: true });
+    await send.and(page.locator(":enabled")).waitFor(WAIT);
+    await send.evaluate((button: HTMLElement) => {
+      button.click();
+      document.querySelector<HTMLElement>("[data-shot=nav-settings]")!.click();
+    });
+    await box.waitFor({ state: "hidden", ...WAIT });
+    await page.locator(`button[data-conversation-id="${changelog.id}"]`).waitFor({ state: "hidden", ...WAIT });
+    // Nothing behind Settings is drawn: the server's own database says when it was replied to, and so answered.
+    const data = new DatabaseSync(join(demoPlaces(folder).home, "server", "app.sqlite"), { readOnly: true });
+    try {
+      const replies = data.prepare("SELECT 1 FROM entries WHERE conversation_id = ? AND role = 'assistant' AND instr(entry, ?) > 0");
+      const end = Date.now() + WAIT.timeout;
+      while (!replies.get(changelog.id, story(language).canned)) {
+        if (Date.now() > end) throw new Error("the message got no reply");
+        await sleep(100);
+      }
+    } finally {
+      data.close();
+    }
+    await page.keyboard.press("Escape");
+    await box.click(WAIT);
+    await page.keyboard.type("next");
+    await send.and(page.locator(":enabled")).waitFor(WAIT);
     await box.press("ControlOrMeta+a");
     await box.press("Backspace");
   });

@@ -1,7 +1,7 @@
 // Merging a pull request: what goes where, how, and whether it can be now; with the one thing to do about it first. The
 // facts come from GitHub while it is open, so each has its place from the start: nothing moves when one changes.
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog } from "@/components/ui/Dialog";
@@ -43,15 +43,12 @@ export function MergePrDialog({ client, conversationId, workspace, pr, steps, on
   const [asked, setAsked] = useState<PrInfo>();
   const merging = asked !== undefined;
   const [error, setError] = useState("");
-  const mountedRef = useRef(true);
 
+  // Said again when it comes back from behind Settings (<Activity>), where effects are cleaned up.
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      onMergingChange(false);
-    };
-  }, [onMergingChange]);
+    onMergingChange(merging);
+    return () => onMergingChange(false);
+  }, [merging, onMergingChange]);
 
   useEffect(() => {
     onLook();
@@ -64,7 +61,6 @@ export function MergePrDialog({ client, conversationId, workspace, pr, steps, on
     const targetId = conversationId;
     setAsked(pr);
     setError("");
-    onMergingChange(true);
     try {
       await client.request(
         "sessions.pr.merge",
@@ -76,17 +72,14 @@ export function MergePrDialog({ client, conversationId, workspace, pr, steps, on
       if (mergeAndFinish) {
         await client.request("tasks.complete", { id: targetId }).catch((reason) => toast.error(reason instanceof Error ? reason.message : String(reason)));
       }
-      if (mountedRef.current) {
-        onClose();
-        onMerged();
-      }
+      onClose();
+      onMerged();
     } catch (reason) {
-      if (!mountedRef.current) return;
       setError(reason instanceof Error ? reason.message : String(reason));
       onLook();
     } finally {
-      onMergingChange(false);
-      if (mountedRef.current) setAsked(undefined);
+      // Also while it is behind Settings: left as it was, it would merge for good.
+      setAsked(undefined);
     }
   };
 

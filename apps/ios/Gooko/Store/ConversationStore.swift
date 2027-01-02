@@ -352,6 +352,7 @@ public final class ConversationViewModel {
         anchorGeneration &+= 1
         let anchorGen = anchorGeneration
         let entries = payload.entries
+        let live = turn
         let parsed = await Task.detached(priority: .userInitiated) {
             () -> (items: [DisplayItem], toolResults: [String: ToolResultSummary]) in
             var results: [String: ToolResultSummary] = [:]
@@ -360,16 +361,20 @@ public final class ConversationViewModel {
                     results[extracted.callId] = extracted.summary
                 }
             }
-            let items = MessageParser.buildDisplayItems(from: entries, precomputedToolResults: results)
+            let items = MessageParser.buildDisplayItems(from: entries, precomputedToolResults: results, live: live)
             return (items, results)
         }.value
         // Given up meanwhile (a message sent).
         guard !Task.isCancelled, anchorGeneration == anchorGen else { return }
         enter(payload)
         publish()
-        toolResults = parsed.toolResults
-        displayItems = parsed.items
-        rebuildTrailingAssistantIndex()
+        if turn?.id == live?.id, turn?.steps == live?.steps {
+            toolResults = parsed.toolResults
+            displayItems = parsed.items
+            rebuildTrailingAssistantIndex()
+        } else {
+            rebuildAllDisplayItems()
+        }
         snapshotTick &+= 1
     }
 
@@ -563,6 +568,7 @@ public final class ConversationViewModel {
         let existingEntries = rawState.entries
         let existingItems = displayItems
         let existingToolResults = toolResults
+        let live = turn
         let freshSlice = Array(nextState.entries.prefix(freshCount))
 
         // What the page before can still change is built again, every later item is kept: up to the end of the first
@@ -589,9 +595,9 @@ public final class ConversationViewModel {
                 }
             }
             let rebuilt = MessageParser.buildDisplayItems(
-                from: Array(boundary), precomputedToolResults: existingToolResults)
+                from: Array(boundary), precomputedToolResults: existingToolResults, live: live)
             let headItems = MessageParser.buildDisplayItems(
-                from: freshSlice + boundary, precomputedToolResults: results)
+                from: freshSlice + boundary, precomputedToolResults: results, live: live)
             return (headItems + existingItems.dropFirst(rebuilt.count), results)
         }.value
 
