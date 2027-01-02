@@ -4,12 +4,12 @@
 //   node scripts/checks.mjs check | test | verify [--verbose]
 // --verbose, and GitHub Actions, where a log is read afterwards: all of the output as it comes.
 import { spawnSync } from "node:child_process";
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { othersTurn } from "./turn.mjs";
+import { othersTurn, WAITS_FILE } from "./turn.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const VERBOSE = "GOOKO_CHECKS_VERBOSE";
@@ -63,8 +63,8 @@ export function essence(output) {
     return [...before.filter((line) => CLUES.test(line)), ...ended, ...shown].join("\n");
   }
   // xcodebuild tells them where they happen, among thousands of lines.
-  if (/\*\* (?:TEST|BUILD|TEST BUILD) FAILED \*\*/.test(output)) {
-    return cut([...new Set(lines.filter((line) => /\berror: |^[✘↳]|FAILED \*\*/.test(line)))]).join("\n");
+  if (/\*\* (?:TEST|BUILD|TEST BUILD|TEST EXECUTE) FAILED \*\*/.test(output)) {
+    return cut([...new Set(lines.filter((line) => /\berror: |^[✘↳]|^==> .* so it was stopped|FAILED \*\*/.test(line)))]).join("\n");
   }
   return cut(lines).join("\n");
 }
@@ -77,14 +77,26 @@ function counted(output) {
   return count("pass") ? `${count("pass")} passed${skipped ? `, ${skipped} skipped` : ""}, ` : "";
 }
 
+/** What the commands of a step waited in line, in milliseconds. */
+const waitedIn = (file) =>
+  existsSync(file)
+    ? readFileSync(file, "utf8")
+        .split("\n")
+        .reduce((sum, line) => sum + Number(line), 0)
+    : 0;
+
 /**
  * Runs `steps` one after the other, also after one failed, and says how each went; whether all passed. `verbose` for
- * these and for the commands they run that are steps of this file themselves.
+ * these and for the commands they run that are steps of this file themselves. A step's time is that of its work: what it
+ * waited for other tasks (scripts/turn.mjs) is said apart. `where`: it also says where to read what a step prints while
+ * it runs, for steps that take minutes.
  */
-export function runSteps(steps, { verbose = false, say = console.log } = {}) {
+export function runSteps(steps, { verbose = false, where = false, say = console.log } = {}) {
   const loud = verbose || Boolean(process.env[VERBOSE]) || Boolean(process.env.GITHUB_ACTIONS);
+  const folder = mkdtempSync(join(tmpdir(), "gooko-checks-"));
   const env = { ...process.env, PATH: `${join(ROOT, "node_modules", ".bin")}${delimiter}${process.env.PATH}`, ...(loud ? { [VERBOSE]: "1" } : {}) };
-  const logs = loud ? undefined : mkdtempSync(join(tmpdir(), "gooko-checks-"));
+  const logs = loud ? undefined : folder;
+  if (where && logs) say(`What each check prints, as it comes: ${logs}/<its number, from 1>.log`);
   const lines = [];
   const failures = [];
   // The step that waits says so only in its log.
@@ -96,20 +108,30 @@ export function runSteps(steps, { verbose = false, say = console.log } = {}) {
     const fd = log ? openSync(log, "w") : undefined;
     if (loud) say(`\n==> ${command}`);
     else if (process.stdout.isTTY) process.stdout.write(`… ${name}`);
-    const result = spawnSync(command, { cwd: ROOT, shell: true, env, stdio: fd === undefined ? "inherit" : ["ignore", fd, fd] });
+    const waits = join(folder, `${index + 1}.waits`);
+    const result = spawnSync(command, {
+      cwd: ROOT,
+      shell: true,
+      env: { ...env, [WAITS_FILE]: waits },
+      stdio: fd === undefined ? "inherit" : ["ignore", fd, fd],
+    });
     if (fd !== undefined) closeSync(fd);
     if (!loud && process.stdout.isTTY) process.stdout.write("\r\x1b[K");
     const output = log ? readFileSync(log, "utf8") : "";
-    const seconds = Math.round((Date.now() - started) / 1000);
+    const waited = waitedIn(waits);
+    // These steps may be one of another run of this file, which times them.
+    if (waited && process.env[WAITS_FILE]) appendFileSync(process.env[WAITS_FILE], `${waited}\n`);
+    const inLine = Math.round(waited / 1000);
+    const time = `${Math.round((Date.now() - started - waited) / 1000)}s${inLine ? `, after ${inLine}s in line` : ""}`;
     const passed = result.status === 0;
-    const line = passed ? `✓ ${name} (${counted(output)}${seconds}s)` : `✗ ${name} (${result.signal ?? `exit ${result.status}`}, ${seconds}s)`;
+    const line = passed ? `✓ ${name} (${counted(output)}${time})` : `✗ ${name} (${result.signal ?? `exit ${result.status}`}, ${time})`;
     if (!passed) failures.push({ name, command, log, output });
     lines.push(line);
     if (!loud) say(line);
   }
   if (loud) say(`\n${lines.join("\n")}`);
   else for (const { name, command, log, output } of failures) say(`\n✗ ${name}: ${command}\n${essence(output)}\nAll of it: ${log}`);
-  if (logs && failures.length === 0) rmSync(logs, { recursive: true, force: true });
+  if (loud || failures.length === 0) rmSync(folder, { recursive: true, force: true });
   return failures.length === 0;
 }
 
