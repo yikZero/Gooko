@@ -138,8 +138,20 @@ private struct QueueOnScreen {
         return find(window).map { $0.convert($0.bounds, to: nil) }
     }
 
-    /// Where the first thing drawn in `band` begins. It starts on the bare glass.
-    func inkBegins(in band: CGRect) -> CGFloat? {
+    /// Where the first thing drawn in `band` begins, once it is drawn and stays there: what is on the glass can come a few
+    /// frames after its place is known.
+    func inkBegins(in band: CGRect) async -> CGFloat? {
+        var last: CGFloat?
+        await waitUntil {
+            let now = inkNow(in: band)
+            defer { last = now }
+            return now != nil && now == last
+        }
+        return last
+    }
+
+    /// The same in a picture of this moment. `band` starts on the bare glass.
+    private func inkNow(in band: CGRect) -> CGFloat? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3
         let drawn = UIGraphicsImageRenderer(bounds: CGRect(origin: .zero, size: band.size), format: format).image { _ in
@@ -178,14 +190,14 @@ struct ChatQueueDockTests {
             defer { page.close() }
             let plus = try #require(page.frames(L10n.t("composer.addAttachmentA11y")).first)
             let middle = CGRect(x: plus.minX + 8, y: plus.midY - 4, width: 30, height: 8)
-            let line = try #require(page.inkBegins(in: middle), "the plus is drawn")
+            let line = try #require(await page.inkBegins(in: middle), "the plus is drawn")
             let pill = try #require(page.spinner, "the pill is there")
             #expect(abs(pill.minX - line) <= 0.7, "\(kind): the pill begins \(pill.minX - line)pt off")
             let rows = page.frames("Align it")
             #expect(rows.count == 1)
             for row in rows {
                 let band = CGRect(x: row.minX + 8, y: row.minY + 10, width: 60, height: row.height - 20)
-                let words = try #require(page.inkBegins(in: band), "the words are drawn")
+                let words = try #require(await page.inkBegins(in: band), "the words are drawn")
                 // A letter has some room before it.
                 #expect(words - line > -0.7 && words - line < 1.7, "\(kind): the words begin \(words - line)pt off")
             }
