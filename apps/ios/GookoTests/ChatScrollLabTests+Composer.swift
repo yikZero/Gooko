@@ -124,6 +124,31 @@ extension ChatScrollLabTests {
         }
     }
 
+    @Test("All of a short chat fits once the keyboard is away: its glide and the keyboard do not take it past its top")
+    func shortChat() async throws {
+        let short = Array(fixture.history.prefix(2))
+        let lab = try ChatLab("short", history: short)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.holdUIKitTime()
+        let content = lab.cv.contentSize.height
+        let top = -lab.cv.contentInset.top
+        // So high that it fits by 40 pt without the keyboard and the bar.
+        let free = lab.cv.bounds.height + top - content
+        try #require(free > 150, "a short chat: \(free) pt are free")
+        lab.setBottomInset(free + 150)
+        await lab.pass(600)
+        lab.setBar(150)
+        for _ in 0..<2 { lab.nextFrame() }
+        lab.record()
+        lab.setBar(150, bottom: 40)
+        await lab.pass(600)
+        lab.stopRecording()
+        let past = top - (lab.frames.map(\.offset).min() ?? top)
+        #expect(past <= ChatLab.pixel, "it is \(past)pt past its top")
+        #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom")
+    }
+
     @Test("A command ends while a message has its menu open: the messages move along once the menu is closed")
     func barGoesUnderMenu() async throws {
         let lab = try ChatLab("bar-menu", history: fixture.history)

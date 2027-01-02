@@ -18,7 +18,7 @@ extension View {
         _ heights: Binding<ChatDockHeights>, @ViewBuilder bars: () -> Bars,
         @ViewBuilder composer: (ChatDockBars<Bars>) -> some View
     ) -> some View {
-        let page = heights.wrappedValue.page
+        let (page, showsBars) = (heights.wrappedValue.page, heights.wrappedValue.showsBars)
         // Never more than there is: a page that is higher than its place hangs out of it at the bottom too, and took the
         // composer under the keyboard.
         return safeAreaInset(edge: .bottom, spacing: 0) {
@@ -27,9 +27,7 @@ extension View {
         .onHeight { heights.wrappedValue.page = $0 }
         .overlay(alignment: .bottom) {
             composer(
-                ChatDockBars(bars: bars(), page: page, composer: heights.wrappedValue.composer) {
-                    heights.wrappedValue.bars = $0
-                }
+                ChatDockBars(bars: bars(), page: page, shows: showsBars) { heights.wrappedValue.bars = $0 }
             )
             .onHeight { heights.wrappedValue.composer = $0 }
             .frame(maxWidth: .infinity)
@@ -47,11 +45,19 @@ extension View {
     fileprivate func hanging(in room: @escaping (CGFloat) -> CGFloat) -> some View {
         Hanging(room: room) { self }
     }
+}
 
-    /// Takes no room and does not show where there is less than it needs, as over an iPhone's keyboard on its side: it
-    /// would stand behind the bar at the top, and over it.
-    func awayUnlessItFits() -> some View {
-        WholeOrNothing { self }.visualEffect { content, place in content.opacity(place.size.height > 0 ? 1 : 0) }
+/// Takes no room and does not show where there is less than it needs, as over an iPhone's keyboard on its side: it would
+/// stand behind the bar at the top, and over it.
+///
+/// By its layout, not by a state that says whether it fits: that comes an update later, and with several in one frame SwiftUI
+/// leaves some out, and the card was away for good. It is behind the composer then, which takes the touches.
+struct AwayUnlessItFits<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        WholeOrNothing { content }
+            .visualEffect { content, place in content.opacity(place.size.height > 0 ? 1 : 0) }
     }
 }
 
@@ -95,24 +101,16 @@ struct ChatDockBars<Bars: View>: View {
     let bars: Bars
     /// The height of the page over the keyboard.
     let page: CGFloat
-    /// The composer's own.
-    let composer: CGFloat
+    let shows: Bool
     /// With the space between them and the composer.
     let onHeight: (CGFloat) -> Void
-    @State private var height: CGFloat = 0
-
-    /// More than fits, also after the card of what waits has given way. They may come as near to the bar at the top as two
-    /// of them are to each other.
-    private var isAway: Bool { height > page - composer }
 
     var body: some View {
         bars
             // With the last bar gone it has no width: in the middle, the bar that fades would be half a page aside.
             .frame(maxWidth: .infinity, alignment: .leading)
-            .onHeight { height = $0 }
-            .onChange(of: isAway ? 0 : height) { onHeight($1 > 0 ? $1 + ChatDockHeights.spacing : 0) }
-            // Behind the bar at the top of the page and over it is no place for them either.
-            .opacity(isAway ? 0 : 1)
+            .onHeight { onHeight($0 > 0 ? $0 + ChatDockHeights.spacing : 0) }
+            .opacity(shows ? 1 : 0)
             .padding(.bottom, ChatDockHeights.spacing)
             // In one layout with the composer's height: measured and set after, they would leap.
             .hanging { composer in page - composer - ChatDockHeights.top }

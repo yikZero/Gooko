@@ -172,7 +172,7 @@ public struct ChatView: View {
         let keyboard = max(0, listFrame.maxY - dockHeights.bottom)
         return ChatListCover(
             top: max(0, safeFrame.minY - listFrame.minY), bottom: keyboard + dockHeights.dock, keyboard: keyboard,
-            bars: dockHeights.bars, written: dockHeights.written)
+            bars: dockHeights.over, written: dockHeights.written)
     }
 
     /// On an assistant's back button. A task's is the system's: its title has the room.

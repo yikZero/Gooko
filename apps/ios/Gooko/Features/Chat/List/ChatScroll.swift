@@ -105,7 +105,7 @@ final class ChatScroll {
     /// On its way to the bottom.
     var isGoingDown: Bool { flight != nil && rowAhead == nil }
     /// New content at the bottom glides in with a glide that only just began.
-    var takesAlong: Bool { slides || flight.map { clock.now - $0.began < Self.joins } ?? false }
+    var takesAlong: Bool { flight.map { clock.now - $0.began < Self.joins } ?? false }
     private var slides: Bool { slideEnd.map { clock.time(in: list) < $0 } ?? false }
 
     /// What shows of the list between the bars and the composer or the keyboard.
@@ -268,10 +268,11 @@ final class ChatScroll {
         }
     }
 
-    /// The list belongs at `place` from now on, and the picture is as far from it as it was.
+    /// The list belongs at `place` from now on, and the picture is as far from it as it was, but never over the top.
     private func move(to place: CGFloat) {
+        let y = flight.map { max(place - $0.left, min(place, minY)) } ?? place
         flight?.place = place
-        let y = place - (flight?.left ?? 0)
+        flight?.left = place - y
         if y != list.contentOffset.y { list.contentOffset.y = y }
     }
 

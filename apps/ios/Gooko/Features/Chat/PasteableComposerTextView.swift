@@ -93,9 +93,10 @@ struct PasteableComposerTextView: UIViewRepresentable {
         }
         let width = proposal.width ?? uiView.bounds.width
         let effectiveWidth = width > 1 ? width : 240
+        let room = proposal.height ?? .infinity
         // Nothing and endless only ask how far it would go.
-        if let room = proposal.height, room > 0, room.isFinite { uiView.room = room }
-        let maxHeight = uiView.maxComposerHeight()
+        if room > 0, room.isFinite { uiView.room = room }
+        let maxHeight = uiView.maxComposerHeight(in: room)
         let fitting = uiView.sizeThatFits(CGSize(width: effectiveWidth, height: .greatestFiniteMagnitude))
         let clamped = min(max(ceil(fitting.height), minHeight), maxHeight)
         return CGSize(width: effectiveWidth, height: clamped)
@@ -227,7 +228,7 @@ final class PasteableUITextView: UITextView {
     /// What the page has for it, over the keyboard: on its side an iPhone has less than six lines.
     var room: CGFloat = .infinity
 
-    func maxComposerHeight() -> CGFloat {
+    func maxComposerHeight(in room: CGFloat) -> CGFloat {
         let lineH = (font ?? Self.composerFont()).lineHeight
         return min(
             ceil(lineH * 6 + textContainerInset.top + textContainerInset.bottom), max(room, ComposerMetrics.target))
@@ -235,7 +236,7 @@ final class PasteableUITextView: UITextView {
 
     func updateScrollEnabledIfNeeded() {
         guard bounds.width > 1 else { return }
-        let maxHeight = maxComposerHeight()
+        let maxHeight = maxComposerHeight(in: room)
         let fitting = sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude))
         let shouldScroll = fitting.height > maxHeight + 1
         if isScrollEnabled != shouldScroll {

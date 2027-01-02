@@ -59,21 +59,22 @@ public struct ChatQueueDockView: View {
         if queue.isEmpty && waiting.isEmpty {
             EmptyView()
         } else {
-            VStack(alignment: .leading, spacing: 0) {
-                if isSeveral { queueHeader }
-                // The dock is as tall as its rows; only past the cap, or the room over the composer, do they scroll.
-                AsTallAsItsRows(atLeast: isSeveral ? 0 : ComposerMetrics.target, atMost: maxRowsHeight) {
-                    ScrollView(.vertical, showsIndicators: false) {
-                        queueRows.padding(.bottom, isSeveral ? ComposerMetrics.rowPadding : 0)
+            AwayUnlessItFits {
+                VStack(alignment: .leading, spacing: 0) {
+                    if isSeveral { queueHeader }
+                    // The dock is as tall as its rows; only past the cap, or the room over the composer, do they scroll.
+                    AsTallAsItsRows(atLeast: isSeveral ? 0 : ComposerMetrics.target, atMost: maxRowsHeight) {
+                        ScrollView(.vertical, showsIndicators: false) {
+                            queueRows.padding(.bottom, isSeveral ? ComposerMetrics.rowPadding : 0)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
                     }
-                    .scrollBounceBehavior(.basedOnSize)
                 }
+                .padding(.top, isSeveral ? ComposerMetrics.rowPadding : 0)
+                .clipShape(RoundedRectangle(cornerRadius: ComposerMetrics.radius, style: .continuous))
+                .glassEffect(.regular, in: .rect(cornerRadius: ComposerMetrics.radius))
+                .padding(.horizontal, PageMetrics.margin)
             }
-            .padding(.top, isSeveral ? ComposerMetrics.rowPadding : 0)
-            .clipShape(RoundedRectangle(cornerRadius: ComposerMetrics.radius, style: .continuous))
-            .glassEffect(.regular, in: .rect(cornerRadius: ComposerMetrics.radius))
-            .padding(.horizontal, PageMetrics.margin)
-            .awayUnlessItFits()
         }
     }
 

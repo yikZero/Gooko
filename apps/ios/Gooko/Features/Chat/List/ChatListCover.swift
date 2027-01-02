@@ -70,11 +70,15 @@ struct ChatDockHeights: Equatable {
     var bottom: CGFloat = 0
     /// The composer alone.
     var composer: CGFloat = 0
-    /// What stands over it, with the space between.
+    /// What is there to stand over it, with the space between.
     var bars: CGFloat = 0
+    /// It fits, after the card of what waits has given way: behind the bar at the top of the page is no place for it.
+    var showsBars: Bool { bars <= page - composer }
+    /// What does stand over the composer.
+    var over: CGFloat { showsBars ? bars : 0 }
     var written: CGFloat = 0
     /// All of it.
-    var dock: CGFloat { Self.top + bars + composer }
+    var dock: CGFloat { Self.top + over + composer }
 }
 
 extension View {

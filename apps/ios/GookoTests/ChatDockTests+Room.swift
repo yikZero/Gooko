@@ -51,5 +51,11 @@ extension ChatDockTests {
         await lab.goOn()
         lab.record()
         #expect(abs(try #require(lab.frames.last?.queue).height - queue.height) <= 1, "the card has its height back")
+        await lab.type(false)
+        store.setText((0..<12).map { "line \($0)" }.joined(separator: "\n"), for: "s-1")
+        await lab.goOn()
+        lab.record()
+        let lines = try #require(lab.frames.last).card.height / PasteableUITextView.composerFont().lineHeight
+        #expect(lines > 6, "the composer shows six lines again, not \(lines)")
     }
 }
