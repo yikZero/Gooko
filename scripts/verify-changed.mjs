@@ -152,7 +152,7 @@ const MAC_NATIVE = [
 
 /** Changing a Mac job's workflow, what it sets up through or this table runs that job. */
 const MAC_PLAN = [".github/actions/mac-plan/", "scripts/verify-changed.mjs"];
-const IOS_CI = [".github/workflows/ios.yml", ...MAC_PLAN];
+const IOS_CI = [".github/workflows/ios.yml", ".github/actions/xcode/", ...MAC_PLAN];
 const MAC_APP_CI = [".github/workflows/mac-app.yml", ".github/actions/setup/", ...MAC_PLAN];
 
 /**

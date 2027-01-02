@@ -48,46 +48,14 @@ jobs:
     outputs:
       # Set only when a Mac ran the job and it failed: a JSON list, empty when no test is to blame (the build, the format).
       failed_tests: ${{ steps.failed.outputs.tests }}
-    env:
-      # Xcode's compilation cache (DerivedData/CompilationCache.noindex): keyed on what goes into each compile, not on
-      # file dates, so it hits after a fresh checkout. Only CI turns it on.
-      CAS_PATH: apps/ios/DerivedData/CompilationCache.noindex
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Select the newest Xcode 27
-        id: xcode
-        shell: bash
-        run: |
-          set -euo pipefail
-          XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)"
-          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
-          xcodebuild -version
-          # "27.2-27B52": the caches below are per Xcode build, so an image update starts a fresh one instead of
-          # carrying the old compiler's entries along forever.
-          echo "version=$(xcodebuild -version | awk 'NR==1{v=$2} NR==2{b=$3} END{print v "-" b}')" >> "$GITHUB_OUTPUT"
-      # A pinned release with its checksum, as gitleaks: faster than Homebrew, and the same version every time.
-      - name: Install XcodeGen
-        run: |
-          set -euo pipefail
-          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
-          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - id: xcode
+        uses: ./.github/actions/xcode
       - name: Swift formatting
         run: scripts/ios-format.sh --check
-      # The newest cache main saved; entries are keyed on their inputs, so an old one is never wrong, only missed.
-      - name: Restore the Swift packages and the compilation cache
-        id: xcode-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            apps/ios/DerivedData/SourcePackages
-            ${{ env.CAS_PATH }}
-          key: ${{ runner.os }}-ios-xcode-${{ steps.xcode.outputs.version }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-ios-xcode-${{ steps.xcode.outputs.version }}-
       # The same script as `pnpm verify:ios`, on a simulator of its own. One test at a time: the runner has three
       # cores, and in parallel the tests that time a reconnect or a race ran tens of seconds late.
       - name: Unit tests
@@ -118,7 +86,7 @@ jobs:
         with:
           path: |
             apps/ios/DerivedData/SourcePackages
-            ${{ env.CAS_PATH }}
+            apps/ios/DerivedData/CompilationCache.noindex
           key: ${{ runner.os }}-ios-xcode-${{ steps.xcode.outputs.version }}-${{ github.sha }}
       # Last, so that it speaks for every step.
       - name: Name the failed tests

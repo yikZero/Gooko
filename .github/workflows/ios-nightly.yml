@@ -1,0 +1,76 @@
+# The bottom of a chat on iOS under random acts (apps/ios/GookoTests/ChatDockTests+AnyOrder.swift), other ones every night.
+# Not part of ios.yml: nobody knows yet how often it is wrong on GitHub's slow Macs. By hand with a seed: the same again.
+# A night without a Mac is a night without this, and nobody is told; a failure opens an issue, or comments on the open one.
+name: iOS nightly
+
+on:
+  schedule:
+    - cron: "23 20 * * *" # 04:23 UTC+8, every day
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Which acts (the seed a failed run names)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  SEED: ${{ inputs.seed || github.run_number }}
+  # A case takes as long as on a phone, and a test may take five minutes (scripts/ios-tests.mjs).
+  CASES: 30
+
+jobs:
+  dock:
+    name: The bottom of a chat, in any order
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/xcode
+      - name: Random acts
+        # Shorter than the job's, as in ios.yml.
+        timeout-minutes: 40
+        env:
+          GOOKO_TEST_SIM_NAME: iPhone 17
+          GOOKO_TEST_SIM_TYPE: iPhone 17
+        run: |
+          set -euo pipefail
+          echo "Again: TEST_RUNNER_PBT_SEED=$SEED TEST_RUNNER_PBT_MAX_RUNS=$CASES scripts/ios-test.sh '-only-testing:GookoTests/ChatDockTests/anyOrder()'" | tee -a "$GITHUB_STEP_SUMMARY"
+          TEST_RUNNER_PBT_SEED="$SEED" TEST_RUNNER_PBT_MAX_RUNS="$CASES" scripts/ios-test.sh \
+            "-only-testing:GookoTests/ChatDockTests/anyOrder()" COMPILATION_CACHE_ENABLE_CACHING=YES
+
+  report:
+    name: Report a failure
+    needs: dock
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      issues: write # opens the failure issue, or comments on the open one
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="iOS nightly failed"
+          # shellcheck disable=SC2016 # the backticks are Markdown
+          body="$(printf 'At %s, seed %s, %s cases.\n\n%s\n\n`TEST_RUNNER_PBT_SEED=%s TEST_RUNNER_PBT_MAX_RUNS=%s scripts/ios-test.sh "-only-testing:GookoTests/ChatDockTests/anyOrder()"` plays the same acts.\n' \
+            "$GITHUB_SHA" "$SEED" "$CASES" "$RUN_URL" "$SEED" "$CASES")"
+          open="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
