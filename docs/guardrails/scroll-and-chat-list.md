@@ -64,9 +64,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
   is written through `bounds.origin.y`, so a fling in progress keeps its momentum. `setContentOffset(_:animated: false)`
   is for the bottom anchor, where it also cancels a scroll animation in flight. Read where the list is before its insets
   change: UIKit takes one past its new end back at once. Under a finger (`isTracking`) they move nothing (no test holds this).
-- **I8 iOS thresholds.** `nearBottom` 24 in `ChatScroll.swift`; `buttonShowThreshold` 120 and
-  `buttonHideThreshold` 48 in `ChatHistoryController.swift` (points). `ChatReader.intent` returns `.wait` in `reading` when the list is `moving` and
-  the change is not `topOnly`: the commit waits for the scroll to end.
+- **I8 iOS thresholds.** `nearBottom` 24 in `ChatScroll.swift`; `buttonShowThreshold` 120 and `buttonHideThreshold` 48
+  in `ChatHistoryController.swift` (points). `ChatReader.intent` returns `.wait` in `reading` when the list is `moving`
+  and the change is not `topOnly`: the commit waits for the scroll to end.
 - **I9 iOS anchor order.** With no row held explicitly, the visible rows that start at or below
   `adjustedContentInset.top` come first as anchors. A row cut off at the top edge that grows (a picture learning its
   size) then grows into what is already scrolled past, instead of pushing the text being read down.
@@ -82,20 +82,21 @@ Read this before changing how a conversation scrolls or lays out its rows:
   shown again starts its code blocks and tables at x = 0 without a scroll event: `cellShown` and `place` read where they
   are. Going to the bottom ends the selection, or the reply coming in would not be followed.
 - **I13 A message sent mid-turn changes nothing above it.** It is drawn at the tail as the message it will be, and as it
-  is stored no frame is without it and nothing moves. When the answer gives way to it (I4 of `waiting-messages.md`),
-  the line of what comes next stands below it from the first frame. The part of the turn above it stays open until the
-  run is over (`LiveTurn.after`). A turn folds only under who follows the bottom (`useFolded.ts`, `TurnFolds`: what was
-  worked out and is not shown yet does not count); while something opens the browser may hold no row, which could be one below it (`anchored`).
+  is stored no frame is without it and nothing moves. When the answer gives way to it (I4 of `waiting-messages.md`), the
+  line of what comes next stands below it from the first frame. The part of the turn above it stays open until the run
+  is over (`LiveTurn.after`). A turn folds only under who follows the bottom (`useFolded.ts`, `TurnFolds`: what was
+  worked out and is not shown yet does not count); while something opens the browser may hold no row, which could be one
+  below it (`anchored`).
 - **I14 The list is where it belongs; only its picture glides.** One object moves the list (`ChatScroll` on both; guard
   refuses any other write). Going somewhere puts the list there at once; the messages are drawn as far off as they were,
   and that distance goes to nothing. So nothing has to ask whether the list is on its way. Desktop plays it in the
   compositor (`glide.ts`): it moves on while the page is busy. iOS counts from `ChatScroll.place` and moves the offset
   frame by frame: UIKit unmounts rows that only an animation still shows, and a list taller than the screen to keep them
-  took twice the memory for commits that are far shorter than a frame. A change on the way goes on from what is on screen: measured
-  by a row that shows, so what grows above it is no part of the way. It goes one way, never past the end. From further
-  than what shows of the list (on iOS without what the bars, the composer and the keyboard cover) it is there at once,
-  without racing past and without a fade: nothing on screen would still be there after it. The reader's wheel
-  or finger puts the list where they see it.
+  took twice the memory for commits that are far shorter than a frame. A change on the way goes on from what is on
+  screen: measured by a row that shows, so what grows above it is no part of the way. It goes one way, never past the
+  end. From further than what shows of the list (on iOS without what the bars, the composer and the keyboard cover) it
+  is there at once, without racing past and without a fade: nothing on screen would still be there after it. The
+  reader's wheel or finger puts the list where they see it.
 - **I15 An older part stays until the latest messages are here.** Sending or going to the bottom from an older part of the
   conversation (`anchorHasNewer`) moves nothing and adds nothing to it. The latest messages, with the one sent, take its
   place in one frame at their end (`leavingFor` in `Conversation.tsx`, `leavesOlderPart` on iOS).
@@ -125,6 +126,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **I20 On iOS only the keyboard moves the composer, and only the composer the bars over it** (`chatDock`). Each hangs by
   its lower edge on a line that no change of theirs moves, in a `geometryGroup`. In one stack under one
   `.animation(value:)` the composer went up on the curve of a bar that left just then, and the bar stayed behind.
+- **I21 On iOS one change to the list is one frame.** UIKit sends a frame when the outermost transaction ends, and an
+  update may have none around it. So `commit` is one `CATransaction` until all of the change is set, also where a message
+  sent begins to fade in (`animateSent`): set after it, the message was at times there in full for a frame first.
 
 ## Before you change it
 
@@ -144,10 +148,9 @@ Read this before changing how a conversation scrolls or lays out its rows:
   said and of the calls.
 - **Unpinning on any `scroll` event.** Without `isReaderScroll()`, `dist >= 80` takes the reader off the bottom whenever
   a picture decodes or a code block grows during streaming.
-- **`setContentOffset` on iOS stops a fling.** Only where that is intended; everywhere else, move `bounds.origin.y`.
-- **Taking a call to UIKit for silent.** `setContentOffset(_:animated: false)`, also to where the list is, ends a fling or
-  a scroll animation, and `scrollViewDidEndDecelerating` or `scrollViewDidEndScrollingAnimation` runs before it returns.
-  A lab that calls the delegate by hand never meets that: `LabFling` flings the list for real.
+- **Taking a call to UIKit for silent.** `setContentOffset(_:animated: false)`, also to where the list is, ends a fling
+  or a scroll animation, and `scrollViewDidEndDecelerating` or `scrollViewDidEndScrollingAnimation` runs before it
+  returns. Where neither is meant, move `bounds.origin.y`. A lab that calls the delegate by hand never meets that: `LabFling` does.
 - **Looking at the model instead of the screen.** On iOS an offset inside `UIView.animate` is at its end at once, while
   the screen is on its way. A new animation of the list's insets or offset needs the check for other movers
   (`LabFrame.otherMovers`), which every scenario of the iOS lab makes through `expectCleanFrames`.
@@ -160,20 +163,17 @@ Read this before changing how a conversation scrolls or lays out its rows:
 - **Leaning on a scroll to load older history.** A conversation whose steps fold into a short turn does not fill the
   window and never scrolls. Older history is asked for as it mounts and when its history or `loadingHistory` changes
   (iOS: near the top, after each commit and after a page that ended without one); the apps keep every request until it
-  is answered or the history it was for changes (`clientEarlier.ts`, `EarlierHistory.swift`), so nothing else has to
-  ask again.
+  is answered or its history changes (`clientEarlier.ts`, `EarlierHistory.swift`).
 
 ## Tests
 
 - `pnpm test:scroll`: `apps/desktop/scripts/scroll-lab.mjs`, `apps/desktop/src/scrollLab/main.tsx`.
-- `pnpm verify`: `test/conversation-render-window.test.ts`, `test/conversation-scroll-memory.test.ts`,
-  `test/conversation-settle-anchor.test.ts`, `test/conversation-rhythm.test.ts`, `test/turn-folding.test.ts`,
-  `test/turnMemo.test.ts`.
-- `pnpm verify:ios`: `apps/ios/GookoTests/ChatScrollLabTests.swift` (what opens in place:
-  `ChatScrollLabTests+Opening.swift`), and beside it `ChatDockTests.swift` (I20), `ChatReaderTests.swift`, `ChatListTests.swift`,
-  `ChatRowChangeTests.swift`, `ChatTextSelectionTests.swift` and `ChatScrollLabTests+AnyReader.swift` (the rules, random acts).
+- `pnpm verify`: in `test/`, `conversation-render-window`, `conversation-scroll-memory`, `conversation-settle-anchor`,
+  `conversation-rhythm`, `turn-folding` and `turnMemo` (`.test.ts`).
+- `pnpm verify:ios`: in `apps/ios/GookoTests/`, `ChatScrollLabTests.swift` and its `+` files (`+Opening`: what opens in
+  place; `+AnyReader`: the rules, random acts), `ChatDockTests` (I20), `ChatReaderTests`, `ChatListTests`,
+  `ChatRowChangeTests` and `ChatTextSelectionTests`.
 
-  The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far
-  (`ChatTextRenderer.isRendering`), and its frames wait for none: a "never blank" check then says whether a text was
-  asked for ahead of the screen, whatever the machine's speed. Waiting a real while for a render instead made it fail on
-  a busy CI runner, and pass on a fast Mac with nothing drawn ahead.
+  The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far, its
+  frames for none: "never blank" says whether a text was asked for ahead of the screen, whatever the machine's speed.
+  `LabFrameProbe` sees the first frame that leaves once a commit begins: not before its end (I21).
