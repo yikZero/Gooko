@@ -125,7 +125,7 @@ struct NewTaskSheet: View {
             .navigationTitle(L10n.t("tasks.new"))
             .navigationBarTitleDisplayMode(.inline)
             .sheetGround()
-            .sheetClose(busy: busy) { dismiss() }
+            .sheetClose(busy: busy, refused: errorText != nil) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     ConfirmButton(title: L10n.t("tasks.startAction"), busy: busy) { Task { await submit() } }

@@ -79,7 +79,7 @@ struct TaskParkSheet: View {
             }
             .navigationTitle(L10n.t("tasks.parkTitle"))
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose(busy: asked != nil) { dismiss() }
+            .sheetClose(busy: asked != nil, refused: errorText != nil) { dismiss() }
             // Over the bottom, so that no row moves for it.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let errorText {

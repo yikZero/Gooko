@@ -114,6 +114,8 @@ public struct SessionDetailSheet: View {
             .taskDesk(desk, appState: appState)
             .sensoryFeedback(.success, trigger: successHapticTick)
         }
+        // Around the stack: its other pages can be opened meanwhile.
+        .staysInSheet(while: desk.isWaiting(conversation.id), refused: desk.errorText != nil)
     }
 
     // MARK: - Parts

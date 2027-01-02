@@ -47,9 +47,9 @@ struct LaunchNavigationTests {
         "A cold launch opens an assistant over Home, unless a notification or link is opening another, or there is none"
     )
     func launch() {
-        #expect(HomeRoute.launch(assistantId: "main", pendingDeepLink: nil) == [.conversation("main")])
-        #expect(HomeRoute.launch(assistantId: "main", pendingDeepLink: "s1").isEmpty)
-        #expect(HomeRoute.launch(assistantId: nil, pendingDeepLink: nil).isEmpty)
+        #expect(HomeRoute.launch(assistantId: "main", destination: nil) == [.conversation("main")])
+        #expect(HomeRoute.launch(assistantId: "main", destination: .conversation("s1")).isEmpty)
+        #expect(HomeRoute.launch(assistantId: nil, destination: nil).isEmpty)
     }
 
     @Test("A task finished from its chat leads back to where it was opened, wherever that was")

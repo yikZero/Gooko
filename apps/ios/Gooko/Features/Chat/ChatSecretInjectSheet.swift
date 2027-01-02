@@ -165,7 +165,7 @@ struct ChatSecretInjectSheet: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose(busy: busy || authorizingName != nil) {
+            .sheetClose(busy: busy || authorizingName != nil, refused: errorMessage != nil) {
                 value = ""
                 dismiss()
             }

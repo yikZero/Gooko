@@ -179,7 +179,7 @@ struct SuggestionDetailSheet: View {
             .sheetGround()
             .navigationTitle(L10n.t(suggestion.asked == true ? "tasks.section.asked" : "tasks.section.suggestions"))
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose(busy: busy) { dismiss() }
+            .sheetClose(busy: busy, refused: errorText != nil) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     ConfirmButton(title: L10n.t("tasks.startAction"), busy: sending == .suggestionsAccept) {
