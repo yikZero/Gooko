@@ -117,10 +117,22 @@ extension ComposerDraftStore {
         return "\(head)\n\n\(second)"
     }
 
+    /// Those of the message's files that are not in the tray yet, each once.
+    static func files(of item: QueuedMessage, notIn tray: [StagedAttachment]) -> [FileObject] {
+        var held = Set(tray.compactMap(\.uploadedFile?.id))
+        return (item.files ?? []).filter { held.insert($0.id).inserted }
+    }
+
+    /// Whether a message can hold what is attached to the draft and this one's files too.
+    func hasRoom(for item: QueuedMessage, in key: String, maxFiles: Int) -> Bool {
+        let tray = attachments(for: key)
+        let added = Self.files(of: item, notIn: tray).count
+        return added == 0 || tray.count + added <= maxFiles
+    }
+
     /// A message that did not go is back before whatever was written or came back meanwhile. `attachments`: as they were
-    /// in the tray. On disk when it returns, as the outbox lets go of it next. Returns the draft's text, which may be
-    /// longer than what is kept of it.
-    func putBack(_ message: OutgoingMessage, attachments: [StagedAttachment], limits: UploadLimits) -> String {
+    /// in the tray. On disk when it returns, as the outbox lets go of it next.
+    func putBack(_ message: OutgoingMessage, attachments: [StagedAttachment], limits: UploadLimits) {
         let key = message.conversation
         let held = quote(for: key)
         // A draft replies to one passage: another one stands above its words.
@@ -133,6 +145,5 @@ extension ComposerDraftStore {
         let room = limits.room(beside: current)
         if !missing.isEmpty, room > 0 { setAttachments(Array(missing.prefix(room)) + current, for: key) }
         flush()
-        return text
     }
 }
