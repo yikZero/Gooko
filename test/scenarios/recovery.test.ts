@@ -39,6 +39,11 @@ const kept = (lab: Stage, id: string) => lab.host.history(id, Number.MAX_SAFE_IN
 async function killed(lab: Stage, id: string) {
   const died = lab.host.pgid(id);
   lab.host.kill(id);
+  await goneOn(lab, id, died);
+}
+
+/** Waits until the server noticed that the agent process `died` is gone, and the turn has gone on to its end. */
+async function goneOn(lab: Stage, id: string, died: number | undefined) {
   await lab.until(() => lab.host.pgid(id) !== died, "the death to be noticed");
   await idle(lab, id);
 }
@@ -74,9 +79,31 @@ scenario("recovery/killed-before-the-first-word", {}, async (lab) => {
   const held = gate();
   lab.plan(id, [{ hold: held.opened }]);
   await lab.send(id, { type: "prompt", message: "a long story" });
-  await lab.until(() => lab.now(id)?.is === "thinking", "the answer to begin");
+  // "thinking" alone is said before the model is asked: the held answer would be left for the next agent.
+  await lab.until(() => lab.requests(id).length > 0 && lab.now(id)?.is === "thinking", "the model to be asked");
   await killed(lab, id);
   assert.deepEqual(shown(lab, id), ["user: a long story", "assistant: echo: a long story"]);
+  assert.equal(unread(lab, id), true);
+  assert.deepEqual(unsent(lab, id), []);
+  await after(lab, id);
+});
+
+// The dead agent's request may still arrive, so only what holds either way is looked at.
+scenario("recovery/killed-before-the-model-is-asked", {}, async (lab) => {
+  const id = await lab.session();
+  let died: number | undefined;
+  // A request that is faster than the kill gets no answer.
+  lab.api.reply = () => (died === undefined ? { hold: new Promise(() => {}) } : undefined);
+  // In the very frame that says it thinks: by the next look the model would have been asked.
+  lab.host.watchConversation(id, () => {
+    if (died !== undefined || lab.now(id)?.is !== "thinking") return;
+    died = lab.host.pgid(id);
+    lab.host.kill(id);
+  });
+  await lab.send(id, { type: "prompt", message: "a long story" });
+  await lab.until(() => died !== undefined, "it to be at work");
+  await goneOn(lab, id, died);
+  assert.deepEqual(shown(lab, id), ["user: a long story", "assistant: echo: a long story"], "answered by itself, and once");
   assert.equal(unread(lab, id), true);
   assert.deepEqual(unsent(lab, id), []);
   await after(lab, id);
