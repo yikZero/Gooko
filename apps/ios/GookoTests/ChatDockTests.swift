@@ -52,7 +52,8 @@ final class DockLab {
     var chat: ConversationViewModel { app.viewModel(for: "s-1") }
 
     init(
-        jobs: Int, queue: Int = 0, size: UIContentSizeCategory = .large, isInRealTime: Bool = false
+        jobs: Int, queue: Int = 0, size: UIContentSizeCategory = .large, from top: CGFloat = 0,
+        isInRealTime: Bool = false
     ) async throws {
         self.isInRealTime = isInRealTime
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -66,6 +67,7 @@ final class DockLab {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         window = UIWindow(windowScene: scene)
         window.traitOverrides.preferredContentSizeCategory = size
+        if top > 0 { window.traitOverrides.verticalSizeClass = .compact }
         let root = UIViewController()
         page = UIHostingController(
             rootView: NavigationStack { [app] in
@@ -74,7 +76,7 @@ final class DockLab {
         window.rootViewController = root
         window.makeKeyAndVisible()
         root.addChild(page)
-        page.view.frame = root.view.bounds
+        page.view.frame = root.view.bounds.inset(by: UIEdgeInsets(top: top, left: 0, bottom: 0, right: 0))
         root.view.addSubview(page.view)
         page.didMove(toParent: root)
         keyboard.translatesAutoresizingMaskIntoConstraints = false
@@ -113,6 +115,11 @@ final class DockLab {
         window.isHidden = true
         window.rootViewController = nil
         UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+
+    /// The lower edge of the bar at the top of the page.
+    var pageTop: CGFloat {
+        Self.find(UINavigationBar.self, in: page.view).map { $0.convert($0.bounds, to: window).maxY } ?? 0
     }
 
     /// So many of the person's messages wait for the turn to end.

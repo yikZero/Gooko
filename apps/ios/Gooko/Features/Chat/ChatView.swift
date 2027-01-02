@@ -400,7 +400,8 @@ public struct ChatView: View {
                         }
                     }
                     if showsQueue {
-                        queueDock
+                        // The others are as tall as they are.
+                        queueDock.layoutPriority(-1)
                     }
                     if let batch = activePendingDecisions {
                         Button {

@@ -22,6 +22,8 @@ enum ComposerMetrics {
     static let innerRadius = radius - inset
     /// A staged picture in the tray: big enough to tell what it is; a tap opens it full screen.
     static let thumbSize: CGFloat = 88
+    /// On its side an iPhone has room for the composer's row over the keyboard, and little more.
+    static let lowThumbSize: CGFloat = 40
 }
 
 /// iOS 26 Liquid Glass chat composer: a single-row 48 pt pill (`+`, input, microphone/send/stop) that expands smoothly for
@@ -67,6 +69,7 @@ struct ChatComposerBar<Bars: View>: View {
     let bars: Bars
 
     /// The button at the end of the row, as the finger on it came down.
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var pressed: MainAction?
     @State private var imageSources = ImageViewerSources()
     @State private var showAttachSheet = false
@@ -491,6 +494,9 @@ struct ChatComposerBar<Bars: View>: View {
         }
     }
 
+    private var isLow: Bool { verticalSizeClass == .compact }
+    private var thumbSize: CGFloat { isLow ? ComposerMetrics.lowThumbSize : ComposerMetrics.thumbSize }
+
     @ViewBuilder
     private func stagedChip(_ item: StagedAttachment) -> some View {
         // As large while its picture is on its way, so that the tray never jumps from a file's card to a thumbnail.
@@ -516,7 +522,7 @@ struct ChatComposerBar<Bars: View>: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .frame(width: ComposerMetrics.thumbSize, height: ComposerMetrics.thumbSize)
+                .frame(width: thumbSize, height: thumbSize)
                 .clipShape(shape)
                 .overlay {
                     if item.previewImage == nil && item.error == nil {
@@ -582,15 +588,15 @@ struct ChatComposerBar<Bars: View>: View {
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.white)
                 }
-                .frame(width: 40, height: 40, alignment: .topTrailing)
-                .padding(.top, 4)
-                .padding(.trailing, 4)
+                .frame(width: isLow ? 20 : 40, height: isLow ? 20 : 40, alignment: .topTrailing)
+                .padding(.top, isLow ? 2 : 4)
+                .padding(.trailing, isLow ? 2 : 4)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
-        .frame(width: ComposerMetrics.thumbSize, height: ComposerMetrics.thumbSize)
+        .frame(width: thumbSize, height: thumbSize)
     }
 
     /// The pictures in the tray, full screen from the one tapped: the host's copy once uploaded, the tray's until then.
@@ -650,8 +656,8 @@ struct ChatComposerBar<Bars: View>: View {
             }
             .padding(.horizontal, 10)
             .frame(
-                minWidth: 138, maxWidth: 210, minHeight: ComposerMetrics.thumbSize,
-                maxHeight: ComposerMetrics.thumbSize, alignment: .leading
+                minWidth: 138, maxWidth: 210, minHeight: thumbSize,
+                maxHeight: thumbSize, alignment: .leading
             )
             .background(Color(.secondarySystemBackground).opacity(0.85), in: shape)
             .contentShape(shape)
@@ -687,7 +693,7 @@ struct ChatComposerBar<Bars: View>: View {
             .buttonStyle(.pressable)
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
-        .frame(height: ComposerMetrics.thumbSize)
+        .frame(height: thumbSize)
     }
 }
 

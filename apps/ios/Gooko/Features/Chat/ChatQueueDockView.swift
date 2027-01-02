@@ -61,8 +61,8 @@ public struct ChatQueueDockView: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 if isSeveral { queueHeader }
-                // The dock is as tall as its rows; only past the cap do they scroll.
-                AsTallAsItsRows(atMost: maxRowsHeight) {
+                // The dock is as tall as its rows; only past the cap, or the room over the composer, do they scroll.
+                AsTallAsItsRows(atLeast: isSeveral ? 0 : ComposerMetrics.target, atMost: maxRowsHeight) {
                     ScrollView(.vertical, showsIndicators: false) {
                         queueRows.padding(.bottom, isSeveral ? ComposerMetrics.rowPadding : 0)
                     }
@@ -73,6 +73,7 @@ public struct ChatQueueDockView: View {
             .clipShape(RoundedRectangle(cornerRadius: ComposerMetrics.radius, style: .continuous))
             .glassEffect(.regular, in: .rect(cornerRadius: ComposerMetrics.radius))
             .padding(.horizontal, PageMetrics.margin)
+            .awayUnlessItFits()
         }
     }
 
@@ -116,6 +117,7 @@ public struct ChatQueueDockView: View {
         .font(GookoFont.secondaryMedium)
         .foregroundStyle(.muted)
         .frame(minHeight: ComposerMetrics.target)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, ComposerMetrics.wordsInset)
     }
 
@@ -345,12 +347,15 @@ public struct ChatQueueDockView: View {
 /// that came an update later, without the animation of the composer that closes as a message goes into the queue, and the
 /// card leapt over the messages.
 private struct AsTallAsItsRows: Layout {
+    let atLeast: CGFloat
     let atMost: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         guard let scroll = subviews.first else { return .zero }
         let rows = scroll.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        return CGSize(width: proposal.width ?? rows.width, height: min(rows.height, atMost))
+        // Less than half of one shows nothing of it: then there is the title, which says how many wait.
+        let room = proposal.height.map { max(atLeast, $0 < ComposerMetrics.target / 2 ? 0 : $0) } ?? .infinity
+        return CGSize(width: proposal.width ?? rows.width, height: min(rows.height, atMost, room))
     }
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {

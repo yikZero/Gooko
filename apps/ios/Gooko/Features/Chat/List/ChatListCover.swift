@@ -62,8 +62,10 @@ struct ChatDockHeights: Equatable {
     /// Between two bars, and between them and the composer.
     static let spacing: CGFloat = 8
     /// Over all of it.
-    private static let top: CGFloat = 10
+    static let top: CGFloat = 10
 
+    /// Of the page over the keyboard, from the bar at its top.
+    var page: CGFloat = .infinity
     /// Where it ends on the screen: at the keyboard, or over the app's bar.
     var bottom: CGFloat = 0
     /// The composer alone.
