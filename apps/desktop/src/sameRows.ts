@@ -14,7 +14,7 @@ export function sameRows<T extends { readonly id: string }>(had: readonly T[], n
 /** A map made again, by the same rule: the values `had` under the keys whose values did not change. */
 export function sameValues<V>(had: ReadonlyMap<string, V>, next: ReadonlyMap<string, V>): ReadonlyMap<string, V> {
   const values = new Map([...next].map(([key, value]) => [key, replaceEqualDeep(had.get(key), value)]));
-  return values.size === had.size && [...values].every(([key, value]) => value === had.get(key)) ? had : values;
+  return values.size === had.size && [...values].every(([key, value]) => had.has(key) && value === had.get(key)) ? had : values;
 }
 
 /** The value made in this render, or the one of the render before while `same` finds nothing changed between them. */

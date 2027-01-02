@@ -28,7 +28,7 @@ import type { DockNext, ProjectedEntry } from "../../../../src/protocol.ts";
 import { isLongTermId } from "../../../../src/shared/conversation-ids.ts";
 import { humanizeGookoUris } from "../../../../src/shared/gooko-uri.ts";
 import type { LiveTurn } from "../../../../src/shared/live-turn.ts";
-import { type ConversationView, type GookoClient, isAtWork, isOrganizing, type QueuedMessage } from "../client.ts";
+import { type ConversationView, type GookoClient, isAtWork, isOrganizing, type QueuedMessage, useClient } from "../client.ts";
 import { ImageGalleryProvider } from "../components/imageGallery.tsx";
 import { TurnEndLine } from "../components/TurnEndLine.tsx";
 import { type TurnCard, TurnWork } from "../components/TurnWork.tsx";
@@ -172,10 +172,13 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const steps = live?.steps;
   const base = useMemo(() => assembleTurnBase({ entries, results, steps, triggers, compactions }), [entries, results, steps, triggers, compactions]);
   // The server sends receipts only in a person's own Gooko.
+  const projects = useClient(client, () => client.projects);
   const receipts = useMemo(
-    () => shownReceipts(base.receipts.filter(isShownInTurn), (projectId) => client.projects.find((p) => p.id === projectId)?.title ?? projectId),
-    [base.receipts, client],
+    () => shownReceipts(base.receipts.filter(isShownInTurn), (projectId) => projects.find((p) => p.id === projectId)?.title ?? projectId),
+    [base.receipts, projects],
   );
+
+  const isMember = useClient(client, () => client.selfInfo?.user.role === "member");
 
   const parts = live?.answer?.parts;
   const segments = useMemo(() => withWritten(base, parts), [base, parts]);
@@ -339,7 +342,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           onReply={next && onQuickReply ? (label) => onQuickReply(label, next.callId) : undefined}
           onRetry={onRetry}
           hasProcess={turnFold.hasWork}
-          onOpenSettings={client.selfInfo?.user.role !== "member" ? onOpenSettings : undefined}
+          onOpenSettings={isMember ? undefined : onOpenSettings}
         />
       )}
       {(showCopy || (turnTimestamp !== undefined && !showAnswersAfter && !answeredLast)) && (

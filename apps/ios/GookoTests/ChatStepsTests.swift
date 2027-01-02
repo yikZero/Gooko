@@ -216,6 +216,21 @@ struct ChatStepsTests {
         #expect(model.output(of: "b") == nil)
     }
 
+    @Test("A command new in an open list of steps has what it printed already")
+    func outputOfNewStep() throws {
+        func commands(_ ids: [String], printed tail: String) -> ([ChatRow], LiveTurn) {
+            let live = LiveTurn.at(.working(calls: ids), runs: ids, tail: tail)
+            return (turn(ids.map { .command($0, running: true, thought: nil) }, live: live), live)
+        }
+        let (first, one) = commands(["a", "b"], printed: "one")
+        let ref = try #require(taps(first).first { if case .group = $0 { true } else { false } })
+        let model = try #require(ChatStepsModel(ref, rows: first, names: StepNames(), live: one))
+        let (next, two) = commands(["a", "b", "c"], printed: "two")
+        model.follow(next, names: StepNames(), live: two)
+        #expect(model.steps.map(\.id) == ["a", "b", "c"])
+        #expect(model.output(of: "c") == "two")
+    }
+
     @Test("Steps that are no longer in the list stay in the open sheet")
     func rowGone() throws {
         let rows = turn([call("a", reads: "a.swift")])

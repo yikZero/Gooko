@@ -82,11 +82,13 @@ final class ChatStepsModel: Identifiable {
     func output(of step: String) -> String? { outputs[step] }
 
     func follow(_ rows: [ChatRow], names: StepNames, live: LiveTurn? = nil) {
+        if let next = Self.find(ref, in: rows, names: names), !next.isEmpty, next != steps {
+            steps = next
+            seen.merge(next.map { ($0.id, $0) }) { $1 }
+        }
+        // After the steps, for what one that is new has printed already.
         let printed = Self.outputs(of: Array(seen.values), live)
         if printed != outputs { outputs = printed }
-        guard let next = Self.find(ref, in: rows, names: names), !next.isEmpty, next != steps else { return }
-        steps = next
-        seen.merge(next.map { ($0.id, $0) }) { $1 }
     }
 
     private static func outputs(of steps: [ChatStep], _ live: LiveTurn?) -> [String: String] {

@@ -34,6 +34,8 @@ test("a map made again keeps the values that did not change, so one more message
   assert.equal(grown.get("a"), had.get("a"));
   assert.deepEqual(grown.get("b"), [{ id: "2" }, { id: "3" }]);
   assert.equal(sameValues(had, new Map([...had].map(([key, rows]) => [key, rows.map((row) => ({ ...row }))]))), had);
+  // Another key is another map, also when it has nothing under it.
+  assert.deepEqual([...sameValues<string | undefined>(new Map([["a", "1"]]), new Map([["b", undefined]]))], [["b", undefined]]);
   // One that is gone is not kept for the others' sake.
   assert.deepEqual([...sameValues(had, new Map([["b", [{ id: "2" }]]]))], [["b", [{ id: "2" }]]]);
 });
