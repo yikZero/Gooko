@@ -203,6 +203,19 @@ struct ChatStepsTests {
         }
     }
 
+    @Test("What a command prints goes on in its open sheet, until it is done")
+    func outputGoesOn() throws {
+        let command = ProcessStep.command("b", running: true, thought: nil)
+        func printed(_ tail: String) -> LiveTurn { .at(.working(calls: ["b"]), runs: ["b"], tail: tail) }
+        let rows = turn([command], live: printed("one"))
+        let model = try #require(ChatStepsModel(.step("b"), rows: rows, names: StepNames(), live: printed("one")))
+        #expect(model.output(of: "b") == "one")
+        model.follow(rows, names: StepNames(), live: printed("one\ntwo"))
+        #expect(model.output(of: "b") == "one\ntwo")
+        model.follow(turn([.command("b", running: false, thought: nil)]), names: StepNames())
+        #expect(model.output(of: "b") == nil)
+    }
+
     @Test("Steps that are no longer in the list stay in the open sheet")
     func rowGone() throws {
         let rows = turn([call("a", reads: "a.swift")])

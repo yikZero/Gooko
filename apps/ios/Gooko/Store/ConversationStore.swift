@@ -12,7 +12,16 @@ public final class ConversationViewModel {
     public private(set) var mediaRev: Int?
     /// True while showing disk-cached history before a live snapshot arrives on the current connection.
     public private(set) var isFromCache = false
-    public private(set) var displayItems: [DisplayItem] = []
+    /// A step of the turn that goes on changes it, and so does each message stored: the list of messages reads it. What the
+    /// page goes by is `tail`.
+    public private(set) var displayItems: [DisplayItem] = [] {
+        didSet {
+            let next = DisplayItemsTailKey(displayItems)
+            if next != tail { tail = next }
+        }
+    }
+    /// How many there are, and which is the last. Written with `displayItems` and nowhere else.
+    private(set) var tail = DisplayItemsTailKey([])
     /// Messages sent from this device that the host has not answered for yet: drawn at once, so a send never waits on the
     /// round trip to appear (`outgoing`, `queueing`).
     public internal(set) var sending: [SendingMessage] = []
@@ -20,19 +29,29 @@ public final class ConversationViewModel {
     /// every few letters: that is the list of messages. What is done now is asked of the properties below.
     public private(set) var turn: LiveTurn? {
         didSet {
-            let next = turn.map { TurnStage(id: $0.id, now: $0.now) }
+            let next = turn.map(TurnStage.init)
             if next != stage { stage = next }
         }
     }
 
     private struct TurnStage: Equatable {
         let id: String?
-        let now: LiveTurn.Now
+        /// Nil while it is simply at work, whatever at: a turn goes from a thought to a step and on many times.
+        let now: LiveTurn.Now?
+
+        init(_ turn: LiveTurn) {
+            id = turn.id
+            now =
+                switch turn.now {
+                case .starting(queued: true), .organizing, .stopping, .closing(answered: true): turn.now
+                case .starting, .thinking, .saying, .writing, .working, .asking, .retrying, .closing: nil
+                }
+        }
     }
 
-    /// Of `turn`, what it is and what is being done, without the words. Every state the page shows is read from here, or
-    /// all of it (title, composer, bars) is worked out again with each piece of an answer. Written with `turn` and
-    /// nowhere else.
+    /// Of `turn`, as much as the page tells apart, without the words and the steps. Every state the page shows is read
+    /// from here, or all of it (title, composer, bars) is worked out again with each piece of an answer. Written with
+    /// `turn` and nowhere else.
     private var stage: TurnStage?
     public private(set) var state: ConversationState = .idle
     public private(set) var total = 0
@@ -95,13 +114,13 @@ public final class ConversationViewModel {
 
     /// A turn goes on, from the moment its message is taken until its answer is given: what its agent still does after
     /// that is Gooko's own. Organizing the memory without one is none.
-    public var isAtWork: Bool { stage.map { !isAnswered && !($0.now.isOrganizing && $0.id == nil) } ?? false }
+    public var isAtWork: Bool { stage.map { !isAnswered && !($0.now?.isOrganizing == true && $0.id == nil) } ?? false }
 
     /// For its person the turn is over, though its run is not.
     public var isAnswered: Bool { stage?.now == .closing(answered: true) }
 
     /// Its memory is being organized, in a turn or without one.
-    public var isOrganizing: Bool { stage?.now.isOrganizing ?? false }
+    public var isOrganizing: Bool { stage?.now?.isOrganizing ?? false }
 
     /// The memory was organized in the turn that goes on, before it said or did anything.
     var organizedFirst: [ProcessStep] {
@@ -485,7 +504,9 @@ public final class ConversationViewModel {
         rawState.turn = next.turn
         showTurn()
         for entry in change.entries ?? [] { store(entry) }
-        if before?.steps != turn?.steps || before?.id != turn?.id || !(change.entries ?? []).isEmpty {
+        if before?.stepsWithoutOutput != turn?.stepsWithoutOutput || before?.id != turn?.id
+            || !(change.entries ?? []).isEmpty
+        {
             refreshTrailingAssistantTurn()
         }
         scrollTrigger &+= 1

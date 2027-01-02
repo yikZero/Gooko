@@ -48,6 +48,9 @@ struct ChatReader: Equatable {
     /// holding the list while it grows.
     private var settles = false
 
+    /// The next commit has something to do for the reader, also with the same rows.
+    var waitsForCommit: Bool { waiting || settles || heldRow != nil || revealRow != nil || jumpTarget != nil }
+
     /// Insets and new content keep the bottom in view.
     var sticksToBottom: Bool { mode == .following && !holding }
     var jumpTarget: String? {

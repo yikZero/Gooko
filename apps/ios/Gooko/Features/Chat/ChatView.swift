@@ -259,7 +259,7 @@ public struct ChatView: View {
             }
             .overlay {
                 ChatOpeningCover(isReady: isShown)
-                if viewModel.loaded && viewModel.displayItems.isEmpty && viewModel.outgoing.isEmpty && !isGenerating
+                if viewModel.loaded && viewModel.tail.count == 0 && viewModel.outgoing.isEmpty && !isGenerating
                     && !viewModel.isOrganizing
                 {
                     ContentUnavailableView(
@@ -354,7 +354,7 @@ public struct ChatView: View {
                 .animation(.snappy(duration: 0.2), value: viewModel.anchorHasNewer)
                 .animation(.snappy(duration: 0.2), value: unseenWhileScrolledUp)
                 .animation(.snappy(duration: 0.2), value: isGenerating || hasLiveReplyBelow)
-                .onChange(of: DisplayItemsTailKey(viewModel.displayItems)) { _, _ in
+                .onChange(of: viewModel.tail) { _, _ in
                     if isNearBottom || viewModel.anchorHasNewer {
                         lastSeenBottomItemId = viewModel.displayItems.last?.id
                         unseenWhileScrolledUp = 0
@@ -394,7 +394,7 @@ public struct ChatView: View {
                     if let failure = stopError ?? sendError {
                         ChatSendErrorRow(
                             message: failure, isNews: stopError == nil && viewModel.sends.saysGivenBack,
-                            onRetry: canRetrySend ? { retrySend() } : nil
+                            canRetry: { canRetrySend }, onRetry: retrySend
                         ) {
                             if stopError != nil { stopError = nil } else { sendError = nil }
                         }
