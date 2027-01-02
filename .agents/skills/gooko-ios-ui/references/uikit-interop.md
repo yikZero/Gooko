@@ -94,7 +94,7 @@ darkens where it is.
 `ImageViewerText` (VisionKit). What its documentation does not say, seen on iOS 27.2:
 
 - **Nothing of it while the picture moves**: reading goes on outside the app, but putting its result on the picture takes
-  the main thread 20 to 40 ms. It waits for a picture at rest (`readText`), and a picture without words gets nothing at all.
+  the main thread a whole frame. It waits for a picture at rest (`readText`), and a picture without words gets nothing at all.
 - **Cancelling the task does not stop the system**: it reads on for up to a second. So reading begins 250 ms after the
   picture came to rest, and what comes too late is dropped.
 - **A tall picture is read in parts**: the system refuses a side of 8192 px or more, and makes the rest so small that it
@@ -104,5 +104,9 @@ darkens where it is.
   previews are taken from the view it is on.
 - **The page's gestures come first**, as a picture with words is still one to zoom and close. A finger reaches the system's
   views only on words (`hitTest`); two taps zoom, holding selects. Once the system's button is on, taps on words are its own.
+- **The system's button**: hide it with `setSupplementaryInterfaceHidden(_:animated: false)`. The property hides with an
+  animation, whose end also hides a button that is shown again by then. Turned on it has a white sign on the app's
+  accent color, which is white in the dark, so the picture is `.light` meanwhile; a tint does not help. When the phone
+  turns it stays where it was, so the words are taken off and read anew.
 - **The simulator reads** once `com.apple.mediaanalysisd` and `com.apple.mediaanalysisd.service` run, which a slim one has off.
   Photos in it does not; a `QLPreviewController` does, and is what to compare with.
