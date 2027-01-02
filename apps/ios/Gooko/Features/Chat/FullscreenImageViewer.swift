@@ -14,7 +14,7 @@ struct ChatGalleryItem {
 /// Telegram / Apple Photos style full-screen horizontal gallery viewer presented directly from UIKit with:
 /// - Horizontal paging across all images in the conversation with a 20 pt inter-page gutter and `i / N` glass pill
 /// - Opens out of the small picture tapped and closes into that of the picture shown then, wherever it is by the end
-///   (`ImageViewerMotion`); without one in sight, or with Reduce Motion, it fades
+///   (`ImageViewerTravel`); without one in sight, or with Reduce Motion, it fades
 /// - Guaranteed `.lightContent` status bar over the dark backdrop (never black-on-black)
 /// - A tap goes one step back: out of a zoom, else out of the viewer; also a vertical drag or pinching the picture small
 /// - Per-page double tap & 5x pinch zoom, with the buttons out of the way while zoomed in
@@ -38,7 +38,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private let topScrim = TopGradientView()
     private let topBar = UIView()
     private let closeButton = UIButton(type: .system)
-    private let counterPill = UIButton(type: .system)
+    /// Around its glass: that itself does not fade, it is there or not.
+    private let counterPill = UIView()
+    /// Not a button's title: the first one of an app with a font of its own takes 13 ms, just when a picture sets off.
+    private let counterLabel = UILabel()
     private let moreButton = UIButton(type: .system)
 
     private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(handleDismissPan(_:)))
@@ -61,8 +64,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private var phase = Phase.arriving
     /// The one picture there is on screen while it is not at rest. Its page and its place in the chat stay empty then.
     private let movingPicture = ImageViewerPictureView()
+    /// Where it is, or on its way to (`seen`).
     private var pose = ImageViewerPose(picture: .zero, box: .zero, clip: .zero)
-    private var motion: ImageViewerMotion?
+    /// The way it is on; nil when it is on none.
+    private var travel: UUID?
     private var stopFrames: (() -> Void)?
     /// The last known place of a picture on its way back: its message can be gone from the screen before it is there.
     private var lastPlace: ImageViewerPose?
@@ -179,7 +184,6 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
         configureTopChrome()
         updateCounterAndActions()
-        prefetchNeighbors(around: currentIndex)
     }
 
     override func viewDidLayoutSubviews() {
@@ -207,6 +211,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             if !items.isEmpty {
                 pagerView.contentOffset = CGPoint(x: CGFloat(targetIndex) * stride, y: 0)
             }
+            if travel != nil, case .arriving = phase { show(pagePose) }
         }
     }
 
@@ -241,14 +246,17 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         configureCircleGlassButton(moreButton, icon: .dotGrid1x3Horizontal, accessibility: L10n.t("common.more"))
         moreButton.showsMenuAsPrimaryAction = true
 
-        var pillConfig = UIButton.Configuration.glass()
-        pillConfig.baseForegroundColor = .white
-        pillConfig.cornerStyle = .capsule
-        pillConfig.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
-        counterPill.configuration = pillConfig
+        counterLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        counterLabel.textColor = .white
+        counterLabel.textAlignment = .center
+        counterLabel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        let glass = UIVisualEffectView(effect: UIGlassEffect())
+        glass.cornerConfiguration = .capsule()
+        glass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        glass.contentView.addSubview(counterLabel)
+        counterPill.addSubview(glass)
         counterPill.isUserInteractionEnabled = false
         counterPill.alpha = 0
-        counterPill.isHidden = items.count <= 1
 
         [closeButton, moreButton].forEach(topBar.addSubview)
         view.addSubview(counterPill)
@@ -270,8 +278,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     private func layoutCounterPill() {
         guard !counterPill.isHidden else { return }
-        counterPill.sizeToFit()
-        let w = max(56, ceil(counterPill.bounds.width))
+        let w = max(56, ceil(counterLabel.intrinsicContentSize.width) + 24)
         let h: CGFloat = 32
         let bottomInset = max(view.safeAreaInsets.bottom, 16)
         counterPill.frame = CGRect(
@@ -287,17 +294,9 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         moreButton.isHidden = file == nil
         moreButton.menu = file.map { actions.menu(for: $0) }
 
-        if items.count > 1 {
-            counterPill.isHidden = false
-            var config = counterPill.configuration ?? UIButton.Configuration.glass()
-            var attr = AttributedString("\(currentIndex + 1) / \(items.count)")
-            attr.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-            config.attributedTitle = attr
-            counterPill.configuration = config
-            layoutCounterPill()
-        } else {
-            counterPill.isHidden = true
-        }
+        counterPill.isHidden = items.count <= 1
+        counterLabel.text = "\(currentIndex + 1) / \(items.count)"
+        layoutCounterPill()
     }
 
     // MARK: - Opening, closing and what is between
@@ -307,7 +306,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         view.layoutIfNeeded()
         pagerView.alpha = 1
         guard !UIAccessibility.isReduceMotionEnabled, currentImage != nil, pose.box.width > 1 else {
-            phase = .open
+            rest()
             pagerView.alpha = 0
             UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
                 self.pagerView.alpha = 1
@@ -338,8 +337,11 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     private func showSurroundings(_ pose: ImageViewerPose) {
         backdropView.alpha = pose.backdrop
-        for chrome in [topBar, topScrim, counterPill] { chrome.alpha = pose.chrome }
+        // At 0 the system takes the glass away at once, while the rest of a button is still on its way out.
+        for chrome in chrome { chrome.alpha = max(pose.chrome, isLeaving ? min(chrome.alpha, 0.01) : 0) }
     }
+
+    private var chrome: [UIView] { [topBar, topScrim, counterPill] }
 
     private func arrive(velocity: CGPoint = .zero) {
         phase = .arriving
@@ -347,28 +349,55 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         move(velocity: velocity)
     }
 
+    /// Sends it from where it is to its page, or to its place in the chat. Core Animation plays that, and says when it is over.
     private func move(velocity: CGPoint) {
-        motion = ImageViewerMotion(from: pose, velocity: velocity, startedAt: clock.now)
-        if stopFrames == nil {
-            stopFrames = clock.frames { [weak self] now in self?.step(now) }
+        let start = pose
+        stopMoving()
+        show(isLeaving ? lastPlace ?? pose : pagePose)
+        let travel = UUID()
+        self.travel = travel
+        // Only these in it: the glass of the buttons, once shown, has animations of its own that never end.
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated { self?.arrived(by: travel) }
         }
+        movingPicture.travel(from: start, to: pose, velocity: velocity, isTall: isTall)
+        ImageViewerTravel.add("opacity", to: backdropView.layer, offset: start.backdrop - pose.backdrop)
+        for chrome in chrome { ImageViewerTravel.add("opacity", to: chrome.layer, offset: start.chrome - pose.chrome) }
+        CATransaction.commit()
+        // Nothing says when the small picture moves (a reply comes in, the keyboard comes back): while this comes down on
+        // it, every frame has to ask where it is. Only the end of the way is moved by that, not the picture on it.
+        if isLeaving { stopFrames = clock.frames { [weak self] _ in self?.followPlace() } }
+    }
+
+    private func arrived(by travel: UUID) {
+        guard self.travel == travel else { return }
+        self.travel = nil
+        // On its way out it stays for a frame, over the small picture that is back there: nothing blinks.
+        if isLeaving { giveBack() } else { settle() }
     }
 
     private func stopMoving() {
-        motion = nil
+        travel = nil
+        movingPicture.stop()
+        for view in chrome + [backdropView] { ImageViewerTravel.remove(from: view.layer) }
         stopFrames?()
         stopFrames = nil
     }
 
-    private func step(_ now: CFTimeInterval) {
-        guard let motion else {
-            // It was in its place for a frame, over the small picture that is back there: nothing blinks.
+    /// Where the screen shows it now, which is not yet `pose` while it is on its way.
+    private var seen: ImageViewerPose {
+        guard travel != nil else { return pose }
+        var seen = movingPicture.seen(towards: pose)
+        seen.backdrop = CGFloat(backdropView.layer.presentation()?.opacity ?? Float(pose.backdrop))
+        seen.chrome = CGFloat(topBar.layer.presentation()?.opacity ?? Float(pose.chrome))
+        return seen
+    }
+
+    private func followPlace() {
+        guard travel != nil else {
             stopMoving()
             return dismiss(animated: false)
-        }
-        guard isLeaving else {
-            if motion.isOver(at: now) { settle() } else { show(motion.pose(at: now, toward: pagePose)) }
-            return
         }
         if let place = currentItem?.place(), let pose = placePose(in: view) {
             takeOut(place)
@@ -377,26 +406,28 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             // Out of sight. Its view may already show another picture, in another row.
             giveBack()
         }
-        let end = lastPlace ?? pose
-        show(motion.pose(at: now, toward: end))
-        takenOut?.presence = pose.presence(at: end)
-        if motion.isOver(at: now) {
-            self.motion = nil
-            giveBack()
-        }
+        if let lastPlace, lastPlace != pose { show(lastPlace) }
+        takenOut?.presence = seen.presence(at: pose)
+    }
+
+    /// The page has its picture, and what waited for that goes on.
+    private func rest() {
+        phase = .open
+        activePageCell()?.takeWaitingImage()
+        prefetchNeighbors(around: currentIndex)
     }
 
     /// The picture is on its page: at the end of its way, or at once when a finger begins something else with the page.
     private func settle() {
         guard case .arriving = phase else { return }
         stopMoving()
-        phase = .open
         isOpening = false
         showSurroundings(pagePose)
         activePageCell()?.hidesPicture = false
         movingPicture.isHidden = true
         // Under the opaque backdrop: nothing is left empty however the page is left.
         giveBack()
+        rest()
     }
 
     private func takeOut(_ place: any ImageViewerSource) {
@@ -414,10 +445,11 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private func close(from start: ImageViewerPose? = nil, velocity: CGPoint = .zero) {
         guard !isLeaving else { return }
         let isMoving = !movingPicture.isHidden
-        let start = start ?? (isMoving ? pose : pagePose)
+        let start = start ?? (isMoving ? seen : pagePose)
         phase = .leaving
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
+        activePageCell()?.stopLoading()
         chromeHidden = false
         setDarkStatusBar(false)
         typing?.becomeFirstResponder()
@@ -428,6 +460,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
         lastPlace = placePose(in: view)
         guard !UIAccessibility.isReduceMotionEnabled, currentImage != nil, lastPlace != nil else {
+            if isMoving {
+                stopMoving()
+                show(start)
+            }
             return fadeAway(velocity: velocity)
         }
         lift(from: start)
@@ -437,7 +473,6 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     /// Without a place to go to the picture goes from where it is.
     private func fadeAway(velocity: CGPoint) {
-        stopMoving()
         giveBack()
         var away = CGAffineTransform.identity
         if !UIAccessibility.isReduceMotionEnabled {
@@ -510,6 +545,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
                 // Nor a tap while it opens: that is the second one of a double tap on the small picture.
                 self.map { !$0.isOpening && CACurrentMediaTime() - $0.lastPagedAt > 0.15 } ?? false
             },
+            pictureRests: { [weak self] in
+                guard let self, index == self.currentIndex else { return true }
+                if case .open = self.phase { return true } else { return false }
+            },
             onClose: { [weak self] in self?.close() },
             onPinchedAway: { [weak self] in self?.closePinched(at: $0) },
             onZoomedChange: { [weak self] zoomed in self?.setChromeHidden(zoomed) },
@@ -519,7 +558,11 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
                     self.loadedImages[index] = image
                 }
                 if index == self.currentIndex {
-                    if !self.movingPicture.isHidden { self.movingPicture.image = image }
+                    if !self.movingPicture.isHidden {
+                        self.movingPicture.image = image
+                        // In its own shape from the same frame on.
+                        if case .arriving = self.phase { self.show(self.pagePose) } else { self.show(self.pose) }
+                    }
                     self.updateCounterAndActions()
                 }
             }
@@ -638,7 +681,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     func drag(_ state: UIGestureRecognizer.State, by translation: CGPoint, velocity: CGPoint) {
         switch (state, phase) {
         case (.began, .open), (.began, .arriving):
-            let start = movingPicture.isHidden ? pagePose : pose
+            let start = movingPicture.isHidden ? pagePose : seen
             stopMoving()
             phase = .dragged(from: start)
             lift(from: start)

@@ -1,7 +1,7 @@
 import UIKit
 
-/// How the picture between its page and its small one stands on screen, and what is around it. The viewer moves one pose
-/// toward another for everything it does with a picture: opening, a drag, letting go of it, closing.
+/// How the picture between its page and its small one stands on screen, and what is around it. Everything the viewer does
+/// with a picture goes from one pose to another: opening, a drag, letting go of it, closing.
 struct ImageViewerPose: Equatable {
     /// The whole picture. Of a tall one the height goes by the picture there is (its preview is only its top).
     var picture: CGRect
@@ -53,74 +53,5 @@ struct ImageViewerPose: Equatable {
     static func closes(translation: CGFloat, velocity: CGFloat) -> Bool {
         let goesBack = translation * velocity < 0 && abs(velocity) > 150
         return !goesBack && (abs(translation) > 95 || abs(velocity) > 800)
-    }
-}
-
-/// The way from one pose to another: a spring without overshoot, that takes on the speed of the finger. Where it goes is
-/// given anew for every frame, because the place in the chat can move meanwhile (a reply comes in, the keyboard comes
-/// back): the picture is there at the end wherever that is by then.
-struct ImageViewerMotion {
-    static let duration: CFTimeInterval = 0.34
-    private static let frequency: CGFloat = 26
-
-    let from: ImageViewerPose
-    var velocity: CGPoint = .zero
-    let startedAt: CFTimeInterval
-
-    func isOver(at now: CFTimeInterval) -> Bool { now - startedAt >= Self.duration }
-
-    func pose(at now: CFTimeInterval, toward end: ImageViewerPose) -> ImageViewerPose {
-        guard !isOver(at: now) else { return end }
-        let time = max(0, now - startedAt)
-        let decay = exp(-Self.frequency * time)
-        let left = (1 + Self.frequency * time) * decay
-        let thrown = CGPoint(x: velocity.x * time * decay, y: velocity.y * time * decay)
-
-        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { b + (a - b) * left }
-        func mix(_ a: CGRect, _ b: CGRect) -> CGRect {
-            CGRect(
-                x: mix(a.minX, b.minX), y: mix(a.minY, b.minY),
-                width: mix(a.width, b.width), height: mix(a.height, b.height))
-        }
-        return ImageViewerPose(
-            picture: mix(from.picture, end.picture).offsetBy(dx: thrown.x, dy: thrown.y),
-            box: mix(from.box, end.box).offsetBy(dx: thrown.x, dy: thrown.y),
-            clip: mix(from.clip, end.clip),
-            cornerRadius: mix(from.cornerRadius, end.cornerRadius),
-            backdrop: mix(from.backdrop, end.backdrop),
-            chrome: mix(from.chrome, end.chrome))
-    }
-}
-
-/// Draws the picture in a pose.
-final class ImageViewerPictureView: UIView {
-    private let box = UIView()
-    private let picture = UIImageView()
-
-    var image: UIImage? {
-        get { picture.image }
-        set { picture.image = newValue }
-    }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
-        clipsToBounds = true
-        box.clipsToBounds = true
-        box.layer.cornerCurve = .continuous
-        addSubview(box)
-        box.addSubview(picture)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    func show(_ pose: ImageViewerPose, isTall: Bool) {
-        frame = pose.clip
-        box.frame = pose.box.offsetBy(dx: -pose.clip.minX, dy: -pose.clip.minY)
-        box.layer.cornerRadius = pose.cornerRadius
-        var whole = pose.picture.offsetBy(dx: -pose.box.minX, dy: -pose.box.minY)
-        if isTall, let size = image?.size, size.width > 0 { whole.size.height = whole.width * size.height / size.width }
-        picture.frame = whole
     }
 }

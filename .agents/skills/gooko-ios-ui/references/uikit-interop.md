@@ -1,7 +1,7 @@
 # Gooko iOS Hybrid Architecture: SwiftUI + UIKit/CoreText + Swift 6
 
 Read this only when touching `UIViewRepresentable`, `ChatHistoryController`, `ChatRowLayout*`, `ChatRowCell`,
-`PasteableComposerTextView`, or `AppState` async flows.
+`PasteableComposerTextView`, the full-screen picture viewer, or `AppState` async flows.
 
 ## 1. Choosing SwiftUI vs UIKit
 
@@ -61,3 +61,24 @@ Read this only when touching `UIViewRepresentable`, `ChatHistoryController`, `Ch
 - **Avoid `@MainActor` `[weak self]` inside `withTaskGroup`**: Swift 6's region-based isolation checker can reject
   `@MainActor` weak captures inside `group.addTask`; prefer lightweight per-item `Task { [weak self] in ... }` when
   dispatching small batches of `@MainActor` RPCs.
+
+## 5. The Picture Viewer's Way In and Out
+
+`ChatImageViewerController`, with `ImageViewerTravel` and `ImageViewerPictureView`. Only the picture grows; the backdrop
+darkens where it is.
+
+- **Core Animation plays it, not the app**: the layers are at the end of the way at once, and additive
+  `CASpringAnimation`s add what is left of it. Positions set frame by frame stood still for as long as the main thread was
+  busy. What takes over midway begins at the presentation layers (`seen`), never at the pose, which is the end.
+- **Nothing large comes in on the way**: a sharper copy of the same picture waits for `rest()`, and so do the neighbors.
+  The whole of a tall picture doesn't wait, as its preview is only its top; its layer grows by scale from its top edge, so
+  it is not squeezed.
+- **Closing still asks every frame where the small picture is** (`followPlace`), as nothing says when a reply or the
+  keyboard moves it. It only moves the end of the way.
+- **In the transaction whose end counts are only the viewer's own animations**: the system's glass has some that never end,
+  and the completion never came.
+- **Glass does not fade by itself**: fade a view around it, and keep that above 0 until the way is over, or the glass is
+  gone in the first frame.
+- **Not the system's zoom transition** (`preferredTransition = .zoom`, tried on iOS 27.2): its black page grows out of the
+  small picture as a card and lets the chat through at first, and on closing the picture lies over the top bar. A
+  `dimmingColor` of black leaves the card's shadow, and keeps the chat dark while a finger drags the picture.

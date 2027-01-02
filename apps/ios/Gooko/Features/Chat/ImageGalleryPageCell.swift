@@ -20,6 +20,9 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
     /// Whether the pager beside this page is at rest, asked when a finger lands.
     private var pagerIsStill: () -> Bool = { true }
     private var onImageReady: ((UIImage) -> Void)?
+    /// Whether the picture is on this page, and not on its way or under a finger.
+    private var pictureRests: () -> Bool = { true }
+    private var waitingImage: UIImage?
     /// Where in the window two fingers have the picture, and how large.
     private var pinched: (frame: CGRect, scale: CGFloat)?
     private var isZoomed = false
@@ -88,6 +91,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         loadTask = nil
         source = nil
         currentImage = nil
+        waitingImage = nil
         imageView.image = nil
         hidesPicture = false
         zoomScrollView.zoomScale = 1
@@ -123,6 +127,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         isWhole: Bool,
         horizontalInset: CGFloat,
         pagerIsStill: @escaping () -> Bool,
+        pictureRests: @escaping () -> Bool,
         onClose: @escaping () -> Void,
         onPinchedAway: @escaping (CGRect) -> Void,
         onZoomedChange: @escaping (Bool) -> Void,
@@ -133,6 +138,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
         self.source = source
         self.horizontalInset = horizontalInset
         self.pagerIsStill = pagerIsStill
+        self.pictureRests = pictureRests
         self.onClose = onClose
         self.onPinchedAway = onPinchedAway
         self.onZoomedChange = onZoomedChange
@@ -182,6 +188,9 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
 
     func owns(_ gesture: UIGestureRecognizer) -> Bool { gesture === zoomScrollView.panGestureRecognizer }
 
+    /// The viewer closes: nothing new comes in any more.
+    func stopLoading() { loadTask?.cancel() }
+
     private func startLoad() {
         loadTask?.cancel()
         failureStack.isHidden = true
@@ -194,33 +203,52 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UI
             let image = await ChatImageViewerController.loadFullResolution(source: source, appState: appState)
             guard !Task.isCancelled, let self, self.source?.cacheKey == targetKey else { return }
             self.spinner.stopAnimating()
-            if let image {
-                let hadImage = self.currentImage != nil
-                // A tall picture's preview is only its top: the whole one is laid out anew.
-                let shape = self.currentImage.map { $0.size.width / $0.size.height } ?? 0
-                let reshaped = abs(shape - image.size.width / image.size.height) > 0.01
-                self.isTall = self.isTall || Self.isTall(image)
-                self.currentImage = image
-                if !hadImage, !UIAccessibility.isReduceMotionEnabled {
-                    UIView.transition(
-                        with: self.imageView, duration: 0.18,
-                        options: [.transitionCrossDissolve, .allowUserInteraction]
-                    ) {
-                        self.imageView.image = image
-                    }
-                    self.layoutRestImage()
-                } else {
-                    self.imageView.image = image
-                    if reshaped {
-                        self.zoomScrollView.zoomScale = 1
-                        self.layoutRestImage()
-                    }
-                }
-                self.onImageReady?(image)
-            } else if self.currentImage == nil {
-                self.failureStack.isHidden = false
+            guard let image else {
+                if self.currentImage == nil { self.failureStack.isHidden = false }
+                return
+            }
+            // The same picture, only sharper, can wait: a large one that comes in on the way costs a frame of it.
+            if !self.pictureRests(), !self.isReshaped(by: image) {
+                self.waitingImage = image
+            } else {
+                self.take(image)
             }
         }
+    }
+
+    /// The picture is on the page, and not on its way or under a finger any more.
+    func takeWaitingImage() {
+        guard let image = waitingImage else { return }
+        waitingImage = nil
+        take(image)
+    }
+
+    private func take(_ image: UIImage) {
+        let hadImage = currentImage != nil
+        let reshaped = isReshaped(by: image)
+        isTall = isTall || Self.isTall(image)
+        currentImage = image
+        if !hadImage, !UIAccessibility.isReduceMotionEnabled {
+            UIView.transition(
+                with: imageView, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]
+            ) {
+                self.imageView.image = image
+            }
+            layoutRestImage()
+        } else {
+            imageView.image = image
+            if reshaped {
+                zoomScrollView.zoomScale = 1
+                layoutRestImage()
+            }
+        }
+        onImageReady?(image)
+    }
+
+    /// A tall picture's preview is only its top: the whole one is laid out anew.
+    private func isReshaped(by image: UIImage) -> Bool {
+        let shape = currentImage.map { $0.size.width / $0.size.height } ?? 0
+        return abs(shape - image.size.width / image.size.height) > 0.01
     }
 
     private func configureFailureView() {
