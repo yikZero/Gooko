@@ -323,7 +323,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// only here: a following reader keeps the bottom, a reader reading keeps the passage.
     private func applyGeometry(cover: ChatListCover? = nil, frame: CGRect? = nil, animated: Bool = true) {
         let before = applied
-        applied = cover ?? before
         // Keep the first and last messages clear of the stronger upper/lower blur zone without excess blank padding.
         let inset =
             cover.map {
@@ -332,6 +331,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             } ?? collectionView.contentInset
         let newFrame = frame ?? collectionView.frame
         guard inset != collectionView.contentInset || newFrame != collectionView.frame else { return }
+        applied = cover ?? before
         let stick = (reader.sticksToBottom || rows.isEmpty) && !collectionView.isTracking
         scroll.resize(
             sticks: stick, bars: applied.bars - before.bars,
@@ -678,6 +678,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         // Where the rows show that it goes on from.
         if glides { scroll.endAnimations() }
         let shown = glides && !rows.isEmpty ? end.map(snapshot(of:)) ?? snapshot(.hold(nil), asShown: true) : nil
+        let endTop = end.flatMap { shownTop(of: $0.row) }
         let isPastEnd = collectionView.contentOffset.y > scroll.maxY + 0.5 || end?.movesBelow == true
         isCommitting = true
 
@@ -736,7 +737,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             }
             CATransaction.commit()
             if reader.sticksToBottom, !change.topOnly { animateSent(change.inserted) }
-            if let end { closeUp(end) }
+            if let end, let endTop { closeUp(end, from: endTop) }
         }
         if case .rows = anchor { reader.held(nearBottom: scroll.isNearBottom) }
 

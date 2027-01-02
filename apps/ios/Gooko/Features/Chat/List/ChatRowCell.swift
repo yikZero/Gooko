@@ -41,7 +41,7 @@ final class ChatRowCell: UICollectionViewCell {
         highlightOverlay.layer.removeAllAnimations()
         highlightOverlay.alpha = 0
         highlightOverlay.isHidden = true
-        layer.stopsComingDown()
+        layer.stopsSliding()
         rowView.stopTransientAnimations()
     }
 
@@ -188,6 +188,10 @@ final class ChatRowView: UIView {
         // Same row with a new layout (a streaming answer): keep its old bitmaps until the new ones are drawn.
         let sameRow = rowId == self.rowId
         let isStreaming = layout.isLive
+        // Opened or closed meanwhile, its views are given to other parts of it.
+        if !sameRow || layout.lastWords?.top != self.layout?.lastWords?.top {
+            for part in parts { part.layer.stopsSliding() }
+        }
         self.layout = layout
         self.rowId = rowId
         self.host = host
@@ -397,7 +401,7 @@ final class ChatRowView: UIView {
 
     func stopTransientAnimations() {
         for spinner in spinners { spinner.stopAnimating() }
-        for part in parts { part.layer.stopsComingDown() }
+        for part in parts { part.layer.stopsSliding() }
     }
 
     /// Everything drawn of the row.
@@ -405,9 +409,12 @@ final class ChatRowView: UIView {
         [backgroundLayer, reachLayer, mediaLayer, textLayer, controlLayer].flatMap(\.subviews)
     }
 
-    /// What is drawn over `y` comes down to where it is (`closeUp`).
-    func comesDown(by distance: CGFloat, over y: CGFloat) {
-        for part in parts where !part.isHidden && part.frame.maxY <= y { part.layer.comesDown(by: distance) }
+    /// What is drawn over `y` slides to where it is, and the rest of it (`closeUp`).
+    func slides(from over: CGFloat, rest: CGFloat, at y: CGFloat) {
+        for part in parts where !part.isHidden {
+            if part.frame.maxY <= y { part.layer.slides(from: over) }
+            if part.frame.minY >= y { part.layer.slides(from: rest) }
+        }
     }
 
     /// After reconnecting: images that failed while offline try again.

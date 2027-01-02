@@ -50,23 +50,11 @@ extension ChatScrollLabTests {
         var (question, answer): ([CGFloat], [CGFloat]) = ([], [])
         lab.onSample = { _ in
             question.append(lab.shownTop(of: asked) ?? .infinity)
-            if ending != .stoppedAtOnce { answer.append(lab.line(words, in: turn.row) ?? .infinity) }
+            if ending != .stoppedAtOnce { answer.append(lab.shownLine(words, in: turn.row) ?? .infinity) }
         }
         lab.record()
         lab.nextFrame()
-        let entry = turn.answer
-        switch ending {
-        case .words, .steps: lab.vm.tell(.at(.closing(answered: true), id: turn.id), [.assistant(entry)])
-        case .stopped, .stoppedAtOnce:
-            lab.vm.tell(
-                nil,
-                [
-                    .assistant(
-                        ProjectedAssistantEntry(
-                            seq: entry.seq, id: entry.id, parts: ending == .stopped ? entry.parts : [],
-                            stop: .aborted(leakedToolCall: nil), turn: entry.turn))
-                ])
-        }
+        lab.end(turn, ending)
         await lab.pass(600)
         lab.stopRecording()
         // Of a turn stopped as it writes a line goes over its words and one comes under them: what is above hardly moves.
@@ -89,6 +77,37 @@ extension ChatScrollLabTests {
         lab.expectCleanFrames("ended")
     }
 
+    // Nothing there is moved by the list: what is over the words is where it belongs, and was to come down to it.
+    @Test(
+        "A turn ends in a conversation that does not fill the screen: the question stays, and the words go up to it",
+        arguments: [LabEnding.words, .steps, .stopped])
+    func endsInAShortConversation(_ ending: LabEnding) async throws {
+        let lab = try ChatLab("ends-short-\(ending)", history: [])
+        defer { lab.close() }
+        let turn = LabFixture.short(fixture.next, works: ending == .steps)
+        lab.send(turn)
+        try await lab.replay(turn, until: "answerEnd")
+        await lab.pass(1500)
+        lab.holdUIKitTime()
+        var (question, answer): ([CGFloat], [CGFloat]) = ([], [])
+        lab.onSample = { _ in
+            question.append(lab.shownTop(of: turn.user.id) ?? .infinity)
+            answer.append(lab.shownLine("要看的话", in: turn.row) ?? .infinity)
+        }
+        lab.record()
+        lab.nextFrame()
+        lab.end(turn, ending)
+        await lab.pass(600)
+        lab.stopRecording()
+        let moved = question.map { abs($0 - question[0]) }.max() ?? .infinity
+        #expect(moved <= ChatLab.pixel, "the question moved by \(moved)pt")
+        let steps = zip(answer, answer.dropFirst()).map { $0 - $1 }
+        let way = answer[0] - (answer.last ?? 0)
+        if ending != .stopped { #expect(way > 15, "the words have somewhere to go") }
+        #expect((steps.max() ?? 0) <= max(3, way / 4), "the words go up by \(steps.max() ?? 0) of \(way)pt in a frame")
+        #expect((steps.min() ?? 0) >= -ChatLab.pixel, "and never down")
+    }
+
     @Test("A turn ends as the next message is sent: the last words go one way")
     func endsAsTheNextIsSent() async throws {
         let lab = try ChatLab("ends-next", history: fixture.history)
@@ -100,7 +119,7 @@ extension ChatScrollLabTests {
         await lab.pass(1500)
         lab.holdUIKitTime()
         var answer: [CGFloat] = []
-        lab.onSample = { _ in answer.append(lab.line("要看的话", in: turn.row) ?? .infinity) }
+        lab.onSample = { _ in answer.append(lab.shownLine("要看的话", in: turn.row) ?? .infinity) }
         lab.record()
         lab.nextFrame()
         lab.vm.tell(.at(.closing(answered: true), id: turn.id), [.assistant(turn.answer)])
@@ -109,13 +128,32 @@ extension ChatScrollLabTests {
         lab.stopRecording()
         let down = zip(answer, answer.dropFirst()).map { $1 - $0 }.max() ?? 0
         #expect(down <= ChatLab.pixel, "the last words go down by \(down)pt on their way up")
-        #expect(answer[0] - (answer.last ?? 0) > 30, "they make room for the message")
+        let way = answer[0] - (answer.last ?? 0)
+        #expect(way > 30, "they make room for the message")
+        let most = zip(answer, answer.dropFirst()).map { $0 - $1 }.max() ?? 0
+        #expect(most <= way / 4, "the last words go up by \(most) of \(way)pt in a frame")
         #expect(abs(lab.dist) <= ChatLab.pixel, "at the bottom (dist \(lab.dist))")
         lab.expectCleanFrames("ended as the next is sent")
     }
 }
 
 extension ChatLab {
+    func end(_ turn: LabFixture.Turn, _ ending: LabEnding) {
+        let entry = turn.answer
+        switch ending {
+        case .words, .steps: vm.tell(.at(.closing(answered: true), id: turn.id), [.assistant(entry)])
+        case .stopped, .stoppedAtOnce:
+            vm.tell(
+                nil,
+                [
+                    .assistant(
+                        ProjectedAssistantEntry(
+                            seq: entry.seq, id: entry.id, parts: ending == .stopped ? entry.parts : [],
+                            stop: .aborted(leakedToolCall: nil), turn: entry.turn))
+                ])
+        }
+    }
+
     /// Where the row of a message is on screen, on its way there too.
     func shownTop(of id: String) -> CGFloat? {
         guard
@@ -124,5 +162,21 @@ extension ChatLab {
             })
         else { return nil }
         return (cell.layer.presentation() ?? cell.layer).frame.minY - cv.contentOffset.y
+    }
+
+    /// Where the line with `words` is drawn in the row `id`, on its way there too.
+    func shownLine(_ words: String, in id: String) -> CGFloat? {
+        func look(_ view: UIView) -> UIView? {
+            if let text = view as? ChatTextView, text.textLayout?.attributed.string.contains(words) == true {
+                return text
+            }
+            return view.isHidden ? nil : view.subviews.lazy.compactMap(look).first
+        }
+        for case let cell as ChatRowCell in cv.visibleCells where cell.rowView.currentRowId == id && !cell.isHidden {
+            guard let line = look(cell.rowView) else { continue }
+            let top = (cell.layer.presentation() ?? cell.layer).frame.minY - cv.contentOffset.y
+            return top + (line.layer.presentation() ?? line.layer).frame.minY
+        }
+        return nil
     }
 }
