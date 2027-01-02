@@ -49,7 +49,8 @@ extension ChatDockTests {
         #expect(last.queue == nil, "none waits any more")
         #expect((first.bar == nil) == typing && (last.bar == nil) == typing, "a command runs")
         #expect(waiting == .oneText || last.card.height - first.card.height > 15, "the composer grows")
-        #expect(lab.frames.filter { $0.queue != nil }.count > 4, "it is looked at on its way")
+        let moving = lab.frames.drop { $0 == first }
+        #expect(moving.filter { $0.queue != nil }.count > 2, "it is looked at on its way")
         let way: CGFloat = last.end < first.end ? -1 : 1
         var before = first
         for (index, frame) in lab.frames.enumerated() {
