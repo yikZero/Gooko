@@ -4,12 +4,10 @@ import Foundation
 public struct HostPushInfo: Codable, Sendable, Equatable {
     public let modes: [String]
     public let directTopics: [String]?
-    public let relayUrl: String?
 
-    public init(modes: [String], directTopics: [String]? = nil, relayUrl: String? = nil) {
+    public init(modes: [String], directTopics: [String]? = nil) {
         self.modes = modes
         self.directTopics = directTopics
-        self.relayUrl = relayUrl
     }
 }
 

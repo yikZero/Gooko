@@ -194,7 +194,6 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
     },
     "mcp.login.start": async ({ need }) => {
       return await ctx.mcpLogin.start(mine, need("name"), await mcpEnv(ctx.home, client.userId), {
-        deviceId: client.deviceId,
         isLocal: client.isLocal,
         language: client.language,
       });

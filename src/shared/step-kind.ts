@@ -1,6 +1,6 @@
 // What a step counts as where several of them are told as one ("Edited 2 files, ran 3 commands"), and which file it is
 // of. Worked out once, on the server, from the call's whole arguments and the folder it ran in: an app only adds up the
-// steps it put together (apps/desktop/src/stepsTally.ts, apps/ios/Gooko/Features/Chat/List/ChatStepsTally.swift).
+// steps it put together (apps/desktop/src/stepsTally.ts, apps/ios/Gooko/Features/Chat/List/ChatStepWords.swift).
 import type { ToolStep } from "./tool-step.ts";
 
 export type StepKind = "edit" | "command" | "browser" | "computer" | "integration" | "read" | "search";

@@ -571,39 +571,29 @@ export class GookoClient {
     return res.jobs ?? [];
   }
 
-  listSecrets(conversation?: string): Promise<SecretsSnapshot> {
-    return this.request("secrets.list", conversation ? { conversationId: conversation } : {});
+  listSecrets(): Promise<SecretsSnapshot> {
+    return this.request("secrets.list", {});
   }
 
   submitSecret(input: {
-    readonly conversation?: string;
-    readonly requestId?: string;
     readonly name: string;
-    readonly value?: string;
-    readonly useExisting?: boolean;
+    readonly value: string;
     readonly scope: SecretScope;
     readonly label?: string;
-    readonly note?: string;
-    readonly notifyAgent?: boolean;
   }): Promise<{ readonly ok: true; readonly name: string; readonly scope: SecretScope; readonly snapshot: SecretsSnapshot }> {
     return this.request("secrets.submit", {
-      ...(input.conversation ? { conversationId: input.conversation } : {}),
-      ...(input.requestId ? { requestId: input.requestId } : {}),
       name: input.name,
-      ...(input.value !== undefined ? { value: input.value } : {}),
-      ...(input.useExisting ? { useExisting: true } : {}),
+      value: input.value,
       scope: input.scope,
       ...(input.label !== undefined ? { label: input.label } : {}),
-      ...(input.note !== undefined ? { note: input.note } : {}),
-      ...(input.notifyAgent !== undefined ? { notifyAgent: input.notifyAgent } : {}),
     });
   }
 
-  cancelSecretRequest(conversation: string, requestId?: string, notifyAgent = true): Promise<{ readonly ok: true; readonly cancelled: boolean }> {
+  cancelSecretRequest(conversation: string, requestId?: string): Promise<{ readonly ok: true; readonly cancelled: boolean }> {
     return this.request("secrets.requests.cancel", {
       conversationId: conversation,
       ...(requestId ? { requestId } : {}),
-      notifyAgent,
+      notifyAgent: true,
     });
   }
 
@@ -615,16 +605,8 @@ export class GookoClient {
     return this.request("secrets.delete", { name, scope, ...(conversation ? { conversationId: conversation } : {}) });
   }
 
-  revokeConversationSecrets(
-    conversation?: string,
-    name?: string,
-    scope?: "temporary" | "all",
-  ): Promise<{ readonly ok: true; readonly revoked: number; readonly snapshot: SecretsSnapshot }> {
-    return this.request("secrets.revoke", {
-      ...(conversation ? { conversationId: conversation } : {}),
-      ...(name ? { name } : {}),
-      ...(scope ? { scope } : {}),
-    });
+  revokeTemporarySecrets(): Promise<{ readonly ok: true; readonly revoked: number; readonly snapshot: SecretsSnapshot }> {
+    return this.request("secrets.revoke", { scope: "temporary" });
   }
 
   /**

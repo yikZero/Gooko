@@ -26,14 +26,13 @@ struct RowMarkView: View {
 /// the words beside it say the same.
 struct RunningSpinner: UIViewRepresentable {
     nonisolated static let size: CGFloat = 11
-    var color = Palette.muted
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeUIView(context: Context) -> RunningSpinnerView { RunningSpinnerView() }
 
     func updateUIView(_ view: RunningSpinnerView, context: Context) {
-        view.color = color
+        view.color = Palette.muted
         // Reduce Motion: it stands still.
         view.turns = !reduceMotion
     }

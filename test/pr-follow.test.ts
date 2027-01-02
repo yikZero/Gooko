@@ -709,11 +709,11 @@ test("a session's details read from a folder without a branch of its own leave i
     prFollow: { follows: () => false },
     tasks: { get: () => undefined },
   } as unknown as GookoRequestContext;
-  const info = (await answer(sessionAnswers, ctx, "sessions.get", {
+  const info = await answer(sessionAnswers, ctx, "sessions.get", {
     params: { id: "s1" },
     key: "k1",
     client: { userId: TEST_USER } as never,
-  })) as { git?: { pr?: unknown }; prs?: { number: number }[] };
+  });
   assert.ok(info.git);
   assert.equal(info.git.pr, undefined);
   assert.deepEqual([info.prs?.map((pr) => pr.number), store.prs.badge("s1")?.number], [[7], 7]);

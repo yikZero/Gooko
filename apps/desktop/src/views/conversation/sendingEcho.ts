@@ -110,7 +110,7 @@ export function queueingMessages(
   return [...host, ...mine.filter((item) => !there.has(item.id))];
 }
 
-/** Builds a clean protocol v12 `user` `ProjectedEntry` for optimistic sending / pending steer bubbles. */
+/** Builds a clean `user` `ProjectedEntry` for optimistic sending / pending steer bubbles. */
 export function sendingEntry(item: Omit<SendingMessage, "conversation">): ProjectedUserEntry {
   const peer = item.sender?.kind === "assistant" ? { id: item.sender.id, conversationId: item.sender.conversationId, name: item.sender.name } : undefined;
   return {

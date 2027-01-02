@@ -49,7 +49,7 @@ export function formatUpdateDecisionCard(callId: string, update: PendingUpdateCa
 
 export type AskDecisionAnswer = { readonly option?: string; readonly options?: readonly string[]; readonly text?: string } | "approve" | "decline" | "skip";
 
-/** Whether a recorded decision answer represents a skipped question (normalized on the server in protocol v11). */
+/** Whether a recorded decision answer represents a skipped question (normalized on the server). */
 export function isSkippedAnswer(item: Pick<AnsweredItem, "answer" | "skipped">): boolean {
   return item.skipped === true;
 }

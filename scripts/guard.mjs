@@ -231,7 +231,7 @@ const FILE_LINE_BUDGETS = {
   "apps/desktop/src/components/CommandPalette.tsx": 1040,
   "apps/ios/Gooko/Features/Chat/List/ChatRowCell.swift": 1130,
   "src/gooko/requests.ts": 1050,
-  "apps/ios/Gooko/Features/Chat/List/ChatRowLayout.swift": 1197,
+  "apps/ios/Gooko/Features/Chat/List/ChatRowLayout.swift": 880,
   "apps/ios/Gooko/App/AppState.swift": 1044,
   "apps/ios/Gooko/Network/GookoConnection.swift": 1000,
   "apps/ios/Gooko/Features/Chat/ChatView.swift": 1083,
@@ -239,7 +239,6 @@ const FILE_LINE_BUDGETS = {
   "extensions/gooko-bridge.ts": 910,
   "apps/ios/Gooko/Store/HistoryCacheStore.swift": 860,
   "apps/desktop/src/views/Sidebar.tsx": 860,
-  "apps/ios/Gooko/Store/MessageParser.swift": 965,
 };
 if (isFullRepo) {
   for (const path of Object.keys(FILE_LINE_BUDGETS)) {

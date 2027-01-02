@@ -152,7 +152,7 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
     setBusy(true);
     setValue("");
     try {
-      await client.cancelSecretRequest(conversationId, request.id, true);
+      await client.cancelSecretRequest(conversationId, request.id);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {

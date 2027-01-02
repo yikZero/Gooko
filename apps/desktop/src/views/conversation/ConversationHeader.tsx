@@ -267,9 +267,9 @@ export const ConversationHeader = memo(function ConversationHeader({
   }, [client, activeCwd, activeBranch, isLocal, serverHost, openInApps, t, copyText]);
 
   const git = sessionInfo?.git;
-  // Listed, they are the task's whatever workspace is shown; a server that does not list them has the shown one's.
+  // The badge is the task's own, whatever workspace is shown, once the task's pull requests are there.
   const ofTask = Boolean(sessionInfo?.prs) || (!sessionInfoStale && isPrimaryWorkspace);
-  const pr = shownPrs(ofTask ? info?.pr : undefined, sessionInfoStale && !sessionInfo?.prs ? undefined : sessionInfo);
+  const pr = shownPrs(ofTask ? info?.pr : undefined, sessionInfo);
 
   const pageTitleText = info?.title ?? title ?? "";
 

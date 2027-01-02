@@ -21,7 +21,6 @@ export interface LoginSession {
   state: "starting" | "waiting" | "done" | "error";
   authUrl?: string;
   message: string;
-  initiatorDeviceId?: string;
   isLocal?: boolean;
 }
 

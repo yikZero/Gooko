@@ -327,7 +327,7 @@ export type StepVerb =
 /** What a target's id names: the client shows the name it knows (a session's title…) and falls back to the id. */
 export type StepRef = "session" | "assistant" | "project" | "routine";
 
-/** Adjacent steps of the same group are shown as one row. Commands, edits and failures never merge. */
+/** Parts of one shell command in the same group are told as one step (shell-steps.ts). Commands and edits never merge. */
 export type StepGroup = "read" | "search" | "list";
 
 export interface ToolStepLabel {
@@ -414,7 +414,7 @@ function describeMachineStep(name: string, record: Record<string, unknown>): Too
 
 /** A step as it goes to the apps with its tool call: the label, and what kind of work it is while it runs. */
 export interface ToolStep extends ToolStepLabel {
-  /** Said over a closed process block while this call runs alone ("Running tests…"). */
+  /** What kind of work it is: it words the step of an integration. */
   readonly activity: RunningToolActivity;
 }
 
@@ -432,7 +432,7 @@ export function stepBeingWritten(name: string, written: unknown): ToolStep | und
   return step.target && step.target !== toolStepOf(name, {}).target ? step : undefined;
 }
 
-/** The longest target or subject sent: the apps show 60 characters of a target, and a merged row a few of them. */
+/** The longest target or subject sent: the apps show 60 characters of a target. */
 const MAX_STEP_TEXT = 240;
 
 /** The step of one tool call, from its name and its whole arguments. Never throws: arguments come from the model. */

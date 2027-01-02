@@ -59,7 +59,7 @@ export function stepKey(verb: Verb, running: boolean): `chat.step.${"running" | 
   return `chat.step.${running ? "running" : "done"}.${verb}`;
 }
 
-/** A verb with a plain target, as the merged rows say it ("Read a.ts, b.ts"), and where it was done. */
+/** A verb with a plain target, ("Read a.ts, b.ts"), and where it was done. */
 export function stepText(t: T, verb: StepVerb, target: string | undefined, running = false, where?: string): string {
   if (verb === "say") return target ?? "";
   if (where && target && (verb === "search" || verb === "run")) return t(`chat.step.${verb}In.${running ? "running" : "done"}`, { where, target });

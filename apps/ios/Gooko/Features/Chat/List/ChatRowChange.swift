@@ -2,7 +2,7 @@ import UIKit
 
 /// How the rows changed: the ids both lists share at the start (`prefix`) and at the end (`suffix`); the rows in
 /// between were replaced. Rows paired by position in that middle are reconfigured in place (no insert or delete
-/// animation, no cell churn: the streaming draft becoming the stored message, a turn growing); the rest are inserted or
+/// animation, no cell churn: what is being written becoming the stored message, a turn growing); the rest are inserted or
 /// deleted, at the top when the change is only above (an older page), otherwise at the end.
 struct ChatRowChange {
     let old: Int

@@ -34,7 +34,7 @@ public struct StepNames: Sendable, Equatable {
 
 /// One quiet line for a tool call: a verb and what it acted on. The raw command stays behind the row.
 /// The server words every call (`toolStepOf`, src/shared/tool-step.ts) and sends the label with it: `step` on a
-/// `tool_call` part, on a running tool of a draft and on `tool_execution_start`. This app only says it in the reader's
+/// `tool_call` part, and on `LiveTurn.now` while the call is still being written. This app only says it in the reader's
 /// language (test/fixtures/step-words.json, tool-words.json) and looks up the names of the ids it knows.
 public struct ToolStepLabel: Sendable, Equatable, Codable {
     public enum Verb: String, Sendable, CaseIterable {
@@ -75,7 +75,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
         var isRoutine: Bool { self == .kill }
     }
 
-    /// What a call is busy with, said over a closed process block while it runs alone ("Running tests…").
+    /// What kind of work a call is: it words the step of an integration.
     public enum Activity: String, Sendable, CaseIterable {
         case git, github, test, build, network, script, search, research, read, browse, edit, command, browser,
             computer, web, session, schedule, task, skill, config, notify, ask, generic
@@ -91,7 +91,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
     public let quote: Bool
     /// Said before the target: an MCP server and its tool ("Slack · search channels"), or an unknown tool's name.
     public let subject: String?
-    /// Adjacent finished steps of the same group are shown as one row on the desktop.
+    /// Parts of one shell command in the same group are told as one by the server; no app reads it.
     public let group: Group?
     /// Preparation the owner need not see once it worked: looking up a tool.
     public let minor: Bool
@@ -253,7 +253,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
         return subject.map { "\($0) \(name)" } ?? name
     }
 
-    /// A verb with a plain target, as the merged rows say it ("读取 a.ts、b.ts" / "Read a.ts, b.ts").
+    /// A verb with a plain target, ("读取 a.ts、b.ts" / "Read a.ts, b.ts").
     public static func text(verb: Verb, target: String, running: Bool = false) -> String {
         if verb == .say { return target }
         let template = words(verb, running: running)

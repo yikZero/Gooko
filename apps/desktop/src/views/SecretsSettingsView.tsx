@@ -81,7 +81,7 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
   const handleClearAllTemp = async () => {
     setBusyKey("clear-all");
     try {
-      const res = await client.revokeConversationSecrets(undefined, undefined, "temporary");
+      const res = await client.revokeTemporarySecrets();
       setSnapshot(res.snapshot);
     } finally {
       setBusyKey(null);

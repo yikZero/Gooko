@@ -147,7 +147,6 @@ struct ChatPalette: @unchecked Sendable, Equatable {
     let userBubbleStrokeColor: UIColor
     let label: CGColor
     let muted: CGColor
-    let tertiaryLabel: CGColor
     let userBubbleText: CGColor
     var link: CGColor
     var pillFill: CGColor
@@ -169,7 +168,6 @@ struct ChatPalette: @unchecked Sendable, Equatable {
             userBubbleStrokeColor: bubbleTone.stroke.resolvedColor(with: traits),
             label: c(.label),
             muted: c(Palette.muted),
-            tertiaryLabel: c(.tertiaryLabel),
             userBubbleText: c(Self.userBubbleTextColor),
             link: c(Palette.link),
             pillFill: c(Self.inlineCodeFill),

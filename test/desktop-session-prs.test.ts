@@ -1,8 +1,7 @@
-// What the desktop's header and details say of a task's pull requests (apps/desktop/src/views/session/shownPrs.ts), of a
-// server that lists them and of one from before.
+// What the desktop's header and details say of a task's pull requests (apps/desktop/src/views/session/shownPrs.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { headerStep, prsOf, shownPrs } from "../apps/desktop/src/views/session/shownPrs.ts";
+import { headerStep, shownPrs } from "../apps/desktop/src/views/session/shownPrs.ts";
 import type { PrBadge } from "../src/protocol.ts";
 import type { SessionInfo, SessionPr } from "../src/shared/rpc-results.ts";
 
@@ -35,17 +34,4 @@ test("one left open: its number and its step, whatever branch the folder is on",
   const shown = shownPrs(badge(2), info);
   assert.deepEqual([shown?.number, shown?.several, shown?.live?.title], [2, undefined, "Change 2"]);
   assert.deepEqual([headerStep(info, false)?.step.kind, headerStep(info, false)?.pr?.number], ["merge", 2]);
-});
-
-test("a server that lists none: the one of the branch, with the steps and the switch of the session", () => {
-  const { followed: _followed, steps: _steps, next: _next, ...pr } = open(7);
-  const info = data({ git: { pr }, prFollow: true, steps: [{ kind: "merge" }], next: "merge" });
-  assert.deepEqual(
-    prsOf(info).map((one) => [one.number, one.followed, one.steps.length]),
-    [[7, true, 1]],
-  );
-  // Another workspace is shown than the task's own: its pull request, not the task's.
-  assert.equal(shownPrs(undefined, info)?.number, 7);
-  assert.equal(headerStep(info, false)?.pr?.number, 7);
-  assert.equal(shownPrs(undefined, data({ git: {} })), undefined);
 });

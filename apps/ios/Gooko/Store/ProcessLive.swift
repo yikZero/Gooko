@@ -13,8 +13,6 @@ public struct NestedToolCall: Sendable, Equatable {
     public let durationMs: Int?
     public let error: String?
 
-    public var isError: Bool { status == .error }
-
     public init(
         name: String, summary: String? = nil, status: Status = .ok, durationMs: Int? = nil, error: String? = nil
     ) {
@@ -23,10 +21,6 @@ public struct NestedToolCall: Sendable, Equatable {
         self.status = status
         self.durationMs = durationMs
         self.error = error
-    }
-
-    public init(name: String, summary: String? = nil, isError: Bool, durationMs: Int? = nil, error: String? = nil) {
-        self.init(name: name, summary: summary, status: isError ? .error : .ok, durationMs: durationMs, error: error)
     }
 
     public init(from projected: ProjectedNestedCall) {
