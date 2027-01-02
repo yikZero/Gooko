@@ -42,12 +42,11 @@ enum ChatStreetAddresses {
         "思路", "套路", "线路", "网路", "道路", "之路", "的路", "段路", "弯路", "老路", "高速路", "渠道", "通道", "车道", "邪道", "康庄大道", "阳关道",
         "网红街",
     ]
-    /// Streets only with a name before them: 天目山路, 高新一路, 人民大街, 世纪大道, 沪太公路, 转塘街道.
+    /// Streets only with a name or a direction before them: 西大街, 天目山路, 高新一路, 人民大街, 世纪大道, 沪太公路, 转塘街道.
     private static let needsName = set("山路 一路 大街 大道 公路 街道")
     private static let notNames = set("沿着 顺着 乡间 这个 那个 第一 第二 第三 网络 小区 社区 园区 景区")
-    /// What leads to an address in a sentence and is no part of it.
-    private static let leads = set("从 去 到 到了 在 往 走 走到 寄 寄到 送 送到 位于 住 住在")
-    private static let beforeStreet = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "在到|"))
+    /// Words an address comes after in a sentence, and never has in it.
+    private static let leads = set("从 去 到 到了 在 往 走 走到 寄 寄到 送 送到 位于 住 住在 的 是 为 了 把 和 跟 离 这个 那个")
     private static func set(_ words: String) -> Set<String> { Set(words.split(separator: " ").map(String.init)) }
 
     /// `isArriving`: the text goes on at its end. What may still be part of an address there is no link yet.
@@ -82,8 +81,14 @@ enum ChatStreetAddresses {
     private static func window(
         around street: NSRange, in text: NSString, from first: Int, isChinese: Bool, isArriving: Bool
     ) -> NSRange? {
+        func isDigit(_ index: Int) -> Bool { (0x30...0x39).contains(text.character(at: index)) }
         func isBound(_ index: Int) -> Bool {
-            Unicode.Scalar(text.character(at: index)).map(bounds.contains) ?? false
+            // "2、3 层" is one. At the end of a text that goes on, what comes next is not known yet.
+            if isChinese, index > NSMaxRange(street), text.character(at: index) == 0x3001, isDigit(index - 1) {
+                let isLast = index + 1 == text.length
+                if isLast ? isArriving : isDigit(index + 1) { return false }
+            }
+            return Unicode.Scalar(text.character(at: index)).map(bounds.contains) ?? false
                 || isChinese && text.character(at: index) == 0x2C
         }
         var (start, end) = (street.location, NSMaxRange(street))
@@ -105,53 +110,78 @@ enum ChatStreetAddresses {
     /// The address in these few words that has this street and number. Asked once for the same words.
     private static func read(_ words: String, street: NSRange, isChinese: Bool) -> NSRange? {
         known.value(for: "\(street.location) \(words)") {
-            if let place = detect(words, street: street, isChinese: isChinese) { return place }
-            // Of "应该寄到秋涛路 166 号" and "餐厅 文三路131号" the detector finds nothing, of what comes after the 到 and the
-            // space it does.
             let ns = words as NSString
-            let lead = ns.rangeOfCharacter(
-                from: beforeStreet, options: .backwards,
-                range: NSRange(location: 0, length: street.location))
-            guard isChinese, lead.location != NSNotFound else { return nil }
-            let skipped = NSMaxRange(lead)
-            var place = detect(
-                ns.substring(from: skipped),
-                street: NSRange(location: street.location - skipped, length: street.length), isChinese: true)
-            place?.location += skipped
-            return place
+            guard isChinese else {
+                let match = detect(ns, from: 0, street: street)
+                return match?.addressComponents?[.city] == nil ? nil : match?.range
+            }
+            let all = tokens(ns, in: NSRange(location: 0, length: street.location + 1))
+            // Most words that end in 路 and have a number are no street, and the detector is slow.
+            guard let name = streetName(all) else { return nil }
+            let first = afterLead(all[...name.shortest])
+            let hasDistrict = all[first...].contains { isDistrict($0.word) }
+            guard isStreet(all[name.whole...].map(\.word), hasDistrict: hasDistrict) else { return nil }
+            // All after "是" in "地址是上城区九华路 1 号". In a longer sentence the detector may find nothing, and does from
+            // where the street's name begins.
+            for start in Set([all[first].at, all[name.whole].at]).sorted() {
+                guard let match = detect(ns, from: start, street: street) else { continue }
+                // Never only the end of a name.
+                guard match.range.location + start <= all[name.shortest].at else { continue }
+                var place = NSRange(location: match.range.location + start, length: match.range.length)
+                // The detector stops in the middle of "3 层" and of "2、3 层".
+                let rest = ns.substring(from: NSMaxRange(place))
+                let unit = /(?:\x20?[\-–—~～至、\/]\x20?[0-9]{1,4})?\x20?(?:层|楼|室|座|幢|栋|单元)/
+                if let more = rest.prefixMatch(of: unit), ns.substring(with: place).last?.isNumber == true {
+                    place.length += (String(more.0) as NSString).length
+                }
+                return place
+            }
+            return nil
         }
     }
 
     private static let known = ChatFoundCache<NSRange?>()
 
-    private static func detect(_ words: String, street: NSRange, isChinese: Bool) -> NSRange? {
-        let ns = words as NSString
-        let matches = detector?.matches(in: words, range: NSRange(location: 0, length: ns.length)) ?? []
-        guard let match = matches.first(where: { NSIntersectionRange($0.range, street).length == street.length }),
-            match.addressComponents?[.street] != nil
-        else { return nil }
-        guard isChinese else { return match.addressComponents?[.city] == nil ? nil : match.range }
-        var place = match.range
-        var name = tokens(ns, in: NSRange(location: place.location, length: street.location + 1 - place.location))
-        // "去文三路131号", "新店开在东大街12号": the street begins after that.
-        if let lead = name.lastIndex(where: { leads.contains($0.word) }),
-            name[(lead + 1)...].map(\.word).joined().count > 2
-        {
-            name.removeFirst(lead + 1)
-            place = NSRange(location: name[0].at, length: NSMaxRange(place) - name[0].at)
+    /// What the detector finds from `start` on, if it has the street; its range counts from there.
+    private static func detect(_ words: NSString, from start: Int, street: NSRange) -> NSTextCheckingResult? {
+        let text = words.substring(from: start)
+        let inside = NSRange(location: street.location - start, length: street.length)
+        let matches = detector?.matches(in: text, range: NSRange(location: 0, length: words.length - start)) ?? []
+        return matches.first {
+            NSIntersectionRange($0.range, inside).length == inside.length && $0.addressComponents?[.street] != nil
         }
-        guard isStreet(name.map(\.word)) else { return nil }
-        // The detector stops in the middle of "3 层".
-        let rest = ns.substring(from: NSMaxRange(place))
-        if let more = rest.prefixMatch(of: /\x20?(?:层|楼|室|座|幢|栋|单元)/), ns.substring(with: place).last?.isNumber == true
-        {
-            place.length += (String(more.0) as NSString).length
+    }
+
+    /// Where an address can begin: after the last of the `leads` before its street.
+    private static func afterLead(_ words: ArraySlice<Token>) -> Int {
+        guard let lead = words.dropLast().lastIndex(where: { leads.contains($0.word) }) else { return 0 }
+        return lead + 1
+    }
+
+    /// Where the name of the street that ends here begins: the shortest it can be (去病路 is no 病路), and with the letters
+    /// and districts right before it. A name the tokenizer does not know is single letters, and all of them belong to
+    /// it: of 延, 河西, 大街 the last two are another street.
+    private static func streetName(_ words: [Token]) -> (shortest: Int, whole: Int)? {
+        var first = words.count
+        while first > 0, words[first...].map(\.word).joined().count < 3 { first -= 1 }
+        guard words[first...].map(\.word).joined().count > 2 else { return nil }
+        let shortest = first
+        while first > 0 {
+            let (word, at) = words[first - 1]
+            let isLetter = word.count == 1 && at + 1 == words[first].at && !leads.contains(word)
+            guard isDistrict(word) || isLetter else { break }
+            first -= 1
         }
-        return place
+        return (shortest, first)
+    }
+
+    /// 福田区, not 小区.
+    private static func isDistrict(_ word: String) -> Bool {
+        word.count > 2 && "省市区县镇乡".contains(word.last ?? " ")
     }
 
     /// Whether the words before a number name a street.
-    private static func isStreet(_ tokens: [String]) -> Bool {
+    private static func isStreet(_ tokens: [String], hasDistrict: Bool) -> Bool {
         guard var end = tokens.last, tokens.joined().count > 2 else { return false }
         let name = tokens.joined()
         if name.contains("条") || noStreetEndsIn.contains(where: name.hasSuffix) { return false }
@@ -163,18 +193,20 @@ enum ChatStreetAddresses {
         }
         if needsName.contains(end) {
             // Of a name it does not know it makes single letters: 福田区, 福, 华, 一路. A district says that it is one.
-            let hasDistrict = before.contains { $0.count > 2 && "区县镇".contains($0.last ?? " ") }
-            return hasDistrict || before.last.map { $0.count > 1 && !notNames.contains($0) } ?? false
+            return hasDistrict
+                || before.last.map { ($0.count > 1 || "东西南北".contains($0)) && !notNames.contains($0) } ?? false
         }
         return !words.contains(end)
     }
 
+    private typealias Token = (word: String, at: Int)
+
     /// The words, and where each begins.
-    private static func tokens(_ text: NSString, in range: NSRange) -> [(word: String, at: Int)] {
+    private static func tokens(_ text: NSString, in range: NSRange) -> [Token] {
         let tokenizer = CFStringTokenizerCreate(
             nil, text, CFRange(location: range.location, length: range.length), kCFStringTokenizerUnitWord,
             Locale(identifier: "zh-Hans") as CFLocale)
-        var out: [(word: String, at: Int)] = []
+        var out: [Token] = []
         while !CFStringTokenizerAdvanceToNextToken(tokenizer).isEmpty {
             let token = CFStringTokenizerGetCurrentTokenRange(tokenizer)
             out.append((text.substring(with: NSRange(location: token.location, length: token.length)), token.location))
