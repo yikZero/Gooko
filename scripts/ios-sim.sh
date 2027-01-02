@@ -73,7 +73,7 @@ show_simulator() {
 if [ -n "$UDID" ]; then
   show_simulator
 else
-  # Never the simulator `scripts/ios-test.sh` runs the unsigned test build on, nor the one of `pnpm demo`.
+  # Never the simulator `scripts/ios-test.sh` shuts down when it is done, nor the one of `pnpm demo`.
   UDID="$(node -e '
     const { execFileSync } = require("node:child_process");
     const data = JSON.parse(execFileSync("xcrun", ["simctl", "list", "devices", "booted", "-j"], { encoding: "utf8" }));
@@ -105,21 +105,32 @@ if [ -z "$UDID" ]; then
 fi
 
 echo "==> Generating project & building signed Simulator app ($BUNDLE_ID -> $UDID)"
-(cd "$IOS_DIR" && xcodegen generate >/dev/null)
-node "$ROOT_DIR/scripts/turn.mjs" xcodebuild \
-  -project "$IOS_DIR/Gooko.xcodeproj" \
-  -scheme Gooko \
-  -destination "id=$UDID" \
-  -derivedDataPath "$IOS_DIR/DerivedData" \
-  build >/dev/null
-
 APP_PATH="$IOS_DIR/DerivedData/Build/Products/Debug-iphonesimulator/Gooko.app"
-if [ -n "$FRESH" ]; then
-  xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
-  # The pairing outlives the app there.
-  xcrun simctl keychain "$UDID" reset
-fi
-xcrun simctl install "$UDID" "$APP_PATH"
+# Built and installed in one turn: the tests of this checkout (scripts/ios-test.sh) build their app to the same place.
+install() {
+  (cd "$IOS_DIR" && xcodegen generate >/dev/null)
+  xcodebuild \
+    -project "$IOS_DIR/Gooko.xcodeproj" \
+    -scheme Gooko \
+    -destination "id=$UDID" \
+    -derivedDataPath "$IOS_DIR/DerivedData" \
+    build >/dev/null &
+  # The turn is given up when this ends: not before the build has, also when told to stop.
+  local build=$! code=0
+  trap 'kill -TERM "$build" 2>/dev/null || true' INT TERM HUP
+  wait "$build" || code=$?
+  while kill -0 "$build" 2>/dev/null; do wait "$build" || code=$?; done
+  [ "$code" = 0 ] || exit "$code"
+  if [ -n "$FRESH" ]; then
+    xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
+    # The pairing outlives the app there.
+    xcrun simctl keychain "$UDID" reset
+  fi
+  xcrun simctl install "$UDID" "$APP_PATH"
+}
+export -f install
+export IOS_DIR UDID FRESH BUNDLE_ID APP_PATH
+node "$ROOT_DIR/scripts/turn.mjs" bash -euo pipefail -c install
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
 if [ -n "$APP_LANG" ]; then
   # Where the Settings app keeps an app's own language: it goes when the app does.
