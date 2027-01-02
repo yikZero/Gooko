@@ -69,7 +69,6 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     /// The way it is on; nil when it is on none.
     private var travel: UUID?
     private var stopFrames: (() -> Void)?
-    private var waitingForRest: [CheckedContinuation<Void, Never>] = []
     /// The last known place of a picture on its way back: its message can be gone from the screen before it is there.
     private var lastPlace: ImageViewerPose?
     /// The small picture whose place stands empty.
@@ -230,7 +229,6 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         appState.fileCache.clearPinned()
         stopMoving()
         giveBack()
-        letGoOfWaiting()
     }
 
     // MARK: - Chrome setup
@@ -340,7 +338,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private func showSurroundings(_ pose: ImageViewerPose) {
         backdropView.alpha = pose.backdrop
         // At 0 the system takes the glass away at once, while the rest of a button is still on its way out.
-        for chrome in chrome { chrome.alpha = isLeaving ? max(pose.chrome, 0.01) : pose.chrome }
+        for chrome in chrome { chrome.alpha = max(pose.chrome, isLeaving ? min(chrome.alpha, 0.01) : 0) }
     }
 
     private var chrome: [UIView] { [topBar, topScrim, counterPill] }
@@ -415,31 +413,21 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     /// The page has its picture, and what waited for that goes on.
     private func rest() {
         phase = .open
-        letGoOfWaiting()
+        activePageCell()?.takeWaitingImage()
         prefetchNeighbors(around: currentIndex)
-    }
-
-    private func letGoOfWaiting() {
-        for waiting in waitingForRest { waiting.resume() }
-        waitingForRest = []
-    }
-
-    private func pictureRests() async {
-        if case .open = phase { return }
-        await withCheckedContinuation { waitingForRest.append($0) }
     }
 
     /// The picture is on its page: at the end of its way, or at once when a finger begins something else with the page.
     private func settle() {
         guard case .arriving = phase else { return }
         stopMoving()
-        rest()
         isOpening = false
         showSurroundings(pagePose)
         activePageCell()?.hidesPicture = false
         movingPicture.isHidden = true
         // Under the opaque backdrop: nothing is left empty however the page is left.
         giveBack()
+        rest()
     }
 
     private func takeOut(_ place: any ImageViewerSource) {
@@ -461,7 +449,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         phase = .leaving
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
-        for case let page as ImageGalleryPageCell in pagerView.visibleCells { page.stopLoading() }
+        activePageCell()?.stopLoading()
         chromeHidden = false
         setDarkStatusBar(false)
         typing?.becomeFirstResponder()
@@ -557,7 +545,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
                 // Nor a tap while it opens: that is the second one of a double tap on the small picture.
                 self.map { !$0.isOpening && CACurrentMediaTime() - $0.lastPagedAt > 0.15 } ?? false
             },
-            pictureRests: { [weak self] in await self?.pictureRests() },
+            pictureRests: { [weak self] in
+                guard let self, index == self.currentIndex else { return true }
+                if case .open = self.phase { return true } else { return false }
+            },
             onClose: { [weak self] in self?.close() },
             onPinchedAway: { [weak self] in self?.closePinched(at: $0) },
             onZoomedChange: { [weak self] zoomed in self?.setChromeHidden(zoomed) },
