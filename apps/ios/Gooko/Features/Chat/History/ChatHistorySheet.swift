@@ -245,8 +245,7 @@ struct ChatHistorySheet: View {
     private var emptyState: some View {
         if model.records.isEmpty {
             NothingFound(
-                asked: search, isLoading: model.isLoading,
-                answer: model.loaded?.kind == search.kind ? model.loaded : nil, words: nothing)
+                asked: search, answered: model.loaded?.kind == search.kind ? model.loaded : nil, words: nothing)
         }
     }
 

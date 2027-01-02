@@ -15,7 +15,6 @@ struct SearchView: View {
     @State private var searchText: String
     @State private var response: SearchResponse = .empty
     @State private var offline = false
-    @State private var isLoading = false
     /// The words `response` is the answer to.
     @State private var answered: String?
     @FocusState private var isTyping: Bool
@@ -68,11 +67,9 @@ struct SearchView: View {
         guard !query.isEmpty else {
             response = .empty
             offline = false
-            isLoading = false
             answered = nil
             return
         }
-        isLoading = true
         try? await Task.sleep(for: .milliseconds(160))
         guard !Task.isCancelled else { return }
         let result = await appState.search(
@@ -86,7 +83,6 @@ struct SearchView: View {
         guard !Task.isCancelled else { return }
         response = result.response
         offline = result.offline
-        isLoading = false
         answered = query
     }
 
@@ -120,7 +116,7 @@ struct SearchView: View {
     @ViewBuilder
     private func emptyState(nothingFound: Bool) -> some View {
         if !query.isEmpty, nothingFound {
-            NothingFound(asked: query, isLoading: isLoading, answer: answered) {
+            NothingFound(asked: query, answered: answered) {
                 ContentUnavailableView.search(text: $0)
             }
         }

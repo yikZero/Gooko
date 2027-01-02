@@ -27,7 +27,7 @@ final class ChatHistoryModel {
     private(set) var indexing: SearchIndexingProgress?
     /// `records` is what this phone kept.
     private(set) var isOffline = false
-    private(set) var isLoading = true
+    private var isLoading = true
     private(set) var errorMessage: String?
     private var cursor: String?
     /// What `records`, or why there are none, is the answer to.
