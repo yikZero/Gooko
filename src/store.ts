@@ -1010,6 +1010,8 @@ export class Store {
   }
   /** What was said around a position, each message with the steps that followed it (src/store-windows.ts). */
   talkAround = (id: string, at: number, before: number, after: number) => windows.talkAround((sql) => this.#stmt(sql), id, at, before, after);
+  /** The steps of a conversation that have all of these words, newest first (src/store-windows.ts). */
+  stepsWith = (id: string, words: readonly string[], sinceMs?: number) => windows.stepsWith((sql) => this.#stmt(sql), id, words, sinceMs);
   messagesOutside(conversationId: string, fromSeq: number, toSeq: number, wordsOnly = false): ReturnType<typeof windows.messagesOutside> {
     return windows.messagesOutside((sql) => this.#stmt(sql), conversationId, fromSeq, toSeq, wordsOnly);
   }

@@ -1,17 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { isShownInTurn, receiptCard, shownReceipts } from "../apps/desktop/src/receipts.ts";
 import { formatBridgeJson } from "../extensions/bridge-format.ts";
-import { writeHistory } from "../extensions/history-hint.ts";
 import { projectDifferences, summarizeProjectChanges } from "../src/projects/changes.ts";
 import type { ProjectDetail, ScheduleInfo } from "../src/protocol.ts";
 import { profileChanges, projectChanges, scheduleChanges, skillChanges } from "../src/receipt-changes.ts";
 import { lineChanges } from "../src/shared/line-diff.ts";
 import { FOR_PERSON, joinReceipts, latestReceipts, receiptOf, type ToolReceipt } from "../src/shared/receipts.ts";
 import { tallyEntries } from "../src/shared/turn-tally.ts";
-import { scratch } from "./helpers.ts";
 
 interface Call {
   readonly id: string;
@@ -392,16 +388,6 @@ test("the agent and the person's card are told the same of a project, and neithe
   const moved = projectDifferences(setup("a.sh"), setup("b.sh"));
   assert.deepEqual(summarizeProjectChanges(moved).changed, ["setupScript"]);
   assert.deepEqual(projectChanges(moved, setup("b.sh")), []);
-});
-
-test("the history a compacted session searches leaves out what only the person was shown", () => {
-  const file = join(scratch("history"), "history.jsonl");
-  const { content, details } = formatBridgeJson({ id: "app", [FOR_PERSON]: { changes: [{ field: "setupScript", to: "echo shown-only" }] } });
-  const message = { role: "toolResult", toolCallId: "c1", toolName: "update_project", content, details, isError: false, timestamp: 0 };
-  writeHistory(file, [{ type: "message", id: "e1", parentId: null, timestamp: "", message } as never]);
-  const written = readFileSync(file, "utf8");
-  assert.match(written, /update_project/);
-  assert.doesNotMatch(written, /shown-only|"details"/);
 });
 
 test("a text's changes are its lines that differ, and of a long line only what is around the change", () => {

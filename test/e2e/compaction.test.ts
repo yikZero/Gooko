@@ -3,7 +3,6 @@
 // agent takes no prompt during a compaction ("compacting"); the server hands it over once the compaction ends.
 // test/host-runtime.test.ts checks the server's half with test/fixtures/fake-agent.mjs.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { idle, realPi } from "./harness.ts";
 
@@ -55,11 +54,10 @@ test("real Pi E2E compaction: projected as Pi stores it, and a message sent mean
     const entries = store.entries(conv, 500).map((row) => row.entry as { type: string; summary?: string; message?: unknown });
     assert.match(entries[at]?.summary ?? "", /mountain-1/, "the scripted model's summary is the one stored");
     assert.match(JSON.stringify(entries[at + 1]?.message), /你好 during/);
-    // A coding session's first turn after it: where the messages compacted away still are (extensions/history-hint.ts).
+    // A coding session's first turn after it: how the messages compacted away are found (extensions/own-history.ts).
     const hint = (entries[at + 2] as { customType?: string; content?: string }) ?? {};
     assert.equal(hint.customType, "gooko-history-hint");
-    const file = hint.content?.match(/They are all in (\S+\.jsonl), /)?.[1];
-    assert.match(readFileSync(file ?? "", "utf8"), /ALPHA lorem/);
+    assert.match(hint.content ?? "", /recall_history/);
     // The scripted model echoes the last thing it was sent: the hint reached it, behind the held message.
     assert.match(JSON.stringify(entries.at(-1)?.message), /echo: \[Gooko\] This conversation was compacted/);
 
