@@ -185,7 +185,7 @@ struct LabFrame {
     let ground: CGFloat
 }
 
-/// Laid out with the frame that leaves for the screen next. One leaves as soon as the outermost transaction is over, which
+/// Laid out with the first frame that leaves for the screen once a change to the list begins. One leaves as soon as the outermost transaction is over, which
 /// is not always at the end of the run loop's turn.
 private final class LabFrameProbe: CALayer {
     nonisolated(unsafe) var onFrame: (() -> Void)?
@@ -208,9 +208,10 @@ final class ChatLab {
     private(set) var frames: [LabFrame] = []
     /// Sees each of them as it is recorded.
     var onSample: ((LabFrame) -> Void)?
-    /// The newest row in each frame that left in the middle of a change to the list: some of what belongs to the change
-    /// was missing in it.
-    private(set) var halfway: [String] = []
+    /// Frames that left in the middle of a change to the list: some of what belongs to the change was missing in them.
+    private(set) var halfway = 0
+    /// By message: whether it was fading in, in the first frame that left for the screen with it.
+    private(set) var beganFading: [String: Bool] = [:]
     private let probe = LabFrameProbe()
     private var isCommitting = false
     private var recording = false
@@ -260,8 +261,13 @@ final class ChatLab {
     }
 
     private func frameLeaves() {
-        guard recording, isCommitting else { return }
-        halfway.append(controller.rows.last?.id ?? "no row")
+        guard recording else { return }
+        if isCommitting { halfway += 1 }
+        for case let cell as ChatRowCell in cv.visibleCells where !cell.isHidden {
+            let id = Self.message(cell.rowView.currentRowId)
+            guard beganFading[id] == nil else { continue }
+            beganFading[id] = cell.rowView.layer.animation(forKey: "opacity") != nil
+        }
     }
 
     static func snapshot(_ name: String, _ entries: [ProjectedEntry], total: Int? = nil, epoch: Int = 1)
@@ -400,7 +406,8 @@ final class ChatLab {
     /// Records the screen after every commit and frame from now on (`frames` is reset).
     func record() {
         frames = []
-        halfway = []
+        halfway = 0
+        beganFading = [:]
         recording = true
     }
 
@@ -684,8 +691,7 @@ extension ChatLab {
             "\(what): nothing where a row is on \(missing.count)/\(frames.count) frames, first at frame \(missing.first?.offset ?? -1): \(missing.first?.element.missing ?? [])",
             sourceLocation: sourceLocation)
         #expect(
-            halfway.isEmpty,
-            "\(what): \(halfway.count) frames left in the middle of a change to the list, the first with \(halfway.first ?? "")",
+            halfway == 0, "\(what): \(halfway) frames left in the middle of a change to the list",
             sourceLocation: sourceLocation)
         let changes = zip(frames, frames.dropFirst()).enumerated()
         let emptied = changes.compactMap { index, pair -> String? in

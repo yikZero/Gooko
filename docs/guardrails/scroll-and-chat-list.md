@@ -176,4 +176,4 @@ Read this before changing how a conversation scrolls or lays out its rows:
 
   The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far, its
   frames for none: "never blank" says whether a text was asked for ahead of the screen, whatever the machine's speed.
-  Every frame that leaves is seen (`LabFrameProbe`): none may in the middle of a commit (I21).
+  `LabFrameProbe` sees the first frame that leaves once a commit begins: not before its end (I21).

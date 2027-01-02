@@ -17,6 +17,7 @@ extension ChatScrollLabTests {
         lab.send(fixture.next)
         await lab.pass(500)
         lab.stopRecording()
+        #expect(lab.beganFading[fixture.next.user.id] == true, "the first frame with it shows it in full")
         let shown = lab.frames.compactMap { $0.opacity[fixture.next.user.id]?.shown }
         #expect((shown.first ?? 1) < 0.05, "it begins at \(shown.first ?? 1)")
         #expect(shown.last == 1, "it is there in the end: \(shown.last ?? 0)")
