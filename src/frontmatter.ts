@@ -42,6 +42,8 @@ export function otherFrontmatter(raw: string, keys: readonly string[]): string {
   const document = frontmatterDocument(raw);
   if (!document || document.errors.length > 0 || !isMap(document.contents)) return "";
   document.contents.items = document.contents.items.filter((pair) => !keys.includes(String(isScalar(pair.key) ? pair.key.value : pair.key).toLowerCase()));
+  // Written as `{a: b}`, it would not go with the lines it is put under.
+  document.contents.flow = false;
   return document.contents.items.length > 0 ? document.toString({ lineWidth: 0 }).trimEnd() : "";
 }
 

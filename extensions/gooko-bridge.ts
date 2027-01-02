@@ -39,7 +39,7 @@ import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
 import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
 import { recordRun, settleCheck } from "./settle-check.ts";
-import { refreshSkills, skillDirs, skillsOff } from "./skill-precedence.ts";
+import { refreshSkills, skillDirs, skillsOff, unreadSkills } from "./skill-precedence.ts";
 import { readStanding } from "./task-standing.ts";
 import { createTaskTools, TITLE_RULE } from "./task-tools.ts";
 import { createWrapUpTool } from "./wrap-up-tool.ts";
@@ -700,7 +700,11 @@ function registerTurnContext(pi: ExtensionAPI) {
     if (answered && Array.isArray(context?.disabledSkillPaths)) disabled = new Set(context.disabledSkillPaths);
     const options = event.systemPromptOptions;
     if (answered && context?.workspace) applyWorkspaceContext(options, context.workspace);
-    options.skills = refreshSkills(options.skills, skillDirs(ctx.cwd), skillsOff(disabled));
+    const [dirs, off] = [skillDirs(ctx.cwd), skillsOff(disabled)];
+    options.skills = refreshSkills(options.skills, dirs, off);
+    const unread = unreadSkills(dirs, context?.workspace?.skillDirs ?? [], off);
+    if (unread) options.sections["gooko-unread-skills"] = unread;
+    else delete options.sections["gooko-unread-skills"];
     if (answered && context && typeof context.memory === "string" && typeof context.projects === "string") {
       const sections = options.sections;
       if (context.owner) sections["gooko-person"] = `About your person (USER.md, shared with their assistants and coding sessions):\n${context.owner}`;
