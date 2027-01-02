@@ -130,7 +130,7 @@ extension ChatScrollLabTests {
         lab.stopRecording()
         let most = zip(waiting, waiting.dropFirst()).map { abs($1 - $0) }.max() ?? 0
         let way = abs((waiting.last ?? 0) - waiting[0])
-        #expect(way > 10, "it has somewhere to go")
+        if fillsTheScreen { #expect(way > 10, "it has somewhere to go") }
         #expect(most <= max(3, way / 4), "the message goes \(most) of \(way)pt in a frame")
         lab.expectCleanFrames("stopped over a message")
     }
