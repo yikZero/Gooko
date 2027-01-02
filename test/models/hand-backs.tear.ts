@@ -60,7 +60,7 @@ class World {
   works = false;
   results = 0;
   /** Ends of its turns that wait for GitHub: what a restart forgets. */
-  ends: { readonly looked: Looked; readonly how: "done" | "failed" | "stopped"; readonly read: ReadonlyMap<Task, number> }[] = [];
+  ends: { readonly looked: Looked; readonly read: ReadonlyMap<Task, number> }[] = [];
   /** What the turn that goes on has read, by how often each task had changed hands by then. */
   read = new Map<Task, number>();
   readonly moves = { t1: 0, t2: 0 };
@@ -173,18 +173,19 @@ class World {
         this.works = false;
         if (act.how === "failed" && this.#bug === BUG) return;
         this.job = act.job;
-        this.ends.push({ looked: this.handBacks.looked(ASSISTANT), how: act.how, read: this.read });
-        this.read = new Map();
+        this.ends.push({ looked: this.handBacks.looked(ASSISTANT, act.how), read: act.job ? new Map() : this.read });
+        // What it has read goes on into the turn its command starts.
+        if (!act.job) this.read = new Map();
         return;
       case "github_answers": {
         const end = this.ends.shift();
         if (!end) return;
         const still = [...end.read].filter(([task, move]) => this.moves[task] === move && this.handBacks.held(task));
-        this.handBacks.turnEnded(end.looked, end.how);
+        this.handBacks.turnEnded(end.looked);
         // What a turn read goes by how that turn ended, whichever others ran meanwhile.
         for (const [task] of still) {
-          if (this.rows.has(task) === (end.how === "done")) continue;
-          this.broken ??= `${task} was read by a turn that was ${end.how}, and went on as if not`;
+          if (this.rows.has(task) === (end.looked.how === "done")) continue;
+          this.broken ??= `${task} was read by a turn that was ${end.looked.how}, and went on as if not`;
         }
         return;
       }

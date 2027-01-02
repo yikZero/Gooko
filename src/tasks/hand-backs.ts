@@ -73,10 +73,13 @@ export interface HandBacksDeps {
   readonly changed: () => void;
 }
 
-/** What a turn of an assistant's has read, and whether a command of its own starts the next one. */
+/** How a turn of an assistant's ended. `failed`: it broke off; `stopped`: by its person. */
+export type TurnEnd = "done" | "failed" | "stopped";
+
+/** What a turn that is over had read, for its end to decide of. */
 export interface Looked {
   readonly rows: readonly HandBack[];
-  readonly goesOn: boolean;
+  readonly how: TurnEnd;
 }
 
 export class HandBacks {
@@ -146,7 +149,7 @@ export class HandBacks {
   }
 
   /** What the assistant's turn that ends now has read: asked before anything is waited for, as its next turn may read more. */
-  looked(assistant: string): Looked {
+  looked(assistant: string, how: TurnEnd): Looked {
     const { rows, now, unread, awaitsJob } = this.#deps;
     const read = rows
       .all()
@@ -155,22 +158,21 @@ export class HandBacks {
       );
     // However long it looked, what its end comes to is not late.
     const its = read.map((row) => ({ ...row, at: now() }));
-    for (const row of its) {
-      rows.set(row);
-      this.#settling.set(row.task, row.at);
-    }
-    return { rows: its, goesOn: awaitsJob(assistant) };
+    for (const row of its) rows.set(row);
+    // Its own command starts its next turn: it still has them, and that turn's end decides.
+    if (how === "done" && awaitsJob(assistant)) return { rows: [], how };
+    for (const row of its) this.#settling.set(row.task, row.at);
+    return { rows: its, how };
   }
 
-  /** That turn is over, and how its tasks' pull requests stand was read since. `failed`: it broke off; `stopped`: by its person. */
-  turnEnded({ rows, goesOn }: Looked, how: "done" | "failed" | "stopped"): void {
+  /** That turn is over, and how its tasks' pull requests stand was read since. */
+  turnEnded({ rows, how }: Looked): void {
     for (const before of rows) {
       if (this.#settling.get(before.task) === before.at) this.#settling.delete(before.task);
       const row = this.held(before.task);
       // Meanwhile taken up, written on, or handed over anew: a later turn's to end.
       if (row?.assistant !== before.assistant || row.at !== before.at || row.until !== null) continue;
       if (how !== "done") this.#back(row, how === "stopped");
-      else if (goesOn) this.#deps.rows.set({ ...row, at: this.#deps.now() });
       else if (this.#deps.checks(row.task) === "waits") this.#deps.rows.set({ ...row, until: this.#deps.now() + LATE_MS });
       else if (this.#deps.checks(row.task) === "untold") this.#goOn(row);
       else this.#over(row);

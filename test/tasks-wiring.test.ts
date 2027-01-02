@@ -689,7 +689,7 @@ test("a task that newly needs its person is notified once; a session about to wa
   watch.listChanged([{ id: back, kind: "session", running: false }]);
   watch.sync();
   assert.deepEqual([tasks.get(other.id)?.status.activity, sent.length], ["handing_back", 2]);
-  watch.handBacks.turnEnded(watch.handBacks.looked(biscuit.id), "done");
+  watch.handBacks.turnEnded(watch.handBacks.looked(biscuit.id, "done"));
   watch.sync();
   assert.deepEqual([tasks.get(other.id)?.status.reason, sent.length], ["todo", 2]);
   // Its person then talks to it directly: from its next stop on it is theirs to hear about again.
@@ -999,7 +999,7 @@ test("what else tells the person: an assistant's question on a task, a turn that
   watch.listChanged([{ id: late, kind: "session", running: false }]);
   watch.handBacks.hand(late, biscuit.id, "看结论", false);
   watch.sync();
-  watch.handBacks.turnEnded(watch.handBacks.looked(biscuit.id), "done");
+  watch.handBacks.turnEnded(watch.handBacks.looked(biscuit.id, "done"));
   watch.sync();
   assert.deepEqual([tasks.get(reporting.id)?.status.reason, sent.length], ["todo", 3]);
   const broken = session(biscuit.id, { followUp: true });
@@ -1009,7 +1009,7 @@ test("what else tells the person: an assistant's question on a task, a turn that
   watch.handBacks.hand(broken, biscuit.id, null, false);
   watch.sync();
   assert.deepEqual([tasks.get(never.id)?.status.activity, sent.length], ["handing_back", 3]);
-  watch.handBacks.turnEnded(watch.handBacks.looked(biscuit.id), "done");
+  watch.handBacks.turnEnded(watch.handBacks.looked(biscuit.id, "done"));
   watch.sync();
   // No words of its own for what went wrong: said in the person's language, not in English.
   assert.deepEqual([tasks.get(never.id)?.status.reason, tasks.get(never.id)?.status.line, sent.length], ["failed", "初始化失败", 3]);

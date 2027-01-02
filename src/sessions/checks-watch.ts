@@ -237,7 +237,7 @@ export class ChecksWatch {
    * A turn of an assistant's ended. What it did on GitHub is read before the tasks it has looked at go on to their person:
    * one whose pull request it merged is finished, not first shown as theirs to merge.
    */
-  async assistantEnded(assistant: string, looked: Looked, how: "done" | "failed" | "stopped"): Promise<void> {
+  async assistantEnded(assistant: string, looked: Looked): Promise<void> {
     const { store, handBacks, look, sync } = this.#deps;
     try {
       const its = this.#open().filter((id) => store.conversation(id)?.ownerConversation === assistant);
@@ -247,7 +247,7 @@ export class ChecksWatch {
       log.warn("pr-look", "reading the open PRs after a turn failed", { conversation: assistant, error: cut(String(error), 300) });
     }
     if (this.#stopped) return;
-    contain("task", "handing tasks on", () => handBacks.turnEnded(looked, how));
+    contain("task", "handing tasks on", () => handBacks.turnEnded(looked));
     sync();
   }
 }

@@ -129,10 +129,10 @@ export class HandBackFlow {
     try {
       const failed = run.aborted || run.exited || Boolean(lastAssistantFromEntries(store.entries(row.id, 30), run.fromSeq)?.error);
       const how = byPerson ? "stopped" : failed ? "failed" : "done";
-      const looked = tasks.handBacks.looked(row.id);
+      const looked = tasks.handBacks.looked(row.id, how);
       // No more requests while the server stops.
-      if (draining()) tasks.handBacks.turnEnded(looked, how);
-      else await this.#checks.assistantEnded(row.id, looked, how);
+      if (draining()) tasks.handBacks.turnEnded(looked);
+      else await this.#checks.assistantEnded(row.id, looked);
     } catch (error) {
       log.error("task", "handing tasks on failed", { conversation: row.id, error });
     }
