@@ -91,7 +91,8 @@ final class DockLab {
                 .compactMap { $0 as? ChatHistoryController }.first)
         let (history, list) = (history, list)
         // In real time a keyboard without keys: it takes its room as the system's does, whose keys are drawn again for each
-        // change to the text. On GitHub's Macs that held up every frame, for up to a minute, and the first one went away.
+        // change to the text. On GitHub's Macs that held up the next frame, for up to a minute, and once its service ended
+        // and it went away by itself.
         if isInRealTime { field.inputView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 300)) }
         // The keyboard of the case before is gone.
         let keyboard = keyboard
