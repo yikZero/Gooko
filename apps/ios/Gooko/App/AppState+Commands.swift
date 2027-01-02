@@ -260,10 +260,10 @@ extension AppState {
 extension AppState {
     /// Sends a message that leaves its composer, and sees to what becomes of it, whichever chat is open by then: it is on
     /// disk until the host has it, and back in the draft when it does not. `attachments`: its files as they were in the
-    /// tray. `onBack` gets the text of the draft it went back to, in the same moment: a key typed next is typed into that.
+    /// tray. `onBack`: it is in the draft again.
     func startSending(
         _ message: OutgoingMessage, attachments: [StagedAttachment]? = nil, isNew: Bool = true,
-        onBack: (@MainActor (String) -> Void)? = nil
+        onBack: (@MainActor () -> Void)? = nil
     ) {
         outbox.add(message)
         sendingMessages.insert(message.key)
@@ -274,7 +274,7 @@ extension AppState {
 
     private func send(
         _ message: OutgoingMessage, attachments: [StagedAttachment]?, isNew: Bool,
-        onBack: (@MainActor (String) -> Void)?
+        onBack: (@MainActor () -> Void)?
     ) async {
         let id = message.conversation
         defer { sendingMessages.remove(message.key) }
@@ -291,10 +291,10 @@ extension AppState {
         // again by its person it is not, as that emptied the draft.
         let givenBack = message.again == true ? result.givenBack : nil
         guard let reason = givenBack != nil ? L10n.t("composer.givenBack") : result.failure else { return }
-        let text = draftStore.putBack(
+        draftStore.putBack(
             message, attachments: attachments ?? message.files.map(ComposerDraftStore.staged),
             limits: uploadLimits)
-        onBack?(text)
+        onBack?()
         vm.sends.error = vm.sends.says(reason, of: \.message, key: message.key)
         let here = Set(draftStore.attachments(for: id).compactMap(\.uploadedFile?.id))
         if givenBack == .unsent, message.files.allSatisfy({ here.contains($0.id) }) {

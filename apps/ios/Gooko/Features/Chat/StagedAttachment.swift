@@ -41,6 +41,9 @@ public struct StagedAttachment: Identifiable, Equatable, Sendable {
         return isPicture && retryFile != nil
     }
 
+    /// Not tried yet, or to be tried again.
+    var awaitsPreview: Bool { lacksPreview && !previewFailed }
+
     /// How its upload stands, for the chip of a file and for VoiceOver: why it failed, or that it is under way. Nil once it
     /// is up.
     var uploadState: String? {

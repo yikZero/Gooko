@@ -33,26 +33,22 @@ public final class ComposerDraftStore {
         var record: DraftRecord { DraftRecord(text: text, updatedAt: updatedAt, files: files, quote: quote) }
     }
 
-    /// Monotonically incremented on attachment/composer state changes.
-    public private(set) var revision: Int = 0
     /// Bumped only when list previews actually need refreshing (empty<->non-empty, flush, clear, remote sync),
     /// preventing hidden HomeShellView / ProjectSessionsView from re-evaluating on every keystroke in ChatView.
     public private(set) var listPreviewRevision: Int = 0
-    /// Per-conversation remote revision counters so multiple `.draft` frames in one tick never overwrite each other.
-    public private(set) var remoteRevisions: [String: Int] = [:]
     /// Per conversation, bumped when its text changed other than by typing: sent, put back, thrown away. The same chat can
     /// be open in both tabs, and what one page does the other's composer has to show.
-    private var textRevisions: [String: Int] = [:]
-    /// Bumped when a full `welcome` snapshot reconciles drafts.
-    public private(set) var remoteSnapshotRevision: Int = 0
-
+    @ObservationIgnored private var textRevisions: [String: Int] = [:]
     /// Bumped when a quote is picked, taken out or synced: the chat reads its quote, and must not be drawn again for every
-    /// step of an upload (`revision`).
+    /// key and every step of an upload (`changes`).
     public private(set) var quoteRevision: Int = 0
 
+    @ObservationIgnored private let changes = DraftChanges()
     @ObservationIgnored private var previewCache: [String: String] = [:]
     /// When each draft was last typed in here.
     @ObservationIgnored var typedAt: [String: Double] = [:]
+    /// What is written in a composer where its draft keeps less: only blanks, or more than is kept.
+    @ObservationIgnored private var unkept: [String: String] = [:]
 
     @ObservationIgnored public var cloudPusher: (@MainActor (String, DraftRecord) async -> Bool)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -108,20 +104,52 @@ public final class ComposerDraftStore {
         nowMs() - updatedAt > Self.draftTTLMs
     }
 
-    public func remoteRevision(for key: String) -> Int {
-        remoteSnapshotRevision &+ (remoteRevisions[key] ?? 0)
+    /// Every change of a draft, and of what is attached to it, goes through `keep` or `setTray`: the views that read it
+    /// are drawn again.
+    private func keep(_ draft: StoredDraft?, for key: String) {
+        if draft?.text ?? "" != textDrafts[key]?.text ?? "" { unkept[key] = nil }
+        textDrafts[key] = draft
+        changes.changed(key)
+    }
+
+    private func setTray(_ items: [StagedAttachment], for key: String) {
+        stagedAttachments[key] = items.isEmpty ? nil : items
+        changes.changed(key)
     }
 
     func textRevision(for key: String) -> Int { textRevisions[key] ?? 0 }
 
-    private func textChanged(_ key: String) { (textRevisions[key], typedAt[key]) = (textRevision(for: key) &+ 1, nil) }
+    private func textChanged(_ key: String) {
+        (textRevisions[key], typedAt[key], unkept[key]) = (textRevision(for: key) &+ 1, nil, nil)
+    }
 
-    /// What a composer that shows `shown` has to show: the draft, unless `shown` is that draft as it was typed (blank, or
-    /// longer than what is kept).
-    func current(_ shown: String, for key: String) -> String {
-        let blank = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        let kept = text(for: key)
-        return Self.clamped(shown) == kept || (blank(shown) && blank(kept)) ? shown : kept
+    /// What the draft's composers show, and all there is of it: a composer has no copy of its own, which could miss a change
+    /// (SwiftUI leaves out an `onChange` after the first few in a frame).
+    func written(for key: String) -> String {
+        changes.follow(key)
+        return unkept[key] ?? text(for: key)
+    }
+
+    /// A person writes in one of its composers.
+    func write(_ text: String, for key: String) {
+        typedAt[key] = nowMs()
+        hold(text, for: key)
+    }
+
+    /// The text of the draft, with what is not kept of it.
+    private func hold(_ text: String, for key: String) {
+        setText(text, for: key)
+        unkept[key] = text == self.text(for: key) ? nil : text
+        changes.changed(key)
+    }
+
+    /// The draft as another device has it takes the place of the one here, its files too; nil: there is none any more. The
+    /// words someone writes here at this moment stay.
+    private func adopt(_ remote: StoredDraft?, for key: String) {
+        let words = nowMs() - (typedAt[key] ?? 0) < 1500 ? written(for: key) : nil
+        keep(remote, for: key)
+        adoptRemoteFiles(key, remote?.files ?? [])
+        if let words { hold(words, for: key) }
     }
 
     private static func clamped(_ text: String) -> String {
@@ -140,8 +168,8 @@ public final class ComposerDraftStore {
 
     /// Another text in place of the draft's, which every composer that shows it takes over.
     func replaceText(_ text: String, for key: String) {
-        setText(text, for: key)
         textChanged(key)
+        hold(text, for: key)
     }
 
     public func setText(_ raw: String, for key: String) {
@@ -155,10 +183,9 @@ public final class ComposerDraftStore {
             if Self.isCloudKey(key) {
                 edit(key) { $0.text = "" }
             } else {
-                textDrafts.removeValue(forKey: key)
+                keep(nil, for: key)
             }
             previewCache.removeValue(forKey: key)
-            revision &+= 1
             listPreviewRevision &+= 1
             schedulePersist()
             scheduleCloudPush(key: key, immediate: true)
@@ -185,7 +212,6 @@ public final class ComposerDraftStore {
         edit(key) { $0.quote = quote }
         enforceLimit()
         quoteRevision &+= 1
-        revision &+= 1
         listPreviewRevision &+= 1
         schedulePersist()
         scheduleCloudPush(key: key, immediate: true)
@@ -207,44 +233,24 @@ public final class ComposerDraftStore {
         change(&entry)
         if !arrived { entry.updatedAt = max(nowMs(), entry.updatedAt + 1) }
         entry.dirtyCloud = true
-        textDrafts[key] = entry
+        keep(entry, for: key)
     }
 
+    /// What is attached to the draft, as its composers show it.
     public func attachments(for key: String) -> [StagedAttachment] {
-        stagedAttachments[key] ?? []
+        changes.follow(key)
+        return stagedAttachments[key] ?? []
     }
 
     public func setAttachments(_ items: [StagedAttachment], for key: String) {
-        let hadItems = !(stagedAttachments[key]?.isEmpty ?? true)
-        if items.isEmpty {
-            guard hadItems else { return }
-            stagedAttachments.removeValue(forKey: key)
-        } else {
-            stagedAttachments[key] = items
-        }
+        guard !items.isEmpty || stagedAttachments[key] != nil else { return }
+        setTray(items, for: key)
         syncRefs(key)
-        revision &+= 1
     }
 
     public func appendAttachment(_ item: StagedAttachment, for key: String) {
-        var list = stagedAttachments[key] ?? []
-        list.append(item)
-        stagedAttachments[key] = list
+        setTray((stagedAttachments[key] ?? []) + [item], for: key)
         syncRefs(key)
-        revision &+= 1
-    }
-
-    /// Those of the message's files that are not in the tray yet, each once.
-    private static func files(of item: QueuedMessage, notIn tray: [StagedAttachment]) -> [FileObject] {
-        var held = Set(tray.compactMap(\.uploadedFile?.id))
-        return (item.files ?? []).filter { held.insert($0.id).inserted }
-    }
-
-    /// Whether a message can hold what is attached to the draft and this one's files too.
-    func hasRoom(for item: QueuedMessage, in key: String, maxFiles: Int) -> Bool {
-        let tray = attachments(for: key)
-        let added = Self.files(of: item, notIn: tray).count
-        return added == 0 || tray.count + added <= maxFiles
     }
 
     /// Messages no agent got go back behind what the draft has: words, files and quote. A draft replies to one passage:
@@ -270,7 +276,7 @@ public final class ComposerDraftStore {
                 return true
             })
         guard !taken.isEmpty else { return [] }
-        stagedAttachments[key] = tray.isEmpty ? nil : tray
+        setTray(tray, for: key)
         let refs = tray.compactMap { $0.error == nil ? $0.uploadedFile : nil }
         edit(key) {
             $0.text = words
@@ -281,7 +287,6 @@ public final class ComposerDraftStore {
         enforceLimit()
         if words != before { textChanged(key) }
         quoteRevision &+= 1
-        revision &+= 1
         listPreviewRevision &+= 1
         dirty = true
         flush()
@@ -320,6 +325,7 @@ public final class ComposerDraftStore {
         updateAttachment(id: id) {
             $0.uploadedFile = file
             $0.uploadProgress = 1
+            $0.previewFailed = false
             $0.retryFile = nil
             $0.retryMimeType = nil
         }
@@ -337,17 +343,15 @@ public final class ComposerDraftStore {
             let idx = list.firstIndex(where: { $0.id == id })
         else { return }
         mutate(&list[idx])
-        stagedAttachments[key] = list
+        setTray(list, for: key)
         syncRefs(key)
-        revision &+= 1
     }
 
     public func removeAttachment(id: UUID, for key: String) {
         guard var list = stagedAttachments[key], let index = list.firstIndex(where: { $0.id == id }) else { return }
         release([list.remove(at: index)])
-        if list.isEmpty { stagedAttachments.removeValue(forKey: key) } else { stagedAttachments[key] = list }
+        setTray(list, for: key)
         syncRefs(key)
-        revision &+= 1
     }
 
     /// Attachments leave the tray: an upload still going stops, and our copy of what was not sent goes too (it can be as
@@ -401,7 +405,7 @@ public final class ComposerDraftStore {
             return Self.staged(ref)
         }
         let next = kept + previous.filter { $0.uploadedFile == nil }
-        if next.isEmpty { stagedAttachments.removeValue(forKey: key) } else { stagedAttachments[key] = next }
+        setTray(next, for: key)
     }
 
     public func registerUploadTask(id: UUID, task: Task<Void, Never>) {
@@ -428,7 +432,7 @@ public final class ComposerDraftStore {
                 }
                 if quote != nil { quoteRevision &+= 1 }
             } else {
-                textDrafts.removeValue(forKey: key)
+                keep(nil, for: key)
             }
             textChanged(key)
             schedulePersist()
@@ -440,14 +444,13 @@ public final class ComposerDraftStore {
             release(existing.filter { submittedAttachmentIds.contains($0.id) })
             existing.removeAll { submittedAttachmentIds.contains($0.id) }
             if existing.count != before {
-                stagedAttachments[key] = existing.isEmpty ? nil : existing
+                setTray(existing, for: key)
                 syncRefs(key, arrived: arrived)
                 changed = true
             }
         }
         if changed {
             previewCache.removeValue(forKey: key)
-            revision &+= 1
             listPreviewRevision &+= 1
             flush()
         }
@@ -461,24 +464,22 @@ public final class ComposerDraftStore {
         if prev != nil {
             textChanged(key)
             if syncCloud && Self.isCloudKey(key) {
-                let ts = nowMs()
-                textDrafts[key] = StoredDraft(text: "", updatedAt: ts, dirtyCloud: true)
+                keep(StoredDraft(text: "", updatedAt: nowMs(), dirtyCloud: true), for: key)
                 schedulePersist()
                 scheduleCloudPush(key: key, immediate: true)
             } else {
-                textDrafts.removeValue(forKey: key)
+                keep(nil, for: key)
                 schedulePersist()
             }
             previewCache.removeValue(forKey: key)
         }
-        if let removed = stagedAttachments.removeValue(forKey: key) {
+        let removed = stagedAttachments[key]
+        if let removed {
             release(removed)
-            revision &+= 1
-            listPreviewRevision &+= 1
-        } else if hadContent {
-            revision &+= 1
-            listPreviewRevision &+= 1
+            setTray([], for: key)
         }
+        hold("", for: key)
+        if hadContent || removed != nil { listPreviewRevision &+= 1 }
     }
 
     public func clearAll() {
@@ -491,18 +492,19 @@ public final class ComposerDraftStore {
         previewCache.removeAll()
         for removed in stagedAttachments.values { release(removed) }
         stagedAttachments.removeAll()
+        unkept.removeAll()
+        changes.changedAll()
         pendingUploads?.removeAll()
         dirty = true
         flush()
         if hadAny {
             quoteRevision &+= 1
-            revision &+= 1
             listPreviewRevision &+= 1
         }
     }
 
     public func hasDraft(for key: String) -> Bool {
-        _ = revision
+        changes.follow(key)
         if let entry = textDrafts[key] {
             if isExpired(entry.updatedAt) {
                 textDrafts.removeValue(forKey: key)
@@ -554,10 +556,10 @@ public final class ComposerDraftStore {
                 if local?.text != clamped || local?.updatedAt != remote.updatedAt || local?.dirtyCloud == true
                     || (local?.files ?? []) != refs || local?.quote != remote.quote
                 {
-                    textDrafts[key] = StoredDraft(
-                        text: clamped, updatedAt: remote.updatedAt, dirtyCloud: nil,
-                        files: refs.isEmpty ? nil : refs, quote: remote.quote)
-                    adoptRemoteFiles(key, refs)
+                    adopt(
+                        StoredDraft(
+                            text: clamped, updatedAt: remote.updatedAt, dirtyCloud: nil,
+                            files: refs.isEmpty ? nil : refs, quote: remote.quote), for: key)
                     changed = true
                 }
             } else if let local, local.updatedAt > remote.updatedAt || local.dirtyCloud == true {
@@ -567,14 +569,13 @@ public final class ComposerDraftStore {
         for (key, local) in Array(textDrafts) where Self.isCloudKey(key) && !remoteKeys.contains(key) {
             if local.dirtyCloud == true {
                 if !local.hasContent {
-                    textDrafts.removeValue(forKey: key)
+                    keep(nil, for: key)
                     changed = true
                 } else {
                     scheduleCloudPush(key: key, immediate: true)
                 }
             } else {
-                textDrafts.removeValue(forKey: key)
-                if local.files != nil { adoptRemoteFiles(key, []) }
+                adopt(nil, for: key)
                 changed = true
             }
         }
@@ -583,9 +584,7 @@ public final class ComposerDraftStore {
             enforceLimit()
             schedulePersist()
             quoteRevision &+= 1
-            revision &+= 1
             listPreviewRevision &+= 1
-            remoteSnapshotRevision &+= 1
         }
     }
 
@@ -600,16 +599,15 @@ public final class ComposerDraftStore {
         if clamped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty && quote == nil {
             // Sent or emptied there, with every word typed here: they are not to come back.
             if textDrafts[conversation]?.dirtyCloud != true { typedAt[conversation] = nil }
-            let hadRefs = (stagedAttachments[conversation] ?? []).contains { $0.uploadedFile != nil }
-            if hadRefs { adoptRemoteFiles(conversation, []) }
-            let had = textDrafts.removeValue(forKey: conversation) != nil || hadRefs
+            let had =
+                textDrafts[conversation] != nil
+                || (stagedAttachments[conversation] ?? []).contains { $0.uploadedFile != nil }
+            adopt(nil, for: conversation)
             previewCache.removeValue(forKey: conversation)
             if had {
                 schedulePersist()
-                revision &+= 1
                 listPreviewRevision &+= 1
             }
-            remoteRevisions[conversation, default: 0] &+= 1
             return
         }
         if let local = textDrafts[conversation], local.text == clamped, local.updatedAt == updatedAt,
@@ -617,15 +615,14 @@ public final class ComposerDraftStore {
         {
             return
         }
-        textDrafts[conversation] = StoredDraft(
-            text: clamped, updatedAt: updatedAt, dirtyCloud: nil, files: files.isEmpty ? nil : files, quote: quote)
-        adoptRemoteFiles(conversation, files)
+        adopt(
+            StoredDraft(
+                text: clamped, updatedAt: updatedAt, dirtyCloud: nil, files: files.isEmpty ? nil : files, quote: quote),
+            for: conversation)
         previewCache.removeValue(forKey: conversation)
         enforceLimit()
         schedulePersist()
-        revision &+= 1
         listPreviewRevision &+= 1
-        remoteRevisions[conversation, default: 0] &+= 1
     }
 
     /// Immediately pushes any pending dirty cloud drafts and waits for them to finish.
@@ -737,7 +734,7 @@ public final class ComposerDraftStore {
     private func pruneExpired() -> Bool {
         var removed = false
         for (key, entry) in Array(textDrafts) where isExpired(entry.updatedAt) {
-            textDrafts.removeValue(forKey: key)
+            keep(nil, for: key)
             removed = true
         }
         if removed { schedulePersist() }
@@ -753,7 +750,7 @@ public final class ComposerDraftStore {
             .prefix(overflow)
             .map(\.key)
         for key in oldestKeys {
-            textDrafts.removeValue(forKey: key)
+            keep(nil, for: key)
         }
     }
 

@@ -130,5 +130,5 @@ struct ComposerTypingTests {
 
 extension RunLoop {
     /// One pass: SwiftUI takes note of what changed, and need not have drawn it.
-    fileprivate func pass() { run(mode: .default, before: .now) }
+    func pass() { run(mode: .default, before: .now) }
 }

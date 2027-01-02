@@ -15,9 +15,7 @@ public struct ChatView: View {
     /// The person finished the task from here, or from its details: the page that opened this chat takes it away.
     let onFinished: () -> Void
 
-    @State var draftText: String
     @State var attachNotice: String?
-    @State var stagedAttachments: [StagedAttachment]
     @State private var dictation = Dictation()
     /// Why the last Stop did not get through, or may not have: said while there is still something to stop.
     @State private var stopError: String?
@@ -90,8 +88,6 @@ public struct ChatView: View {
         self.initialJumpSeq = initialJumpSeq
         self.title = title
         self.onFinished = onFinished
-        _draftText = State(initialValue: appState.draftStore.text(for: conversationId))
-        _stagedAttachments = State(initialValue: appState.draftStore.attachments(for: conversationId))
     }
 
     var viewModel: ConversationViewModel {
@@ -469,9 +465,8 @@ public struct ChatView: View {
                         ChatComposerBar(
                             placeholder: composerPlaceholder,
                             tone: tone,
-                            text: $draftText.typed(into: appState.draftStore, for: conversationId),
-                            textRevision: appState.draftStore.textRevision(for: conversationId),
-                            stagedAttachments: $stagedAttachments,
+                            store: appState.draftStore,
+                            draft: conversationId,
                             isInputFocused: $isInputFocused,
                             onTextHeight: { dockHeights.written = $0 },
                             maxAttachments: appState.uploadLimits.maxFiles,
@@ -494,7 +489,6 @@ public struct ChatView: View {
                             onRemoveAttachment: { id in
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 appState.draftStore.removeAttachment(id: id, for: conversationId)
-                                stagedAttachments = appState.draftStore.attachments(for: conversationId)
                             },
                             onPreviewImages: {
                                 ChatImageViewerController.present($0, at: $1, appState: appState)
@@ -503,23 +497,12 @@ public struct ChatView: View {
                             dictationHints: { await appState.dictationHints(for: conversationId) },
                             onSaveCorrection: { try await appState.saveDictationCorrection($0) }
                         )
-                        .syncComposerDraft(
-                            store: appState.draftStore,
-                            conversationId: conversationId,
-                            text: $draftText,
-                            stagedAttachments: $stagedAttachments,
-                            isInputFocused: isInputFocused || dictation.isOn
-                        )
                         .modifier(
                             SharedContentReceiver(
                                 appState: appState, conversationId: conversationId,
-                                text: $draftText, isInputFocused: $isInputFocused, paused: !isOnScreen,
-                                attach: handlePickedFiles)
+                                isInputFocused: $isInputFocused, paused: !isOnScreen, attach: handlePickedFiles)
                         )
-                        .modifier(
-                            ComposerUploadUpkeep(
-                                appState: appState, conversationId: conversationId, staged: stagedAttachments)
-                        )
+                        .modifier(ComposerUploadUpkeep(appState: appState, conversationId: conversationId))
                     }
                 }
             }
@@ -616,7 +599,7 @@ public struct ChatView: View {
                 }
                 presentDecisions(batch)
             }
-            .onAppear(perform: appeared)
+            .onAppear { isOnScreen = true }
             .onDisappear {
                 isOnScreen = false
                 // A card that had to wait for another sheet to close is not to come up over the page that is there now. It
@@ -712,14 +695,6 @@ public struct ChatView: View {
             .sensoryFeedback(.error, trigger: errorHapticTick)
             .sensoryFeedback(.success, trigger: turnCompleteHapticTick)
             .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: attentionHapticTick)
-    }
-
-    /// The page comes on screen, for the first time or again: from under another page, or as its tab is opened. What it
-    /// shows of the draft may have been written on, or sent, from the other tab.
-    private func appeared() {
-        isOnScreen = true
-        draftText = appState.draftStore.current(draftText, for: conversationId)
-        stagedAttachments = appState.draftStore.attachments(for: conversationId)
     }
 
     /// The card comes up by itself, once.
@@ -819,10 +794,10 @@ public struct ChatView: View {
 
     /// What is said is about a message, and the composer holds the one whose answer was lost: it goes again under its key.
     private var canRetrySend: Bool {
-        stopError == nil
-            && viewModel.sends.message.key(
-                for: OutgoingMessage.signature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote))
-                != nil
+        let files = appState.draftStore.attachments(for: conversationId).compactMap(\.uploadedFile)
+        let text = appState.draftStore.written(for: conversationId)
+        return stopError == nil
+            && viewModel.sends.message.key(for: OutgoingMessage.signature(text, files, draftQuote)) != nil
     }
 
     private func retrySend() {
@@ -830,12 +805,14 @@ public struct ChatView: View {
     }
 
     private func performSend(mode: ChatSendMode) {
-        let readyItems = stagedAttachments.filter { $0.uploadedFile != nil }
+        let store = appState.draftStore
+        let text = store.written(for: conversationId)
+        let readyItems = store.attachments(for: conversationId).filter { $0.uploadedFile != nil }
         let files = readyItems.compactMap(\.uploadedFile)
         // A retry reuses the key of the attempt that may have arrived, only for that same message (text, files, quote).
-        let retryKey = viewModel.sends.message.key(for: OutgoingMessage.signature(draftText, files, draftQuote))
+        let retryKey = viewModel.sends.message.key(for: OutgoingMessage.signature(text, files, draftQuote))
         let message = OutgoingMessage(
-            key: retryKey ?? UUID().uuidString, conversation: conversationId, mode: mode, text: draftText,
+            key: retryKey ?? UUID().uuidString, conversation: conversationId, mode: mode, text: text,
             files: files, quote: draftQuote, again: retryKey == nil ? nil : true)
         guard !message.message.isEmpty || !files.isEmpty else { return }
         // Sent from an older part of it, it comes on screen with the latest messages.
@@ -847,20 +824,14 @@ public struct ChatView: View {
         isInputFocused = false
         sendError = nil
         // The message leaves the composer at once: the composer, the keyboard and the list move together now instead of
-        // again after the round trip. One that does not go comes back through the draft store, which the composer
-        // follows, so it is there even if the chat was left meanwhile.
-        appState.startSending(message, attachments: readyItems) { draft in
-            errorHapticTick += 1
-            // The store keeps only so much of a very long one.
-            if isOnScreen { draftText = draft }
-        }
+        // again after the round trip. One that does not go comes back in the draft, so it is there even if the chat was
+        // left meanwhile.
+        appState.startSending(message, attachments: readyItems) { errorHapticTick += 1 }
         sendHapticTick += 1
         // Not `message.text`: as the keyboard went, it may have changed the last word, in the draft too.
-        let submittedIds = Set(readyItems.map(\.id))
-        appState.draftStore.clearSubmitted(
-            for: conversationId, expectedText: draftText, submittedAttachmentIds: submittedIds, quote: message.quote)
-        draftText = ""
-        stagedAttachments.removeAll { submittedIds.contains($0.id) }
+        store.clearSubmitted(
+            for: conversationId, expectedText: store.text(for: conversationId),
+            submittedAttachmentIds: Set(readyItems.map(\.id)), quote: message.quote)
         scrollToBottomTick += 1
     }
 

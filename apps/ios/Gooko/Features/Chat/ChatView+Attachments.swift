@@ -38,7 +38,6 @@ extension ChatView {
         let retained = Set(items.map(\.id))
         items += current.filter { !retained.contains($0.id) }
         if items != current { store.setAttachments(items, for: conversationId) }
-        refreshStaged()
         guard !additions.isEmpty else { return }
         Task {
             for (index, item) in additions.enumerated() where isStaged(item.id) {
@@ -136,7 +135,6 @@ extension ChatView {
                     if $0.isPicture { $0 = StagedAttachment(id: id, name: item.name) }
                     $0.byteSize = copy.size
                 }
-                refreshStaged()
                 startUpload(id, file: copy.file, mimeType: mimeType)
             }
         }
@@ -155,12 +153,7 @@ extension ChatView {
 
     private func stagePlaceholder(_ staged: StagedAttachment) -> UUID {
         appState.draftStore.appendAttachment(staged, for: conversationId)
-        refreshStaged()
         return staged.id
-    }
-
-    private func refreshStaged() {
-        stagedAttachments = appState.draftStore.attachments(for: conversationId)
     }
 
     /// Still in a draft: one taken out while it was read is not uploaded.
@@ -171,7 +164,6 @@ extension ChatView {
     private func fail(_ id: UUID, _ message: String) {
         guard isStaged(id) else { return }
         appState.draftStore.updateAttachment(id: id) { $0.error = message }
-        refreshStaged()
         errorHapticTick += 1
     }
 
@@ -189,7 +181,6 @@ extension ChatView {
             $0.previewImage = prepared.previewImage ?? $0.previewImage
             $0.byteSize = prepared.data.count
         }
-        refreshStaged()
         do {
             startUpload(id, file: try await PickedFile.write(prepared.data), mimeType: prepared.mimeType)
         } catch {
@@ -209,7 +200,6 @@ extension ChatView {
                 $0.previewImage = video.poster ?? $0.previewImage
                 $0.byteSize = video.size
             }
-            refreshStaged()
             startUpload(id, file: video.file, mimeType: video.mimeType)
         case .failure(let error):
             fail(id, error.localizedDescription)
@@ -222,11 +212,8 @@ extension ChatView {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if item.canRetry {
             ComposerUploads.send(id, from: conversationId, appState: appState)
-            refreshStaged()
         } else if item.previewFailed {
             appState.draftStore.updateAttachment(id: id) { $0.previewFailed = false }
-            refreshStaged()
-            Task { await ComposerUploads.loadPreviews([item], appState: appState) }
         }
     }
 

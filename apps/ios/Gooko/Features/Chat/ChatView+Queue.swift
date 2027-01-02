@@ -51,8 +51,7 @@ extension ChatView {
 
     /// Messages no agent got go back into the input.
     func takeBack(_ messages: [QueuedMessage]) {
-        // Off screen, what this page shows may be older than the draft.
-        appState.takeBack(messages, conversation: conversationId, shown: isOnScreen ? $draftText : nil)
+        appState.takeBack(messages, conversation: conversationId)
     }
 
     /// The message, out of the queue; nil when it is not: it was read by then, or the host did not hear.
