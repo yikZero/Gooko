@@ -84,7 +84,7 @@ struct ChatPhoneNumberTests {
             "构建 55550123", "时间戳 1735639462，1735639462123", "端口 42590-42599", "每月 300–1000 元", "10000-20000 元",
             "坐标 31.2304, 121.4737", "PR #230 #414 2026", "1 234 567 890 行", "1024 2048 4096", "打 100 分，打 800 折",
             "call 200 times", "客服 95511", "0.123456789", "121.47371234", "+12345678.90", "0.14.1234567",
-            "/13800138000", "runs/1234567890/13800138000", "13800138000@example.com",
+            "/13800138000", "runs/1234567890/13800138000",
         ])
     func notFound(text: String) {
         #expect(inReply(text).isEmpty)
@@ -125,6 +125,8 @@ struct ChatPhoneNumberTests {
         #expect(inBubble("`138-0013-8000` 和 `\(long)`\n```\n138-0013-8000\n```").isEmpty)
         #expect(
             inReply("[打 138-0013-8000](https://example.com/a)") == ["打 138-0013-8000>https://example.com/a"])
+        #expect(inReply("13800138000@example.com") == ["13800138000@example.com>mailto:13800138000@example.com"])
+        #expect(inBubble("13800138000@example.com").isEmpty)
         #expect(
             inReply("https://example.com/138-0013-8000") == [
                 "https://example.com/138-0013-8000>https://example.com/138-0013-8000"

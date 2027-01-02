@@ -113,6 +113,12 @@ enum ChatPhoneNumbers {
         }
         var (start, end) = (digits.location, NSMaxRange(digits))
         while start > max(first, digits.location - room), !isBound(start - 1) { start -= 1 }
+        if digits.length == 3 {
+            // On a phone without Chinese among its languages the detector does not see the 打 in 急救打 120.
+            let call = text.range(
+                of: "打", options: .backwards, range: NSRange(location: start, length: digits.location - start))
+            if call.location != NSNotFound { start = call.location }
+        }
         let hasNext = end + 1 < text.length && text.character(at: end) == slash && isDigit(text.character(at: end + 1))
         while !hasNext, end < min(text.length, NSMaxRange(digits) + room), !isBound(end) { end += 1 }
         // Never half an extension.
