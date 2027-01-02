@@ -1,6 +1,6 @@
 import UIKit
 
-/// Words of a message that lead somewhere though nobody made a link of them, as a phone number does. Web addresses are not
+/// Words of a message that lead somewhere though nobody made a link of them, as a phone number or an address does. Web addresses are not
 /// among them: where one ends is a matter of its characters (`applyBareURLs`).
 struct ChatFoundLink: Equatable {
     /// In UTF-16.
@@ -9,7 +9,33 @@ struct ChatFoundLink: Equatable {
 
     /// `isArriving`: the text goes on at its end. What is found there is no link until it is whole.
     static func find(in text: String, isArriving: Bool) -> [ChatFoundLink] {
-        ChatPhoneNumbers.find(in: text, isArriving: isArriving)
+        let found =
+            ChatPhoneNumbers.find(in: text, isArriving: isArriving)
+            + ChatStreetAddresses.find(in: text, isArriving: isArriving)
+        return found.sorted { $0.range.location < $1.range.location }.reduce(into: []) { links, link in
+            if let last = links.last, NSMaxRange(last.range) > link.range.location { return }
+            links.append(link)
+        }
+    }
+}
+
+/// What the system found in a few words, so that it is asked once for the same: a reply that is being written is read
+/// again with every few letters. An `NSCache` is safe on any thread.
+final class ChatFoundCache<Value: Sendable>: @unchecked Sendable {
+    private final class Box {
+        let value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    private let known = NSCache<NSString, Box>()
+
+    init() { known.countLimit = 512 }
+
+    func value(for words: String, _ make: () -> Value) -> Value {
+        if let box = known.object(forKey: words as NSString) { return box.value }
+        let value = make()
+        known.setObject(Box(value), forKey: words as NSString)
+        return value
     }
 }
 

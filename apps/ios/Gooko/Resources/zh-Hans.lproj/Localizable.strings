@@ -295,6 +295,8 @@
 "chat.file.startTitle" = "%@（仅显示前 2 MB）";
 "chat.phone.call" = "呼叫";
 "chat.phone.copy" = "复制号码";
+"chat.address.open" = "在地图中显示";
+"chat.address.copy" = "复制地址";
 "chat.file.downloading" = "正在下载…";
 "chat.dir.empty" = "空目录";
 "chat.dir.truncated" = "仅显示前 500 项";
