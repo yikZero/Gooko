@@ -127,6 +127,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   drafts) and the zoom by address: a change of `pageUrl` (`apps/desktop/electron/own-page.ts`) loses all of it without an
   error, unless it is copied over ahead of the first window.
 
+- **I22 Quitting can be called off**, for something unsaved (`will-prevent-unload`): what the window needs ends in
+  `will-quit`, not in `before-quit`. While an update waits for the process to end (I9), nothing is asked.
 - **I21 Nothing writes inside an installed `Gooko Server.app`**: once it has run, macOS (App Management) refuses that to
   other signers' programs, Terminal among them. Renaming or deleting the whole bundle is allowed.
 

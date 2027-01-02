@@ -577,6 +577,8 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
     checkForUpdate,
     /** Whether there is a feed to check (`gookoReleaseFeed` or `GOOKO_RELEASE_FEED`). */
     feedUrl,
+    /** The new app is in place as soon as this one has quit. */
+    installing: () => phase === "installing",
     /** The channels this updater answers, for the main process's check that none is left unanswered. */
     ipcChannels,
   };

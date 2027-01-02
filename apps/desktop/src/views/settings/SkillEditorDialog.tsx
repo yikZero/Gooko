@@ -18,6 +18,7 @@ import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { errorText } from "../../requestError.ts";
+import { leave, useUnsaved } from "../../unsaved.ts";
 import { SKILL_PROBLEM, SkillFileDrop } from "./SkillGrid.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { sharedScopeOffered } from "./settingsRules.ts";
@@ -77,7 +78,9 @@ export function SkillEditorDialog({
     description !== (skill?.description ?? "") ||
     body !== (skill?.body ?? "") ||
     manualOnly !== (skill?.disableModelInvocation ?? false) ||
-    scope !== initialScope;
+    scope !== initialScope ||
+    (scope === "project" && project !== (skill?.project ?? projects[0]?.id ?? ""));
+  useUnsaved(changed && !saving ? name.trim() || skill?.name || t("skills.addTitle") : undefined);
 
   const save = async () => {
     if (saving || readOnly || !complete) return;
@@ -112,7 +115,7 @@ export function SkillEditorDialog({
       error={error}
       open
       closeOnBackdrop={!changed}
-      onOpenChange={(open) => !open && !saving && onClose()}
+      onOpenChange={(open) => !open && !saving && leave(onClose)}
       title={readOnly ? t("skills.viewTitle", { name }) : skill ? t("skills.editTitle") : t("skills.addTitle")}
       description={skill ? <span {...stylex.props(sharedStyles.selectable)}>{shortHome(skill.filePath)}</span> : t("skills.dialogSub")}
       size="lg"

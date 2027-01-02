@@ -17,6 +17,7 @@ import type { McpOAuthConfig } from "../../../../../src/protocol.ts";
 import type { GookoClient, McpExposure, McpRoleScope, McpServerConfig, McpTransport } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { errorText } from "../../requestError.ts";
+import { leave, useChanged, useUnsaved } from "../../unsaved.ts";
 import { type McpLayer, McpLayerField } from "./McpLayerField.tsx";
 import { McpValueRows } from "./McpValueRows.tsx";
 import { mcpStyles } from "./mcp.styles.ts";
@@ -80,6 +81,14 @@ export function McpEditorDialog({
   const missingTarget = !(transport === "http" ? url : command).trim();
   // A sign-in belongs to the name and the URL it was made with (src/mcp/requests.ts).
   const signsOut = editing?.signIn === "in" && (transport !== "http" || name.trim() !== editing.name || url.trim() !== editing.url);
+
+  const changed = useChanged([
+    [name, layer, description, transport, url, command, argsText, cwd, exposure, scopes],
+    // As they would be saved: an empty row, or a value opened and left as it was, is no change.
+    [kvRecordOf(headerRows) ?? headerRows, kvRecordOf(envRows) ?? envRows],
+    [oauthClientId, oauthSecret, oauthCallbackPort, oauthCallbackUrl],
+  ]);
+  useUnsaved(changed && !saving ? name.trim() || editing?.name || t("mcp.addTitle") : undefined);
 
   const exposureOptions = useMemo(
     () => [
@@ -175,7 +184,7 @@ export function McpEditorDialog({
           oauthCallbackUrl
         )
       }
-      onOpenChange={(open) => !open && !saving && onClose()}
+      onOpenChange={(open) => !open && !saving && leave(onClose)}
       title={editing ? t("mcp.editTitle") : t("mcp.addTitle")}
       error={formError}
       size="lg"
