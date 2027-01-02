@@ -27,7 +27,7 @@ import { adoptWaiting, fateOf, mayResume, resumeTurn, turnBegan } from "./conver
 import * as runState from "./conversation-runs.ts";
 import type { Listener, Runtime } from "./conversation-runtime.ts";
 import * as rt from "./conversation-runtime.ts";
-import { clearAgentQueue, dropQueued, isGivenBack, stopTurn, UNSENT_SHOWN_AFTER_MS } from "./conversation-stop.ts";
+import { isGivenBack, isWithdrawn, leftByAgent, stopTurn, UNSENT_SHOWN_AFTER_MS, withdraw } from "./conversation-stop.ts";
 import { projectEntries } from "./entry-projection-batch.ts";
 import { fitProjectedEntry, fitProjectedPage } from "./entry-projection-fit.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
@@ -734,18 +734,25 @@ export class ConversationHost {
     const runtime = this.#runtime(id);
     const releaseClaim = (silent = false) =>
       command.type === "answer" ? this.#store.attention.releaseAnswerClaim(command.request, key, silent ? { silentChanged: true } : undefined) : false;
-    const fail = (state: "cancelled" | "failed" | "unknown", reason: string, disp?: "started" | "queued") => {
+    const fail = (state: "cancelled" | "failed" | "unknown", reason: string): ServerMessage => {
+      // After a Stop it is with its person again, as all that no agent got, whatever this hand-off failed of.
+      if (stopEpoch !== runtime.stopEpoch && runtime.handoff.isOurs(tracked) && withdraw(runtime, this.#store, id, [tracked])) this.#showUnsentLeft(id);
       if (isGivenBack(this.#store, key)) return failedAck(key, reason);
+      // The agent read it, and died before it said so.
+      if (this.#store.isStored(id, key)) {
+        this.#store.setCommandState(key, "delivered");
+        return { t: "ack", key, status: "accepted" };
+      }
       // Its sender was told "accepted", so it left their composer: it shows as unsent.
       const unsent = runtime.handoff.answered(key) && convInput.interruptedFallbackText(prepared) !== "";
-      this.#store.setCommandState(key, unsent ? "interrupted" : state, reason, disp);
+      this.#store.setCommandState(key, unsent ? "interrupted" : state, reason);
       if (unsent) this.#sendSnapshot(id);
       return failedAck(key, reason);
     };
-    const failCancelled = (disp?: "started" | "queued") => {
+    const failCancelled = () => {
       releaseClaim(runtime.handoff.item(key) !== undefined);
       this.#store.setCommandRunId(key, null);
-      return fail("cancelled", pick(REFUSALS.stopped, client?.language), disp);
+      return fail("cancelled", pick(REFUSALS.stopped, client?.language));
     };
     const failNotRunning = () => fail("cancelled", "not_running");
     // The agent takes no more from its queue in a turn it is stopping: what is sent meanwhile waits here, then starts the next.
@@ -813,6 +820,11 @@ export class ConversationHost {
         promptRunId ??= inFlight.runId;
         inFlight.taken = true;
       }
+      // A Stop came while the agent had it, and has said where it is. One that the agent still says waits is the Stop's to take out.
+      if (disposition === undefined || isWithdrawn(this.#store, key)) {
+        cancelPromptRun();
+        return failCancelled();
+      }
       if (disposition === "started" || disposition === "resumed") {
         rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, disposition === "resumed", () => this.#turnChanged(runtime));
         // The card is answered now: if the agent dies before it says that it began, the next one goes on with the answer.
@@ -832,17 +844,6 @@ export class ConversationHost {
         const currentId = disposition === "queued" ? (sentDuringRunId ?? runState.activeRunOf(runtime.runs)?.id) : undefined;
         if (disposition !== "queued" || !inFlight.isOfRun) this.#store.setCommandRunId(key, currentId ?? null);
       }
-      if (disposition === undefined) {
-        return failCancelled();
-      }
-      // A Stop arrived while this prompt was in flight and the agent queued it: it is dropped, unless the model has it already.
-      if (disposition === "queued" && runtime.stopEpoch !== stopEpoch) {
-        const cleared = await clearAgentQueue(runtime, agent, undefined).catch(() => []);
-        // This one's sender hears that it was not sent and still has it.
-        const others = cleared.filter((item) => item.commandKey !== key);
-        if (dropQueued(runtime, this.#store, id, others).length > 0) this.#showUnsentLeft(id);
-        if (!runtime.handoff.isRead(key) && !this.#store.isStored(id, key)) return failCancelled(disposition);
-      }
       // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it.
       const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared);
       if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
@@ -851,6 +852,7 @@ export class ConversationHost {
       this.#store.setCommandState(key, "sent", undefined, disposition === "resumed" ? "handled" : disposition);
       // A message the owner (or the first-message sender) handed over replaces a first message left unsent.
       if (this.#store.clearFirstMessage(id)) this.listChanged();
+      runtime.handoff.toldAccepted(key);
       const reported = convInput.ackDispositionOf(disposition, tracked.mode);
       return { t: "ack", key, status: "accepted", ...(reported ? { disposition: reported } : {}) };
     } catch (error) {
@@ -864,7 +866,6 @@ export class ConversationHost {
       const detail = answerError(error, asked).message;
       return refused ? fail("failed", detail) : fail("unknown", pick(REFUSALS.lostAgent(detail), client?.language));
     } finally {
-      // A Stop meanwhile leaves this message to its sender (`dropQueued`).
       if (runtime.inFlight?.item.commandKey === key) runtime.inFlight = undefined;
     }
   }
@@ -983,7 +984,7 @@ export class ConversationHost {
           agent: () => this.#ensure(id, true, () => (run.abortedBy ? REFUSALS.stopped : this.#closedTo(runtime))),
           over: (finished, waiting) => {
             runState.takeActiveRunForExit(runtime.runs);
-            containIn(id, "giving back what waited", () => dropQueued(runtime, this.#store, id, waiting).length > 0 && this.#sendSnapshot(id));
+            containIn(id, "giving back what waited", () => withdraw(runtime, this.#store, id, waiting) && this.#showUnsentLeft(id));
             containIn(id, "releasing what it was told", () => this.#hooks.backgroundRelease?.(id, "exit"));
             this.#room.wake();
             this.#hooks.runningChanged?.(id);
@@ -1090,12 +1091,12 @@ export class ConversationHost {
         const goesOn = run?.phase === "streaming" && cutOff && mayResume(this.#store, id, run);
         this.#room.leave(id);
         const isOver = !goesOn && !resuming;
-        const hadQueue = runtime.queuedItems.length > 0 && isOver;
+        const left = isOver ? leftByAgent(runtime) : [];
         // No turn is left for what waited: its person has it back now, not once the next agent finds it in its store.
         containIn(id, "giving back what waited", () => {
-          if (hadQueue && cutOff && dropQueued(runtime, this.#store, id, runtime.queuedItems).length > 0) this.#showUnsentLeft(id);
+          if (cutOff && withdraw(runtime, this.#store, id, left)) this.#showUnsentLeft(id);
         });
-        let dockDue = rt.clearRuntimeForExit(runtime, !isOver) || hadQueue;
+        let dockDue = rt.clearRuntimeForExit(runtime, !isOver) || left.length > 0;
         if (rt.releaseClaims(runtime, this.#store, this.#inFlight) > 0) dockDue = true;
         // What the turn has to tell is told in it.
         if (isOver) containIn(id, "releasing what it was told", () => this.#hooks.backgroundRelease?.(id, "exit"));

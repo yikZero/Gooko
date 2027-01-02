@@ -290,6 +290,8 @@ test("a Stop while an extension still looks at the message ends it before it beg
   });
   const sent = lab.send("first");
   await looking.promise;
+  // It is handed back with what waits, in the answer to the same question: nobody would know of it otherwise.
+  assert.deepEqual(await lab.session.clearQueue(), [{ id: "first", mode: "followUp" }]);
   const stopped = lab.session.stop();
   looked.resolve(undefined);
   await stopped;
@@ -438,6 +440,68 @@ test("a summary that fails in the middle of a run is not asked for again before 
   steps = 3;
   await lab.send("third").over;
   assert.equal(tried(), 2);
+});
+
+test("a message comes in between the two halves of a Stop no more: it was handed back with the first", async () => {
+  const looking = Promise.withResolvers<void>();
+  const looked = Promise.withResolvers<undefined>();
+  const lab = await agentLab({
+    replies: [{ hangs: true }],
+    extension: (pi) =>
+      pi.on("input", ({ text }) => {
+        if (text !== "second") return undefined;
+        looking.resolve();
+        return looked.promise;
+      }),
+  });
+  const { over } = lab.send("first");
+  await until(() => lab.requests.length === 1);
+  const second = lab.send("second");
+  await looking.promise;
+  assert.deepEqual(await lab.session.clearQueue(), [{ id: "second", mode: "followUp" }]);
+  looked.resolve(undefined);
+  assert.equal(await second.became, "stopped");
+  assert.deepEqual(lab.session.waiting, []);
+  await Promise.all([lab.session.stop(), over, second.over]);
+  assert.ok(!lab.said().includes("user: second"));
+});
+
+test("a message that was refused is not handed back by a later Stop: its sender has it", async () => {
+  const lab = await agentLab({
+    replies: [],
+    extension: (pi) => pi.on("input", () => Promise.resolve({ action: "transform" as const, text: "changed" })),
+  });
+  lab.session.choice.checkSignIn = () => Promise.reject(new Error("not signed in"));
+  const { became, over } = lab.send("hello");
+  await Promise.all([assert.rejects(became, /not signed in/), assert.rejects(over, /not signed in/)]);
+  assert.deepEqual(await lab.session.clearQueue(), []);
+});
+
+test("a Stop hands back neither a command that runs nor a message that a turn is beginning with", async () => {
+  const [running, done] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const preparing = Promise.withResolvers<void>();
+  const lab = await agentLab({
+    replies: [],
+    extension: (pi) => {
+      pi.registerCommand("tidy", {
+        handler: async () => {
+          running.resolve();
+          await done.promise;
+        },
+      });
+      pi.on("before_agent_start", () => preparing.resolve());
+    },
+  });
+  const command = lab.send("/tidy");
+  await running.promise;
+  assert.deepEqual(await lab.session.clearQueue(), []);
+  done.resolve();
+  assert.equal(await command.became, "handled");
+  const sent = lab.send("hello");
+  await preparing.promise;
+  assert.deepEqual(await lab.session.clearQueue(), []);
+  await Promise.all([lab.session.stop(), sent.over]);
+  assert.equal(lab.said()[0], "user: hello");
 });
 
 test("a /compact that waits is given back on Stop, as a message is", async () => {

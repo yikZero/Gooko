@@ -6,8 +6,12 @@
 // one that ends only when aborted), "refuse" is refused (as a missing API key would be), "at once" has the answer to
 // the prompt and the whole run leave in one write, as a run that ends at once is read. A "slow to queue" sent mid-run is
 // in the queue at once and answered 300 ms later (one "read at once" too, which has left the queue and is in the conversation by then; one
-// "read and lost" has left it and is stored nowhere, as its agent dies on answering); one "busy when it comes" keeps it from reading anything for 200 ms;
-// one "as it ends" comes too late for that run, and begins the next after a compaction.
+// "read and lost" has left it and is stored nowhere, as its agent dies on answering or on being stopped); one "busy when it comes" keeps it from reading anything for 200 ms;
+// one "as it ends" comes too late for that run, and begins the next after a compaction. As the real one, it names in its answer
+// to clear_queue also the message that it was handed and has no place for yet: one "slow to place" waits for its place for
+// 300 ms, one "refused late" is refused then, and one the compaction keeps out has none either. One "slow to start" begins
+// its run at once, is stored 300 ms later and answered then.
+// FAKE_AGENT_QUEUE_MS: how long any other one is answered after it is in the queue.
 // FAKE_AGENT_QUEUE_FILE: where the messages that wait are kept for the next one, as the real one keeps them.
 // It keeps nothing else of the turn an earlier one died in: FAKE_AGENT_GO_ON says what going on with it does ("answer", the
 // default; "hold"; "crash"; "nothing left"; "late start": the first dies as it begins, and is read to begin after that).
@@ -23,8 +27,12 @@ let streaming = false;
 let hung = false;
 let linger = 0;
 let dies = false;
+let diesWhenStopped = false;
 let compacting = false;
 let compactionTimer;
+/** Handed over, and neither waiting nor begun with. */
+let coming;
+let stops = 0;
 // What it says of its turn, and how often it has (`turn_state`).
 let runs = 0;
 let said = 0;
@@ -128,8 +136,27 @@ function handle(command) {
     }
     case "prompt": {
       if (command.message.startsWith("/")) return reply({ disposition: "handled" });
+      coming = command.queue && { id: command.queue.id, mode: command.queue.mode };
       if (compacting) return reply({ disposition: "compacting" });
+      if (/slow to place|refused late/.test(command.message) && !command.placed) {
+        const before = stops;
+        return setTimeout(() => {
+          if (command.message.includes("refused late")) return refuse("No API key");
+          if (before !== stops) return reply({ disposition: "stopped" });
+          handle({ ...command, placed: true });
+        }, 300);
+      }
+      coming = undefined;
       if (command.message.includes("refuse")) return refuse("No API key");
+      if (!streaming && command.message.includes("slow to start")) {
+        streaming = true;
+        return setTimeout(() => {
+          const isOver = !streaming;
+          reply({ disposition: "started" });
+          run(`${command.message}, hold`, "user", command.queue?.id);
+          if (isOver) settle(true);
+        }, 300);
+      }
       if (!streaming) {
         if (command.message.includes("at once")) held = [];
         reply({ disposition: "started" });
@@ -150,6 +177,7 @@ function handle(command) {
         keepQueue();
         write({ type: "queue_update", waiting: waiting(), taken: id });
         if (command.message.includes("and lost")) {
+          diesWhenStopped = true;
           return setTimeout(() => {
             reply({ disposition: "queued" });
             process.exit(1);
@@ -170,8 +198,8 @@ function handle(command) {
           run(command.message, "user", id);
         }, 300);
       }
-      if (/slow to queue|read at once/.test(command.message)) return setTimeout(() => reply({ disposition: "queued" }), 300);
-      return reply({ disposition: "queued" });
+      const answers = /slow to queue|read at once/.test(command.message) ? 300 : Number(process.env.FAKE_AGENT_QUEUE_MS ?? 0);
+      return answers ? setTimeout(() => reply({ disposition: "queued" }), answers) : reply({ disposition: "queued" });
     }
     case "go_on": {
       const does = process.env.FAKE_AGENT_GO_ON ?? "answer";
@@ -187,10 +215,11 @@ function handle(command) {
     }
     case "clear_queue": {
       if (dies) process.exit(1);
-      const withdrawn = waiting();
+      stops += 1;
+      const withdrawn = [...waiting(), ...(coming ? [coming] : [])];
+      coming = undefined;
       queue.length = 0;
       keepQueue();
-      write({ type: "queue_update", waiting: [] });
       return reply({ withdrawn });
     }
     case "arrange_queue": {
@@ -201,6 +230,7 @@ function handle(command) {
       return reply({ waiting: waiting(), withdrawn });
     }
     case "abort":
+      if (diesWhenStopped) return process.exit(1);
       // Stop ends a compaction too.
       if (compacting) endCompaction(true);
       if (streaming && linger === Infinity) return;

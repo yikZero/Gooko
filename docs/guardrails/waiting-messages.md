@@ -15,7 +15,7 @@ iOS), or what happens to a message sent while a turn runs: `src/agent/message-qu
 
 ## Invariants
 
-- **I1 A person's message is never nowhere.** What a Stop keeps from the agent (`giveBack`, `dropQueued` in
+- **I1 A person's message is never nowhere.** What a Stop keeps from the agent (`withdraw` in
   `src/conversation-stop.ts`) is recorded `interrupted` in the same synchronous stretch that takes it out of the queue
   or the hand-off, and stays in the snapshot's `unsent` until a device says it has it (`conversations.unsent.dismiss`
   with its key). The Stop's `dropped` only spares the device a look there: an answer may be late, lost or read by
@@ -24,8 +24,33 @@ iOS), or what happens to a message sent while a turn runs: `src/agent/message-qu
   an agent dies, what waited is in its store (`gooko.waiting`, I2): it goes on waiting for a turn that is resumed, and
   comes back as `unsent` when none is. A device dismisses only what its draft had room for. A message taken out to be
   written anew (`giveBack` of `conversations.queue.delete`) is kept the same way. The server's list of what waits changes
-  only with the agent's `queue_update`. A message the model read before the Stop is not unsent, though the Stop comes before its
-  sender's answer (`Handoff.wasRead`).
+  only with the agent's `queue_update` and its answers.
+- **I1b A Stop decides on every message sent before it, and has done so when it is answered.** It is in the conversation,
+  or it is `unsent` and in the Stop's `dropped`, from which the device that stopped puts it into the composer. Who says
+  which depends on who has the message, and on nothing else: not on whether its sender has heard of it, nor on what its
+  hand-off comes to later.
+
+  | The message is | Who says where it goes | It goes |
+  | --- | --- | --- |
+  | at Gooko: behind another one, the agent starting, no room | the Stop, before it awaits anything (`Handoff.stop`) | back |
+  | with the agent, without a place yet: an extension looks at it, a turn is ending, a compaction keeps it out | the agent, in its answer to `clear_queue` (`MessageQueue.clear`) | back |
+  | waiting in the agent, whether or not it has answered for it | the same answer | back |
+  | read by the model, or what a turn begins with, stored or not | the same answer, as it does not name it | it stays |
+  | with an agent that does not answer, or dies of the Stop | the end of that agent (`leftByAgent`) | back, unless it is stored |
+
+  - **The agent's answer is whole.** `clear_queue` is the first half of the Stop in the agent: from then on a message on
+    its way in is told "stopped" (`Session.clearQueue`), so none comes in between that and `abort`, and the queue is never
+    emptied twice. As `Conversation.abort()` of Durable does, it names what came while the Stop was prepared. No
+    `queue_update` goes before it: the messages leave the server's list as they are recorded.
+  - **Nobody else gives it back.** As the Stop begins, every device whose message is still being handed over hears
+    "accepted" (`Handoff.stop`), as it does when a hand-off has to wait. Were it told later that it failed, it would put
+    the message into the draft too, and say that it was not sent. Only who keeps a message itself is told that it failed:
+    an assistant, or a task with its first message (`Handoff.isOurs`).
+  - **The hand-off looks, it does not decide.** What the agent answers to the prompt after that (`#deliver` in
+    `src/conversations.ts`) changes nothing about a message that was withdrawn (`isWithdrawn`).
+  - A message is in the answer of one Stop (`Runtime.givenBack`), also of one that failed: two devices would put it back
+    twice. `unsent` alone, without an answer, is for what no Stop's device can take: an assistant or a routine stopped the
+    turn, the answer was lost, or the agent died after it.
 - **I1a A run is not over while a message waits for it.** `agent_settled` says, as in Pi, that the agent goes on with
   nothing by itself. The server takes the conversation for idle on that word, and may stop its process for another that
   waits for room. So the agent looks at its queue last, and nothing is awaited between that look and the end
@@ -101,13 +126,16 @@ iOS), or what happens to a message sent while a turn runs: `src/agent/message-qu
 
 ## Before you change it
 
+- [ ] Adding a step to a message's way to the model, or a wait? Say in the table of I1b who has it then, and add a row to
+      `test/stop-destination.test.ts`. A message that comes back in the wrong place after a Stop is such a step that
+      nobody answers for: do not look at the order of two events once more.
 - [ ] Adding a source of messages? A `prompt` of its person mid-turn does what they chose (`PersonSettings.midTurn`);
       one of anybody else waits for the end.
 
 ## Tests
 
 - `pnpm verify`: `test/agent-session.test.ts`, `test/queue.test.ts`, `test/conversation-handoff.test.ts`,
-  `test/bash-to-background.test.ts`; I8: `test/commands.test.ts`, `test/message-sends.test.ts`,
+  `test/bash-to-background.test.ts`; I1b: `test/stop-destination.test.ts` (each row of the table); I8: `test/commands.test.ts`, `test/message-sends.test.ts`,
   `test/host-runtime.test.ts`, `test/given-back.test.ts` (two devices and a Stop, on a real server), and
   `LostAnswerTests` of the iOS app
 - `pnpm test:tear`: `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`

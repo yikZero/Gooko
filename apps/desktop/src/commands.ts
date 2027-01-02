@@ -74,7 +74,7 @@ export class Commands {
       // Still the old server (an update holds it before it restarts), and nothing was recorded.
       clearTimeout(waiting.timer);
       waiting.timer = setTimeout(() => this.#connected && this.#ask(key), ASK_AGAIN_MS);
-    } else this.#settle(key, { status: "failed", error: error ?? t("error.generic") });
+    } else this.#settle(key, { status: "failed", error: error ?? t("error.generic"), ...(dropped?.length ? { dropped } : {}) });
   }
 
   /** Stored in the conversation, they arrived, whatever became of their answers. */

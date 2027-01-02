@@ -377,6 +377,44 @@ scenario("queue/after-stop", {}, async (lab) => {
   assert.deepEqual(unsent(lab, id), given, "and it is given back once");
 });
 
+// How far each message has got when Stop comes is the machine's: none is with the model and in the draft, or in neither.
+scenario("queue/stopped-as-it-comes", {}, async (lab) => {
+  const id = await lab.session();
+  const back: string[] = [];
+  for (let round = 0; round < 12; round += 1) {
+    await midAnswer(lab, id, `round ${round}`);
+    // As the server has it from a device, which hears "accepted" when its message has to wait.
+    const send = (n: number) =>
+      lab.host.command(`${round}.${n}`, id, { type: n === 1 ? "steer" : "follow_up", message: `message ${round}.${n}` }, lab.client, undefined, true);
+    const sent = [0, 1, 2].map(send);
+    await new Promise((resolve) => setTimeout(resolve, round % 6));
+    const dropped = givenBack(await lab.send(id, { type: "abort" })) ?? [];
+    assert.deepEqual(
+      unsent(lab, id)
+        .map(({ text }) => text)
+        .sort(),
+      dropped.toSorted(),
+      "what is given back is all in the answer",
+    );
+    assert.deepEqual((await Promise.all(sent)).map(status), ["accepted", "accepted", "accepted"], "no sender puts it back as well");
+    await idle(lab, id);
+    assert.deepEqual(
+      unsent(lab, id)
+        .map(({ text }) => text)
+        .sort(),
+      dropped.toSorted(),
+      "and nothing comes after it",
+    );
+    lab.host.dismissInterrupted(
+      id,
+      lab.store.unsentMessages(id).map((message) => message.id),
+    );
+    back.push(...dropped);
+  }
+  const all = Array.from({ length: 12 }, (_, round) => [0, 1, 2].map((n) => `message ${round}.${n}`)).flat();
+  assert.deepEqual([...back, ...said(lab, id).filter((text) => text.startsWith("message"))].sort(), all.toSorted(), "each is in one place");
+});
+
 scenario("queue/an-assistants-message", {}, async (lab) => {
   const id = await lab.session();
   const held = await midAnswer(lab, id, "begin");

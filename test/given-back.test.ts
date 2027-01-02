@@ -50,7 +50,8 @@ async function setup(t: test.TestContext, name: string) {
   const host = new ConversationHost(home, store, {
     model: "test/mock",
     stopTimeoutMs: 300,
-    prepare: async (_argv, env) => ({ argv: [process.execPath, FAKE_PI], env }),
+    // It says that a message waits before it answers for it, as the real one does: a Stop comes in between here each time.
+    prepare: async (_argv, env) => ({ argv: [process.execPath, FAKE_PI], env: { ...env, FAKE_AGENT_QUEUE_MS: "60" } }),
   });
   const gooko = new Gooko(home, store, host, { scheduler: false, autoGreet: false });
   const server = await startServer({ host, gooko, store, tls: ensureTlsIdentity(join(dir, "tls")), port: 0, bind: "127.0.0.1" });
