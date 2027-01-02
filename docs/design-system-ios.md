@@ -57,10 +57,18 @@ task, without a question since nothing is deleted, and once the server has it fi
 opened from. Refused, or without the computer, it stays and says why. Only who finished it here is led away, never who
 reads a task that was finished elsewhere. The whole title opens the task's details, where everything else about it is. While
 the task works, and once it is done, the check stays where it is, faded: the title does not move, and nothing else is there
-to be tapped by who reached for it. In an assistant's chat the button is the search. The title stays in the middle and gives
-both sides the room of the wider button (`ChatTitleRoom`): what does not fit is cut, and no length of it reaches a button. Of a
-task it is the title alone, on two lines where one is too short, and under it on one that it is done or its pull request.
-The branch is in the details. Background work is a pill over the composer: one is called by its name, more are counted.
+to be tapped by who reached for it. In an assistant's chat the button is the search.
+
+A task's title is words on the left of a glass that reaches from Back to the check, however short it is: when the title
+changes, a pull request appears or the task is done, the three keep their edges. The navigation bar lays it out, 12 from the
+button on either side, as the title asks for all the room there is; nothing measures a button. It is the title alone, 17 on
+one line or 14 on two where one is too short, and with a second line under it 14 on one: that the task is done, or its pull
+request. Every line begins 16 inside the glass, and in the largest text sizes two lines stop growing before they touch it.
+Back is the system's own, without a count: that other tasks have news is seen in the list, and that one waits for its person
+by the dot in the app's bar. An assistant's picture and name stay in the middle, from before it is known whose they are, and
+its Back says how many others have something unread.
+
+A task's branch is in the details. Background work is a pill over the composer: one is called by its name, more are counted.
 
 ## 2. Type
 

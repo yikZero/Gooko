@@ -47,6 +47,8 @@ public struct ChatView: View {
     /// Its messages are on screen, or it is known to have none to show.
     @State private var isShown = false
     @State private var safeFrame: CGRect = .zero
+    /// How wide the page became since it opened: the phone was turned, or unfolded.
+    @State private var turnedTo: CGFloat?
     @State private var listFrame: CGRect = .zero
     @State private var dockHeights = ChatDockHeights()
     @State private var selectionText: ChatPresentedText?
@@ -55,7 +57,6 @@ public struct ChatView: View {
     @State private var isSendingQuickPrompt = false
     @State private var showSessionDetail = false
     @State private var desk = TaskDesk()
-    @State private var titleRoom = ChatTitleRoom()
     /// The search was asked for in the details: it opens when they are away.
     @State private var searchAfterDetail = false
     @State private var showDecisionSheet = false
@@ -178,9 +179,9 @@ public struct ChatView: View {
             bars: dockHeights.bars, written: dockHeights.written)
     }
 
-    /// On the back button.
+    /// On an assistant's back button. A task's is the system's: its title has the room.
     private var otherUnreadCount: Int {
-        appState.conversations.unread(beside: conversationId, in: place)
+        isTask ? 0 : appState.conversations.unread(beside: conversationId, in: place)
     }
 
     private var composerPlaceholder: String {
@@ -204,8 +205,8 @@ public struct ChatView: View {
             }
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
-            } action: {
-                titleRoom.bar = $0
+            } action: { old, new in
+                if old != new { turnedTo = new }
             }
             .overlay {
                 ChatHistoryList(
@@ -560,23 +561,26 @@ public struct ChatView: View {
             .toolbar {
                 if otherUnreadCount > 0 {
                     ToolbarItem(placement: .topBarLeading) {
-                        ChatBackButton(unread: otherUnreadCount, onWidth: { titleRoom.back = $0 }) { dismiss() }
+                        ChatBackButton(unread: otherUnreadCount) { dismiss() }
                     }
                 }
                 ToolbarItem(placement: .principal) {
                     if let assistant = headerAssistant {
                         ChatAssistantTitle(conversation: assistant, spec: assistantInfo?.avatar)
+                    } else if !isTask {
+                        ChatAssistantTitlePlaceholder(title: title)
                     } else {
                         ChatHeaderTitlePill(
                             info: conversationInfo,
                             title: title,
-                            maxWidth: titleRoom.width(besideCount: otherUnreadCount > 0),
                             onTap: conversationInfo?.kind == "session"
                                 ? {
                                     isInputFocused = false
                                     showSessionDetail = true
                                 } : nil
                         )
+                        // In a bar that became wider, a title keeps the width it had. Only a new one is asked again.
+                        .id(turnedTo)
                     }
                 }
                 .sharedBackgroundVisibility(.hidden)
@@ -587,11 +591,6 @@ public struct ChatView: View {
                         // Quieter than Back: it is there on every chat and seldom needed.
                         Button(action: openHistory) {
                             Image(icon: .magnifyingGlass).foregroundStyle(Color(uiColor: .secondaryLabel))
-                                .onGeometryChange(for: CGFloat.self) {
-                                    $0.size.width
-                                } action: {
-                                    titleRoom.end = $0
-                                }
                         }
                         .accessibilityLabel(L10n.t("chat.history.title"))
                     }
@@ -772,11 +771,6 @@ public struct ChatView: View {
             Image(icon: .checkmark1)
                 .opacity(isFinishing ? 0 : 1)
                 .overlay { if isFinishing { ProgressView() } }
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.size.width
-                } action: {
-                    titleRoom.end = $0
-                }
         }
         .disabled(
             !isFinishing
