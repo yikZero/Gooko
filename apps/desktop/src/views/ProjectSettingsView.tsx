@@ -17,6 +17,7 @@ import { shortHome } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { errorText } from "../requestError.ts";
+import { forgetUnsaved, useUnsaved } from "../unsaved.ts";
 import { ProjectBasicGitSection } from "./project-settings/ProjectBasicGitSection.tsx";
 import { ProjectEnvSection } from "./project-settings/ProjectEnvSection.tsx";
 import { ProjectFolderScripts } from "./project-settings/ProjectFolderScripts.tsx";
@@ -86,10 +87,9 @@ export function ProjectSettingsView({
           return true;
         } catch (reason) {
           const message = errorText(reason);
-          if (mountedRef.current) {
-            if (onErr) onErr(message);
-            else toast.error(message);
-          }
+          // Left meanwhile, the page has no place to say it.
+          if (mountedRef.current && onErr) onErr(message);
+          else toast.error(message);
           return false;
         }
       };
@@ -101,6 +101,7 @@ export function ProjectSettingsView({
   );
 
   const instructionsDirty = instructions.trim() !== saved.trim();
+  useUnsaved(instructionsDirty && !savingInstructions ? t("project.instructions") : undefined);
 
   const saveInstructions = async () => {
     if (!instructionsDirty || savingInstructions) return;
@@ -113,6 +114,7 @@ export function ProjectSettingsView({
 
   const remove = async () => {
     await client.request("projects.remove", { id: projectId });
+    forgetUnsaved();
     if (mountedRef.current) onRemoved();
   };
 

@@ -30,6 +30,7 @@ import { buildMainContextItems } from "./components/ExternalLink.tsx";
 import { modalIsOpen } from "./components/focusTrap.ts";
 import { GookoIdentityContext, gookoIdentityOf } from "./components/GookoIdentity.tsx";
 import { MentionContext } from "./components/MentionChip.tsx";
+import { UnsavedDialog } from "./components/UnsavedDialog.tsx";
 import { ClientActiveReporter, ReadMarker } from "./components/WindowFocusReporters.tsx";
 import { draftStore } from "./drafts.ts";
 import { useT } from "./i18n.ts";
@@ -46,12 +47,13 @@ import "./theme.ts";
 import { INBOX_ID } from "../../../src/shared/conversation-ids.ts";
 import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
-import { PageHistory } from "./pageHistory.ts";
+import { PageHistory, samePage } from "./pageHistory.ts";
 import { queryClient } from "./queryClient.ts";
 import { createReplyPlacing } from "./replyPlacing.ts";
 import { errorText, failureOf } from "./requestError.ts";
 import { useSidebarPane } from "./sidebarPane.ts";
 import { stopConversation } from "./takeBack.ts";
+import { hasUnsaved, leave } from "./unsaved.ts";
 import { soulDrafts } from "./views/assistant/soulDrafts.ts";
 import { ConnectionBadge } from "./views/ConnectionBadge.tsx";
 import { ConversationPage, clearLostSends } from "./views/ConversationPage.tsx";
@@ -196,7 +198,10 @@ function Workspace({ status }: { status: ConnectionStatus }) {
       next.kind === "conversation" && next.id
         ? next
         : next.kind === "settings" && prev.kind === "conversation" && prev.id
-          ? prev
+          ? // Discarded with what was written in a form of its panel.
+            hasUnsaved()
+            ? null
+            : prev
           : next.kind === "settings"
             ? undefined
             : null;
@@ -223,21 +228,34 @@ function Workspace({ status }: { status: ConnectionStatus }) {
       apply();
     }
   }, []);
-  const setPage = useCallback(
+  /** Shows a page without asking about the one it takes the place of: for one that is gone. */
+  const showPage = useCallback(
     (next: Page) => {
       pageHistory.visit(next);
       commitPage(next);
     },
     [commitPage, pageHistory],
   );
+  /** A page of Settings goes with what is written in it; a conversation keeps its draft, but not a form opened in its panel. */
+  const leavePage = useCallback((go: () => void) => (currentPageRef.current.kind === "settings" || hasUnsaved() ? leave(go) : go()), []);
+  const setPage = useCallback(
+    (next: Page) => {
+      if (samePage(currentPageRef.current, next)) showPage(next);
+      else leavePage(() => showPage(next));
+    },
+    [showPage, leavePage],
+  );
   const navigateHistory = useCallback(
     (delta: -1 | 1) => {
-      const target = pageHistory.step(delta);
-      if (target) commitPage(target);
+      if (!pageHistory.canStep(delta)) return;
+      leavePage(() => {
+        const target = pageHistory.step(delta);
+        if (target) commitPage(target);
+      });
     },
-    [commitPage, pageHistory],
+    [commitPage, leavePage, pageHistory],
   );
-  const backFromSettings = useCallback(() => commitPage(pageHistory.leaveSettings()), [commitPage, pageHistory]);
+  const backFromSettings = useCallback(() => leavePage(() => commitPage(pageHistory.leaveSettings())), [commitPage, leavePage, pageHistory]);
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [newAssistant, setNewAssistant] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -323,9 +341,9 @@ function Workspace({ status }: { status: ConnectionStatus }) {
     if (page.kind !== "settings") return;
     const pid = projectSectionId(page.section);
     if (pid && conversations.length > 0 && !projects.some((p) => p.id === pid)) {
-      setPage({ kind: "settings", section: "projects" });
+      showPage({ kind: "settings", section: "projects" });
     }
-  }, [page, projects, conversations.length, setPage]);
+  }, [page, projects, conversations.length, showPage]);
 
   const onOpenCommand = useCallback(() => setCommandOpen(true), []);
   const onCloseCommand = useCallback(() => setCommandOpen(false), []);
@@ -632,6 +650,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
           }}
         />
       )}
+      <UnsavedDialog />
     </div>
   );
   return (
