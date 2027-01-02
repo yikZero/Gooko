@@ -12,7 +12,7 @@ import UIKit
 @MainActor
 final class DockLab {
     /// One frame as it is on screen.
-    struct Frame {
+    struct Frame: Equatable {
         /// How far the keyboard is up.
         let keyboard: CGFloat
         /// The lower edge of the text field.
@@ -96,8 +96,11 @@ final class DockLab {
             !history.rows.isEmpty && list.contentOffset.y > 0 && keyboard.frame.minY >= root.view.bounds.height
         }
         await history.settled()
+        if isInRealTime {
+            await over { [self] in showsItsBars($0) }
+            return
+        }
         await settle()
-        if isInRealTime { return }
         let layer = root.view.layer
         CATransaction.flush()
         layer.timeOffset = layer.convertTime(CACurrentMediaTime(), from: nil)
@@ -147,6 +150,31 @@ final class DockLab {
         CATransaction.flush()
     }
 
+    /// Those there is reason for, and no other. The pill of a command is away while the keyboard is up.
+    private func showsItsBars(_ frame: Frame) -> Bool {
+        let jobs = app.conversations.first?.runningJobs ?? 0
+        return (frame.queue != nil) == !chat.queuedMessages.isEmpty && (frame.bar != nil) == (jobs > 0 && !isUp)
+    }
+
+    /// In real time: what changed shows (`isThere`), and nothing has moved since, for longer than a bar takes to fade. Each
+    /// frame on the way is looked at. No time says this: with the keyboard up, a slow Mac draws the first frame after a change
+    /// to the text seconds later, and only then do the animations begin.
+    private func over(_ isThere: (Frame) -> Bool) async {
+        let end = ContinuousClock.now + .seconds(60)
+        var still = 0
+        while still < 30 {
+            RunLoop.main.pass()
+            try? await Task.sleep(for: .milliseconds(8))
+            let now = frame()
+            still = now == frames.last && isThere(now) ? still + 1 : 0
+            frames.append(now)
+            guard ContinuousClock.now < end else {
+                Issue.record("It is not over: \(now), \(scene)")
+                return
+            }
+        }
+    }
+
     private var isUp: Bool { keyboard.frame.minX == 0 && keyboard.frame.minY < window.bounds.height - 100 }
 
     /// Where the keyboard is and who has it, for a test that waits for it in vain.
@@ -194,9 +222,13 @@ final class DockLab {
     /// The keyboard is up, or away, and nothing moves.
     func rest(typing on: Bool) async {
         await type(on)
-        pass(40)
-        await settle()
-        pass(1)
+        if isInRealTime {
+            await over { [self] in isUp == on && showsItsBars($0) }
+        } else {
+            pass(40)
+            await settle()
+            pass(1)
+        }
         if isUp != on { Issue.record("The keyboard does not stay \(on ? "up" : "away"): \(scene)") }
     }
 
@@ -264,30 +296,13 @@ final class DockLab {
         }
     }
 
-    /// What changes now, as it is on screen until it is over. In real time, which is the one of SwiftUI's animations.
-    func watch(_ change: () -> Void) async {
-        record()
+    /// What changes now, as it is on screen until it is over: `isThere` tells its end from the first frame. In real time,
+    /// which is the one of SwiftUI's animations.
+    func watch(_ change: () -> Void, until isThere: (_ first: Frame, _ now: Frame) -> Bool) async {
+        let first = frame()
+        frames = [first]
         change()
-        let end = ContinuousClock.now + .milliseconds(700)
-        while ContinuousClock.now < end {
-            RunLoop.main.pass()
-            try? await Task.sleep(for: .milliseconds(8))
-            frames.append(frame())
-        }
-    }
-
-    func probe(seconds: Double, _ change: () -> Void, each: (Double, Double, Double, Frame) -> Void) async {
-        record()
-        change()
-        let end = CACurrentMediaTime() + seconds
-        while CACurrentMediaTime() < end {
-            let a = CACurrentMediaTime()
-            RunLoop.main.pass()
-            let b = CACurrentMediaTime()
-            try? await Task.sleep(for: .milliseconds(8))
-            let c = CACurrentMediaTime()
-            each(c, b - a, c - b, frame())
-        }
+        await over { isThere(first, $0) }
     }
 
     private func frame() -> Frame {

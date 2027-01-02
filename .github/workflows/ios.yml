@@ -103,7 +103,6 @@ jobs:
         run: >-
           scripts/ios-test.sh -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/GookoTests.xcresult"
           COMPILATION_CACHE_ENABLE_CACHING=YES
-          '-only-testing:GookoTests/ChatDockTests/probe(_:typing:)'
       # What failed, with each test's output and the simulator's logs, instead of 3,000 lines of build log.
       - name: Upload the test results
         if: ${{ failure() }}
