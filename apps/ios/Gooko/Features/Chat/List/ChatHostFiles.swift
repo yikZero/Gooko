@@ -97,11 +97,14 @@ final class HostFileOpener {
     static let shared = HostFileOpener()
     private var task: Task<Void, Never>?
     private var reveal: Task<Void, Never>?
+    /// That of the file that is to open: none once it is left, be it here already and its sheet on the way out.
+    private weak var awaited: HostFileLoadingController?
 
     /// Leaves what is on its way: the person went to another page.
     func cancel() {
         task?.cancel()
         reveal?.cancel()
+        awaited = nil
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
@@ -138,6 +141,7 @@ final class HostFileOpener {
         task?.cancel()
         reveal?.cancel()
         let sheet = HostFileLoadingController(name: name)
+        awaited = sheet
         // Cancelled with the download (here, Cancel, or the next file), so a late sheet never shows for a file gone.
         let reveal = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
@@ -152,7 +156,7 @@ final class HostFileOpener {
                 let fetched = try await load { sheet.progress = $0 }
                 reveal.cancel()
                 guard !Task.isCancelled else { return sheet.finish(then: nil) }
-                sheet.finish { then(fetched) }
+                sheet.finish { if self.awaited === sheet { then(fetched) } }
             } catch {
                 reveal.cancel()
                 guard !Task.isCancelled else { return sheet.finish(then: nil) }

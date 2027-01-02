@@ -102,7 +102,7 @@ public struct SessionDetailSheet: View {
             }
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
-            .sheetClose(busy: desk.isWaiting(conversation.id), refused: desk.errorText != nil) { dismiss() }
+            .sheetClose(busy: desk.isWaiting(conversation.id)) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { taskMenu }
             }
@@ -114,6 +114,8 @@ public struct SessionDetailSheet: View {
             .taskDesk(desk, appState: appState)
             .sensoryFeedback(.success, trigger: successHapticTick)
         }
+        // Around the stack: its other pages can be opened meanwhile.
+        .staysInSheet(while: desk.isWaiting(conversation.id), refused: desk.errorText != nil)
     }
 
     // MARK: - Parts

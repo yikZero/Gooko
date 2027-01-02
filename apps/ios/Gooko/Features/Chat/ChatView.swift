@@ -996,7 +996,7 @@ public struct ChatView: View {
         if sheetWaited {
             inFlightDecisionCallId = nil
             // Said on the card, which is still up. Another may have taken its place there meanwhile.
-            if showDecisionSheet {
+            if showDecisionSheet && isOnScreen {
                 if activePendingDecisions?.callId != request { sendError = failure }
                 return
             }

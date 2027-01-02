@@ -67,28 +67,25 @@ private struct GoesToDestination: ViewModifier {
     /// Does nothing while something holds what lies over the pages, and is called again when that is over.
     private func go() {
         guard let destination = appState.destination else { return }
-        var wasCovered = false
-        if let window = place.window, let lowest = window.layers.first {
-            if isShown(destination), window.layers.count == 1, !lowest.isBeingDismissed {
-                appState.destination = nil
-                return show(destination, false)
-            }
+        let layers = place.window?.layers ?? []
+        if isShown(destination), layers.count == 1, !layers[0].isBeingDismissed {
+            appState.destination = nil
+            return show(destination, false)
+        }
+        // A file on its way for the page that is left is not to open over the one asked for.
+        HostFileOpener.shared.cancel()
+        if let window = place.window, let lowest = layers.first {
             // The system asks something, such as whether the app may use the photos.
             guard window.windowScene?.activationState == .foregroundActive, !sheets.hold else { return }
             if let moving = window.movingLayers { return go(after: moving) }
-            if !lowest.isBeingDismissed {
-                window.rootViewController?.dismiss(animated: true)
-                wasCovered = true
-            }
+            if !lowest.isBeingDismissed { window.rootViewController?.dismiss(animated: true) }
             // A sheet comes up once there is none. UIKit refuses it before that.
             if destination == .newTask, let leaving = lowest.transitionCoordinator { return go(after: leaving) }
         }
         appState.destination = nil
-        // A file on its way for the page that is left is not to open over this one.
-        HostFileOpener.shared.cancel()
         // Under what slides away, and not after it: that uncovers the page asked for, and a page that is left brings up
         // nothing of its own once it is uncovered.
-        show(destination, wasCovered)
+        show(destination, !layers.isEmpty)
     }
 
     private func go(after transition: any UIViewControllerTransitionCoordinator) {

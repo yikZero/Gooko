@@ -353,19 +353,28 @@ struct DestinationTests {
         await phone.close()
     }
 
-    @Test("A file that was on its way does not open over the page led to", arguments: [true, false])
-    func fileIsLeft(itsSheetIsUp: Bool) async throws {
+    enum FileIs: CaseIterable { case loading, loadingInItsSheet, here }
+
+    @Test("A file that was on its way does not open over the page led to", arguments: FileIs.allCases)
+    func fileIsLeft(_ file: FileIs) async throws {
         let phone = try await Phone()
-        var isCancelled = false
+        let (arrival, arrive) = AsyncStream.makeStream(of: Void.self)
+        var isOver = false
         HostFileOpener.shared.fetch(name: "report.pdf", presenter: { phone.window.topPresenter }) { _ in
-            do { try await Task.sleep(for: .seconds(600)) } catch { isCancelled = true }
+            for await _ in arrival { break }
+            isOver = true
         } then: {
             Issue.record("the file opened")
         }
-        if itsSheetIsUp { await phone.isCovered() }
+        if file != .loading { await phone.isCovered() }
+        if file == .here {
+            arrive.yield()
+            // Its sheet makes room for it.
+            await waitUntil { phone.layers.first?.isBeingDismissed == true }
+        }
         phone.tapNotification("trips")
         await phone.arrives(at: "trips")
-        await waitUntil { isCancelled }
+        await waitUntil { isOver }
         try await settle()
         #expect(phone.layers.isEmpty)
         await phone.close()
