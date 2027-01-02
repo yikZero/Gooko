@@ -185,8 +185,8 @@ struct LabFrame {
     let ground: CGFloat
 }
 
-/// Laid out with the first frame that leaves for the screen once a change to the list begins. One leaves as soon as the outermost transaction is over, which
-/// is not always at the end of the run loop's turn.
+/// Laid out with the first frame that leaves for the screen once a change to the list begins. One leaves as soon as the
+/// outermost transaction is over, which is not always at the end of the run loop's turn.
 private final class LabFrameProbe: CALayer {
     nonisolated(unsafe) var onFrame: (() -> Void)?
 
